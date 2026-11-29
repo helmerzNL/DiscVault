@@ -30140,7 +30140,10 @@ def register_routes(flask_app: Flask) -> None:
                     if container_type == "box_set" and payload["barcode"]:
                         lock_box_set_barcode(conn, payload["barcode"])
                         cur.execute(
-                            "SELECT id FROM containers WHERE barcode=%s AND container_type='box_set' LIMIT 1",
+                            # Live rows only: a tombstone keeps its barcode, and the
+                            # list and the sync ladder both ignore it, so counting it
+                            # here reports a conflict nobody can see or resolve.
+                            "SELECT id FROM containers WHERE barcode=%s AND container_type='box_set' AND deleted_at IS NULL LIMIT 1",
                             (payload["barcode"],),
                         )
                         if cur.fetchone():
@@ -30867,6 +30870,9 @@ def register_routes(flask_app: Flask) -> None:
                 with conn.cursor() as cur:
                     if target_type == "box_set" and payload["barcode"]:
                         lock_box_set_barcode(conn, payload["barcode"])
+                        # Live rows only, and never this one: see the create route.
+                        # The edit form sends the barcode on every save, so a
+                        # tombstone counted here fails every edit of the box-set.
                         cur.execute(
                             """
                             SELECT id
@@ -30874,6 +30880,7 @@ def register_routes(flask_app: Flask) -> None:
                             WHERE container_type='box_set'
                               AND barcode=%s
                               AND id<>%s
+                              AND deleted_at IS NULL
                             LIMIT 1
                             """,
                             (payload["barcode"], container_uuid),
@@ -32351,7 +32358,10 @@ def register_routes(flask_app: Flask) -> None:
                     if container_type == "box_set" and payload["barcode"]:
                         lock_box_set_barcode(conn, payload["barcode"])
                         cur.execute(
-                            "SELECT id FROM containers WHERE barcode=%s AND container_type='box_set' LIMIT 1",
+                            # Live rows only: a tombstone keeps its barcode, and the
+                            # list and the sync ladder both ignore it, so counting it
+                            # here reports a conflict nobody can see or resolve.
+                            "SELECT id FROM containers WHERE barcode=%s AND container_type='box_set' AND deleted_at IS NULL LIMIT 1",
                             (payload["barcode"],),
                         )
                         if cur.fetchone():

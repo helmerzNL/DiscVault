@@ -1064,6 +1064,14 @@ jobs:
           tests.test_next_containers
           tests.test_next_container_reorder
 
+      # A deleted box-set keeps its barcode as a tombstone, and the "another
+      # box-set already uses this barcode" check used to count it: with one
+      # box-set on screen, every edit of it failed on save. Needs a real
+      # database -- what is under test is which rows the query sees -- so it
+      # sits below the migrations, and skips without a DATABASE_URL.
+      - name: Test that a deleted box-set does not hold its barcode
+        run: python -m unittest tests.test_next_container_barcode_tombstone_postgres
+
       # The bulk membership routes the library's Select mode posts to. They had
       # no route-level test at all, which is how #720 shipped: adding a
       # selection to a box-set raised `NameError` on the collection-value
