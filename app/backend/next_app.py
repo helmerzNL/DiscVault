@@ -11728,6 +11728,188 @@ def release_candidate_movie_payload(candidate: Any) -> dict[str, Any]:
     return payload
 
 
+PHOTO_REVIEW_FIELDS = {
+    "title": "title", "originalTitle": "original_title", "year": "year", "overview": "overview",
+    "barcode": "barcode", "releaseTitle": "release_title", "format": "format", "edition": "edition",
+    "releaseDate": "release_date", "discCount": "disc_count", "runtimeMinutes": "runtime_minutes",
+    "country": "country", "language": "language",
+}
+PHOTO_DISC_TECHNICAL = {
+    "audioTracks": "audio_tracks", "subtitles": "subtitles", "discRegions": "regions",
+    "videoResolution": "video_resolution", "videoCodecs": "video_codecs",
+    "hdrFormats": "hdr", "aspectRatios": "screen_ratios",
+}
+PHOTO_REVIEW_TECHNICAL = {
+    **PHOTO_DISC_TECHNICAL, "carrierType": "carrier_type",
+    "outerPackaging": "outer_packaging", "finishes": "finishes",
+}
+PHOTO_DISC_SPEC_KEYS = {
+    "audio_tracks": "audioTracks", "subtitles": "subtitles", "regions": "regions",
+    "video_resolution": "videoResolution", "video_codecs": "videoCodecs",
+    "hdr": "hdr", "screen_ratios": "screenRatios",
+}
+
+
+def photo_review_values(payload: dict[str, Any]) -> dict[str, Any]:
+    values = {}
+    for key, column in PHOTO_REVIEW_FIELDS.items():
+        value = payload.get(key, payload.get(column))
+        if value is not None:
+            values[key] = value
+    for key, column in PHOTO_REVIEW_TECHNICAL.items():
+        value = payload.get(key, payload.get(column))
+        if value:
+            values[key] = value
+    if payload.get("discs"):
+        values["discs"] = payload["discs"]
+    return values
+
+
+def photo_review_barcode_key(value):
+    digits = normalize_barcode(value)
+    return digits.zfill(13) if len(digits or "") in (12, 13) else digits
+
+
+def photo_review_barcode_owner(conn, barcode):
+    alternate = photo_review_barcode_key(barcode)
+    upc = alternate[1:] if alternate and len(alternate) == 13 and alternate.startswith("0") else None
+    for code in dict.fromkeys((barcode, alternate, upc)):
+        if code:
+            owner = find_movie_by_barcode_match(conn, code) or movie_id_for_barcode(conn, code)
+            if owner:
+                return owner
+    return None
+
+
+def photo_review_editions(conn, actor, draft, *, media_type=None, tmdb_id=None, imdb_id=None):
+    barcode = draft.get("barcode")
+    exact = photo_review_barcode_owner(conn, barcode) if barcode else None
+    title_match = find_movie_by_title_year(
+        conn, title=draft.get("title"), year=draft.get("year"), fmt=draft.get("format"),
+        incoming_edition=draft.get("edition"), incoming_media_type=media_type,
+    )
+    edition_match = find_movie_by_tmdb_edition(
+        conn, tmdb_id=tmdb_id, fmt=draft.get("format"), edition=draft.get("edition"),
+        incoming_title=draft.get("title"), incoming_year=draft.get("year"),
+        incoming_media_type=media_type,
+    )
+    visibility, params = visible_movie_where_sql(conn, actor, "m")
+    titles = {normalize_title(draft.get(key)) for key in ("title", "originalTitle")} - {None, ""}
+    title = clean_text(draft.get("title")) or ""
+    year = clean_text(draft.get("year")) or ""
+    identifier_sql, identifier_params = "FALSE", []
+    if (tmdb_id or imdb_id) and table_exists(conn, "movie_identifiers"):
+        identifier_sql = """
+            EXISTS (SELECT 1 FROM movie_identifiers mi WHERE mi.movie_id = m.id AND
+                ((lower(mi.provider_id) = 'tmdb' AND mi.identifier_type = 'movie_id' AND mi.identifier = %s)
+                   OR (lower(mi.provider_id) = 'imdb' AND mi.identifier = %s)))
+        """
+        identifier_params = [tmdb_id if normalize_media_type(media_type) != MEDIA_TYPE_SHOW else None, imdb_id]
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT m.id, m.title, m.original_title, m.year, m.media_type, m.format, m.barcode, m.edition,
+                   {identifier_sql} AS same_identifier
+              FROM movies m WHERE {visibility}
+               AND (m.id = ANY(%s::uuid[]) OR (m.year = %s AND %s <> '')
+                    OR lower(m.title) = lower(%s) OR lower(m.original_title) = lower(%s) OR {identifier_sql})
+              ORDER BY m.created_at
+            """,
+            (*identifier_params, *params, [value for value in (exact, edition_match, title_match) if value],
+             year, year, title, title, *identifier_params),
+        )
+        rows = cur.fetchall()
+    return [
+        {
+            **photo_review_values(row), "id": str(row["id"]), "barcodeMatch": row["id"] == exact,
+            "canSupplement": actor_has_permission(actor, "collection.edit_all")
+            and not media_type_conflicts(media_type, row.get("media_type"))
+            and (not barcode or not row.get("barcode")
+                 or photo_review_barcode_key(barcode) == photo_review_barcode_key(row["barcode"])),
+        }
+        for row in rows
+        if row["id"] == exact or (
+            not media_type_conflicts(media_type, row.get("media_type"))
+            and (
+                row["id"] in (edition_match, title_match)
+                or ((not year or not row.get("year") or _year_key(row["year"]) == _year_key(year))
+                    and (row["same_identifier"] or bool(
+                        titles & {normalize_title(row.get("title")), normalize_title(row.get("original_title"))}
+                    )))
+            )
+        )
+    ][:20]
+
+
+def checked_photo_review(body: Any, *, supplement: bool = False) -> dict[str, Any]:
+    allowed = PHOTO_REVIEW_FIELDS.keys() | PHOTO_REVIEW_TECHNICAL.keys() | {"discs"}
+    if supplement:
+        allowed.add("discAudio")
+    if not isinstance(body, dict) or body.keys() - allowed:
+        raise NextApiError("Invalid photo review fields", 400)
+    numeric = {"year", "runtimeMinutes", "discCount"}
+    if any(
+        value is not None and not isinstance(value, str) and not (key in numeric and type(value) is int)
+        for key, value in body.items() if key in PHOTO_REVIEW_FIELDS
+    ):
+        raise NextApiError("Invalid photo review field value", 400)
+    return body
+
+
+def photo_supplement_values(existing, technical, discs, reviewed):
+    locks = movie_locked_fields(existing.get("metadata"))
+    patch = {}
+    for key, column in (PHOTO_REVIEW_FIELDS | PHOTO_REVIEW_TECHNICAL).items():
+        value = reviewed.get(key)
+        if not value or key == "title" or column in locks:
+            continue
+        stored = existing.get(column) if key in PHOTO_REVIEW_FIELDS else technical.get(column)
+        if not stored and not (discs and key in PHOTO_DISC_TECHNICAL):
+            patch[key] = value
+    if (reviewed.get("discs") and not discs
+            and not any(technical.get(field) for field in PHOTO_DISC_TECHNICAL.values())
+            and not locks.intersection([*PHOTO_DISC_TECHNICAL.values(), "discs"])):
+        patch["discs"] = reviewed["discs"]
+        for key in PHOTO_DISC_TECHNICAL:
+            patch.pop(key, None)
+    return patch
+
+
+def photo_supplement_can_assign_audio(existing, technical, discs):
+    if not discs or movie_locked_fields(existing.get("metadata")).intersection([*PHOTO_DISC_SPEC_KEYS, "discs"]):
+        return False
+    # The normal writer preserves unattributed legacy specs by pushing them
+    # onto disc 1. Do not trigger that behavior from a photo suggestion.
+    for column, key in PHOTO_DISC_SPEC_KEYS.items():
+        value = technical.get(column)
+        if isinstance(value, list):
+            if any(not any(item in (disc.get(key) or []) for disc in discs) for item in value):
+                return False
+        elif value and not any(value == disc.get(key) for disc in discs):
+            return False
+    return True
+
+
+def photo_supplement_disc_audio(existing, technical, discs, requested):
+    if not isinstance(requested, list) or not photo_supplement_can_assign_audio(existing, technical, discs):
+        raise NextApiError("The stored disc details cannot be supplemented", 409)
+    stored = {disc["id"]: disc for disc in discs}
+    additions = {}
+    for item in requested:
+        if not isinstance(item, dict) or item.keys() != {"id", "audioTracks"} or not isinstance(item["id"], str):
+            raise NextApiError("Invalid reviewed disc audio", 400)
+        disc_id = item["id"]
+        if disc_id not in stored or stored[disc_id].get("audioTracks") or disc_id in additions:
+            raise NextApiError("The stored disc audio cannot be supplemented", 409)
+        if not isinstance(item["audioTracks"], list) or not item["audioTracks"]:
+            raise NextApiError("Reviewed disc audio must contain at least one track", 400)
+        additions[disc_id] = item["audioTracks"]
+    return [
+        {**disc, "audioTracks": additions[disc["id"]]} if disc["id"] in additions else disc
+        for disc in discs
+    ]
+
+
 def release_candidate_identity(
     film: Any, candidate: Any
 ) -> tuple[str | None, dict[str, Any] | None]:
@@ -12837,7 +13019,9 @@ def movie_effective_field_locks(body: dict[str, Any], existing: dict[str, Any]) 
     return normalize_movie_field_locks(body.get("fieldLocks", body.get("field_locks")))
 
 
-def write_movie_edit_record(cur, movie_uuid: UUID, payload: dict[str, Any]) -> None:
+def write_movie_edit_record(
+    cur, movie_uuid: UUID, payload: dict[str, Any], *, infer_disc_count: bool = True,
+) -> None:
     """Persist movie columns, runtime, editable metadata fields and field locks."""
     metadata_patch: dict[str, Any] = dict(payload.get("metadata_edits") or {})
     field_locks = payload.get("field_locks")
@@ -12928,6 +13112,7 @@ def write_movie_edit_record(cur, movie_uuid: UUID, payload: dict[str, Any]) -> N
         movie_uuid,
         payload.get("discs"),
         media_type=payload["media_type"],
+        infer_disc_count=infer_disc_count,
     )
 
 
@@ -13319,6 +13504,7 @@ def apply_movie_discs(
     discs: list[dict[str, Any]] | None,
     *,
     media_type: str,
+    infer_disc_count: bool = True,
 ) -> None:
     """Write the discs of a release, keeping the ids of the ones that stay.
 
@@ -13398,10 +13584,11 @@ def apply_movie_discs(
     # correct value downwards. A disagreement is surfaced in the edit form
     # instead, where the person who can settle it is looking.
     if discs:
-        cur.execute(
-            "UPDATE movies SET disc_count = %s WHERE id = %s AND disc_count IS NULL",
-            (len(discs), movie_uuid),
-        )
+        if infer_disc_count:
+            cur.execute(
+                "UPDATE movies SET disc_count = %s WHERE id = %s AND disc_count IS NULL",
+                (len(discs), movie_uuid),
+            )
         derive_release_technical_from_discs(
             cur, movie_uuid, previously_on_discs=previously_on_discs
         )
@@ -23663,6 +23850,7 @@ def apply_movie_upsert(
     mutation: dict[str, Any],
     batch_ctx: "SyncBatchContext | None" = None,
     supersede_tombstone: bool = False,
+    infer_disc_count: bool = True,
 ) -> dict[str, Any]:
     payload = mutation.get("payload")
     if not isinstance(payload, dict):
@@ -24038,6 +24226,7 @@ def apply_movie_upsert(
                 entity_id,
                 fields["discs"],
                 media_type=(stored or {}).get("media_type") or MEDIA_TYPE_MOVIE,
+                infer_disc_count=infer_disc_count,
             )
 
     # Persist the TMDB identifier so trede 3 (tmdb+format+edition) can match on a
@@ -33881,6 +34070,11 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Movie request body must be an object", 400)
+        photo_supplement = "photoSupplement" in body
+        if photo_supplement:
+            if body.keys() != {"photoSupplement"}:
+                raise NextApiError("Photo supplements cannot include other edits", 400)
+            body = checked_photo_review(body["photoSupplement"], supplement=True)
         release_candidate = body.get("releaseCandidate") or body.get("release_candidate")
         if not isinstance(release_candidate, dict):
             release_candidate = {}
@@ -33898,11 +34092,31 @@ def register_routes(flask_app: Flask) -> None:
             actor = require_next_permission(conn, "collection.edit_all")
             if not table_exists(conn, "movies"):
                 raise NextApiError("Movie table is not available", 503)
+            if photo_supplement:
+                deny_api_token_actor(conn, actor, surface="photo_review")
+                with conn.cursor() as cur:
+                    cur.execute("SELECT id FROM movies WHERE id = %s AND deleted_at IS NULL FOR UPDATE", (movie_uuid,))
+                    if not cur.fetchone():
+                        raise NextApiError("Movie not found", 404)
             existing = movie_entity(conn, movie_uuid)
             if not existing:
                 raise NextApiError("Movie not found", 404)
             if not actor_can_edit_visible_movie(conn, actor, existing):
                 raise NextApiError("Permission required: collection.edit_all", 403)
+            if photo_supplement:
+                specs = movie_technical_spec_entity(conn, movie_uuid) or {}
+                discs = existing.get("discs") or []
+                requested = {key: value for key, value in body.items() if value}
+                disc_audio = requested.pop("discAudio", None)
+                body = photo_supplement_values(existing, specs, discs, requested)
+                if requested.keys() != body.keys():
+                    raise NextApiError("Photo review can only fill empty, unlocked fields. Review this edition again.", 409)
+                if disc_audio is not None:
+                    body["discs"] = photo_supplement_disc_audio(existing, specs, discs, disc_audio)
+                if not body:
+                    raise NextApiError("No missing details were selected", 422)
+                if body.get("barcode") and photo_review_barcode_owner(conn, body["barcode"]):
+                    raise NextApiError("This barcode already belongs to a release. Review the existing edition.", 409)
             guard_movie_estimated_value_lock(conn, movie_uuid, body)
             payload = movie_update_payload(body, existing=existing)
             effective_locks = (
@@ -33910,7 +34124,7 @@ def register_routes(flask_app: Flask) -> None:
                 if payload.get("field_locks") is not None
                 else movie_locked_fields(existing.get("metadata"))
             )
-            receiver_proposal = movie_edit_receiver_proposal(
+            receiver_proposal = {} if photo_supplement else movie_edit_receiver_proposal(
                 existing,
                 payload,
                 locked_fields=effective_locks,
@@ -33921,7 +34135,7 @@ def register_routes(flask_app: Flask) -> None:
             entity = existing
             with conn.transaction():
                 with conn.cursor() as cur:
-                    write_movie_edit_record(cur, movie_uuid, payload)
+                    write_movie_edit_record(cur, movie_uuid, payload, infer_disc_count=not photo_supplement)
                     revision = next_revision(conn) if table_exists(conn, "sync_state") else 0
                     entity = movie_entity(conn, movie_uuid) or {}
                     if revision and table_exists(conn, "sync_changes"):
@@ -38848,6 +39062,12 @@ def register_routes(flask_app: Flask) -> None:
         import_mode = (clean_text(body.get("importMode") or body.get("import_mode")) or "").casefold().replace("_", "-")
         wants_movie_import = import_mode == "movie"
         wants_box_set_import = import_mode in {"box-set", "boxset"}
+        photo_review_mode = body.get("photoReviewMode")
+        if photo_review_mode is not None and (
+            photo_review_mode not in ("preview", "new", "alternate") or not wants_movie_import or target_container_uuid
+        ):
+            raise NextApiError("Invalid photo review mode", 400)
+        reviewed = checked_photo_review(body.get("photoDraft")) if photo_review_mode in ("new", "alternate") else None
         provided_metadata_result = metadata_result_from_import_body(body)
         release_candidate = body.get("releaseCandidate") or body.get("release_candidate")
         if not isinstance(release_candidate, dict):
@@ -38909,12 +39129,21 @@ def register_routes(flask_app: Flask) -> None:
             provided_box_set_body = None
             has_provided_box_set = False
             explicit_box_set_import = False
+        if photo_review_mode:
+            if selected_candidate_is_box_set:
+                raise NextApiError("Use the box-set review for this release", 422)
+            wants_box_set_import = False
+            wants_movie_import = True
+            provided_box_set_body = None
+            has_provided_box_set = False
 
         with connect() as conn:
             actor = require_any_next_permission(
                 conn,
                 ("collection.add", "collection.add_own", "collection.import", "collection.edit_all"),
             )
+            if photo_review_mode:
+                deny_api_token_actor(conn, actor, surface="photo_review")
             if not table_exists(conn, "movies"):
                 raise NextApiError("Movie table is not available", 503)
             if not table_exists(conn, "plugins"):
@@ -38973,7 +39202,7 @@ def register_routes(flask_app: Flask) -> None:
                         }
                     )
 
-            if barcode and not has_provided_box_set:
+            if barcode and not has_provided_box_set and not photo_review_mode:
                 with conn.cursor() as cur:
                     # Digits-only comparison (contract §2 tier 2), matching
                     # find_movie_by_barcode_match -- see the box-set pre-check
@@ -39074,7 +39303,11 @@ def register_routes(flask_app: Flask) -> None:
                 box_set_proposal = enrich_box_set_proposal_artwork(box_set_proposal, metadata_result, body)
             else:
                 if not metadata_result:
-                    metadata_result = lookup_metadata_sources(conn, {**body, "detectBoxSets": False}, actor)
+                    lookup_body = {**body, "detectBoxSets": False}
+                    if photo_review_mode:
+                        lookup_body["previewMode"] = True
+                        lookup_body["photoReview"] = True
+                    metadata_result = lookup_metadata_sources(conn, lookup_body, actor)
                 selected_movie_candidate = selected_import_movie_candidate_from_body(body)
 
                 def resolve_import_selection(
@@ -39123,7 +39356,7 @@ def register_routes(flask_app: Flask) -> None:
                 if not import_title and (tmdb_id or imdb_id):
                     metadata_result = lookup_metadata_sources(
                         conn,
-                        {**body, "detectBoxSets": False, "previewMode": False},
+                        {**body, "detectBoxSets": False, "previewMode": bool(photo_review_mode)},
                         actor,
                     )
                     proposal, movie_updates, metadata_updates, fallback_candidate, import_title = (
@@ -39253,22 +39486,153 @@ def register_routes(flask_app: Flask) -> None:
                 # behind.
                 payload.update(release_candidate_movie_payload(release_candidate))
 
+                if photo_review_mode:
+                    # A title match is not a pressing match. Only a selected
+                    # pressing or a catalogue hit for the scanned barcode may
+                    # seed the physical fields.
+                    selection = selected_movie_candidate_body if isinstance(selected_movie_candidate_body, dict) else {}
+                    catalog_barcode = clean_text(
+                        release_candidate.get("barcode")
+                        or selection.get("catalogBarcode")
+                        or movie_updates.get("barcode")
+                    )
+                    barcode_source = {}
+                    for result in metadata_result.get("results") or []:
+                        if not isinstance(result, dict) or result.get("entrypoint") != "search_barcode":
+                            continue
+                        if result.get("status") != "hit" or not result.get("namesRelease"):
+                            continue
+                        if selection and (
+                            selection.get("provider") != result.get("pluginId")
+                            or (selection.get("sourceRef") and selection["sourceRef"] != result.get("sourceRef"))
+                        ):
+                            continue
+                        source_updates = result.get("movieUpdates")
+                        source_barcode = photo_review_barcode_key(source_updates.get("barcode")) if isinstance(source_updates, dict) else None
+                        if source_barcode and source_barcode != photo_review_barcode_key(barcode):
+                            continue
+                        barcode_source = result
+                        break
+                    exact_pressing = bool(
+                        barcode and (barcode_source or (
+                            catalog_barcode
+                            and photo_review_barcode_key(barcode) == photo_review_barcode_key(catalog_barcode)
+                        ))
+                    )
+                    work_fields = {"title", "originalTitle", "year", "overview"}
+                    draft = photo_review_values(payload)
+                    if not (release_candidate or exact_pressing):
+                        draft = {key: value for key, value in draft.items() if key in work_fields | {"barcode"}}
+                    elif not release_candidate:
+                        draft = {**photo_review_values(proposal.get("technicalUpdates") or {}), **draft}
+                        if isinstance(barcode_source.get("catalogDiscs"), list) and barcode_source["catalogDiscs"]:
+                            draft["discs"] = barcode_source["catalogDiscs"]
+                    if release_candidate and type(release_candidate.get("discCount")) is int:
+                        draft["discCount"] = clamp_disc_count(release_candidate["discCount"])
+                    if release_candidate and catalog_barcode:
+                        draft["barcode"] = catalog_barcode
+                    identity_tmdb = tmdb_id or clean_text(metadata_updates.get("tmdb_id"))
+                    identity_imdb = imdb_id or clean_text(metadata_updates.get("imdb_id"))
+                    if photo_review_mode == "preview":
+                        suggested = {
+                            key: clean_text(body.get(field))
+                            for key, field in (("barcode", "photoSuggestedBarcode"), ("edition", "photoSuggestedEdition"))
+                            if isinstance(body.get(field), str)
+                        }
+                        identity_draft = {**{key: value for key, value in suggested.items() if value}, **draft}
+                        editions = photo_review_editions(
+                            conn, actor, identity_draft, media_type=payload.get("media_type"),
+                            tmdb_id=identity_tmdb, imdb_id=identity_imdb,
+                        )
+                        supplement_id = body.get("photoSupplementId")
+                        supplement = None
+                        if supplement_id:
+                            if not any(item["id"] == supplement_id and item["canSupplement"] for item in editions):
+                                raise NextApiError("This edition cannot be supplemented", 403)
+                            movie_uuid = parse_uuid(supplement_id, "photoSupplementId")
+                            existing = movie_entity(conn, movie_uuid)
+                            if not existing or existing.get("deleted_at") is not None:
+                                raise NextApiError("Movie not found", 404)
+                            technical = movie_technical_spec_entity(conn, movie_uuid) or {}
+                            discs = existing.get("discs") or []
+                            supplement = {
+                                "available": list(photo_supplement_values(
+                                    existing, technical, discs,
+                                    dict.fromkeys(PHOTO_REVIEW_FIELDS.keys() | PHOTO_REVIEW_TECHNICAL.keys(), True),
+                                )),
+                                "allowDiscs": "discs" in photo_supplement_values(
+                                    existing, technical, discs, {"discs": True},
+                                ),
+                                "stored": json_ready(photo_review_values({**technical, **existing})),
+                                "storedDiscs": json_ready(discs),
+                                "assignAudio": photo_supplement_can_assign_audio(existing, technical, discs),
+                            }
+                        return response({
+                            "status": "ok",
+                            "draft": json_ready(draft),
+                            "editions": editions,
+                            "supplement": supplement,
+                        })
+                    assert reviewed is not None
+                    # Validate through the movie editor before feeding the
+                    # reviewed values to the normal import upsert.
+                    movie_update_payload(reviewed, existing={})
+                    reviewed = dict(reviewed)
+                    if reviewed.get("discs"):
+                        for key in PHOTO_DISC_TECHNICAL:
+                            reviewed.pop(key, None)
+                    new_barcode = reviewed.get("barcode")
+                    if new_barcode and photo_review_barcode_owner(conn, new_barcode):
+                        raise NextApiError("This barcode already belongs to a release. Review the existing edition.", 409)
+                    if photo_review_mode == "new" and photo_review_editions(
+                        conn, actor, {**draft, **reviewed}, media_type=payload.get("media_type"),
+                        tmdb_id=identity_tmdb, imdb_id=identity_imdb,
+                    ):
+                        raise NextApiError("An existing edition was found. Review the edition choice again.", 409)
+                    review_columns = set(PHOTO_REVIEW_FIELDS.values()) | set(PHOTO_REVIEW_TECHNICAL.values())
+                    review_keys = review_columns | PHOTO_REVIEW_FIELDS.keys() | PHOTO_REVIEW_TECHNICAL.keys() | {"discs"}
+                    payload = {
+                        **{key: value for key, value in payload.items() if key not in review_keys},
+                        **{key: value for key, value in reviewed.items() if value is not None and value != ""},
+                    }
+                    # Do not let the source proposal reapply physical or
+                    # corrected fields after the reviewed upsert.
+                    proposal = {
+                        **proposal,
+                        "movieUpdates": {
+                            key: value for key, value in movie_updates.items()
+                            if key not in review_columns | PHOTO_REVIEW_FIELDS.keys()
+                        },
+                        "technicalUpdates": {},
+                        "discs": None,
+                        "provenance": [
+                            item for item in (proposal.get("provenance") or [])
+                            if isinstance(item, dict) and item.get("field") not in review_columns
+                        ],
+                    }
+                    import_title = reviewed["title"]
+
                 mutation_id = f"import-movie-{uuid.uuid4()}"
+                # A reviewed new edition must never adopt an existing row,
+                # even if a concurrent import claims the barcode first.
+                new_identity = {"entityId": str(uuid.uuid4())} if photo_review_mode else {}
                 upsert = apply_movie_upsert(
                     conn,
                     client_id="next-import-center",
                     idem_key=f"next-import-center:{mutation_id}",
+                    infer_disc_count=not photo_review_mode,
                     mutation={
                         "clientMutationId": mutation_id,
                         "entityType": "movie",
                         "operation": "upsert",
+                        **new_identity,
                         "payload": payload,
                     },
                 )
                 movie_id = upsert["entityId"]
                 applied = apply_metadata_proposal(conn, movie_id, proposal, actor=actor)
                 detail = movie_detail_entity(conn, movie_id)
-                metadata_refresh_job = queue_movie_metadata_refresh_job(
+                metadata_refresh_job = None if photo_review_mode else queue_movie_metadata_refresh_job(
                     conn,
                     movie_id,
                     actor=actor,
@@ -39287,7 +39651,7 @@ def register_routes(flask_app: Flask) -> None:
                 # preference, and queued so a MovieVault outage cannot reach
                 # this request.
                 release_contribution_job = None
-                if release_contribution_enabled(conn, actor.get("id") if actor else None):
+                if not photo_review_mode and release_contribution_enabled(conn, actor.get("id") if actor else None):
                     contribution_payload = release_technical_contribution_payload(
                         release_candidate
                         or (

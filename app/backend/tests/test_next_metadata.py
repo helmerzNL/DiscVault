@@ -1466,6 +1466,22 @@ class NextMetadataPolicyTests(unittest.TestCase):
 
         self.assertEqual([item["entrypoint"] for item in plan], ["search_title", "box_set_candidates"])
 
+    def test_photo_preview_preserves_disc_breakdown_only_for_barcode_results(self):
+        plugin = {"capabilities": ["search_barcode", "search_title"]}
+        payload = {"title": "Alien", "barcode": "5051892000000", "previewMode": True}
+        ordinary, = movievault_identification_plan(plugin, query_from_payload(payload))
+        photo, = movievault_identification_plan(plugin, query_from_payload({**payload, "photoReview": True}))
+        self.assertEqual(ordinary["entrypoint"], "search_title")
+        self.assertEqual(photo["entrypoint"], "search_barcode")
+        self.assertEqual(photo["payload"]["title"], "Alien")
+
+        discs = [{"discType": "bluray", "audioTracks": [{"languageCode": "fr"}]}]
+        result = {"status": "hit", "releaseId": "release-1", "movie": {"title": "Alien"}, "discs": discs}
+        pressing = metadata_source_policy_result(canonicalize_plugin_result("movievault_v2", "search_barcode", result))
+        title_match = metadata_source_policy_result(canonicalize_plugin_result("movievault_v2", "search_title", result))
+        self.assertEqual(pressing["catalogDiscs"], discs)
+        self.assertNotIn("catalogDiscs", title_match)
+
     def test_movievault_identification_plan_uses_known_v3_movie_id_directly(self):
         query = query_from_payload({"title": "Alien", "movieVaultId": "mv_alien"})
         plan = movievault_identification_plan(
