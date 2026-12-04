@@ -1,8 +1,11 @@
 import base64
 import io
 import json
+import shutil
+import subprocess
 import unittest
 from contextlib import nullcontext
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from flask import Flask
@@ -18,6 +21,11 @@ except ModuleNotFoundError as exc:
 
 ADMIN = "/api/next/admin/photo-recognition"
 RECOGNITION = "/api/next/photo-recognition"
+NODE = shutil.which("node")
+
+
+def vision_reply(text):
+    return {"choices": [{"message": {"content": text}}]}
 
 
 def image_bytes(width=20, height=10):
@@ -72,8 +80,8 @@ class ProviderTests(unittest.TestCase):
                 reply = send.return_value.__enter__.return_value
                 reply.status_code = 200
                 reply.iter_content.return_value = [json.dumps(payload).encode()]
-                match = photo._recognize({"provider": provider, "model": "model"}, "test-key", "custom instructions", "base64")
-                self.assertEqual(match, {"title": "Arrival", "year": 2016})
+                result = photo._recognize({"provider": provider, "model": "model"}, "test-key", "custom instructions", "base64")
+                self.assertEqual(result, {"match": {"title": "Arrival", "year": 2016}})
                 args, kwargs = send.call_args
                 self.assertEqual(args, (endpoint,))
                 self.assertIn("test-key", kwargs["headers"][key_header])
@@ -82,19 +90,169 @@ class ProviderTests(unittest.TestCase):
                 body = kwargs["json"]
                 if provider in ("openrouter", "openai"):
                     self.assertEqual(body["messages"][1]["content"][1]["image_url"]["url"], "data:image/jpeg;base64,base64")
+                    system = body["messages"][0]["content"]
                 elif provider == "anthropic":
                     self.assertEqual(body["messages"][0]["content"][1]["source"]["data"], "base64")
+                    system = body["system"]
                 else:
                     self.assertEqual(body["contents"][0]["parts"][1]["inlineData"]["data"], "base64")
+                    system = body["systemInstruction"]["parts"][0]["text"]
+                self.assertEqual(system, photo.RESULT_INSTRUCTIONS)
+                self.assertIn('"boxSet":null', system)
 
     def test_unidentified_and_malformed_results_are_distinct(self):
-        def chat(text):
-            return {"choices": [{"message": {"content": text}}]}
-
-        self.assertIsNone(photo._parse_result("openai", chat('```json\n{"title":null,"year":null}\n```')))
+        self.assertEqual(
+            photo._parse_result("openai", vision_reply('```json\n{"title":null,"year":null}\n```')),
+            {"match": None},
+        )
         for text in ('{"title":"Arrival","year":true}', '{"title":"Arrival\\u0000","year":null}', '{"title":"Arrival"}'):
             with self.subTest(text=text), self.assertRaises(ValueError):
-                photo._parse_result("openai", chat(text))
+                photo._parse_result("openai", vision_reply(text))
+
+    def parse_evidence(self, **fields):
+        return photo._parse_result("openai", vision_reply(json.dumps({"title": None, "year": None, **fields})))
+
+    def test_barcode_preserves_visible_digits_and_checks_the_checksum(self):
+        for raw, digits in (("4 006381 333931", "4006381333931"), ("0 36000 29145 2", "036000291452")):
+            with self.subTest(raw=raw):
+                self.assertEqual(self.parse_evidence(barcode=raw)["evidence"]["barcode"], digits)
+        for invalid in ("4006381333930", "Catalog 036000291452", "03600029145²", 4006381333931):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(self.parse_evidence(barcode=invalid), {"match": None})
+
+    def test_same_film_in_two_formats_and_bonus_disc_is_not_a_box_set(self):
+        result = self.parse_evidence(
+            title="Arrival", year=2016,
+            boxSet={"members": [{"title": "Arrival"}, {"title": " arrival "}]},
+            discs=[
+                {"number": 1, "format": "uhd", "kind": "main", "contents": ["Arrival"]},
+                {"number": 2, "format": "blu-ray", "kind": "main", "contents": ["Arrival"]},
+                {"number": 3, "format": "dvd", "kind": "bonus", "contents": ["Interviews"]},
+            ],
+        )
+        self.assertEqual(result["match"], {"title": "Arrival", "year": 2016})
+        self.assertIsNone(result["evidence"]["boxSet"])
+        self.assertEqual(
+            [(disc["number"], disc["format"], disc["kind"]) for disc in result["evidence"]["discs"]],
+            [(1, "uhd", "main"), (2, "blu-ray", "main"), (3, "dvd", "bonus")],
+        )
+
+    def test_box_set_keeps_distinct_members_and_explicit_disc_contents(self):
+        members = [{"title": "Arrival", "year": 2016}, {"title": "Contact", "year": None}]
+        disc = {"number": None, "format": "dvd", "kind": "multiple-films", "contents": ["Arrival", "Contact"]}
+        box_set = {"title": "First Contact Collection", "filmCount": 3, "members": members}
+        result = self.parse_evidence(title="Arrival", year=2016, boxSet=box_set, discs=[disc])
+        self.assertEqual(result, {"match": None, "evidence": {"barcode": None, "boxSet": box_set, "discs": [disc]}})
+        count_only = {"title": None, "filmCount": 3, "members": []}
+        self.assertEqual(self.parse_evidence(boxSet=count_only)["evidence"]["boxSet"], count_only)
+
+    def test_unreadable_or_unsupported_details_do_not_produce_evidence(self):
+        self.assertEqual(
+            self.parse_evidence(
+                title="Arrival", year=2016,
+                boxSet={"title": "Arrival", "filmCount": 1, "members": []},
+                discs=[{}, {"number": True, "format": "VHS", "kind": "unknown", "contents": [" ", "\x00"]}],
+            ),
+            {"match": {"title": "Arrival", "year": 2016}},
+        )
+
+
+@unittest.skipUnless(NODE, "node is not available")
+class PhotoRecognitionUiTests(unittest.TestCase):
+    def test_camera_and_file_share_a_preview_only_handoff(self):
+        source = (Path(__file__).parent.parent / "next_views_ui.py").read_text(encoding="utf-8")
+
+        def segment(start, end):
+            begin = source.index(start)
+            return source[begin:source.index(end, begin)].replace(r"\\", "\\")
+
+        script = "\n".join(
+            segment(start, end) for start, end in (
+                ("const photoAiProviders", "let photoAiSettings"),
+                ("function photoAiMessage", "function photoAiOptions"),
+                ("function validateImportBarcode", "function parseImportBatchBarcodes"),
+                ("function createImportBarcodeDetector", "async function tryNativeImportBarcodeScanner"),
+                ("function importBoxSetProposalKey", "function boxSetProposalProviderText"),
+                ("function barcodeBoxSetProposals", "function selectedBoxSetProposal"),
+                ("async function previewBarcodeImport", "async function addLookupMovie"),
+            )
+        )
+        script += "\n" + segment("function wirePhotoAi", 'photoAiNode("ModelSelect")?.addEventListener') + "}\n"
+        harness = r"""
+const assert = require("node:assert/strict");
+const nodes = new Map(), requests = [], importCenter = {};
+const document = {getElementById(id) {
+  if (!nodes.has(id)) nodes.set(id, {
+    value: "", handlers: {}, classList: {toggle() {}}, reset() {},
+    addEventListener(event, callback) { this.handlers[event] = callback; }
+  });
+  return nodes.get(id);
+}};
+const tNext = (_, text) => text, formatNumber = String;
+const escapeHtml = (text) => String(text).replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const setImportMethodTab = (name) => {
+  assert.equal(name, "single");
+  resetPhotoAiImport();
+};
+const noop = () => {};
+const setImportCenterMessage = noop, resetReleaseFallback = noop,
+  setImportLookupActionMessage = noop, setImportLookupPreviewMessage = noop, renderBarcodeLookup = noop;
+const hasAnyPermission = () => true, APP_PERMISSION_GROUPS = {mediaAdd: []}, barcodeLookupHasMatch = () => true;
+const sortBoxSetProposals = (proposals) => proposals;
+const match = {title: "Arrival", year: 2016};
+const evidence = {barcode: "4006381333931", boxSet: null,
+  discs: [{number: 2, format: "blu-ray", kind: "bonus", contents: ["<Interviews>"]}]};
+let decoded = [];
+class BarcodeDetector { async detect() { return decoded.map(rawValue => ({rawValue})); } }
+async function authApiJson(url, options) {
+  requests.push([url, options]);
+  if (url === photoAiUrl) return {match, evidence};
+  assert.equal(url, "/api/next/metadata/lookup");
+  return {metadata: {results: []}};
+}
+async function run() {
+  wirePhotoAi();
+  for (const [kind, action, codes, barcode] of [
+    ["Camera", "BarcodeSearch", ["036000291452"], "036000291452"],
+    ["File", "Search", ["036000291453"], ""],
+    ["File", "BarcodeSearch", [], "4006381333931"]
+  ]) {
+    const file = {size: 55, name: "case.jpg"};
+    photoAiImport.provider = "openai";
+    decoded = codes;
+    requests.length = 0;
+    photoAiNode(kind).handlers.change({target: {files: [file]}});
+    await photoAiNode("Form").handlers.submit({preventDefault: noop});
+    assert.deepEqual(requests.map(([url]) => url), [photoAiUrl]);
+    assert.equal(requests[0][1].body, file);
+    assert.match(photoAiNode("Evidence").innerHTML, /Disc 2.*Blu-ray.*Bonus material.*&lt;Interviews&gt;/);
+    assert.equal(photoAiNode("Evidence").innerHTML.includes("check the digits"), kind === "File");
+    photoAiNode(action).handlers.click();
+    await Promise.resolve();
+    const lookup = JSON.parse(requests[1][1].body);
+    assert.equal(lookup.barcode, barcode);
+    assert.equal(lookup.title, match.title);
+    assert.equal(lookup.year, "2016");
+    assert.equal(lookup.previewMode, true);
+    assert.equal(lookup.detectBoxSets, true);
+    assert.equal(photoLookupEvidence.get(importCenter.barcodeLookup).discs.length, 1);
+    assert.equal(requests.length, 2);
+  }
+  requests.length = 0;
+  photoAiImport.evidence = {boxSet: {title: null, members: [{title: "Arrival"}, {title: "Contact"}]}};
+  photoAiNode("Search").handlers.click();
+  assert.equal(requests.length, 0);
+  assert.deepEqual(barcodeBoxSetProposals().map(({title, members, source}) =>
+    [title, members.map((member) => member.title), source]),
+    [[null, ["Arrival", "Contact"], "photo_recognition"]]);
+  assert.deepEqual(barcodeBoxSetProposals({includePhoto: false}), []);
+}
+run().catch((error) => { console.error(error); process.exitCode = 1; });
+"""
+        outcome = subprocess.run(
+            [NODE], input=script + harness, encoding="utf-8", capture_output=True, timeout=15, check=False,
+        )
+        self.assertEqual(outcome.returncode, 0, outcome.stderr)
 
 
 class PhotoRecognitionRoutesTests(unittest.TestCase):
@@ -155,7 +313,7 @@ class PhotoRecognitionRoutesTests(unittest.TestCase):
         self.assertNotIn("Second prompt", json.dumps(self.values))
         self.assertNotIn("test-key", json.dumps(self.client.get(ADMIN).json))
         self.assertEqual(self.client.get(RECOGNITION).json, {"provider": "openai"})
-        with patch.object(photo, "_recognize", return_value=None) as recognize:
+        with patch.object(photo, "_recognize", return_value={"match": None}) as recognize:
             self.assertEqual(self.send_photo().json, {"match": None})
             profile, key, prompt, _ = recognize.call_args.args
             self.assertEqual((profile["model"], key, prompt), ("vision-two", "second-test-key", "two"))
@@ -166,9 +324,32 @@ class PhotoRecognitionRoutesTests(unittest.TestCase):
         self.assertEqual(edited.status_code, 200)
         self.assertEqual(self.client.put(ADMIN, json=settings).status_code, 409)
         with patch.object(photo.time, "time", return_value=self.values[photo.RATE_KEY] + 4):
-            with patch.object(photo, "_recognize", return_value={"title": "Arrival", "year": 2016}) as recognize:
+            with patch.object(photo, "_recognize", return_value={"match": {"title": "Arrival", "year": 2016}}) as recognize:
                 self.assertEqual(self.send_photo().json, {"match": {"title": "Arrival", "year": 2016}})
                 self.assertEqual(recognize.call_args.args[1:3], ("test-key", photo.DEFAULT_PROMPT))
+
+    def test_recognition_returns_release_evidence_without_catalog_writes(self):
+        self.save_config()
+        cursor = self.conn.cursor.return_value.__enter__()
+        cursor.reset_mock()
+        photo._set_setting.reset_mock()
+        with patch.object(photo.requests, "post") as send:
+            reply = send.return_value.__enter__.return_value
+            reply.status_code = 200
+            reply.iter_content.return_value = [json.dumps(vision_reply(json.dumps({
+                "title": None, "year": None, "barcode": "4006381333931",
+                "boxSet": {"title": "Film Collection", "filmCount": 2, "members": []},
+                "discs": [{"kind": "bonus", "contents": ["Interviews"]}],
+            }))).encode()]
+            response = self.send_photo()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Cache-Control"], "private, no-store")
+        self.assertIsNone(response.json["match"])
+        self.assertEqual(response.json["evidence"]["barcode"], "4006381333931")
+        self.assertEqual(response.json["evidence"]["discs"][0]["contents"], ["Interviews"])
+        self.assertEqual([call.args[1][0] for call in cursor.execute.call_args_list], [photo.SETTINGS_KEY, photo.RATE_KEY])
+        photo._set_setting.assert_called_once()
+        self.assertEqual(photo._set_setting.call_args.args[1], photo.RATE_KEY)
 
     def test_requirements_fail_before_sending_photo_to_provider(self):
         with patch.object(photo, "_recognize") as recognize:
