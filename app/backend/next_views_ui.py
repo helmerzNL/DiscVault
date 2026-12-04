@@ -16600,7 +16600,11 @@ def ui_preview_html(
                   <p id="photoAiDisclosure"></p>
                 </form>
                 <div class="login-message" id="photoAiMessage" role="status"></div>
-                <button type="button" class="secondary-button hidden" id="photoAiSearch" data-next-i18n="photoAi.search">Search for this title</button>
+                <div id="photoAiEvidence" aria-live="polite"></div>
+                <div class="button-row compact">
+                  <button type="button" class="secondary-button hidden" id="photoAiBarcodeSearch"></button>
+                  <button type="button" class="secondary-button hidden" id="photoAiSearch"></button>
+                </div>
               </section>
             </div>
             <div class="import-method-panel hidden" id="importMethodPanelSingle" role="tabpanel" aria-labelledby="importMethodTabSingle" aria-hidden="true" data-import-method-panel="single">
@@ -27640,6 +27644,19 @@ def ui_preview_html(
     }
     async function logoutApp() {
       resetPhotoAiImport();
+      importLookupPreviewGeneration += 1;
+      if (photoLookupStarted || photoLookupEvidence.has(importCenter.barcodeLookup)) {
+        photoLookupStarted = false;
+        importCenter.barcodeLookup = null;
+        importCenter.selectedBoxSetProposalKey = "";
+        importCenter.selectedBoxSetProposalSnapshot = null;
+        importCenter.boxSetMemberEdits = {};
+        for (const id of ["importBarcodeInput", "importTitleInput", "importYearInput"]) {
+          document.getElementById(id).value = "";
+        }
+        resetReleaseFallback();
+        renderBarcodeLookup();
+      }
       if (photoAiNode("Key")) photoAiNode("Key").value = "";
       localStorage.removeItem("dv_next_token");
       await fetch("/api/next/auth/logout", {method: "POST", headers: authHeaders()}).catch(() => {});
@@ -38316,7 +38333,10 @@ def ui_preview_html(
     const photoAiNode = (id) => document.getElementById(`photoAi${id}`);
     const photoAiAdminUrl = "/api/next/admin/photo-recognition";
     const photoAiUrl = "/api/next/photo-recognition";
-    const photoAiImport = {generation: 0, provider: "", file: null, match: null, busy: false};
+    const photoAiImport = {generation: 0, provider: "", file: null, match: null, evidence: null, busy: false};
+    const photoLookupEvidence = new WeakMap();
+    let importLookupPreviewGeneration = 0;
+    let photoLookupStarted = false;
     let photoAiSettings = null;
     let photoAiAdminBusy = false;
 
@@ -38341,8 +38361,36 @@ def ui_preview_html(
             : tNext("photoAi.failed", "Photo recognition settings or service are unavailable.");
       }
     }
+    function photoFilmLabel({title, year}) {
+      return `${title}${year ? ` (${year})` : ""}`;
+    }
+    function photoEvidenceHtml(evidence) {
+      if (!evidence) return "";
+      const {barcode, barcodeDecoded, boxSet, discs = []} = evidence;
+      const discKinds = {
+        main: tNext("movieDiscRole.feature", "Feature"),
+        "multiple-films": tNext("photoAi.multipleFilms", "Multiple films"),
+        bonus: tNext("movieDiscRole.bonus", "Bonus material")
+      };
+      const discFormats = {uhd: "4K Ultra HD", "blu-ray": "Blu-ray", dvd: "DVD"};
+      const discItems = discs.map(({number, format, kind, contents}) => {
+        const label = [
+          number && tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", formatNumber(number)),
+          discFormats[format], discKinds[kind]
+        ].filter(Boolean).join(" · ");
+        return `<li>${escapeHtml([label, ...contents].filter(Boolean).join(" — "))}</li>`;
+      }).join("");
+      return `
+        ${barcode ? `<p>${escapeHtml(barcodeDecoded
+          ? tNext("importCenter.manualBarcode", "Barcode")
+          : tNext("photoAi.checkBarcode", "Suggested barcode — check the digits"))}: <bdi>${escapeHtml(barcode)}</bdi></p>` : ""}
+        ${boxSet ? `<p><strong>${escapeHtml(tNext("photoAi.possibleBoxSet", "Possible box-set"))}</strong>${boxSet.title ? `: ${escapeHtml(boxSet.title)}` : ""}${boxSet.filmCount ? ` (${escapeHtml(tNext("photoAi.filmCount", "Printed film count: {count}").replace("{count}", formatNumber(boxSet.filmCount)))})` : ""}</p>
+        ${boxSet.members.length ? `<ul>${boxSet.members.map((member) => `<li>${escapeHtml(photoFilmLabel(member))}</li>`).join("")}</ul>` : ""}` : ""}
+        ${discItems ? `<p><strong>${escapeHtml(tNext("photoAi.discContents", "Printed disc details"))}</strong></p><ul>${discItems}</ul>` : ""}
+      `;
+    }
     function renderPhotoAiImport() {
-      const {provider, file, match, busy} = photoAiImport;
+      const {provider, file, match, evidence, busy} = photoAiImport;
       photoAiNode("Submit").disabled = !provider || !file || busy;
       photoAiNode("CameraButton").disabled = !provider || busy;
       photoAiNode("FileButton").disabled = !provider || busy;
@@ -38350,11 +38398,18 @@ def ui_preview_html(
       photoAiNode("Disclosure").textContent = provider
         ? tNext("photoAi.disclosure", "Recognize sends this photo to {provider}.").replace("{provider}", photoAiProviders[provider])
         : "";
-      photoAiNode("Search").classList.toggle("hidden", !match);
+      photoAiNode("Evidence").innerHTML = photoEvidenceHtml(evidence);
+      const boxSet = evidence?.boxSet;
+      photoAiNode("Search").classList.toggle("hidden", !match && !boxSet?.title && !(boxSet?.members.length >= 2));
+      photoAiNode("Search").textContent = boxSet
+        ? tNext("importCenter.boxSetReview", "Box-set member review")
+        : tNext("photoAi.search", "Search for this title");
+      photoAiNode("BarcodeSearch").classList.toggle("hidden", !evidence?.barcode);
+      photoAiNode("BarcodeSearch").textContent = tNext("photoAi.searchBarcode", "Search this barcode");
     }
     function resetPhotoAiImport() {
       if (!photoAiNode("Form")) return;
-      Object.assign(photoAiImport, {generation: photoAiImport.generation + 1, provider: "", file: null, match: null, busy: false});
+      Object.assign(photoAiImport, {generation: photoAiImport.generation + 1, provider: "", file: null, match: null, evidence: null, busy: false});
       photoAiNode("Form").reset();
       photoAiMessage("Message", "");
       renderPhotoAiImport();
@@ -38378,11 +38433,36 @@ def ui_preview_html(
         if (generation === photoAiImport.generation) photoAiMessage("Message", photoAiError(error), "bad");
       }
     }
+    async function decodePhotoBarcode(file) {
+      if (typeof BarcodeDetector === "undefined") return null;
+      let timeout;
+      try {
+        const hits = await Promise.race([
+          createImportBarcodeDetector().detect(file),
+          new Promise((resolve) => { timeout = setTimeout(() => resolve([]), 2000); })
+        ]);
+        const codes = [...new Set(hits.map(({rawValue}) => rawValue)
+          .filter((code) => /^[0-9]{12,13}$/.test(code) && validateImportBarcode(code)))];
+        // Some readers report UPC-A both with and without its EAN padding.
+        const first = codes[0];
+        if (!first) return null;
+        const comparable = (code) => code.padStart(13, "0");
+        return codes.every((code) => comparable(code) === comparable(first))
+          ? {value: codes.find((code) => code.length === 12) || first}
+          : {value: null};
+      } catch (error) {
+        console.debug("Local photo barcode decoding unavailable", error.name);
+        return null;
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
     async function submitPhotoAi(event) {
       event.preventDefault();
       const {generation, provider, file, busy} = photoAiImport;
       if (!provider || !file || busy) return;
       photoAiImport.match = null;
+      photoAiImport.evidence = null;
       if (file.size > 5 * 1024 * 1024) {
         renderPhotoAiImport();
         photoAiMessage("Message", tNext("photoAi.tooLarge", "The upload is too large."), "bad");
@@ -38392,16 +38472,22 @@ def ui_preview_html(
       renderPhotoAiImport();
       photoAiMessage("Message", tNext("common.loading", "Loading"));
       try {
-        const {match} = await authApiJson(photoAiUrl, {
+        const {match, evidence} = await authApiJson(photoAiUrl, {
           method: "POST", timeoutMs: 45000, body: file,
           headers: {"Content-Type": "application/octet-stream", "X-DiscVault-AI-Provider": provider}
         });
         if (generation !== photoAiImport.generation) return;
+        const decoded = await decodePhotoBarcode(file);
+        if (generation !== photoAiImport.generation) return;
         photoAiImport.file = null;
         photoAiImport.match = match;
+        const barcode = decoded ? decoded.value : evidence?.barcode;
+        if (barcode || evidence?.boxSet || evidence?.discs?.length) {
+          photoAiImport.evidence = {...evidence, barcode, barcodeDecoded: Boolean(decoded?.value)};
+        }
         photoAiMessage("Message", match
-          ? `${match.title}${match.year ? ` (${match.year})` : ""}`
-          : tNext("photoAi.noMatch", "No film identified. Try another photo or search manually."));
+          ? photoFilmLabel(match)
+          : photoAiImport.evidence ? "" : tNext("photoAi.noMatch", "No film identified. Try another photo or search manually."));
       } catch (error) {
         if (generation !== photoAiImport.generation) return;
         if (error.payload?.errorCode === "photo_ai_provider_changed") {
@@ -38416,17 +38502,22 @@ def ui_preview_html(
         }
       }
     }
-    function searchPhotoAiMatch() {
-      const match = photoAiImport.match;
-      if (!match) return;
+    function searchPhotoAiMatch(useBarcode = false) {
+      const {match, evidence} = photoAiImport;
+      const barcode = useBarcode ? evidence?.barcode : "";
+      const boxSet = evidence?.boxSet;
+      const title = match?.title || boxSet?.title || "";
+      if (!barcode && !title && !(boxSet?.members.length >= 2)) return;
       setImportMethodTab("single");
-      document.getElementById("importTitleInput").value = match.title;
-      document.getElementById("importYearInput").value = match.year || "";
-      ["importBarcodeInput", "importFormatInput", "importTmdbIdInput", "importImdbIdInput"].forEach((id) => {
+      document.getElementById("importBarcodeInput").value = barcode || "";
+      document.getElementById("importTitleInput").value = title;
+      document.getElementById("importYearInput").value = match?.year || "";
+      ["importFormatInput", "importTmdbIdInput", "importImdbIdInput"].forEach((id) => {
         const field = document.getElementById(id);
         if (field) field.value = "";
       });
-      document.getElementById("importBarcodeForm").requestSubmit();
+      importCenter.activeBatchBarcode = "";
+      previewBarcodeImport(null, evidence);
     }
     function photoAiOptions(id, options, value) {
       const select = photoAiNode(id);
@@ -38509,14 +38600,15 @@ def ui_preview_html(
     }
     function wirePhotoAi() {
       photoAiNode("Form")?.addEventListener("submit", submitPhotoAi);
-      photoAiNode("Search")?.addEventListener("click", searchPhotoAiMatch);
+      photoAiNode("Search")?.addEventListener("click", () => searchPhotoAiMatch());
+      photoAiNode("BarcodeSearch")?.addEventListener("click", () => searchPhotoAiMatch(true));
       for (const kind of ["Camera", "File"]) {
         photoAiNode(`${kind}Button`)?.addEventListener("click", () => photoAiNode(kind).click());
         photoAiNode(kind)?.addEventListener("change", (event) => {
           const file = event.target.files[0];
           event.target.value = "";
           if (!file) return;
-          Object.assign(photoAiImport, {file, match: null});
+          Object.assign(photoAiImport, {file, match: null, evidence: null});
           photoAiMessage("Message", "");
           renderPhotoAiImport();
         });
@@ -40880,11 +40972,14 @@ def ui_preview_html(
       setImportLookupPreviewMessage("", "");
       renderBarcodeLookup();
     }
+    function createImportBarcodeDetector() {
+      return new BarcodeDetector({formats: ["ean_13", "upc_a"]});
+    }
     async function tryNativeImportBarcodeScanner(viewport) {
       if (typeof BarcodeDetector === "undefined") return "fallback";
       let detector;
       try {
-        detector = new BarcodeDetector({formats: ["ean_13", "upc_a"]});
+        detector = createImportBarcodeDetector();
       } catch {
         return "fallback";
       }
@@ -41386,7 +41481,8 @@ def ui_preview_html(
       return proposal?.detectedWithoutMembers === true
         || proposal?.detected_without_members === true
         || confidence === "candidate"
-        || memberSource === "metadata_candidates";
+        || memberSource === "metadata_candidates"
+        || memberSource === "photo_recognition";
     }
     function boxSetProposalRank(proposal) {
       const provider = boxSetProposalProviderText(proposal);
@@ -41412,7 +41508,7 @@ def ui_preview_html(
         })
         .map((item) => item.proposal);
     }
-    function barcodeBoxSetProposals() {
+    function barcodeBoxSetProposals({includePhoto = true} = {}) {
       const metadata = (importCenter.barcodeLookup || {}).metadata || importCenter.barcodeLookup || {};
       const proposals = [];
       const seen = new Set();
@@ -41453,6 +41549,17 @@ def ui_preview_html(
           proposals.push({...normalized, proposalKey: key});
         });
       });
+      const boxSet = includePhoto && photoLookupEvidence.get(importCenter.barcodeLookup)?.boxSet;
+      if (boxSet) {
+        const proposal = {
+          title: boxSet.title,
+          members: boxSet.members,
+          source: "photo_recognition",
+          memberSource: "photo_recognition",
+          detectedWithoutMembers: boxSet.members.length < 2
+        };
+        proposals.push({...proposal, proposalKey: importBoxSetProposalKey(proposal)});
+      }
       return sortBoxSetProposals(proposals);
     }
     function selectedBoxSetProposal() {
@@ -41692,6 +41799,7 @@ def ui_preview_html(
       }
       const metadata = payload.metadata || payload;
       const results = metadata.results || metadata.sources || metadata.matches || [];
+      const photoDetails = photoEvidenceHtml(photoLookupEvidence.get(payload));
       const tmdbEnrichment = metadata?.enrichment?.tmdb || {};
       const tmdbNeedsConfiguration = tmdbEnrichment.configured === false
         && tmdbEnrichment.state === "needs_configuration";
@@ -41980,7 +42088,10 @@ def ui_preview_html(
       const boxSetCard = boxSetProposals.length ? boxSetProposals.map((proposal) => {
         const members = boxSetProposalMembers(proposal);
         const providerId = proposal.provider || proposal.source || proposal.member_source || "";
-        const provider = pluginDisplayName(providerId, providerId);
+        const fromPhoto = proposal.memberSource === "photo_recognition";
+        const provider = fromPhoto
+          ? tNext("photoAi.tab", "Photo recognition")
+          : pluginDisplayName(providerId, providerId);
         const memberCount = Array.isArray(members) ? members.length : 0;
         const proposalKey = proposal.proposalKey || "";
         const selected = proposalKey && proposalKey === importCenter.selectedBoxSetProposalKey;
@@ -41988,7 +42099,9 @@ def ui_preview_html(
         const selectable = memberCount >= 2;
         const firstMemberWithImage = members.find((member) => usableImage(member?.posterUrl || member?.poster_url || member?.poster || member?.coverUrl || member?.cover_url || member?.backdropUrl || member?.backdrop_url));
         const firstMemberWithTitle = members.find((member) => String(member?.title || member?.name || "").trim());
-        const displayTitle = proposal.title || proposal.name || document.getElementById("importTitleInput")?.value || firstMemberWithTitle?.title || firstMemberWithTitle?.name || tNext("importCenter.boxSetDetected", "Box-set detected");
+        const displayTitle = proposal.title || proposal.name || document.getElementById("importTitleInput")?.value || (fromPhoto
+          ? tNext("importCenter.boxSetUntitled", "Untitled box-set")
+          : firstMemberWithTitle?.title || firstMemberWithTitle?.name || tNext("importCenter.boxSetDetected", "Box-set detected"));
         const displayImage = imageFrom(
           proposal.posterUrl,
           proposal.poster_url,
@@ -42011,7 +42124,7 @@ def ui_preview_html(
             ${artHtml(displayImage, displayTitle)}
             <div class="import-result-body">
               <div class="import-result-kicker">
-                <span class="tag good">${escapeHtml(tNext("importCenter.boxSetDetected", "Box-set detected"))}</span>
+                <span class="tag ${fromPhoto ? "warn" : "good"}">${escapeHtml(fromPhoto ? tNext("photoAi.possibleBoxSet", "Possible box-set") : tNext("importCenter.boxSetDetected", "Box-set detected"))}</span>
                 ${provider ? `<span class="tag">${escapeHtml(provider)}</span>` : ""}
                 <span class="tag">${escapeHtml(tNext("importCenter.members", "members"))}: ${escapeHtml(String(memberCount || proposal.member_count || 0))}</span>
                 ${candidateOnly ? `<span class="tag warn">${escapeHtml(tNext("importCenter.candidate", "candidate"))}</span>` : ""}
@@ -42103,13 +42216,13 @@ def ui_preview_html(
       `;
       if (!Array.isArray(results) || !results.length) {
         if (proposalCard || boxSetCard) {
-          list.innerHTML = directResultCard + tmdbGuidance + unreviewedSourceNotice + boxSetCard + proposalCard + lookupActionFooter;
+          list.innerHTML = directResultCard + photoDetails + tmdbGuidance + unreviewedSourceNotice + boxSetCard + proposalCard + lookupActionFooter;
         } else {
-          list.innerHTML = directResultCard + tmdbGuidance + `<div class="preview-empty">${escapeHtml(tNext("importCenter.noBarcodeResults", "No barcode candidates found."))}</div>` + lookupActionFooter;
+          list.innerHTML = directResultCard + photoDetails + tmdbGuidance + `<div class="preview-empty">${escapeHtml(tNext("importCenter.noBarcodeResults", "No barcode candidates found."))}</div>` + lookupActionFooter;
         }
         return;
       }
-      list.innerHTML = directResultCard + tmdbGuidance + unreviewedSourceNotice + boxSetCard + proposalCard + sourceGrid + lookupActionFooter;
+      list.innerHTML = directResultCard + photoDetails + tmdbGuidance + unreviewedSourceNotice + boxSetCard + proposalCard + sourceGrid + lookupActionFooter;
     }
     function renderImportCenter() {
       renderImportTabs();
@@ -42256,7 +42369,7 @@ def ui_preview_html(
       const movieUpdates = proposal.movieUpdates || {};
       if (movieUpdates.title || movieUpdates.original_title) return true;
       if (lookupMovieCandidates().length) return true;
-      if (barcodeBoxSetProposals().length) return true;
+      if (barcodeBoxSetProposals({includePhoto: false}).length) return true;
       return false;
     }
     // ---- MovieVault v2 release-details fallback ------------------------------
@@ -42763,7 +42876,7 @@ def ui_preview_html(
         format: String(document.getElementById("importFormatInput")?.value || "").trim()
       });
     }
-    async function previewBarcodeImport(event) {
+    async function previewBarcodeImport(event, photoEvidence = null) {
       event?.preventDefault();
       if (event) importCenter.activeBatchBarcode = "";
       if (!hasAnyPermission(APP_PERMISSION_GROUPS.mediaAdd)) return;
@@ -42775,11 +42888,14 @@ def ui_preview_html(
       const format = String(document.getElementById("importFormatInput")?.value || "").trim();
       const tmdbId = String(document.getElementById("importTmdbIdInput")?.value || "").trim();
       const imdbId = String(document.getElementById("importImdbIdInput")?.value || "").trim();
-      if (!barcode && !title && !tmdbId && !imdbId) {
+      const hasSearchTerms = Boolean(barcode || title || tmdbId || imdbId);
+      if (!hasSearchTerms && !photoEvidence?.boxSet) {
         setImportCenterMessage(tNext("importCenter.searchOrBarcodeRequired", "Enter a barcode, title, TMDB ID or IMDB ID."), "bad");
         setImportLookupPreviewMessage(tNext("importCenter.searchOrBarcodeRequired", "Enter a barcode, title, TMDB ID or IMDB ID."), "bad");
         return;
       }
+      const generation = ++importLookupPreviewGeneration;
+      photoLookupStarted = Boolean(photoEvidence);
       setImportCenterMessage(tNext("importCenter.previewingLookup", "Searching metadata..."));
       // A new search starts the flow over, so the previous scan's editions go.
       resetReleaseFallback();
@@ -42792,12 +42908,14 @@ def ui_preview_html(
       setImportLookupActionMessage("", "");
       setImportLookupPreviewMessage(tNext("importCenter.previewingLookup", "Searching metadata..."));
       try {
-        const payload = await authApiJson("/api/next/metadata/lookup", {
+        const payload = hasSearchTerms ? await authApiJson("/api/next/metadata/lookup", {
           method: "POST",
           headers: {"Content-Type": "application/json"},
           timeoutMs: 30000,
           body: JSON.stringify({barcode, title, year, format, tmdbId, imdbId, detectBoxSets: true, previewMode: true})
-        });
+        }) : {};
+        if (generation !== importLookupPreviewGeneration) return null;
+        if (photoEvidence) photoLookupEvidence.set(payload, photoEvidence);
         importCenter.barcodeLookup = payload;
         importCenter.selectedMovieCandidateKey = "";
         importCenter.selectedBoxSetProposalKey = "";
@@ -42818,6 +42936,7 @@ def ui_preview_html(
           // pressings it found, which is a choice - not a miss.
           setImportCenterMessage(tNext("releaseFallback.stageAsk", "Asking MovieVault..."));
           const fallback = await runReleaseDetailsFallback({barcode, title, year, format});
+          if (generation !== importLookupPreviewGeneration) return null;
           if (fallback?.releases?.length) {
             setImportCenterMessage(tNext("releaseFallback.pickEdition", "Which pressing is this?"), "warn");
             setImportLookupActionMessage(tNext("releaseFallback.pickEdition", "Which pressing is this?"), "warn");
@@ -42834,7 +42953,9 @@ def ui_preview_html(
         console.log("movie import preview", payload);
         return payload;
       } catch (error) {
-        importCenter.barcodeLookup = null;
+        if (generation !== importLookupPreviewGeneration) return null;
+        importCenter.barcodeLookup = photoEvidence ? {} : null;
+        if (photoEvidence) photoLookupEvidence.set(importCenter.barcodeLookup, photoEvidence);
         setImportLookupPreviewMessage(error.message || String(error), "bad");
         setImportCenterMessage(error.message || String(error), "bad");
         return null;
@@ -42868,6 +42989,14 @@ def ui_preview_html(
       const format = String(document.getElementById("importFormatInput")?.value || "").trim();
       const tmdbId = String(document.getElementById("importTmdbIdInput")?.value || "").trim();
       const imdbId = String(document.getElementById("importImdbIdInput")?.value || "").trim();
+      const boxSetForImport = wantsBoxSet ? selectedBoxSetProposal() : null;
+      if (boxSetForImport?.memberSource === "photo_recognition" && !boxSetForImport.title && !title) {
+        const message = tNext("containerManage.titleRequired", "Enter a name first.");
+        setImportCenterMessage(message, "bad");
+        setImportLookupActionMessage(message, "bad");
+        document.getElementById("importTitleInput")?.focus();
+        return;
+      }
       if (!barcode && !title && !tmdbId && !imdbId) {
         setImportCenterMessage(tNext("importCenter.searchOrBarcodeRequired", "Enter a barcode, title, TMDB ID or IMDB ID."), "bad");
         return;
