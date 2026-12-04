@@ -273,6 +273,7 @@ try:
     from .next_profile import next_profile_recovery_payload
     from .next_profile import next_profile_user_payload
     from .next_profile import register_next_profile_routes
+    from .next_photo_recognition import register_photo_recognition_routes
     from .next_people import person_biography_value
     from .next_people import group_person_credits_by_job
     from .next_people import select_movie_metadata_person_refresh_credits
@@ -607,6 +608,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_profile import next_profile_recovery_payload
     from next_profile import next_profile_user_payload
     from next_profile import register_next_profile_routes
+    from next_photo_recognition import register_photo_recognition_routes
     from next_people import person_biography_value
     from next_people import group_person_credits_by_job
     from next_people import select_movie_metadata_person_refresh_credits
@@ -27627,6 +27629,13 @@ def register_routes(flask_app: Flask) -> None:
     register_next_static_routes(flask_app, connect=connect)
     register_next_library_data_routes(flask_app, connect=connect)
     register_next_export_routes(flask_app, connect=connect)
+    register_photo_recognition_routes(
+        flask_app,
+        connect=connect,
+        require_admin=require_next_admin_user,
+        require_permission=require_any_next_permission,
+        deny_api_token=deny_api_token_actor,
+    )
 
     @flask_app.errorhandler(NextApiError)
     def handle_next_error(error: NextApiError):

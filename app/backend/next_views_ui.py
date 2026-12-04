@@ -7266,6 +7266,21 @@ def ui_preview_html(
     .button-row.compact {
       flex-wrap: nowrap;
     }
+    .photo-ai-settings {
+      display: grid;
+      gap: 12px;
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+    .photo-ai-settings form, .photo-ai-settings label {
+      display: grid;
+      gap: 8px;
+    }
+    .photo-ai-settings .import-dashboard-card-actions {
+      justify-content: flex-start;
+    }
     .barcode-scanner-viewport {
       position: relative;
       overflow: hidden;
@@ -16542,6 +16557,7 @@ def ui_preview_html(
             </header>
             <nav class="detail-submenu profile-dashboard-tabs import-section-tabs import-method-tabs" role="tablist" aria-label="Import method" data-next-i18n-aria="importCenter.methods">
               <button type="button" class="active" id="importMethodTabCamera" role="tab" aria-selected="true" aria-controls="importMethodPanelCamera" tabindex="0" data-import-method="camera">""" + nav_icon("devices") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.methodCamera">Camera</span></button>
+              <button type="button" id="importMethodTabPhoto" role="tab" aria-selected="false" aria-controls="importMethodPanelPhoto" tabindex="-1" data-import-method="photo">""" + nav_icon("devices") + """<span class="profile-dashboard-tab-label" data-next-i18n="photoAi.tab">Photo recognition</span></button>
               <button type="button" id="importMethodTabSingle" role="tab" aria-selected="false" aria-controls="importMethodPanelSingle" tabindex="-1" data-import-method="single">""" + nav_icon("discover") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.methodSingle">Single search</span></button>
               <button type="button" id="importMethodTabBatch" role="tab" aria-selected="false" aria-controls="importMethodPanelBatch" tabindex="-1" data-import-method="batch">""" + nav_icon("lists") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.methodBatch">Batch</span></button>
               <button type="button" id="importMethodTabBoxset" role="tab" aria-selected="false" aria-controls="importMethodPanelBoxset" tabindex="-1" data-import-method="boxset">""" + nav_icon("groups") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.methodBoxSet">Box-set builder</span></button>
@@ -16566,6 +16582,25 @@ def ui_preview_html(
                   <div class="barcode-scanner-placeholder" id="importScannerPlaceholder" data-next-i18n="importCenter.scanPlaceholder">Point the camera at an EAN or UPC barcode.</div>
                 </div>
                 <div class="login-message" id="importScannerMessage"></div>
+              </section>
+            </div>
+            <div class="import-method-panel hidden" id="importMethodPanelPhoto" role="tabpanel" aria-labelledby="importMethodTabPhoto" aria-hidden="true" data-import-method-panel="photo">
+              <section class="profile-dashboard-card primary import-dashboard-card">
+                <h4 data-next-i18n="photoAi.tab">Photo recognition</h4>
+                <p data-next-i18n="photoAi.help">Photograph the back of the case. Supported: JPEG, PNG or WebP, up to 5 MiB and 32 megapixels.</p>
+                <form id="photoAiForm">
+                  <div class="import-dashboard-card-actions">
+                    <button type="button" class="secondary-button" id="photoAiCameraButton" data-next-i18n="ownImages.capture">Take photo</button>
+                    <button type="button" class="secondary-button" id="photoAiFileButton" data-next-i18n="photoAi.choose">Choose photo</button>
+                    <button type="submit" class="primary-button" id="photoAiSubmit" disabled data-next-i18n="photoAi.recognize">Recognize</button>
+                  </div>
+                  <input id="photoAiCamera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden>
+                  <input id="photoAiFile" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+                  <p id="photoAiFilename"></p>
+                  <p id="photoAiDisclosure"></p>
+                </form>
+                <div class="login-message" id="photoAiMessage" role="status"></div>
+                <button type="button" class="secondary-button hidden" id="photoAiSearch" data-next-i18n="photoAi.search">Search for this title</button>
               </section>
             </div>
             <div class="import-method-panel hidden" id="importMethodPanelSingle" role="tabpanel" aria-labelledby="importMethodTabSingle" aria-hidden="true" data-import-method-panel="single">
@@ -19010,6 +19045,7 @@ def ui_preview_html(
             """ + admin_tab("roles", "appAdmin.tabRoles", "Roles", "account") + """
             """ + admin_tab("operations", "appAdmin.tabOperations", "Operations", "preferences") + """
             """ + admin_tab("plugins", "appAdmin.tabPlugins", "Plugins", "structure") + """
+            """ + admin_tab("photo_ai", "photoAi.admin", "AI integrations", "preferences") + """
             """ + admin_tab("digital", "appAdmin.tabDigital", "Digital", "devices") + """
             """ + admin_tab("metadata", "appAdmin.tabMetadata", "Metadata", "library_preferences") + """
             """ + admin_tab("custom_fields", "appAdmin.tabCustomFields", "Custom fields", "edit_notes") + """
@@ -19679,6 +19715,45 @@ def ui_preview_html(
               </div>
             </div>
           </section>
+        </section>
+        <section class="app-admin-panel" id="appAdminPanelPhotoAi" role="tabpanel" aria-labelledby="appAdminTabPhotoAi" aria-hidden="true" tabindex="0" data-app-admin-panel="photo_ai">
+          <div class="profile-dashboard">
+            <section class="profile-dashboard-card">
+              <h4 data-next-i18n="photoAi.models">Vision models</h4>
+              <p data-next-i18n="photoAi.modelHelp">Enter a model ID that supports image input. Leave the default unset to disable recognition.</p>
+              <fieldset class="photo-ai-settings" id="photoAiModels" disabled>
+                <label><span data-next-i18n="photoAi.defaultModel">Default model</span><select id="photoAiDefaultModel"></select></label>
+                <form id="photoAiModelForm">
+                  <label><span data-next-i18n="photoAi.models">Vision models</span><select id="photoAiModelSelect"></select></label>
+                  <label><span data-next-i18n="appAdmin.provider">Provider</span><select id="photoAiProvider"></select></label>
+                  <label><span data-next-i18n="photoAi.modelId">Model ID</span><input id="photoAiModelId" required maxlength="160" spellcheck="false"></label>
+                  <label><span data-next-i18n="photoAi.key">API key</span><input id="photoAiKey" type="password" maxlength="1024" autocomplete="new-password" spellcheck="false"></label>
+                  <p id="photoAiKeyStatus"></p>
+                  <div class="import-dashboard-card-actions">
+                    <button type="submit" class="primary-button" data-next-i18n="common.save">Save</button>
+                    <button type="button" class="secondary-button" id="photoAiDeleteModel" data-next-i18n="common.delete">Delete</button>
+                  </div>
+                </form>
+              </fieldset>
+            </section>
+            <section class="profile-dashboard-card">
+              <h4 data-next-i18n="photoAi.prompts">Recognition prompts</h4>
+              <fieldset class="photo-ai-settings" id="photoAiPrompts" disabled>
+                <label><span data-next-i18n="photoAi.activePrompt">Active prompt</span><select id="photoAiActivePrompt"></select></label>
+                <form id="photoAiPromptForm">
+                  <label><span data-next-i18n="photoAi.prompts">Recognition prompts</span><select id="photoAiPromptSelect"></select></label>
+                  <label><span data-next-i18n="locations.name">Name</span><input id="photoAiPromptName" required maxlength="80"></label>
+                  <label><span data-next-i18n="photoAi.prompt">Prompt</span><textarea rows="7" id="photoAiPromptText" required maxlength="6000"></textarea></label>
+                  <div class="import-dashboard-card-actions">
+                    <button type="submit" class="primary-button" data-next-i18n="common.save">Save</button>
+                    <button type="button" class="secondary-button" id="photoAiDeletePrompt" data-next-i18n="common.delete">Delete</button>
+                  </div>
+                </form>
+                <details><summary data-next-i18n="photoAi.builtIn">Built-in example prompt</summary><p id="photoAiExamplePrompt" lang="en"></p></details>
+              </fieldset>
+            </section>
+            <div class="login-message" id="photoAiAdminMessage" role="status"></div>
+          </div>
         </section>
         <section class="app-admin-panel" id="appAdminPanelMetadata" role="tabpanel" aria-labelledby="appAdminTabMetadata" aria-hidden="true" tabindex="0" data-app-admin-panel="metadata">
           <section class="profile-grid">
@@ -22155,13 +22230,14 @@ def ui_preview_html(
       return (permissions || []).some((permission) => selected.has(permission));
     }
     function canUseAdminTab(tab) {
+      if (tab === "photo_ai") return isNativeAdminUser();
       const permissions = (APP_PERMISSION_GROUPS.adminTabs || {})[tab] || [];
       if (!hasActualAnyPermission(permissions)) return false;
       if (["access", "users"].includes(tab)) return isNativeAdminUser();
       return true;
     }
     function allowedAppAdminTabs() {
-      return ["access", "users", "roles", "operations", "plugins", "digital", "metadata", "custom_fields", "backup", "scheduled_tasks", "audit"].filter(canUseAdminTab);
+      return ["access", "users", "roles", "operations", "plugins", "photo_ai", "digital", "metadata", "custom_fields", "backup", "scheduled_tasks", "audit"].filter(canUseAdminTab);
     }
     function canUseAppAdmin() {
       return allowedAppAdminTabs().length > 0;
@@ -22422,6 +22498,8 @@ def ui_preview_html(
       if (appAdmin.activeTab === "operations") setAppAdminOperationsTab(appAdmin.activeOperationsTab);
       if (appAdmin.activeTab === "digital") setAppAdminDigitalTab(appAdmin.activeDigitalTab);
       if (appAdmin.activeTab === "metadata") setAppAdminMetadataTab(appAdmin.activeMetadataTab);
+      if (appAdmin.activeTab === "photo_ai") loadPhotoAiSettings();
+      else if (photoAiNode("Key")) photoAiNode("Key").value = "";
       if (appAdmin.activeTab === "backup") setAppAdminBackupTab(appAdmin.activeBackupTab);
       if (appAdmin.activeTab === "custom_fields") loadAppAdminCustomFields();
       if (appAdmin.activeTab === "scheduled_tasks") refreshAppAdminSchedule();
@@ -27561,6 +27639,8 @@ def ui_preview_html(
       }
     }
     async function logoutApp() {
+      resetPhotoAiImport();
+      if (photoAiNode("Key")) photoAiNode("Key").value = "";
       localStorage.removeItem("dv_next_token");
       await fetch("/api/next/auth/logout", {method: "POST", headers: authHeaders()}).catch(() => {});
       await refreshAppFlow();
@@ -38189,6 +38269,10 @@ def ui_preview_html(
     function setImportCenterTab(tab) {
       importCenter.activeTab = tab || "add";
       renderImportTabs();
+      if (importCenter.activeMethod === "photo") {
+        if (importCenter.activeTab === "add") loadPhotoAiProvider();
+        else resetPhotoAiImport();
+      }
     }
     function renderImportTabs() {
       const active = importCenter.activeTab || "add";
@@ -38211,6 +38295,8 @@ def ui_preview_html(
         stopImportBarcodeScanner();
         if (importCenter.boxSetBuilder) importCenter.boxSetBuilder.captureToCamera = false;
       }
+      if (importCenter.activeMethod === "photo") loadPhotoAiProvider();
+      else resetPhotoAiImport();
     }
     function renderImportMethodTabs() {
       const active = importCenter.activeMethod || "camera";
@@ -38224,6 +38310,260 @@ def ui_preview_html(
         const selected = panel.dataset.importMethodPanel === active;
         panel.classList.toggle("hidden", !selected);
         panel.setAttribute("aria-hidden", selected ? "false" : "true");
+      });
+    }
+    const photoAiProviders = {openrouter: "OpenRouter", openai: "OpenAI", anthropic: "Anthropic", gemini: "Gemini"};
+    const photoAiNode = (id) => document.getElementById(`photoAi${id}`);
+    const photoAiAdminUrl = "/api/next/admin/photo-recognition";
+    const photoAiUrl = "/api/next/photo-recognition";
+    const photoAiImport = {generation: 0, provider: "", file: null, match: null, busy: false};
+    let photoAiSettings = null;
+    let photoAiAdminBusy = false;
+
+    function photoAiMessage(id, message, tone = "") {
+      const node = photoAiNode(id);
+      if (!node) return;
+      node.textContent = message;
+      node.className = `login-message ${tone}`.trim();
+    }
+    function photoAiError(error) {
+      switch (error.payload?.errorCode) {
+        case "photo_ai_disabled": return tNext("photoAi.disabled", "Ask an admin to configure a default AI model.");
+        case "photo_ai_provider_changed": return tNext("photoAi.changed", "The provider changed. Review it before sending the photo.");
+        case "photo_ai_image": return tNext("photoAi.help", "Photograph the back of the case. Supported: JPEG, PNG or WebP, up to 5 MiB and 32 megapixels.");
+        case "photo_ai_busy": return tNext("photoAi.busy", "Wait a few seconds before sending another photo.");
+        case "photo_ai_conflict": return tNext("photoAi.conflict", "Settings changed. Reload this tab and try again.");
+        case "photo_ai_settings": return tNext("photoAi.invalid", "Check the model ID, API key and prompt fields.");
+        default:
+          if (error.status === 413) return tNext("photoAi.tooLarge", "The upload is too large.");
+          return error.status === 502
+            ? tNext("photoAi.providerFailed", "AI recognition failed. Check the provider's key, model and quota, then try again.")
+            : tNext("photoAi.failed", "Photo recognition settings or service are unavailable.");
+      }
+    }
+    function renderPhotoAiImport() {
+      const {provider, file, match, busy} = photoAiImport;
+      photoAiNode("Submit").disabled = !provider || !file || busy;
+      photoAiNode("CameraButton").disabled = !provider || busy;
+      photoAiNode("FileButton").disabled = !provider || busy;
+      photoAiNode("Filename").textContent = file?.name || "";
+      photoAiNode("Disclosure").textContent = provider
+        ? tNext("photoAi.disclosure", "Recognize sends this photo to {provider}.").replace("{provider}", photoAiProviders[provider])
+        : "";
+      photoAiNode("Search").classList.toggle("hidden", !match);
+    }
+    function resetPhotoAiImport() {
+      if (!photoAiNode("Form")) return;
+      Object.assign(photoAiImport, {generation: photoAiImport.generation + 1, provider: "", file: null, match: null, busy: false});
+      photoAiNode("Form").reset();
+      photoAiMessage("Message", "");
+      renderPhotoAiImport();
+    }
+    async function loadPhotoAiProvider({keepPhoto = false} = {}) {
+      if (!hasAnyPermission(APP_PERMISSION_GROUPS.mediaAdd)) return;
+      const file = keepPhoto ? photoAiImport.file : null;
+      resetPhotoAiImport();
+      const generation = photoAiImport.generation;
+      photoAiMessage("Message", tNext("common.loading", "Loading"));
+      try {
+        const {provider} = await authApiJson(photoAiUrl, {timeoutMs: 10000});
+        if (generation !== photoAiImport.generation) return;
+        photoAiImport.provider = Object.hasOwn(photoAiProviders, provider) ? provider : "";
+        photoAiImport.file = file;
+        photoAiMessage("Message", photoAiImport.provider
+          ? (keepPhoto ? tNext("photoAi.changed", "The provider changed. Review it before sending the photo.") : "")
+          : tNext("photoAi.disabled", "Ask an admin to configure a default AI model."));
+        renderPhotoAiImport();
+      } catch (error) {
+        if (generation === photoAiImport.generation) photoAiMessage("Message", photoAiError(error), "bad");
+      }
+    }
+    async function submitPhotoAi(event) {
+      event.preventDefault();
+      const {generation, provider, file, busy} = photoAiImport;
+      if (!provider || !file || busy) return;
+      photoAiImport.match = null;
+      if (file.size > 5 * 1024 * 1024) {
+        renderPhotoAiImport();
+        photoAiMessage("Message", tNext("photoAi.tooLarge", "The upload is too large."), "bad");
+        return;
+      }
+      photoAiImport.busy = true;
+      renderPhotoAiImport();
+      photoAiMessage("Message", tNext("common.loading", "Loading"));
+      try {
+        const {match} = await authApiJson(photoAiUrl, {
+          method: "POST", timeoutMs: 45000, body: file,
+          headers: {"Content-Type": "application/octet-stream", "X-DiscVault-AI-Provider": provider}
+        });
+        if (generation !== photoAiImport.generation) return;
+        photoAiImport.file = null;
+        photoAiImport.match = match;
+        photoAiMessage("Message", match
+          ? `${match.title}${match.year ? ` (${match.year})` : ""}`
+          : tNext("photoAi.noMatch", "No film identified. Try another photo or search manually."));
+      } catch (error) {
+        if (generation !== photoAiImport.generation) return;
+        if (error.payload?.errorCode === "photo_ai_provider_changed") {
+          await loadPhotoAiProvider({keepPhoto: true});
+        } else {
+          photoAiMessage("Message", photoAiError(error), "bad");
+        }
+      } finally {
+        if (generation === photoAiImport.generation) {
+          photoAiImport.busy = false;
+          renderPhotoAiImport();
+        }
+      }
+    }
+    function searchPhotoAiMatch() {
+      const match = photoAiImport.match;
+      if (!match) return;
+      setImportMethodTab("single");
+      document.getElementById("importTitleInput").value = match.title;
+      document.getElementById("importYearInput").value = match.year || "";
+      ["importBarcodeInput", "importFormatInput", "importTmdbIdInput", "importImdbIdInput"].forEach((id) => {
+        const field = document.getElementById(id);
+        if (field) field.value = "";
+      });
+      document.getElementById("importBarcodeForm").requestSubmit();
+    }
+    function photoAiOptions(id, options, value) {
+      const select = photoAiNode(id);
+      select.replaceChildren(...options.map(([key, label]) => new Option(label, key)));
+      select.value = value || "";
+    }
+    function editPhotoAiModel() {
+      const profile = photoAiSettings.profiles.find((item) => item.id === photoAiNode("ModelSelect").value);
+      photoAiOptions("Provider", Object.entries(photoAiProviders), profile?.provider || "openrouter");
+      photoAiNode("ModelId").value = profile?.model || "";
+      photoAiNode("Key").value = "";
+      photoAiNode("Key").required = !profile?.hasKey;
+      photoAiNode("KeyStatus").textContent = profile?.hasKey
+        ? tNext("photoAi.keepKey", "Leave blank to keep the stored key for this provider.") : "";
+      photoAiNode("DeleteModel").disabled = !profile;
+    }
+    function editPhotoAiPrompt() {
+      const prompt = photoAiSettings.prompts.find((item) => item.id === photoAiNode("PromptSelect").value);
+      photoAiNode("PromptName").value = prompt?.name || "";
+      photoAiNode("PromptText").value = prompt?.text || photoAiSettings.examplePrompt;
+      photoAiNode("DeletePrompt").disabled = !prompt;
+    }
+    function renderPhotoAiSettings(model = "", prompt = "") {
+      const settings = photoAiSettings;
+      const models = settings.profiles.map(({id, provider, model}) => [id, `${photoAiProviders[provider]} / ${model}`]);
+      const prompts = settings.prompts.map(({id, name}) => [id, name]);
+      photoAiOptions("DefaultModel", [["", tNext("common.none", "None")], ...models], settings.defaultProfile);
+      photoAiOptions("ModelSelect", [["", tNext("photoAi.newModel", "New model")], ...models], model);
+      photoAiOptions("ActivePrompt", [["", tNext("photoAi.builtIn", "Built-in example prompt")], ...prompts], settings.activePrompt);
+      photoAiOptions("PromptSelect", [["", tNext("photoAi.newPrompt", "New prompt")], ...prompts], prompt);
+      photoAiNode("ExamplePrompt").textContent = settings.examplePrompt;
+      editPhotoAiModel();
+      editPhotoAiPrompt();
+    }
+    function disablePhotoAiSettings(disabled) {
+      photoAiNode("Models").disabled = disabled;
+      photoAiNode("Prompts").disabled = disabled;
+    }
+    async function loadPhotoAiSettings() {
+      if (photoAiAdminBusy) return;
+      photoAiAdminBusy = true;
+      disablePhotoAiSettings(true);
+      photoAiMessage("AdminMessage", tNext("common.loading", "Loading"));
+      try {
+        photoAiSettings = await authApiJson(photoAiAdminUrl, {timeoutMs: 10000});
+        renderPhotoAiSettings(photoAiSettings.defaultProfile, photoAiSettings.activePrompt);
+        disablePhotoAiSettings(false);
+        photoAiMessage("AdminMessage", "");
+      } catch (error) {
+        photoAiSettings = null;
+        photoAiMessage("AdminMessage", photoAiError(error), "bad");
+      } finally {
+        photoAiAdminBusy = false;
+      }
+    }
+    async function savePhotoAiSettings(changes, selections = {}) {
+      if (!photoAiSettings || photoAiAdminBusy) return;
+      photoAiAdminBusy = true;
+      disablePhotoAiSettings(true);
+      const model = selections.model ?? photoAiNode("ModelSelect").value;
+      const prompt = selections.prompt ?? photoAiNode("PromptSelect").value;
+      try {
+        photoAiSettings = await authApiJson(photoAiAdminUrl, {
+          method: "PUT", timeoutMs: 10000, headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({...photoAiSettings, ...changes})
+        });
+        renderPhotoAiSettings(model, prompt);
+        photoAiMessage("AdminMessage", tNext("preferences.saved", "Saved."), "good");
+      } catch (error) {
+        photoAiNode("DefaultModel").value = photoAiSettings.defaultProfile;
+        photoAiNode("ActivePrompt").value = photoAiSettings.activePrompt;
+        photoAiMessage("AdminMessage", photoAiError(error), "bad");
+      } finally {
+        photoAiAdminBusy = false;
+        disablePhotoAiSettings(false);
+      }
+    }
+    function photoAiNewId() {
+      return [...crypto.getRandomValues(new Uint8Array(16))].map((value) => value.toString(16).padStart(2, "0")).join("");
+    }
+    function wirePhotoAi() {
+      photoAiNode("Form")?.addEventListener("submit", submitPhotoAi);
+      photoAiNode("Search")?.addEventListener("click", searchPhotoAiMatch);
+      for (const kind of ["Camera", "File"]) {
+        photoAiNode(`${kind}Button`)?.addEventListener("click", () => photoAiNode(kind).click());
+        photoAiNode(kind)?.addEventListener("change", (event) => {
+          const file = event.target.files[0];
+          event.target.value = "";
+          if (!file) return;
+          Object.assign(photoAiImport, {file, match: null});
+          photoAiMessage("Message", "");
+          renderPhotoAiImport();
+        });
+      }
+      photoAiNode("ModelSelect")?.addEventListener("change", editPhotoAiModel);
+      photoAiNode("PromptSelect")?.addEventListener("change", editPhotoAiPrompt);
+      photoAiNode("Provider")?.addEventListener("change", (event) => {
+        const profile = photoAiSettings.profiles.find((item) => item.id === photoAiNode("ModelSelect").value);
+        const keepKey = profile?.hasKey && profile.provider === event.target.value;
+        photoAiNode("Key").required = !keepKey;
+        photoAiNode("Key").value = "";
+        photoAiNode("KeyStatus").textContent = keepKey
+          ? tNext("photoAi.keepKey", "Leave blank to keep the stored key for this provider.") : "";
+      });
+      photoAiNode("DefaultModel")?.addEventListener("change", (event) => savePhotoAiSettings({defaultProfile: event.target.value}));
+      photoAiNode("ActivePrompt")?.addEventListener("change", (event) => savePhotoAiSettings({activePrompt: event.target.value}));
+      photoAiNode("ModelForm")?.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const id = photoAiNode("ModelSelect").value || photoAiNewId();
+        const profile = {
+          id, provider: photoAiNode("Provider").value, model: photoAiNode("ModelId").value, apiKey: photoAiNode("Key").value
+        };
+        const profiles = [...photoAiSettings.profiles.filter((item) => item.id !== id), profile];
+        savePhotoAiSettings({profiles}, {model: id});
+      });
+      photoAiNode("PromptForm")?.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const id = photoAiNode("PromptSelect").value || photoAiNewId();
+        const prompt = {id, name: photoAiNode("PromptName").value, text: photoAiNode("PromptText").value};
+        const prompts = [...photoAiSettings.prompts.filter((item) => item.id !== id), prompt];
+        savePhotoAiSettings({prompts}, {prompt: id});
+      });
+      photoAiNode("DeleteModel")?.addEventListener("click", () => {
+        const id = photoAiNode("ModelSelect").value;
+        const {profiles, defaultProfile} = photoAiSettings;
+        savePhotoAiSettings({
+          profiles: profiles.filter((item) => item.id !== id),
+          defaultProfile: defaultProfile === id ? "" : defaultProfile
+        }, {model: ""});
+      });
+      photoAiNode("DeletePrompt")?.addEventListener("click", () => {
+        const id = photoAiNode("PromptSelect").value;
+        const {prompts, activePrompt} = photoAiSettings;
+        savePhotoAiSettings({
+          prompts: prompts.filter((item) => item.id !== id),
+          activePrompt: activePrompt === id ? "" : activePrompt
+        }, {prompt: ""});
       });
     }
     function boxSetBuilderState() {
@@ -46402,6 +46742,10 @@ def ui_preview_html(
       if (route !== "import" && importScanner.running) {
         stopImportBarcodeScanner();
       }
+      if (route !== "import" && importCenter.activeMethod === "photo") {
+        setImportMethodTab("camera");
+      }
+      if (route !== "admin" && photoAiNode("Key")) photoAiNode("Key").value = "";
       if (route !== "profile") clearProfileRecoveryCodes();
       if (route !== "statistics") {
         document.getElementById("statisticsView")?.classList.add("hidden");
@@ -53797,6 +54141,7 @@ def ui_preview_html(
         renderBarcodeLookup();
       });
       document.getElementById("importScannerStartButton")?.addEventListener("click", () => startImportBarcodeScanner());
+      wirePhotoAi();
       document.getElementById("importScannerStopButton")?.addEventListener("click", () => {
         stopImportBarcodeScanner();
         setImportScannerMessage(tNext("importCenter.scanStopped", "Scanner stopped."));
