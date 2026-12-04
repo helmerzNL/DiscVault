@@ -601,6 +601,9 @@ jobs:
       - name: Test the import transaction boundary
         run: python -m unittest tests.test_next_import_transaction_boundary
 
+      - name: Test photo recognition integration
+        run: python -m unittest tests.test_next_photo_recognition
+
       # A series pressing picked from MovieVault's candidate list is added as a
       # series in its season, through the real import route (#826).
       - name: Test a picked series pressing imports as a series
