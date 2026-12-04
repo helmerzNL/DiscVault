@@ -2,6 +2,7 @@ import collections
 import glob
 import json
 import os
+import re
 import unicodedata
 import unittest
 
@@ -275,6 +276,62 @@ class NextI18nCompletenessTests(unittest.TestCase):
             problems,
             [],
             "Translations filed under the wrong locale:\n" + "\n".join(problems),
+        )
+
+    def test_no_locale_has_question_marks_in_place_of_letters(self):
+        """A catalog saved through a non-UTF-8 writer (a cp1252 console, an
+        ASCII pipe) turns every letter it cannot encode into "?" -- "für"
+        becomes "f?r". The JSON stays valid and every key is present, so the
+        checks above pass while the UI shows "Pers?nliche Listen" (#872).
+
+        Three shapes give it away: "?" between two letters, a value or word
+        starting with "?" followed by a letter, or any "?" at all in a value
+        whose English source has none.
+        """
+        between_letters = re.compile(r"[^\W\d_]\?[^\W\d_]")
+        leading = re.compile(r"(?:^|\s)\?[^\W\d_]")
+        problems = []
+        for path in self.locale_files:
+            locale = os.path.basename(path)
+            for key, value in _load(path).items():
+                if "?" not in value:
+                    continue
+                if (
+                    between_letters.search(value)
+                    or leading.search(value)
+                    or "?" not in self.source.get(key, "")
+                ):
+                    problems.append("{0}:{1} -> {2!r}".format(locale, key, value[:60]))
+        self.assertEqual(
+            problems,
+            [],
+            "Letters replaced by '?' -- the file was written in a non-UTF-8 "
+            "encoding. Restore the characters and save locale files as UTF-8:\n"
+            + "\n".join(problems[:30]),
+        )
+
+    def test_german_catalog_uses_umlauts_not_ascii_fallbacks(self):
+        """"Zurueck" and "loeschen" are what German looks like typed without
+        umlauts. The words below are ones that actually shipped that way; none
+        of them is valid German spelling, so any occurrence is a regression."""
+        fallback = re.compile(
+            r"\b(?:fuer|Fur|fur|Zurueck|zurueck\w*|Zuruecksetzen|[Ll]oe?schen|"
+            r"[Gg]eloescht\w*|[Oo]effne\w*|Offne\w*|Pers(?:oe|o)nliche\w*|"
+            r"[Hh]inzuf(?:ue|u)gen|hinzugefuegt|[Vv]erkn(?:ue|u)pf\w*|[Pp]ruef\w*|"
+            r"[Ww]aehle\w*|Uebersicht|[Uu]eber\w*|Geraete?|Schl(?:ue|u)ssel|"
+            r"[Vv]erf(?:ue|u)gbar|koennen|moechtest|mussen|Schliessen|ausserhalb)\b"
+        )
+        catalog = _load(os.path.join(I18N_DIR, "de-DE.json"))
+        problems = [
+            "{0} -> {1!r}".format(key, value[:60])
+            for key, value in catalog.items()
+            if fallback.search(value)
+        ]
+        self.assertEqual(
+            problems,
+            [],
+            "de-DE.json spells umlauts as ASCII fallbacks; write ä/ö/ü/ß:\n"
+            + "\n".join(problems[:30]),
         )
 
     def test_auth_and_onboarding_copy_is_complete_and_method_neutral(self):
