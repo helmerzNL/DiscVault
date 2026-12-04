@@ -6298,6 +6298,39 @@ def ui_preview_html(
       display: grid;
       gap: 16px;
     }
+    .photo-ai-scan {
+      position: relative;
+      width: min(100%, 22rem);
+      margin-block: 0.75rem;
+      overflow: hidden;
+      border-radius: 0.75rem;
+      background: #151821;
+    }
+    .photo-ai-scan img { display: block; width: 100%; max-height: 15rem; object-fit: contain; }
+    .photo-ai-scan::after {
+      content: "";
+      position: absolute;
+      inset: 5% 0 auto;
+      height: 3px;
+      background: #82eaff;
+      box-shadow: 0 0 14px 4px #1594be;
+      animation: photo-ai-scan 1.8s ease-in-out infinite alternate;
+      pointer-events: none;
+    }
+    @keyframes photo-ai-scan { to { top: 94%; } }
+    @media (prefers-reduced-motion: reduce) {
+      .photo-ai-scan::after { animation: none; top: 50%; }
+    }
+    #photoAiReview {
+      width: min(52rem, calc(100% - 2rem));
+      max-height: calc(100% - 2rem);
+      color: var(--text);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+    }
+    #photoAiReview::backdrop { background: rgb(0 0 0 / 65%); }
+    #photoAiReview fieldset { margin-block: 0.75rem; min-width: 0; }
     .import-method-panel {
       display: grid;
       gap: 14px;
@@ -16599,6 +16632,7 @@ def ui_preview_html(
                   <p id="photoAiFilename"></p>
                   <p id="photoAiDisclosure"></p>
                 </form>
+                <div id="photoAiScan" class="photo-ai-scan" hidden><img id="photoAiScanImage" alt=""></div>
                 <div class="login-message" id="photoAiMessage" role="status"></div>
                 <div id="photoAiEvidence" aria-live="polite"></div>
                 <div class="button-row compact">
@@ -16608,6 +16642,17 @@ def ui_preview_html(
               </section>
             </div>
             <div class="import-method-panel hidden" id="importMethodPanelSingle" role="tabpanel" aria-labelledby="importMethodTabSingle" aria-hidden="true" data-import-method-panel="single">
+              <dialog id="photoAiReview" aria-labelledby="photoAiReviewTitle">
+                <form id="photoAiReviewForm" class="movie-edit-form">
+                  <h3 id="photoAiReviewTitle" data-next-i18n="photoAi.review">Review photo import</h3>
+                  <div id="photoAiReviewContent"></div>
+                  <p id="photoAiReviewStatus" class="login-message" role="status"></p>
+                  <div class="button-row compact">
+                    <button type="button" class="secondary-button" id="photoAiReviewCancel" data-next-i18n="common.cancel">Cancel</button>
+                    <button type="submit" class="primary-button" id="photoAiReviewConfirm"></button>
+                  </div>
+                </form>
+              </dialog>
               <section class="profile-dashboard-card primary import-dashboard-card">
                 <div class="profile-dashboard-card-head">
                   <div class="profile-dashboard-card-title">
@@ -27644,6 +27689,7 @@ def ui_preview_html(
     }
     async function logoutApp() {
       resetPhotoAiImport();
+      closePhotoReview();
       importLookupPreviewGeneration += 1;
       if (photoLookupStarted || photoLookupEvidence.has(importCenter.barcodeLookup)) {
         photoLookupStarted = false;
@@ -32790,7 +32836,7 @@ def ui_preview_html(
       </div>`;
     }
 
-    function discRowHtml(disc, index) {
+    function discRowHtml(disc, index, {showSeasons = true} = {}) {
       const entry = disc || {};
       const isOther = entry.discType === "other";
       // Stored discs arrive with a list; a re-render from the live form arrives
@@ -32842,7 +32888,7 @@ def ui_preview_html(
             <div class="movie-edit-track-rows">${(entry.subtitles || []).map(subtitleRowHtml).join("")}</div>
             <button type="button" class="ghost-button movie-edit-track-add" data-disc-track-add="subtitles">${escapeHtml(tNext("movieDetail.subtitleAdd", "Add subtitle"))}</button>
           </div>
-          ${discSeasonPickerHtml(entry)}
+          ${showSeasons ? discSeasonPickerHtml(entry) : ""}
           <label class="wide">
             <span>${escapeHtml(tNext("movieDetail.fieldNotes", "Notes"))}</span>
             <input data-disc-field="notes" maxlength="2000" autocomplete="off" value="${escapeHtml(entry.notes || "")}">
@@ -32917,8 +32963,8 @@ def ui_preview_html(
       }
     }
 
-    function collectMovieEditDiscs() {
-      return Array.from(document.querySelectorAll("#movieEditDiscRows .movie-edit-disc-row")).map((row) => {
+    function collectDiscRows(rows) {
+      return Array.from(rows).map((row) => {
         const disc = {};
         const id = row.dataset.discId || "";
         if (id) disc.id = id;
@@ -32947,6 +32993,9 @@ def ui_preview_html(
         if (disc.discType !== "other") disc.discTypeOther = "";
         return disc;
       });
+    }
+    function collectMovieEditDiscs() {
+      return collectDiscRows(document.querySelectorAll("#movieEditDiscRows .movie-edit-disc-row"));
     }
 
     // ---- Promoting the release's own details to Disc 1 ---------------------
@@ -33042,12 +33091,18 @@ def ui_preview_html(
         renderMovieEditDiscs(movieEditSeededDiscs());
         document.getElementById("movieEditDiscsSeededHint")?.classList.remove("hidden");
       });
+      wireDiscRows(container, () => {
+        if (!container.querySelector(".movie-edit-disc-row")) renderMovieEditDiscs([]);
+        else renumberMovieEditDiscs();
+      }, loadMovieEditDiscEpisodes);
+      document.getElementById("movieEditDiscCount")?.addEventListener("input", syncMovieEditDiscCountWarning);
+    }
+    function wireDiscRows(container, afterRemove, loadEpisodesForSeason) {
       container.addEventListener("click", (event) => {
         const removeDisc = event.target.closest(".movie-edit-disc-remove");
         if (removeDisc) {
           removeDisc.closest(".movie-edit-disc-row").remove();
-          if (!container.querySelector(".movie-edit-disc-row")) renderMovieEditDiscs([]);
-          else renumberMovieEditDiscs();
+          afterRemove();
           return;
         }
         const removeTrack = event.target.closest(".movie-edit-track-remove");
@@ -33064,7 +33119,7 @@ def ui_preview_html(
         }
         const loadEpisodes = event.target.closest(".movie-edit-disc-episodes-load");
         if (loadEpisodes) {
-          loadMovieEditDiscEpisodes(loadEpisodes.dataset.seasonId);
+          loadEpisodesForSeason?.(loadEpisodes.dataset.seasonId);
         }
       });
       container.addEventListener("change", (event) => {
@@ -33074,7 +33129,6 @@ def ui_preview_html(
           if (other) other.hidden = select.value !== "other";
         }
       });
-      document.getElementById("movieEditDiscCount")?.addEventListener("input", syncMovieEditDiscCountWarning);
     }
     function fillMovieEditCheckboxGroup(containerId, values) {
       const chosen = new Set((Array.isArray(values) ? values : []).map((item) => String(item)));
@@ -38284,6 +38338,7 @@ def ui_preview_html(
       return tNext(`importCenter.state.${key}`, key.replace(/_/g, " "));
     }
     function setImportCenterTab(tab) {
+      if (tab !== "add") closePhotoReview();
       importCenter.activeTab = tab || "add";
       renderImportTabs();
       if (importCenter.activeMethod === "photo") {
@@ -38306,6 +38361,7 @@ def ui_preview_html(
       });
     }
     function setImportMethodTab(method) {
+      if (method !== "single") closePhotoReview();
       importCenter.activeMethod = method || "camera";
       renderImportMethodTabs();
       if (importCenter.activeMethod !== "camera") {
@@ -38333,7 +38389,7 @@ def ui_preview_html(
     const photoAiNode = (id) => document.getElementById(`photoAi${id}`);
     const photoAiAdminUrl = "/api/next/admin/photo-recognition";
     const photoAiUrl = "/api/next/photo-recognition";
-    const photoAiImport = {generation: 0, provider: "", file: null, match: null, evidence: null, busy: false};
+    const photoAiImport = {generation: 0, provider: "", file: null, match: null, evidence: null, busy: false, scanUrl: ""};
     const photoLookupEvidence = new WeakMap();
     let importLookupPreviewGeneration = 0;
     let photoLookupStarted = false;
@@ -38366,24 +38422,25 @@ def ui_preview_html(
     }
     function photoEvidenceHtml(evidence) {
       if (!evidence) return "";
-      const {barcode, barcodeDecoded, boxSet, discs = []} = evidence;
+      const {barcode, barcodeDecoded, boxSet, edition, discs = []} = evidence;
       const discKinds = {
         main: tNext("movieDiscRole.feature", "Feature"),
         "multiple-films": tNext("photoAi.multipleFilms", "Multiple films"),
         bonus: tNext("movieDiscRole.bonus", "Bonus material")
       };
       const discFormats = {uhd: "4K Ultra HD", "blu-ray": "Blu-ray", dvd: "DVD"};
-      const discItems = discs.map(({number, format, kind, contents}) => {
+      const discItems = discs.map(({number, format, kind, contents, audioTracks}) => {
         const label = [
           number && tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", formatNumber(number)),
           discFormats[format], discKinds[kind]
         ].filter(Boolean).join(" · ");
-        return `<li>${escapeHtml([label, ...contents].filter(Boolean).join(" — "))}</li>`;
+        return `<li>${escapeHtml([label, ...contents, audioTracks?.length && audioTracksText(audioTracks)].filter(Boolean).join(" — "))}</li>`;
       }).join("");
       return `
         ${barcode ? `<p>${escapeHtml(barcodeDecoded
           ? tNext("importCenter.manualBarcode", "Barcode")
           : tNext("photoAi.checkBarcode", "Suggested barcode — check the digits"))}: <bdi>${escapeHtml(barcode)}</bdi></p>` : ""}
+        ${edition ? `<p>${escapeHtml(tNext("movieDetail.edition", "Edition"))}: ${escapeHtml(edition)}</p>` : ""}
         ${boxSet ? `<p><strong>${escapeHtml(tNext("photoAi.possibleBoxSet", "Possible box-set"))}</strong>${boxSet.title ? `: ${escapeHtml(boxSet.title)}` : ""}${boxSet.filmCount ? ` (${escapeHtml(tNext("photoAi.filmCount", "Printed film count: {count}").replace("{count}", formatNumber(boxSet.filmCount)))})` : ""}</p>
         ${boxSet.members.length ? `<ul>${boxSet.members.map((member) => `<li>${escapeHtml(photoFilmLabel(member))}</li>`).join("")}</ul>` : ""}` : ""}
         ${discItems ? `<p><strong>${escapeHtml(tNext("photoAi.discContents", "Printed disc details"))}</strong></p><ul>${discItems}</ul>` : ""}
@@ -38409,10 +38466,21 @@ def ui_preview_html(
     }
     function resetPhotoAiImport() {
       if (!photoAiNode("Form")) return;
+      setPhotoAiScanning();
       Object.assign(photoAiImport, {generation: photoAiImport.generation + 1, provider: "", file: null, match: null, evidence: null, busy: false});
       photoAiNode("Form").reset();
       photoAiMessage("Message", "");
       renderPhotoAiImport();
+    }
+    function setPhotoAiScanning(file = null) {
+      if (photoAiImport.scanUrl) URL.revokeObjectURL(photoAiImport.scanUrl);
+      photoAiImport.scanUrl = file ? URL.createObjectURL(file) : "";
+      const scan = photoAiNode("Scan");
+      const image = photoAiNode("ScanImage");
+      scan.hidden = !file;
+      if (file) image.src = photoAiImport.scanUrl;
+      else image.removeAttribute("src");
+      photoAiNode("Form").setAttribute("aria-busy", String(Boolean(file)));
     }
     async function loadPhotoAiProvider({keepPhoto = false} = {}) {
       if (!hasAnyPermission(APP_PERMISSION_GROUPS.mediaAdd)) return;
@@ -38470,19 +38538,21 @@ def ui_preview_html(
       }
       photoAiImport.busy = true;
       renderPhotoAiImport();
-      photoAiMessage("Message", tNext("common.loading", "Loading"));
+      setPhotoAiScanning(file);
+      photoAiMessage("Message", tNext("photoAi.examining", "Examining the photo…"));
       try {
         const {match, evidence} = await authApiJson(photoAiUrl, {
           method: "POST", timeoutMs: 45000, body: file,
           headers: {"Content-Type": "application/octet-stream", "X-DiscVault-AI-Provider": provider}
         });
         if (generation !== photoAiImport.generation) return;
+        setPhotoAiScanning();
         const decoded = await decodePhotoBarcode(file);
         if (generation !== photoAiImport.generation) return;
         photoAiImport.file = null;
         photoAiImport.match = match;
         const barcode = decoded ? decoded.value : evidence?.barcode;
-        if (barcode || evidence?.boxSet || evidence?.discs?.length) {
+        if (barcode || evidence?.boxSet || evidence?.edition || evidence?.discs?.length) {
           photoAiImport.evidence = {...evidence, barcode, barcodeDecoded: Boolean(decoded?.value)};
         }
         photoAiMessage("Message", match
@@ -38497,6 +38567,7 @@ def ui_preview_html(
         }
       } finally {
         if (generation === photoAiImport.generation) {
+          setPhotoAiScanning();
           photoAiImport.busy = false;
           renderPhotoAiImport();
         }
@@ -38517,7 +38588,7 @@ def ui_preview_html(
         if (field) field.value = "";
       });
       importCenter.activeBatchBarcode = "";
-      previewBarcodeImport(null, evidence);
+      previewBarcodeImport(null, {...evidence, film: match});
     }
     function photoAiOptions(id, options, value) {
       const select = photoAiNode(id);
@@ -38602,6 +38673,12 @@ def ui_preview_html(
       photoAiNode("Form")?.addEventListener("submit", submitPhotoAi);
       photoAiNode("Search")?.addEventListener("click", () => searchPhotoAiMatch());
       photoAiNode("BarcodeSearch")?.addEventListener("click", () => searchPhotoAiMatch(true));
+      photoAiNode("ReviewForm")?.addEventListener("submit", submitPhotoReview);
+      photoAiNode("ReviewCancel")?.addEventListener("click", closePhotoReview);
+      photoAiNode("Review")?.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        if (!(activePhotoReview?.busy && activePhotoReview.phase === "draft")) closePhotoReview();
+      });
       for (const kind of ["Camera", "File"]) {
         photoAiNode(`${kind}Button`)?.addEventListener("click", () => photoAiNode(kind).click());
         photoAiNode(kind)?.addEventListener("change", (event) => {
@@ -40950,6 +41027,9 @@ def ui_preview_html(
       });
     }
     function resetImportSingleSearch() {
+      closePhotoReview();
+      ++importLookupPreviewGeneration;
+      photoLookupStarted = false;
       // After a successful add the flow leaves for the library, so the Scan & add
       // form must not keep the item just added: clear every search input and the
       // lookup/preview state so returning to ADD starts on a clean form rather
@@ -41348,7 +41428,8 @@ def ui_preview_html(
       };
       const posterUrl = lookupCandidateImage(result, candidate, "poster");
       const backdropUrl = lookupCandidateImage(result, candidate, "backdrop");
-      const barcode = String(candidate.barcode || candidate.externalBarcode || candidate.external_barcode || candidate.ean || candidate.upc || document.getElementById("importBarcodeInput")?.value || "").trim();
+      const catalogBarcode = String(candidate.barcode || candidate.externalBarcode || candidate.external_barcode || candidate.ean || candidate.upc || "").trim();
+      const barcode = catalogBarcode || String(document.getElementById("importBarcodeInput")?.value || "").trim();
       // What makes a series a series. Both were being dropped here, which is why
       // a television result -- once one could be returned at all -- still arrived
       // as a MOVIE with no series behind it: the card was right and the payload
@@ -41410,6 +41491,7 @@ def ui_preview_html(
         year,
         format,
         barcode,
+        catalogBarcode,
         posterUrl,
         backdropUrl,
         overview: String(candidate.overview || candidate.plot || candidate.description || movieUpdates.overview || metadataUpdates.overview || "").trim(),
@@ -42206,7 +42288,9 @@ def ui_preview_html(
         ? tNext("importCenter.useSelectedMatch", "Use selected match")
         : selectedBoxSetForAction
           ? tNext("importCenter.addBoxSet", "Add box-set")
-          : tNext("importCenter.addMovie", "Add title");
+          : photoLookupEvidence.has(payload)
+            ? tNext("photoAi.review", "Review photo import")
+            : tNext("importCenter.addMovie", "Add title");
       const lookupActionFooter = `
         <div class="import-result-action-footer">
           ${hasMovieCandidate && !allBatchAdded ? `<button type="button" class="primary-button" data-import-add-lookup="1" data-import-mode="${escapeHtml(primaryImportMode)}" ${selectedBoxSetActionKey ? `data-box-set-proposal-key="${escapeHtml(selectedBoxSetActionKey)}"` : ""}>${escapeHtml(primaryImportLabel)}</button>` : ""}
@@ -42371,6 +42455,15 @@ def ui_preview_html(
       if (lookupMovieCandidates().length) return true;
       if (barcodeBoxSetProposals({includePhoto: false}).length) return true;
       return false;
+    }
+    function photoCatalogueHasPressing(barcode) {
+      if (!barcode) return false;
+      const key = (value) => normalizeImportBarcode(value).padStart(13, "0");
+      const metadata = importLookupMetadata();
+      const proposed = metadata?.proposal?.movieUpdates?.barcode;
+      return (proposed && key(proposed) === key(barcode))
+        || (metadata?.results || []).some((result) => result.entrypoint === "search_barcode" && result.status === "hit" && result.namesRelease)
+        || lookupMovieCandidates().some((candidate) => candidate.catalogBarcode && key(candidate.catalogBarcode) === key(barcode));
     }
     // ---- MovieVault v2 release-details fallback ------------------------------
     //
@@ -42772,7 +42865,7 @@ def ui_preview_html(
           <div class="release-fallback-list">
             ${candidates.map(releaseFallbackOptionHtml).join("")}
           </div>
-          ${preferences.share_release_selections
+          ${preferences.share_release_selections && !photoLookupEvidence.has(importCenter.barcodeLookup)
             ? `<div class="release-fallback-meta">${escapeHtml(tNext("releaseFallback.sharingOn", "Your choice is shared with MovieVault so others scanning this disc find it. Only the release details travel - never anything about you or your collection."))}</div>`
             : ""}
           <div class="release-fallback-actions">
@@ -42793,7 +42886,7 @@ def ui_preview_html(
       };
       if (!request.barcode && !request.title) return null;
       stopReleaseFallbackStages();
-      importCenter.releaseFallback = {
+      const pending = importCenter.releaseFallback = {
         phase: "waiting",
         query: request,
         stageIndex: 0,
@@ -42813,6 +42906,7 @@ def ui_preview_html(
           timeoutMs: RELEASE_FALLBACK_TIMEOUT_MS,
           body: JSON.stringify(request)
         });
+        if (importCenter.releaseFallback !== pending) return null;
         const result = payload.result || {};
         importCenter.releaseFallback = {
           ...importCenter.releaseFallback,
@@ -42837,6 +42931,7 @@ def ui_preview_html(
         loadReleaseFallbackPoster();
         return importCenter.releaseFallback;
       } catch (error) {
+        if (importCenter.releaseFallback !== pending) return null;
         // The route answers resolver failures in its body, so only a
         // DiscVault-side transport failure reaches here. Keep the specific
         // message: one generic label for every failure mode records only that
@@ -42858,8 +42953,10 @@ def ui_preview_html(
         console.warn("release-details fallback failed", error);
         return importCenter.releaseFallback;
       } finally {
-        stopReleaseFallbackStages();
-        renderReleaseFallback();
+        if (importCenter.releaseFallback?.query === request) {
+          stopReleaseFallbackStages();
+          renderReleaseFallback();
+        }
       }
     }
     async function searchReleaseFallbackByTitle() {
@@ -42878,6 +42975,7 @@ def ui_preview_html(
     }
     async function previewBarcodeImport(event, photoEvidence = null) {
       event?.preventDefault();
+      if (event) closePhotoReview();
       if (event) importCenter.activeBatchBarcode = "";
       if (!hasAnyPermission(APP_PERMISSION_GROUPS.mediaAdd)) return;
       const barcodeInput = document.getElementById("importBarcodeInput");
@@ -42912,7 +43010,7 @@ def ui_preview_html(
           method: "POST",
           headers: {"Content-Type": "application/json"},
           timeoutMs: 30000,
-          body: JSON.stringify({barcode, title, year, format, tmdbId, imdbId, detectBoxSets: true, previewMode: true})
+          body: JSON.stringify({barcode, title, year, format, tmdbId, imdbId, detectBoxSets: true, previewMode: true, ...(photoEvidence && !photoEvidence.boxSet ? {photoReview: true} : {})})
         }) : {};
         if (generation !== importLookupPreviewGeneration) return null;
         if (photoEvidence) photoLookupEvidence.set(payload, photoEvidence);
@@ -42929,23 +43027,27 @@ def ui_preview_html(
         // chain per barcode, which would turn a twenty-line batch into ten
         // minutes of waiting. The sweep reports the miss and the deeper lookup
         // runs when the user opens that line.
-        if (barcode && !barcodeLookupHasMatch() && !importCenter.batchRunning) {
+        const searchPhotoPressings = photoEvidence && !photoEvidence.boxSet && (title || barcode)
+          && !barcodeBoxSetProposals({includePhoto: false}).length && !photoCatalogueHasPressing(barcode);
+        if (!importCenter.batchRunning && ((barcode && !barcodeLookupHasMatch()) || searchPhotoPressings)) {
           // The catalog-first order is unchanged: only once the local route has
           // recognized nothing does the anonymous v2 resolver get asked. It may
           // still identify the film by the title on the box and answer with the
           // pressings it found, which is a choice - not a miss.
           setImportCenterMessage(tNext("releaseFallback.stageAsk", "Asking MovieVault..."));
-          const fallback = await runReleaseDetailsFallback({barcode, title, year, format});
+          const fallback = await runReleaseDetailsFallback({barcode, title, year, format, edition: photoEvidence?.edition});
           if (generation !== importLookupPreviewGeneration) return null;
           if (fallback?.releases?.length) {
             setImportCenterMessage(tNext("releaseFallback.pickEdition", "Which pressing is this?"), "warn");
             setImportLookupActionMessage(tNext("releaseFallback.pickEdition", "Which pressing is this?"), "warn");
-          } else {
+          } else if (barcode) {
             const outcome = releaseFallbackOutcomeMessage();
             const notRecognized = outcome.text
               || tNext("importCenter.barcodeNotRecognized", "Barcode not recognized. Add a title to create this entry manually.");
             setImportLookupActionMessage(notRecognized, outcome.tone || "warn");
             setImportCenterMessage(notRecognized, outcome.tone || "warn");
+          } else {
+            setImportCenterMessage(tNext("importCenter.previewReady", "Preview ready."), "good");
           }
         } else {
           setImportCenterMessage(tNext("importCenter.previewReady", "Preview ready."), "good");
@@ -42961,6 +43063,305 @@ def ui_preview_html(
         return null;
       }
     }
+    const PHOTO_REVIEW_TITLE_FIELDS = [
+      ["title", "common.title", "Title", 300],
+      ["originalTitle", "movieDetail.originalTitle", "Original title", 300],
+      ["year", "common.year", "Year", 40],
+      ["overview", "movieDetail.overview", "Overview", 5000]
+    ];
+    const PHOTO_REVIEW_RELEASE_FIELDS = [
+      ["barcode", "movieDetail.barcode", "Barcode", 160],
+      ["releaseTitle", "movieDetail.releaseTitle", "Release title", 300],
+      ["format", "movieDetail.format", "Format", 80],
+      ["edition", "movieDetail.edition", "Edition", 160],
+      ["releaseDate", "movieDetail.releaseDate", "Release date", 10],
+      ["country", "movieDetail.country", "Country", 80],
+      ["language", "movieDetail.language", "Language", 80],
+      ["discCount", "movieDetail.discCount", "Number of discs", 0],
+      ["runtimeMinutes", "movieDetail.runtime", "Runtime", 0]
+    ];
+    const PHOTO_REVIEW_TECHNICAL = {
+      discRegions: ["movieDetail.regions", "Regions", discRegionLabel],
+      videoResolution: ["movieDetail.videoResolution", "Resolution"],
+      videoCodecs: ["movieDetail.videoCodecs", "Video codec", videoCodecLabel],
+      hdrFormats: ["movieDetail.hdr", "HDR", hdrFormatLabel],
+      aspectRatios: ["movieDetail.screenRatio", "Screen ratio"],
+      carrierType: ["movieDetail.carrierType", "Case type", carrierTypeLabel],
+      outerPackaging: ["movieDetail.outerPackaging", "Outer packaging", outerPackagingLabel],
+      finishes: ["movieDetail.finishes", "Finish", finishLabel]
+    };
+    const PHOTO_REVIEW_DERIVED = new Set(["discRegions", "videoResolution", "videoCodecs", "hdrFormats", "aspectRatios"]);
+    let activePhotoReview = null;
+
+    function photoReviewSuggestions(draft, evidence) {
+      const {barcode, edition, discs = [], film} = evidence;
+      const sameBarcode = barcode && draft.barcode && barcode.padStart(13, "0") === String(draft.barcode).padStart(13, "0");
+      if (barcode && draft.barcode && !sameBarcode) return draft;
+      const titleKey = (value) => String(value || "").trim().toLowerCase();
+      if (!sameBarcode && film?.title && draft.title
+          && (!([draft.title, draft.originalTitle].some((title) => titleKey(title) === titleKey(film.title)))
+            || (film.year && draft.year && String(film.year) !== String(draft.year)))) return draft;
+      const photoDiscs = discs.map((disc) => ({
+        discType: {uhd: "uhd_bluray", "blu-ray": "bluray", dvd: "dvd"}[disc.format] || "",
+        discRole: {main: "feature", "multiple-films": "feature", bonus: "bonus"}[disc.kind] || "",
+        label: disc.number ? tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", disc.number) : "",
+        notes: disc.contents.join(" / "),
+        audioTracks: disc.audioTracks || []
+      }));
+      const features = new Set(discs.filter((disc) => disc.kind === "main" && disc.format).map((disc) => disc.format));
+      const format = features.size === 1 ? {uhd: "4K UHD", "blu-ray": "Blu-ray", dvd: "DVD"}[[...features][0]]
+        : features.size === 2 && features.has("uhd") && features.has("blu-ray") ? "4K UHD + Blu-ray" : "";
+      const matchingDiscs = draft.discs?.length ? draft.discs.map((disc) => {
+        const suggestion = uniquePhotoDiscMatch(disc, draft.discs, photoDiscs);
+        if (!suggestion) return disc;
+        return {...disc, notes: disc.notes || suggestion.notes, audioTracks: disc.audioTracks?.length ? disc.audioTracks : suggestion.audioTracks};
+      }) : photoDiscs;
+      return {
+        ...draft,
+        barcode: draft.barcode || barcode || "",
+        edition: draft.edition || edition || "",
+        format: draft.format || format,
+        discs: matchingDiscs
+      };
+    }
+    function uniquePhotoDiscMatch(disc, targets, suggestions) {
+      if (!disc.discType || !disc.discRole) return null;
+      const sameSlot = (candidate) => candidate.discType === disc.discType && candidate.discRole === disc.discRole;
+      const matching = suggestions.filter(sameSlot);
+      return matching.length === 1 && targets.filter(sameSlot).length === 1 ? matching[0] : null;
+    }
+
+    function closePhotoReview() {
+      const dialog = photoAiNode("Review");
+      if (dialog?.open) dialog.close();
+      activePhotoReview = null;
+    }
+
+    function postPhotoReview(body) {
+      return authApiJson("/api/next/import/movie", {
+        method: "POST", headers: {"Content-Type": "application/json"}, timeoutMs: 45000,
+        body: JSON.stringify(body)
+      });
+    }
+
+    async function openPhotoReview(request, evidence) {
+      const dialog = photoAiNode("Review");
+      if (dialog.open) return;
+      const review = {request, evidence, phase: "loading", busy: false};
+      activePhotoReview = review;
+      photoAiNode("ReviewContent").replaceChildren();
+      photoAiNode("ReviewConfirm").disabled = true;
+      photoAiNode("ReviewConfirm").textContent = tNext("photoAi.review", "Review photo import");
+      photoAiNode("ReviewCancel").disabled = false;
+      photoAiMessage("ReviewStatus", tNext("common.loading", "Loading"));
+      dialog.showModal();
+      try {
+        const {draft, editions} = await postPhotoReview({
+          ...request, photoReviewMode: "preview",
+          photoSuggestedBarcode: evidence.barcode, photoSuggestedEdition: evidence.edition
+        });
+        if (activePhotoReview !== review) return;
+        review.catalogue = draft;
+        review.draft = photoReviewSuggestions(draft, evidence);
+        review.editions = editions;
+        photoAiMessage("ReviewStatus", "");
+        if (!editions.length) {
+          renderPhotoReviewDraft(review, "new");
+          return;
+        }
+        review.phase = "choice";
+        const editionText = (item) => [photoFilmLabel(item), item.format && physicalFormatLabel(item.format), item.edition, item.barcode]
+          .filter(Boolean).join(" · ");
+        photoAiNode("ReviewContent").innerHTML = `
+          <fieldset>
+            <legend>${escapeHtml(tNext("importCenter.conflictExisting", "Already in library"))}</legend>
+            <ul>${editions.map((item) => `<li>${escapeHtml(editionText(item))}</li>`).join("")}</ul>
+            ${editions.filter((item) => item.canSupplement).map((item) => `
+              <label><input type="radio" name="photoEditionChoice" required value="${escapeHtml(item.id)}">
+                ${escapeHtml(tNext("photoAi.supplement", "Fill missing details in this edition"))}: ${escapeHtml(editionText(item))}
+              </label><br>`).join("")}
+            <label><input type="radio" name="photoEditionChoice" required value="alternate">
+              ${escapeHtml(tNext("photoAi.alternate", "Add a different edition"))}
+            </label>
+          </fieldset>`;
+        photoAiNode("ReviewConfirm").textContent = tNext("photoAi.review", "Review photo import");
+        photoAiNode("ReviewConfirm").disabled = false;
+      } catch (error) {
+        if (activePhotoReview === review) photoAiMessage("ReviewStatus", error.message || String(error), "bad");
+      }
+    }
+
+    function renderPhotoReviewDraft(review, mode, supplement = null) {
+      review.phase = "draft";
+      review.mode = mode;
+      review.supplement = supplement;
+      if (mode === "alternate" && review.editions.some((item) => item.barcodeMatch)) {
+        review.draft = {...review.draft, barcode: ""};
+      }
+      const {draft} = review;
+      const {available, stored, allowDiscs, storedDiscs, assignAudio} = supplement || {};
+      const field = ([key, i18n, fallback, limit]) => {
+        const fromPhoto = draft[key] && !review.catalogue[key] && ["barcode", "edition", "format"].includes(key);
+        const label = escapeHtml(tNext(i18n, fallback));
+        const source = fromPhoto ? ` <small>${escapeHtml(tNext("photoAi.suggestions", "AI suggestions from the photo"))}</small>` : "";
+        if (available && !available.includes(key)) {
+          return stored[key] ? `<div><span>${label}</span><p>${escapeHtml(stored[key])}</p></div>` : "";
+        }
+        const value = escapeHtml(draft[key] ?? "");
+        const attribute = `data-photo-field="${key}"`;
+        const input = key === "overview" ? `<textarea ${attribute} maxlength="${limit}">${value}</textarea>`
+          : key === "format" ? `<select ${attribute}>${movieFormatOptionsHtml(draft[key])}</select>`
+          : `<input ${attribute} value="${value}" ${key === "title" ? "required" : ""}
+              ${key === "releaseDate" ? 'type="date"' : limit ? `maxlength="${limit}"` : 'type="number" min="1"'}>`;
+        return `<label><span>${label}${source}</span>${input}</label>`;
+      };
+      const group = (title, fields) => `<fieldset><legend>${escapeHtml(title)}</legend>
+        <div class="movie-edit-grid">${fields.map(field).join("")}</div></fieldset>`;
+      const tech = Object.entries(PHOTO_REVIEW_TECHNICAL).map(([key, [i18n, fallback, labeller]]) => {
+        if (!draft[key] || (available && !available.includes(key))) return "";
+        const values = Array.isArray(draft[key]) ? draft[key] : [draft[key]];
+        const text = values.map((value) => labeller ? labeller(value) || value : value).join(", ");
+        return `<label ${PHOTO_REVIEW_DERIVED.has(key) ? 'data-photo-derived' : ""}>
+          <input type="checkbox" checked data-photo-technical="${key}"> ${escapeHtml(tNext(i18n, fallback))}: ${escapeHtml(text)}</label><br>`;
+      }).join("");
+      const tracks = ([key, i18n, fallback, rows, addKey, addFallback]) => {
+        if (available && !available.includes(key)) return "";
+        return `<div class="movie-edit-track-editor" data-disc-tracks="${key}" data-photo-derived>
+          <span>${escapeHtml(tNext(i18n, fallback))}</span>
+          <div class="movie-edit-track-rows">${(draft[key] || []).map(rows).join("")}</div>
+          <button type="button" class="ghost-button" data-disc-track-add="${key}">${escapeHtml(tNext(addKey, addFallback))}</button>
+        </div>`;
+      };
+      const missingAudio = assignAudio ? storedDiscs.map((disc, index) => {
+        if (disc.audioTracks?.length) return "";
+        const seed = uniquePhotoDiscMatch(disc, storedDiscs, draft.discs || [])?.audioTracks || [];
+        return `<div class="movie-edit-track-editor" data-disc-tracks="audioTracks" data-photo-disc-audio="${escapeHtml(disc.id)}">
+          <strong>${escapeHtml([discHeadingText(disc, index), discTypeLabel(disc.discType), discRoleLabel(disc.discRole)].filter(Boolean).join(" · "))}</strong>
+          <div class="movie-edit-track-rows">${seed.map(audioTrackRowHtml).join("")}</div>
+          <button type="button" class="ghost-button" data-disc-track-add="audioTracks">${escapeHtml(tNext("movieDetail.audioTrackAdd", "Add audio track"))}</button>
+        </div>`;
+      }).join("") : "";
+      const hasDiscEditor = !supplement || allowDiscs;
+      const host = photoAiNode("ReviewContent");
+      host.innerHTML = `<div>
+        <p>${escapeHtml(tNext("photoAi.reviewHelp", "Review the catalogue details and AI suggestions. Nothing is saved until you confirm."))}</p>
+        <details open><summary>${escapeHtml(tNext("photoAi.suggestions", "AI suggestions from the photo"))}</summary>
+          ${review.evidence.film?.title ? `<p>${escapeHtml(photoFilmLabel(review.evidence.film))}</p>` : ""}
+          ${photoEvidenceHtml(review.evidence)}
+        </details>
+        ${group(tNext("movieDetail.titleDetails", "Title details"), PHOTO_REVIEW_TITLE_FIELDS)}
+        ${group(tNext("movieDetail.release", "Release"), PHOTO_REVIEW_RELEASE_FIELDS)}
+        <fieldset>
+          <legend>${escapeHtml(tNext("movieDetail.technical", "Technical"))}</legend>
+          ${tech}
+          ${tracks(["audioTracks", "movieDetail.audio", "Audio", audioTrackRowHtml, "movieDetail.audioTrackAdd", "Add audio track"])}
+          ${tracks(["subtitles", "movieDetail.subtitles", "Subtitles", subtitleRowHtml, "movieDetail.subtitleAdd", "Add subtitle"])}
+        </fieldset>
+        ${hasDiscEditor ? `<fieldset><legend>${escapeHtml(tNext("movieDetail.discs", "Discs"))}</legend>
+          <p id="photoAiDiscScope">${escapeHtml(tNext("photoAi.discScope", "Only details assigned to a disc are saved when discs are listed. Package-wide audio and video are not copied onto a disc."))}</p>
+          <div id="photoAiDiscRows"></div>
+          <button type="button" id="photoAiDiscAdd" class="ghost-button">${escapeHtml(tNext("movieDetail.discAdd", "Add disc"))}</button>
+        </fieldset>` : missingAudio
+          ? `<fieldset><legend>${escapeHtml(tNext("movieDetail.discs", "Discs"))}</legend>${missingAudio}</fieldset>`
+          : `<p>${escapeHtml(tNext("photoAi.keepDiscs", "Existing disc details and package-wide audio and video are kept as-is."))}</p>`}
+      </div>`;
+      const discRows = photoAiNode("DiscRows");
+      function syncPhotoDiscs() {
+        const rows = [...(discRows?.querySelectorAll("[data-disc-row]") || [])];
+        host.querySelectorAll("[data-photo-derived]").forEach((node) => node.classList.toggle("hidden", rows.length > 0));
+        rows.forEach((row, index) => {
+          row.querySelector(".movie-edit-disc-number").textContent = tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", index + 1);
+        });
+      }
+      if (discRows) {
+        discRows.innerHTML = (draft.discs || []).map((disc, index) => discRowHtml(disc, index, {showSeasons: false})).join("");
+        photoAiNode("DiscAdd").addEventListener("click", () => {
+          discRows.insertAdjacentHTML("beforeend", discRowHtml({}, discRows.children.length, {showSeasons: false}));
+          syncPhotoDiscs();
+        });
+      }
+      wireDiscRows(host.firstElementChild, syncPhotoDiscs);
+      syncPhotoDiscs();
+      photoAiNode("ReviewConfirm").textContent = tNext("common.save", "Save");
+      photoAiNode("ReviewConfirm").disabled = false;
+    }
+
+    function collectPhotoReviewDraft(review) {
+      const host = photoAiNode("ReviewContent");
+      const values = Object.fromEntries([...host.querySelectorAll("[data-photo-field]")]
+        .map((input) => [input.dataset.photoField, input.type === "number" && input.value ? input.valueAsNumber : input.value.trim()]));
+      const discs = collectDiscRows(host.querySelectorAll("[data-disc-row]"));
+      if (discs.length) values.discs = discs;
+      host.querySelectorAll("[data-photo-technical]:checked").forEach((input) => {
+        const key = input.dataset.photoTechnical;
+        if (!discs.length || !PHOTO_REVIEW_DERIVED.has(key)) values[key] = review.draft[key];
+      });
+      if (!discs.length) {
+        const audio = collectAudioTrackRows(host.querySelector('[data-photo-derived][data-disc-tracks="audioTracks"]'));
+        const subtitles = collectSubtitleRows(host.querySelector('[data-photo-derived][data-disc-tracks="subtitles"]'));
+        if (audio.length) values.audioTracks = audio;
+        if (subtitles.length) values.subtitles = subtitles;
+      }
+      const discAudio = [...host.querySelectorAll("[data-photo-disc-audio]")].map((node) => ({
+        id: node.dataset.photoDiscAudio, audioTracks: collectAudioTrackRows(node)
+      })).filter((item) => item.audioTracks.length);
+      if (discAudio.length) values.discAudio = discAudio;
+      return values;
+    }
+
+    async function submitPhotoReview(event) {
+      event.preventDefault();
+      const review = activePhotoReview;
+      if (!review || review.busy || review.phase === "loading") return;
+      const {request, evidence} = review;
+      const confirm = photoAiNode("ReviewConfirm");
+      const cancel = photoAiNode("ReviewCancel");
+      confirm.disabled = true;
+      review.busy = true;
+      cancel.disabled = review.phase === "draft";
+      photoAiMessage("ReviewStatus", "");
+      try {
+        if (review.phase === "choice") {
+          const choice = photoAiNode("ReviewContent").querySelector('[name="photoEditionChoice"]:checked')?.value;
+          if (!choice) return;
+          const result = choice === "alternate" ? {} : await postPhotoReview({
+            ...request, photoReviewMode: "preview", photoSupplementId: choice,
+            photoSuggestedBarcode: evidence.barcode, photoSuggestedEdition: evidence.edition
+          });
+          if (activePhotoReview === review) renderPhotoReviewDraft(review, choice, result.supplement);
+          return;
+        }
+        const draft = collectPhotoReviewDraft(review);
+        if (review.supplement && !Object.values(draft).some(Boolean)) {
+          photoAiMessage("ReviewStatus", tNext("photoAi.noDetails", "Select at least one missing detail to save."), "warn");
+          return;
+        }
+        const payload = review.supplement
+          ? await authApiJson(`/api/next/movies/${encodeURIComponent(review.mode)}`, {
+            method: "PATCH", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({photoSupplement: draft})
+          })
+          : await postPhotoReview({...request, photoReviewMode: review.mode, photoDraft: draft});
+        if (activePhotoReview !== review) return;
+        const movieId = payload.movie?.id || payload.detail?.movie?.id;
+        if (!movieId) throw new Error(tNext("photoAi.failed", "Photo recognition settings or service are unavailable."));
+        closePhotoReview();
+        resetImportSingleSearch();
+        openAppMovieDetail(movieId);
+        loadAppSnapshot().catch((error) => console.warn("Snapshot refresh after photo import failed", error));
+      } catch (error) {
+        if (activePhotoReview === review) photoAiMessage("ReviewStatus", error.status === 409
+          ? tNext("photoAi.reviewConflict", "The edition or barcode changed. Close this review and check the edition again.")
+          : error.message || String(error), "bad");
+      } finally {
+        if (activePhotoReview === review) {
+          review.busy = false;
+          cancel.disabled = false;
+          confirm.disabled = false;
+        }
+      }
+    }
+
     async function addLookupMovie(trigger = null) {
       if (!hasAnyPermission(APP_PERMISSION_GROUPS.mediaAdd)) {
         setImportCenterMessage(tNext("common.noPermission", "You do not have permission for this action."), "bad");
@@ -42982,6 +43383,18 @@ def ui_preview_html(
       }
       if (!wantsBoxSet && importCenter.selectedBoxSetProposalKey && !importCenter.selectedMovieCandidateKey) {
         wantsBoxSet = true;
+      }
+      const photoEvidence = photoLookupEvidence.get(importCenter.barcodeLookup);
+      if (photoEvidence && !wantsBoxSet) {
+        if (photoEvidence.boxSet) {
+          setImportLookupActionMessage(tNext("importCenter.boxSetReview", "Box-set member review"), "warn");
+          return;
+        }
+        if (importCenter.releaseFallback?.phase === "waiting"
+            || (releaseFallbackCandidates().length && !selectedReleaseFallbackCandidate() && !importCenter.releaseFallback.manual)) {
+          setImportLookupActionMessage(tNext("releaseFallback.pickEdition", "Which pressing is this?"), "warn");
+          return;
+        }
       }
       const barcode = normalizeImportBarcode(document.getElementById("importBarcodeInput")?.value || "");
       const title = String(document.getElementById("importTitleInput")?.value || "").trim();
@@ -43067,11 +43480,7 @@ def ui_preview_html(
               _proposalKey: importCenter.selectedBoxSetProposalKey || selectedProposal.proposalKey || selectedProposal._proposalKey || ""
             }
           : null;
-        const payload = await authApiJson("/api/next/import/movie", {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          timeoutMs: 45000,
-          body: JSON.stringify({
+        const request = {
             barcode,
             title: title || fallbackImportTitle,
             year,
@@ -43098,7 +43507,18 @@ def ui_preview_html(
             releaseFallbackManual: wantsBoxSet ? false : Boolean(importCenter.releaseFallback?.manual),
             releaseFallbackFilm: wantsBoxSet ? null : (importCenter.releaseFallback?.film || null),
             metadataPreview: importCenter.barcodeLookup || null
-          })
+        };
+        if (photoEvidence && !wantsBoxSet) {
+          setImportCenterMessage("");
+          setImportLookupActionMessage("", "");
+          await openPhotoReview(request, photoEvidence);
+          return;
+        }
+        const payload = await authApiJson("/api/next/import/movie", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          timeoutMs: 45000,
+          body: JSON.stringify(request)
         });
         importCenter.addResult = payload;
         const movie = payload.movie || (payload.detail && payload.detail.movie) || {};
@@ -46874,6 +47294,7 @@ def ui_preview_html(
       if (route !== "import" && importCenter.activeMethod === "photo") {
         setImportMethodTab("camera");
       }
+      if (route !== "import") closePhotoReview();
       if (route !== "admin" && photoAiNode("Key")) photoAiNode("Key").value = "";
       if (route !== "profile") clearProfileRecoveryCodes();
       if (route !== "statistics") {

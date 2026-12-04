@@ -1626,6 +1626,7 @@ def query_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "memberOfBoxSet": bool(payload.get("memberOfBoxSet") or payload.get("member_of_box_set")),
         "detectBoxSets": bool(payload.get("detectBoxSets") or payload.get("detect_box_sets") or payload.get("importBoxSets") or payload.get("import_box_sets")),
         "previewMode": bool(payload.get("previewMode") or payload.get("preview_mode")),
+        "photoReview": payload.get("photoReview") is True,
         "releaseVariants": bool(
             payload.get("releaseVariants")
             or payload.get("release_variants")
@@ -1839,7 +1840,7 @@ def movievault_identification_plan(plugin: dict[str, Any], query: dict[str, Any]
         if entrypoint in capabilities and not any(item["entrypoint"] == entrypoint for item in plan):
             plan.append({"entrypoint": entrypoint, "payload": payload})
 
-    if query.get("previewMode") and title:
+    if query.get("previewMode") and title and not (query.get("photoReview") and external_barcode):
         identity_payload = {
             key: value
             for key, value in base_payload.items()
@@ -3451,6 +3452,12 @@ def canonicalize_plugin_result(plugin_id: str, entrypoint: str, result: dict[str
         # plugin's own answer, because `metadata_source_policy_result` scrubs `raw` to `{}` for every
         # MovieVault identity source and the merge only ever sees the scrubbed result.
         "namesRelease": bool(str(result.get("releaseId") or "").strip()),
+        **(
+            {"catalogDiscs": result["discs"]}
+            if entrypoint == "search_barcode" and is_movievault_identity_source(plugin_id)
+            and isinstance(result.get("discs"), list)
+            else {}
+        ),
         "raw": result,
     }
 

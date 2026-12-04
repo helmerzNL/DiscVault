@@ -1,27 +1,34 @@
 import base64
 import io
 import json
+import os
 import shutil
 import subprocess
 import unittest
+import uuid
 from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 from flask import Flask
 from PIL import Image
+import psycopg
+from psycopg.rows import dict_row
 
 try:
+    from app.backend import next_app
     from app.backend import next_photo_recognition as photo
 except ModuleNotFoundError as exc:
     if exc.name != "app":
         raise
+    import next_app
     import next_photo_recognition as photo
 
 
 ADMIN = "/api/next/admin/photo-recognition"
 RECOGNITION = "/api/next/photo-recognition"
 NODE = shutil.which("node")
+DATABASE_URL = os.environ.get("DATABASE_URL")
 
 
 def vision_reply(text):
@@ -156,9 +163,120 @@ class ProviderTests(unittest.TestCase):
             {"match": {"title": "Arrival", "year": 2016}},
         )
 
+    def test_disc_audio_stays_with_its_printed_disc_and_invalid_tracks_are_ignored(self):
+        english = {"languageCode": "EN", "codec": "dolby_truehd", "channels": "7.1", "immersiveFormat": "dolby_atmos"}
+        result = self.parse_evidence(
+            title="Arrival", year=2016, edition="Collector's Edition",
+            discs=[
+                {"number": 1, "format": "uhd", "audioTracks": [english, english, {"languageCode": "??"}]},
+                {"number": 2, "format": "blu-ray", "audioTracks": [{"languageCode": "fr", "channels": "x" * 17}]},
+                {"number": 3, "format": "blu-ray", "kind": "bonus"},
+            ],
+        )
+        self.assertEqual(result["evidence"]["edition"], "Collector's Edition")
+        first, second, bonus = result["evidence"]["discs"]
+        self.assertEqual(first["audioTracks"], [{**english, "languageCode": "en"}])
+        self.assertEqual(second["audioTracks"], [
+            {"languageCode": "fr", "codec": "", "channels": None, "immersiveFormat": None}
+        ])
+        self.assertNotIn("audioTracks", bonus)
+
 
 @unittest.skipUnless(NODE, "node is not available")
 class PhotoRecognitionUiTests(unittest.TestCase):
+    def test_review_cancel_and_explicit_choice_use_different_save_paths(self):
+        source = (Path(__file__).parent.parent / "next_views_ui.py").read_text(encoding="utf-8")
+        start = source.index("const PHOTO_REVIEW_TITLE_FIELDS")
+        script = source[start:source.index("async function addLookupMovie", start)]
+        harness = r"""
+const assert = require("node:assert/strict");
+const nodes = new Map(), requests = [], opened = [], noop = () => {};
+const tNext = (_, value) => value, escapeHtml = String, physicalFormatLabel = String;
+const photoFilmLabel = ({title}) => title, photoEvidenceHtml = () => "";
+function discRegionLabel(value) { return value; }
+function videoCodecLabel(value) { return value; }
+function hdrFormatLabel(value) { return value; }
+function carrierTypeLabel(value) { return value; }
+function outerPackagingLabel(value) { return value; }
+function finishLabel(value) { return value; }
+const photoAiMessage = noop, resetImportSingleSearch = noop, loadAppSnapshot = async () => {};
+const openAppMovieDetail = (id) => opened.push(id);
+let choice = "", preview;
+const photoAiNode = (id) => {
+  if (!nodes.has(id)) nodes.set(id, {
+    open: false, firstElementChild: {}, innerHTML: "",
+    replaceChildren() { this.innerHTML = ""; },
+    showModal() { this.open = true; }, close() { this.open = false; },
+    querySelector(selector) { return selector.includes("photoEditionChoice") ? {value: choice} : null; }
+  });
+  return nodes.get(id);
+};
+async function authApiJson(url, options) {
+  const body = JSON.parse(options.body);
+  requests.push([url, options.method, body]);
+  if (body.photoReviewMode === "preview") return preview;
+  return {movie: {id: "saved"}};
+}
+const catalogue = {title: "Arrival", year: 2016, barcode: "4006381333931"};
+const evidence = {film: {title: "Arrival", year: 2016}, barcode: catalogue.barcode, discs: [
+  {number: 1, format: "uhd", kind: "main", contents: [], audioTracks: [{languageCode: "en"}]},
+  {number: 2, format: "blu-ray", kind: "main", contents: [], audioTracks: [{languageCode: "fr"}]},
+  {number: 3, format: "blu-ray", kind: "bonus", contents: ["Interviews"]}
+]};
+const matches = [{...catalogue, id: "stored", barcodeMatch: true, canSupplement: true}];
+async function run() {
+  const suggestions = photoReviewSuggestions(catalogue, evidence);
+  assert.deepEqual(suggestions.discs.map(disc => [disc.discType, disc.discRole, disc.audioTracks]), [
+    ["uhd_bluray", "feature", [{languageCode: "en"}]],
+    ["bluray", "feature", [{languageCode: "fr"}]],
+    ["bluray", "bonus", []]
+  ]);
+  assert.equal(photoReviewSuggestions({...catalogue, barcode: "other"}, evidence).discs, undefined);
+  let release;
+  preview = new Promise((resolve) => { release = resolve; });
+  const pending = openPhotoReview({title: "Arrival"}, evidence);
+  closePhotoReview();
+  release({draft: catalogue, editions: matches});
+  await pending;
+  await submitPhotoReview({preventDefault: noop});
+  assert.equal(requests.length, 1);
+  assert.equal(photoAiNode("Review").open, false);
+
+  // Use a simulated editable form after choosing; the real request handlers
+  // must still separate the preview click from the final write.
+  renderPhotoReviewDraft = (review, mode, supplement) => Object.assign(review, {phase: "draft", mode, supplement});
+  collectPhotoReviewDraft = (review) => review.supplement
+    ? {discAudio: [{id: "disc", audioTracks: [{languageCode: "en"}]}]}
+    : {title: catalogue.title, discs: suggestions.discs};
+  preview = {draft: catalogue, editions: matches, supplement: {available: ["discAudio"]}};
+  await openPhotoReview({title: "Arrival"}, evidence);
+  assert.match(photoAiNode("ReviewContent").innerHTML, /Fill missing details.*Add a different edition/s);
+  choice = "stored";
+  await submitPhotoReview({preventDefault: noop});
+  assert.equal(requests.at(-1)[2].photoSupplementId, "stored");
+  assert.equal(requests.at(-1)[2].photoReviewMode, "preview");
+  await submitPhotoReview({preventDefault: noop});
+  assert.deepEqual(requests.at(-1), ["/api/next/movies/stored", "PATCH", {
+    photoSupplement: {discAudio: [{id: "disc", audioTracks: [{languageCode: "en"}]}]}
+  }]);
+
+  await openPhotoReview({title: "Arrival"}, evidence);
+  choice = "alternate";
+  const before = requests.length;
+  await submitPhotoReview({preventDefault: noop});
+  assert.equal(requests.length, before);
+  await submitPhotoReview({preventDefault: noop});
+  assert.equal(requests.at(-1)[2].photoReviewMode, "alternate");
+  assert.equal(requests.at(-1)[2].photoDraft.discs[1].audioTracks[0].languageCode, "fr");
+  assert.deepEqual(opened, ["saved", "saved"]);
+}
+run().catch((error) => { console.error(error); process.exitCode = 1; });
+"""
+        outcome = subprocess.run(
+            [NODE], input=script + harness, encoding="utf-8", capture_output=True, timeout=15, check=False,
+        )
+        self.assertEqual(outcome.returncode, 0, outcome.stderr)
+
     def test_camera_and_file_share_a_preview_only_handoff(self):
         source = (Path(__file__).parent.parent / "next_views_ui.py").read_text(encoding="utf-8")
 
@@ -174,16 +292,21 @@ class PhotoRecognitionUiTests(unittest.TestCase):
                 ("function createImportBarcodeDetector", "async function tryNativeImportBarcodeScanner"),
                 ("function importBoxSetProposalKey", "function boxSetProposalProviderText"),
                 ("function barcodeBoxSetProposals", "function selectedBoxSetProposal"),
-                ("async function previewBarcodeImport", "async function addLookupMovie"),
+                ("async function previewBarcodeImport", "const PHOTO_REVIEW_TITLE_FIELDS"),
             )
         )
         script += "\n" + segment("function wirePhotoAi", 'photoAiNode("ModelSelect")?.addEventListener') + "}\n"
         harness = r"""
 const assert = require("node:assert/strict");
-const nodes = new Map(), requests = [], importCenter = {};
+const nodes = new Map(), requests = [], importCenter = {}, urls = [], revoked = [];
+const URL = {
+  createObjectURL(file) { const url = `blob:${file.name}-${urls.length}`; urls.push(url); return url; },
+  revokeObjectURL(url) { revoked.push(url); }
+};
 const document = {getElementById(id) {
   if (!nodes.has(id)) nodes.set(id, {
-    value: "", handlers: {}, classList: {toggle() {}}, reset() {},
+    value: "", hidden: true, handlers: {}, classList: {toggle() {}}, reset() {},
+    setAttribute(name, value) { this[name] = value; }, removeAttribute(name) { delete this[name]; },
     addEventListener(event, callback) { this.handlers[event] = callback; }
   });
   return nodes.get(id);
@@ -195,18 +318,21 @@ const setImportMethodTab = (name) => {
   resetPhotoAiImport();
 };
 const noop = () => {};
+const closePhotoReview = noop, submitPhotoReview = noop;
 const setImportCenterMessage = noop, resetReleaseFallback = noop,
   setImportLookupActionMessage = noop, setImportLookupPreviewMessage = noop, renderBarcodeLookup = noop;
 const hasAnyPermission = () => true, APP_PERMISSION_GROUPS = {mediaAdd: []}, barcodeLookupHasMatch = () => true;
+const photoCatalogueHasPressing = (barcode) => !!barcode;
+const runReleaseDetailsFallback = async () => ({releases: []});
 const sortBoxSetProposals = (proposals) => proposals;
 const match = {title: "Arrival", year: 2016};
 const evidence = {barcode: "4006381333931", boxSet: null,
   discs: [{number: 2, format: "blu-ray", kind: "bonus", contents: ["<Interviews>"]}]};
-let decoded = [];
+let decoded = [], recognize;
 class BarcodeDetector { async detect() { return decoded.map(rawValue => ({rawValue})); } }
 async function authApiJson(url, options) {
   requests.push([url, options]);
-  if (url === photoAiUrl) return {match, evidence};
+  if (url === photoAiUrl) return new Promise((resolve, reject) => { recognize = {resolve, reject}; });
   assert.equal(url, "/api/next/metadata/lookup");
   return {metadata: {results: []}};
 }
@@ -222,7 +348,18 @@ async function run() {
     decoded = codes;
     requests.length = 0;
     photoAiNode(kind).handlers.change({target: {files: [file]}});
-    await photoAiNode("Form").handlers.submit({preventDefault: noop});
+    assert.equal(photoAiNode("Scan").hidden, true);
+    const pending = photoAiNode("Form").handlers.submit({preventDefault: noop});
+    assert.equal(photoAiNode("Scan").hidden, false);
+    assert.equal(photoAiNode("Form")["aria-busy"], "true");
+    const url = photoAiNode("ScanImage").src;
+    assert.equal(photoAiNode("Message").textContent, "Examining the photo…");
+    recognize.resolve({match, evidence});
+    await pending;
+    assert.equal(photoAiNode("Scan").hidden, true);
+    assert.equal(photoAiNode("ScanImage").src, undefined);
+    assert.equal(photoAiNode("Form")["aria-busy"], "false");
+    assert.equal(revoked.at(-1), url);
     assert.deepEqual(requests.map(([url]) => url), [photoAiUrl]);
     assert.equal(requests[0][1].body, file);
     assert.match(photoAiNode("Evidence").innerHTML, /Disc 2.*Blu-ray.*Bonus material.*&lt;Interviews&gt;/);
@@ -232,6 +369,7 @@ async function run() {
     const lookup = JSON.parse(requests[1][1].body);
     assert.equal(lookup.barcode, barcode);
     assert.equal(lookup.title, match.title);
+    assert.equal(lookup.photoReview, true);
     assert.equal(lookup.year, "2016");
     assert.equal(lookup.previewMode, true);
     assert.equal(lookup.detectBoxSets, true);
@@ -246,6 +384,25 @@ async function run() {
     [title, members.map((member) => member.title), source]),
     [[null, ["Arrival", "Contact"], "photo_recognition"]]);
   assert.deepEqual(barcodeBoxSetProposals({includePhoto: false}), []);
+  for (const transition of ["reject", "no-match", "navigation"]) {
+    photoAiImport.provider = "openai";
+    decoded = [];
+    photoAiNode("File").handlers.change({target: {files: [{size: 55, name: "case.jpg"}]}});
+    const pending = photoAiNode("Form").handlers.submit({preventDefault: noop});
+    assert.equal(photoAiNode("Scan").hidden, false);
+    const url = photoAiNode("ScanImage").src;
+    if (transition === "reject") recognize.reject(new Error("network"));
+    else if (transition === "no-match") recognize.resolve({match: null});
+    else {
+      resetPhotoAiImport();
+      assert.equal(photoAiNode("Scan").hidden, true);
+      recognize.resolve({match, evidence});
+    }
+    await pending;
+    assert.equal(photoAiNode("Scan").hidden, true);
+    assert.equal(photoAiNode("Form")["aria-busy"], "false");
+    assert.equal(revoked.at(-1), url);
+  }
 }
 run().catch((error) => { console.error(error); process.exitCode = 1; });
 """
@@ -253,6 +410,115 @@ run().catch((error) => { console.error(error); process.exitCode = 1; });
             [NODE], input=script + harness, encoding="utf-8", capture_output=True, timeout=15, check=False,
         )
         self.assertEqual(outcome.returncode, 0, outcome.stderr)
+
+
+@unittest.skipUnless(DATABASE_URL, "PostgreSQL test database is not configured")
+class PhotoReviewPersistenceTests(unittest.TestCase):
+    def setUp(self):
+        self.client = next_app.create_app().test_client()
+        token = uuid.uuid4().hex
+        self.title = f"Photo Review Probe {token}"
+        self.barcode = str(int(token, 16))[:13]
+        self.import_request = {
+            "title": self.title,
+            "year": "2016",
+            "barcode": self.barcode,
+            "importMode": "movie",
+            "metadataPreview": {"proposal": {"movieUpdates": {"title": self.title, "edition": "Wrong pressing"}}},
+            "releaseCandidate": {
+                "format": "4K UHD + Blu-ray", "edition": "Reviewed pressing",
+                "audioTracks": [{"languageCode": "de", "codec": "pcm"}],
+            },
+        }
+        self.addCleanup(self.delete_movies)
+
+    def delete_movies(self):
+        with psycopg.connect(DATABASE_URL) as conn:
+            conn.execute("DELETE FROM movies WHERE title = %s", (self.title,))
+
+    def import_photo(self, mode, **fields):
+        return self.client.post(
+            "/api/next/import/movie", json={**self.import_request, "photoReviewMode": mode, **fields},
+        )
+
+    def stored_movies(self):
+        with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
+            rows = conn.execute("SELECT id FROM movies WHERE title = %s ORDER BY created_at", (self.title,))
+            return [next_app.movie_entity(conn, row["id"]) for row in rows.fetchall()]
+
+    def test_review_persists_only_confirmed_fields_and_never_adopts_an_existing_release(self):
+        preview = self.import_photo("preview")
+        self.assertEqual(preview.status_code, 200, preview.get_data(as_text=True))
+        draft = preview.json["draft"]
+        self.assertEqual(draft["edition"], "Reviewed pressing")
+        self.assertEqual(draft["audioTracks"][0]["languageCode"], "de")
+        self.assertEqual(self.stored_movies(), [])
+
+        draft["discs"] = [
+            {"discType": "uhd_bluray", "discRole": "feature", "audioTracks": [{"languageCode": "en"}]},
+            {"discType": "bluray", "discRole": "feature", "audioTracks": [{"languageCode": "fr"}]},
+            {"discType": "bluray", "discRole": "bonus", "notes": "Interviews"},
+        ]
+        created = self.import_photo("new", photoDraft=draft)
+        self.assertEqual(created.status_code, 201, created.get_data(as_text=True))
+        movie, = self.stored_movies()
+        self.assertIsNone(movie["disc_count"])
+        self.assertEqual(movie["edition"], "Reviewed pressing")
+        self.assertEqual(
+            [[track["languageCode"] for track in disc["audioTracks"]] for disc in movie["discs"]],
+            [["en"], ["fr"], []],
+        )
+
+        existing = self.import_photo("preview")
+        self.assertEqual(existing.status_code, 200, existing.get_data(as_text=True))
+        self.assertEqual([row["id"] for row in existing.json["editions"]], [str(movie["id"])])
+        blocked = self.import_photo("new", photoDraft=draft)
+        self.assertEqual(blocked.status_code, 409, blocked.get_data(as_text=True))
+        self.assertEqual(len(self.stored_movies()), 1)
+
+        bonus_id = movie["discs"][2]["id"]
+        supplement = self.client.patch(f"/api/next/movies/{movie['id']}", json={
+            "photoSupplement": {"discAudio": [{"id": bonus_id, "audioTracks": [{"languageCode": "es"}]}]},
+        })
+        self.assertEqual(supplement.status_code, 200, supplement.get_data(as_text=True))
+        augmented, = self.stored_movies()
+        self.assertEqual(augmented["discs"][:2], movie["discs"][:2])
+        self.assertEqual(augmented["discs"][2]["audioTracks"][0]["languageCode"], "es")
+        rejected = self.client.patch(f"/api/next/movies/{movie['id']}", json={
+            "photoSupplement": {"edition": "Overwrite", "discAudio": [{"id": bonus_id, "audioTracks": [{"languageCode": "it"}]}]},
+        })
+        self.assertEqual(rejected.status_code, 409, rejected.get_data(as_text=True))
+        unchanged, = self.stored_movies()
+        self.assertEqual(unchanged["updated_at"], augmented["updated_at"])
+
+        alternate = self.import_photo("alternate", photoDraft={"title": self.title, "edition": "Another pressing"})
+        self.assertEqual(alternate.status_code, 201, alternate.get_data(as_text=True))
+        first, second = self.stored_movies()
+        self.assertEqual(first["id"], movie["id"])
+        self.assertEqual(second["edition"], "Another pressing")
+        self.assertIsNone(second["barcode"])
+
+    def test_barcode_catalogue_discs_are_reviewable_and_removed_discs_do_not_reappear(self):
+        body = {
+            "releaseCandidate": None,
+            "metadataPreview": {
+                "proposal": {"movieUpdates": {"title": self.title}, "discs": [
+                    {"discType": "dvd", "label": "unselected"}
+                ]},
+                "results": [{
+                    "entrypoint": "search_barcode", "status": "hit", "namesRelease": True,
+                    "catalogDiscs": [{"discType": "bluray", "audioTracks": [{"languageCode": "fr"}]}],
+                }],
+            },
+        }
+        preview = self.import_photo("preview", **body)
+        self.assertEqual(preview.status_code, 200, preview.get_data(as_text=True))
+        draft = preview.json["draft"]
+        self.assertEqual(draft.pop("discs"), [{"discType": "bluray", "audioTracks": [{"languageCode": "fr"}]}])
+        created = self.import_photo("new", photoDraft=draft, **body)
+        self.assertEqual(created.status_code, 201, created.get_data(as_text=True))
+        movie, = self.stored_movies()
+        self.assertEqual(movie["discs"], [])
 
 
 class PhotoRecognitionRoutesTests(unittest.TestCase):
