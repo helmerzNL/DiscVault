@@ -10,14 +10,17 @@ import uuid
 import requests
 from flask import current_app, request
 from PIL import Image, ImageOps, UnidentifiedImageError
+from urllib3.exceptions import ReadTimeoutError
 
 try:
+    from .next_audit import audit_event
     from .next_common import NextApiError, response
     from .next_settings_store import (
         SecretStorageError, _decrypt_secret_value, _delete_setting, _encrypt_secret_value,
         _set_setting, _setting_value,
     )
 except ImportError:  # standalone backend entry point
+    from next_audit import audit_event
     from next_common import NextApiError, response
     from next_settings_store import (
         SecretStorageError, _decrypt_secret_value, _delete_setting, _encrypt_secret_value,
@@ -236,27 +239,58 @@ def _parse_result(provider, payload):
     return {"title": title.strip(), "year": year}
 
 
+class ProviderFailure(NextApiError):
+    def __init__(self, reason, detail, *, upstream_status=None, answer=False):
+        super().__init__(detail, 502, "photo_ai_answer" if answer else "photo_ai_provider")
+        self.reason = reason
+        self.upstream_status = upstream_status
+
+
+def _provider_rejection(status):
+    reason, detail = {
+        400: ("invalid_request", "Provider rejected the request; check model image support and request compatibility"),
+        401: ("authentication", "Provider rejected the API credentials"),
+        402: ("billing", "Provider reports a billing or credit problem"),
+        403: ("access_denied", "Provider denied access; check key permissions and model access"),
+        404: ("not_found", "Provider could not find the model or endpoint"),
+        413: ("request_too_large", "Provider rejected the request size"),
+        422: ("invalid_request", "Provider could not process the request; check model and image support"),
+        429: ("rate_limit", "Provider rate limit or quota reached"),
+    }.get(status, ("provider_rejected", "Provider returned an error"))
+    if status is not None and 500 <= status <= 599:
+        reason, detail = "upstream_unavailable", "Provider or upstream model is unavailable"
+    return ProviderFailure(reason, detail, upstream_status=status)
+
+
 def _recognize(profile, key, prompt, photo):
     provider = profile["provider"]
     url, headers, body = _provider_request(provider, profile["model"], key, prompt, photo)
     try:
         with requests.post(url, headers=headers, json=body, timeout=(5, 25), allow_redirects=False, stream=True) as reply:
             if reply.status_code != 200:
-                current_app.logger.warning("Photo recognition provider %s returned HTTP %s", provider, reply.status_code)
-                raise _error("provider", "The AI provider rejected the request. Check its key, model and quota.", 502)
+                raise _provider_rejection(reply.status_code)
             data = bytearray()
             deadline = time.monotonic() + 10
             for chunk in reply.iter_content(8192):
                 data.extend(chunk)
-                if len(data) > MAX_REPLY_BYTES or time.monotonic() > deadline:
-                    raise ValueError("AI response limit exceeded")
-        return _parse_result(provider, json.loads(data))
+                if len(data) > MAX_REPLY_BYTES:
+                    raise ProviderFailure("response_too_large", "Provider response exceeded the size limit", answer=True)
+                if time.monotonic() > deadline:
+                    raise ProviderFailure("timeout", "Provider response exceeded the read deadline")
+        payload = json.loads(data)
+        if provider == "openrouter" and isinstance(payload, dict) and isinstance(payload.get("error"), dict):
+            code = payload["error"].get("code")
+            raise _provider_rejection(code if type(code) is int and 400 <= code <= 599 else None)
+        return _parse_result(provider, payload)
+    except requests.Timeout:
+        raise ProviderFailure("timeout", "Provider connection or response timed out") from None
     except requests.RequestException as exc:
-        current_app.logger.warning("Photo recognition provider %s connection failed (%s)", provider, type(exc).__name__)
-        raise _error("provider", "Could not reach the AI provider.", 502) from None
+        # requests wraps some streamed read timeouts as ConnectionError.
+        if isinstance(exc, requests.ConnectionError) and isinstance(exc.__context__, ReadTimeoutError):
+            raise ProviderFailure("timeout", "Provider response timed out") from None
+        raise ProviderFailure("connection", "Could not complete the connection to the provider") from None
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
-        current_app.logger.warning("Photo recognition provider %s returned an invalid answer", provider)
-        raise _error("answer", "The AI provider did not return a usable movie identification.", 502) from None
+        raise ProviderFailure("invalid_response", "Provider did not return a usable title and year response", answer=True) from None
 
 
 def register_photo_recognition_routes(app, *, connect, require_admin, require_permission, deny_api_token):
@@ -268,6 +302,7 @@ def register_photo_recognition_routes(app, *, connect, require_admin, require_pe
     def recognition_actor(conn):
         actor = require_session(require_permission(conn, ADD_PERMISSIONS))
         deny_api_token(conn, actor, surface="photo recognition")
+        return actor
 
     def lock(conn, key):
         with conn.cursor() as cur:
@@ -316,7 +351,7 @@ def register_photo_recognition_routes(app, *, connect, require_admin, require_pe
     def photo_recognition_submit():
         request.max_content_length = MAX_PHOTO_BYTES
         with connect() as conn:
-            recognition_actor(conn)
+            actor = recognition_actor(conn)
             lock(conn, SETTINGS_KEY)
             config = _config(conn)
             profile = get_default(config)
@@ -339,4 +374,24 @@ def register_photo_recognition_routes(app, *, connect, require_admin, require_pe
                 raise _error("busy", "Wait a few seconds before sending another photo.", 429)
             _set_setting(conn, RATE_KEY, now)
         prompt = next((p["text"] for p in config["prompts"] if p["id"] == config["activePrompt"]), DEFAULT_PROMPT)
-        return _private_response({"match": _recognize(profile, key, prompt, photo)})
+        try:
+            match = _recognize(profile, key, prompt, photo)
+        except ProviderFailure as error:
+            provider = profile["provider"]
+            status = f" ({error.upstream_status})" if error.upstream_status is not None else ""
+            summary = f"Photo recognition failed ({PROVIDERS[provider]}): {error}{status}"
+            current_app.logger.warning("%s", summary)
+            # Commit the event before returning the error; raising inside this
+            # transaction would roll it back.
+            with connect() as audit_conn:
+                audit_event(
+                    audit_conn,
+                    event_type="metadata.photo_recognition_failed",
+                    category="metadata",
+                    actor=actor,
+                    target_type="photo_recognition",
+                    metadata={"provider": provider, "reason": error.reason, "upstreamStatus": error.upstream_status},
+                    summary=summary,
+                )
+            raise
+        return _private_response({"match": match})

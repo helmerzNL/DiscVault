@@ -105,11 +105,12 @@ class PhotoRecognitionRoutesTests(unittest.TestCase):
         self.denied_tokens = Mock()
         self.conn = Mock()
         self.conn.cursor.return_value = nullcontext(Mock())
+        self.connect = Mock(side_effect=lambda: nullcontext(self.conn))
         app = Flask(__name__)
         app.testing = True
         app.register_error_handler(photo.NextApiError, lambda err: ({"errorCode": err.code}, err.status_code))
         photo.register_photo_recognition_routes(
-            app, connect=lambda: nullcontext(self.conn), require_admin=self.admin,
+            app, connect=self.connect, require_admin=self.admin,
             require_permission=self.user, deny_api_token=self.denied_tokens,
         )
         self.client = app.test_client()
@@ -188,6 +189,53 @@ class PhotoRecognitionRoutesTests(unittest.TestCase):
         config["profiles"][0]["provider"] = "gemini"
         self.assertEqual(self.client.put(ADMIN, json=config).status_code, 400)
         self.assertEqual(self.client.get(ADMIN).json["profiles"][0]["provider"], "openai")
+
+    def test_provider_failures_are_audited_without_provider_body_or_user_inputs(self):
+        self.save_config()
+        for reply_status, content, exception, reason in (
+            (401, b'{"error":"untrusted-provider-message"}', None, "authentication"),
+            (429, b'{"error":"untrusted-provider-message"}', None, "rate_limit"),
+            (200, b'{"choices":[{"message":{"content":"untrusted-provider-message"}}]}', None, "invalid_response"),
+            (None, b"", photo.requests.Timeout("private exception message"), "timeout"),
+        ):
+            with self.subTest(reason=reason):
+                self.values.pop(photo.RATE_KEY, None)
+                audit_transaction = Mock()
+                audit_context = Mock()
+                audit_context.__enter__ = Mock(return_value=audit_transaction)
+                audit_context.__exit__ = Mock(return_value=False)
+                self.connect.side_effect = [nullcontext(self.conn), nullcontext(self.conn), audit_context]
+                with patch.object(photo, "audit_event") as audit, patch.object(photo.requests, "post") as send:
+                    reply = send.return_value.__enter__.return_value
+                    reply.status_code = reply_status
+                    reply.iter_content.return_value = [content]
+                    send.side_effect = exception
+                    self.assertEqual(self.send_photo().status_code, 502)
+                    audit.assert_called_once()
+                    self.assertIs(audit.call_args.args[0], audit_transaction)
+                    audit_context.__exit__.assert_called_once_with(None, None, None)
+                    details = audit.call_args.kwargs
+                    self.assertEqual(details["event_type"], "metadata.photo_recognition_failed")
+                    self.assertEqual(details["actor"]["id"], "user")
+                    self.assertEqual(details["metadata"], {
+                        "provider": "openai", "reason": reason,
+                        "upstreamStatus": reply_status if reply_status and reply_status != 200 else None,
+                    })
+                    self.assertIn("OpenAI", details["summary"])
+                    for absent in ("untrusted-provider-message", "private exception message", "test-key"):
+                        self.assertNotIn(absent, repr(details))
+
+    def test_openrouter_error_envelope_can_report_quota_even_with_http_200(self):
+        config = self.save_config()
+        config["profiles"][1].update(provider="openrouter", model="owner/vision", apiKey="test-router-key")
+        self.assertEqual(self.client.put(ADMIN, json=config).status_code, 200)
+        with patch.object(photo, "audit_event") as audit, patch.object(photo.requests, "post") as send:
+            reply = send.return_value.__enter__.return_value
+            reply.status_code = 200
+            reply.iter_content.return_value = [b'{"error":{"code":429,"message":"provider internals"}}']
+            self.assertEqual(self.send_photo(provider="openrouter").status_code, 502)
+            self.assertEqual(audit.call_args.kwargs["metadata"]["reason"], "rate_limit")
+            self.assertNotIn("provider internals", repr(audit.call_args))
 
 
 if __name__ == "__main__":
