@@ -277,7 +277,7 @@ run().catch((error) => { console.error(error); process.exitCode = 1; });
         )
         self.assertEqual(outcome.returncode, 0, outcome.stderr)
 
-    def test_camera_and_file_share_a_preview_only_handoff(self):
+    def test_successful_camera_or_file_recognition_opens_the_wizard_without_writing(self):
         source = (Path(__file__).parent.parent / "next_views_ui.py").read_text(encoding="utf-8")
 
         def segment(start, end):
@@ -293,6 +293,7 @@ run().catch((error) => { console.error(error); process.exitCode = 1; });
                 ("function importBoxSetProposalKey", "function boxSetProposalProviderText"),
                 ("function barcodeBoxSetProposals", "function selectedBoxSetProposal"),
                 ("async function previewBarcodeImport", "const PHOTO_REVIEW_TITLE_FIELDS"),
+                ("const PHOTO_REVIEW_TITLE_FIELDS", "async function addLookupMovie"),
             )
         )
         script += "\n" + segment("function wirePhotoAi", 'photoAiNode("ModelSelect")?.addEventListener') + "}\n"
@@ -305,7 +306,12 @@ const URL = {
 };
 const document = {getElementById(id) {
   if (!nodes.has(id)) nodes.set(id, {
-    value: "", hidden: true, handlers: {}, classList: {toggle() {}}, reset() {},
+    value: "", hidden: true, handlers: {}, classList: {toggle(_, hidden) { this.hidden = hidden; }}, reset() {},
+    open: false, firstElementChild: {}, innerHTML: "",
+    showModal() { this.open = true; }, close() { this.open = false; },
+    replaceChildren() { this.innerHTML = ""; },
+    querySelector(selector) { return selector.includes("photoCatalogueChoice") && choice !== null ? {value: choice} : null; },
+    querySelectorAll() { return []; },
     setAttribute(name, value) { this[name] = value; }, removeAttribute(name) { delete this[name]; },
     addEventListener(event, callback) { this.handlers[event] = callback; }
   });
@@ -318,30 +324,54 @@ const setImportMethodTab = (name) => {
   resetPhotoAiImport();
 };
 const noop = () => {};
-const closePhotoReview = noop, submitPhotoReview = noop;
-const setImportCenterMessage = noop, resetReleaseFallback = noop,
-  setImportLookupActionMessage = noop, setImportLookupPreviewMessage = noop, renderBarcodeLookup = noop;
+const setImportCenterMessage = noop, resetReleaseFallback = () => { importCenter.releaseFallback = null; },
+  setImportLookupActionMessage = noop, setImportLookupPreviewMessage = (message) => { importCenter.lookupPreviewMessage = message; },
+  renderBarcodeLookup = noop;
 const hasAnyPermission = () => true, APP_PERMISSION_GROUPS = {mediaAdd: []}, barcodeLookupHasMatch = () => true;
 const photoCatalogueHasPressing = (barcode) => !!barcode;
-const runReleaseDetailsFallback = async () => ({releases: []});
+const releaseFallbackCandidates = () => importCenter.releaseFallback?.releases || [];
+const runReleaseDetailsFallback = async () => (importCenter.releaseFallback = {film: match, releases});
+const lookupMovieCandidates = () => importCenter.barcodeLookup?.metadata?.results || [];
 const sortBoxSetProposals = (proposals) => proposals;
-const match = {title: "Arrival", year: 2016};
+const match = {title: "The Odyssey", year: 2026};
 const evidence = {barcode: "4006381333931", boxSet: null,
-  discs: [{number: 2, format: "blu-ray", kind: "bonus", contents: ["<Interviews>"]}]};
-let decoded = [], recognize;
+  discs: [
+    {number: 1, format: "uhd", kind: "main", contents: []},
+    {number: 2, format: "blu-ray", kind: "main", contents: []},
+    {number: 3, format: "blu-ray", kind: "bonus", contents: ["<Interviews>"]}
+  ]};
+const physicalFormatLabel = String, movieFormatOptionsHtml = String;
+function discRegionLabel(value) { return value; }
+function videoCodecLabel(value) { return value; }
+function hdrFormatLabel(value) { return value; }
+function carrierTypeLabel(value) { return value; }
+function outerPackagingLabel(value) { return value; }
+function finishLabel(value) { return value; }
+const wireDiscRows = noop, audioTrackRowHtml = noop, subtitleRowHtml = noop;
+const discRowHtml = ({discType, discRole}) => `${discType}:${discRole};`;
+let decoded = [], recognize, releases = [], movies = [], choice = null, lookupFailure = false, postponeLookup = false, finishLookup;
 class BarcodeDetector { async detect() { return decoded.map(rawValue => ({rawValue})); } }
 async function authApiJson(url, options) {
   requests.push([url, options]);
   if (url === photoAiUrl) return new Promise((resolve, reject) => { recognize = {resolve, reject}; });
-  assert.equal(url, "/api/next/metadata/lookup");
-  return {metadata: {results: []}};
+  if (url === "/api/next/metadata/lookup") {
+    assert.equal(photoAiNode("Review").open, true);
+    if (lookupFailure) throw new Error("Catalogue unavailable");
+    if (postponeLookup) await new Promise((resolve) => { finishLookup = resolve; });
+    return {metadata: {results: movies}};
+  }
+  assert.equal(url, "/api/next/import/movie");
+  const body = JSON.parse(options.body);
+  assert.equal(body.photoReviewMode, "preview");
+  assert.equal(body.photoSuggestedBarcode, undefined);
+  return {draft: {...match, edition: body.releaseCandidate?.edition, barcode: body.barcode}, editions: []};
 }
 async function run() {
   wirePhotoAi();
-  for (const [kind, action, codes, barcode] of [
-    ["Camera", "BarcodeSearch", ["036000291452"], "036000291452"],
-    ["File", "Search", ["036000291453"], ""],
-    ["File", "BarcodeSearch", [], "4006381333931"]
+  for (const [kind, codes, barcode] of [
+    ["Camera", ["036000291452"], "036000291452"],
+    ["File", ["036000291453"], ""],
+    ["File", [], ""]
   ]) {
     const file = {size: 55, name: "case.jpg"};
     photoAiImport.provider = "openai";
@@ -360,22 +390,69 @@ async function run() {
     assert.equal(photoAiNode("ScanImage").src, undefined);
     assert.equal(photoAiNode("Form")["aria-busy"], "false");
     assert.equal(revoked.at(-1), url);
-    assert.deepEqual(requests.map(([url]) => url), [photoAiUrl]);
+    assert.deepEqual(requests.map(([url]) => url), [photoAiUrl, "/api/next/metadata/lookup", "/api/next/import/movie"]);
     assert.equal(requests[0][1].body, file);
-    assert.match(photoAiNode("Evidence").innerHTML, /Disc 2.*Blu-ray.*Bonus material.*&lt;Interviews&gt;/);
-    assert.equal(photoAiNode("Evidence").innerHTML.includes("check the digits"), kind === "File");
-    photoAiNode(action).handlers.click();
-    await Promise.resolve();
+    assert.equal(photoAiNode("Review").open, true);
+    assert.match(photoAiNode("ReviewContent").innerHTML, /Disc 3.*Blu-ray.*Bonus material.*&lt;Interviews&gt;/);
+    assert.equal(photoAiNode("ReviewContent").innerHTML.includes("check the digits"), !barcode);
+    assert.equal(photoAiNode("DiscRows").innerHTML, "uhd_bluray:feature;bluray:feature;bluray:bonus;");
     const lookup = JSON.parse(requests[1][1].body);
     assert.equal(lookup.barcode, barcode);
     assert.equal(lookup.title, match.title);
     assert.equal(lookup.photoReview, true);
-    assert.equal(lookup.year, "2016");
+    assert.equal(lookup.year, "2026");
     assert.equal(lookup.previewMode, true);
     assert.equal(lookup.detectBoxSets, true);
-    assert.equal(photoLookupEvidence.get(importCenter.barcodeLookup).discs.length, 1);
-    assert.equal(requests.length, 2);
+    assert.equal(photoLookupEvidence.get(importCenter.barcodeLookup).discs.length, 3);
+    assert.equal(activePhotoReview.draft.barcode, barcode);
+    photoAiNode("ReviewCancel").handlers.click();
+    assert.equal(photoAiNode("Review").open, false);
+    assert.equal(photoAiNode("Resume").classList.hidden, false);
   }
+
+  const photo = photoLookupEvidence.get(importCenter.barcodeLookup);
+  releases = [{edition: "Edition A", format: "Blu-ray"}, {edition: "Edition B", format: "4K UHD"}];
+  await openPhotoLookupReview(photo);
+  assert.match(photoAiNode("ReviewContent").innerHTML, /Which pressing is this.*Edition A.*Edition B/s);
+  assert.doesNotMatch(photoAiNode("ReviewContent").innerHTML, /checked/);
+  const before = requests.length;
+  await submitPhotoReview({preventDefault: noop});
+  assert.equal(requests.length, before);
+  choice = "1";
+  await submitPhotoReview({preventDefault: noop});
+  assert.equal(JSON.parse(requests.at(-1)[1].body).releaseCandidate.edition, "Edition B");
+  assert.equal(activePhotoReview.draft.edition, "Edition B");
+  closePhotoReview();
+
+  releases = [];
+  movies = [{...match, title: "The Odyssey (variant A)"}, {...match, title: "The Odyssey (variant B)"}];
+  await openPhotoLookupReview(photo);
+  assert.match(photoAiNode("ReviewContent").innerHTML, /Matches.*variant A.*variant B/s);
+  choice = "1";
+  await submitPhotoReview({preventDefault: noop});
+  assert.equal(JSON.parse(requests.at(-1)[1].body).selectedMovieCandidate.title, "The Odyssey (variant B)");
+  closePhotoReview();
+
+  movies = [];
+  postponeLookup = true;
+  const stale = openPhotoLookupReview(photo);
+  closePhotoReview();
+  finishLookup();
+  await stale;
+  assert.equal(photoAiNode("Review").open, false);
+  assert.equal(requests.at(-1)[0], "/api/next/metadata/lookup");
+  postponeLookup = false;
+  lookupFailure = true;
+  await openPhotoLookupReview(photo);
+  assert.equal(photoAiNode("ReviewStatus").textContent, "Catalogue unavailable");
+  assert.match(photoAiNode("ReviewContent").innerHTML, /None of these/);
+  closePhotoReview();
+  lookupFailure = false;
+  photoAiNode("Resume").handlers.click();
+  await new Promise(setImmediate);
+  assert.equal(activePhotoReview.phase, "draft");
+  closePhotoReview();
+
   requests.length = 0;
   photoAiImport.evidence = {boxSet: {title: null, members: [{title: "Arrival"}, {title: "Contact"}]}};
   photoAiNode("Search").handlers.click();

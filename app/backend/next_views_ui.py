@@ -16690,6 +16690,7 @@ def ui_preview_html(
                   </label>
                   <button type="submit" class="secondary-button" id="importBarcodePreviewButton" data-next-i18n="importCenter.previewBarcode">Search</button>
                 </form>
+                <button type="button" class="primary-button hidden" id="photoAiResume" data-next-i18n="photoAi.review">Review photo import</button>
               </section>
             </div>
             <div class="import-method-panel hidden" id="importMethodPanelBatch" role="tabpanel" aria-labelledby="importMethodTabBatch" aria-hidden="true" data-import-method-panel="batch">
@@ -38558,6 +38559,9 @@ def ui_preview_html(
         photoAiMessage("Message", match
           ? photoFilmLabel(match)
           : photoAiImport.evidence ? "" : tNext("photoAi.noMatch", "No film identified. Try another photo or search manually."));
+        if (match?.title && !photoAiImport.evidence?.boxSet) {
+          await searchPhotoAiMatch(Boolean(decoded?.value));
+        }
       } catch (error) {
         if (generation !== photoAiImport.generation) return;
         if (error.payload?.errorCode === "photo_ai_provider_changed") {
@@ -38588,7 +38592,10 @@ def ui_preview_html(
         if (field) field.value = "";
       });
       importCenter.activeBatchBarcode = "";
-      previewBarcodeImport(null, {...evidence, film: match});
+      const lookupEvidence = {...evidence, film: match};
+      return match?.title && !boxSet
+        ? openPhotoLookupReview(lookupEvidence)
+        : previewBarcodeImport(null, lookupEvidence);
     }
     function photoAiOptions(id, options, value) {
       const select = photoAiNode(id);
@@ -38673,6 +38680,10 @@ def ui_preview_html(
       photoAiNode("Form")?.addEventListener("submit", submitPhotoAi);
       photoAiNode("Search")?.addEventListener("click", () => searchPhotoAiMatch());
       photoAiNode("BarcodeSearch")?.addEventListener("click", () => searchPhotoAiMatch(true));
+      photoAiNode("Resume")?.addEventListener("click", () => {
+        const evidence = photoLookupEvidence.get(importCenter.barcodeLookup);
+        if (evidence?.film?.title && !evidence.boxSet) openPhotoLookupReview(evidence);
+      });
       photoAiNode("ReviewForm")?.addEventListener("submit", submitPhotoReview);
       photoAiNode("ReviewCancel")?.addEventListener("click", closePhotoReview);
       photoAiNode("Review")?.addEventListener("cancel", (event) => {
@@ -41503,7 +41514,7 @@ def ui_preview_html(
         entrypoint: result?.entrypoint || ""
       };
     }
-    function lookupMovieCandidates() {
+    function lookupMovieCandidates({distinguishEditions = false} = {}) {
       const metadata = importLookupMetadata();
       const results = metadata.results || metadata.sources || metadata.matches || [];
       if (!Array.isArray(results)) return [];
@@ -41522,7 +41533,8 @@ def ui_preview_html(
             normalized.identifiers.imdb,
             normalized.seriesKey,
             normalized.sourceRef,
-            normalized.posterUrl
+            normalized.posterUrl,
+            ...(distinguishEditions ? [normalized.catalogBarcode, normalized.releaseTitle, normalized.movieUpdates?.edition] : [])
           ].join("|");
           if (seen.has(identity)) return;
           seen.add(identity);
@@ -41873,6 +41885,7 @@ def ui_preview_html(
       if (!list) return;
       const directResultCard = renderImportDirectResult();
       const payload = importCenter.barcodeLookup;
+      renderPhotoReviewResume(photoLookupEvidence.get(payload));
       if (!payload) {
         const previewMessage = importCenter.lookupPreviewMessage || tNext("importCenter.noBarcodePreview", "Scan a barcode or search by barcode or title to preview plugin results.");
         const previewTone = importCenter.lookupPreviewMessage ? importCenter.lookupPreviewTone || "" : "";
@@ -42997,7 +43010,9 @@ def ui_preview_html(
       setImportCenterMessage(tNext("importCenter.previewingLookup", "Searching metadata..."));
       // A new search starts the flow over, so the previous scan's editions go.
       resetReleaseFallback();
-      importCenter.barcodeLookup = null;
+      importCenter.barcodeLookup = photoEvidence ? {} : null;
+      if (photoEvidence) photoLookupEvidence.set(importCenter.barcodeLookup, photoEvidence);
+      renderPhotoReviewResume(photoEvidence);
       importCenter.addResult = null;
       importCenter.selectedMovieCandidateKey = "";
       importCenter.selectedBoxSetProposalKey = "";
@@ -43118,7 +43133,7 @@ def ui_preview_html(
       }) : photoDiscs;
       return {
         ...draft,
-        barcode: draft.barcode || barcode || "",
+        barcode: draft.barcode || (evidence.barcodeDecoded ? barcode : "") || "",
         edition: draft.edition || edition || "",
         format: draft.format || format,
         discs: matchingDiscs
@@ -43144,10 +43159,14 @@ def ui_preview_html(
       });
     }
 
-    async function openPhotoReview(request, evidence) {
+    function renderPhotoReviewResume(evidence) {
+      photoAiNode("Resume")?.classList.toggle("hidden", !evidence?.film?.title || Boolean(evidence.boxSet));
+    }
+
+    function beginPhotoReview(evidence) {
       const dialog = photoAiNode("Review");
-      if (dialog.open) return;
-      const review = {request, evidence, phase: "loading", busy: false};
+      if (dialog.open) return null;
+      const review = {evidence, phase: "loading", busy: false};
       activePhotoReview = review;
       photoAiNode("ReviewContent").replaceChildren();
       photoAiNode("ReviewConfirm").disabled = true;
@@ -43155,10 +43174,94 @@ def ui_preview_html(
       photoAiNode("ReviewCancel").disabled = false;
       photoAiMessage("ReviewStatus", tNext("common.loading", "Loading"));
       dialog.showModal();
+      return review;
+    }
+
+    async function openPhotoLookupReview(evidence) {
+      const review = beginPhotoReview(evidence);
+      if (!review) return;
+      photoAiMessage("ReviewStatus", tNext("importCenter.previewingLookup", "Searching metadata..."));
+      const field = (id) => String(document.getElementById(id)?.value || "").trim();
+      const base = {
+        barcode: normalizeImportBarcode(field("importBarcodeInput")),
+        title: field("importTitleInput") || evidence.film.title,
+        year: field("importYearInput"),
+        format: field("importFormatInput"),
+        tmdbId: field("importTmdbIdInput"),
+        imdbId: field("importImdbIdInput"),
+        importMode: "movie"
+      };
+      const payload = await previewBarcodeImport(null, evidence);
+      if (activePhotoReview !== review) return;
+      if (base.barcode && barcodeBoxSetProposals({includePhoto: false}).some((proposal) =>
+        proposal.barcode && normalizeImportBarcode(proposal.barcode).padStart(13, "0") === base.barcode.padStart(13, "0"))) {
+        closePhotoReview();
+        return;
+      }
+      const fallback = importCenter.releaseFallback;
+      const releases = releaseFallbackCandidates();
+      const movies = lookupMovieCandidates({distinguishEditions: true});
+      const exact = base.barcode && movies.filter((movie) => movie.catalogBarcode
+        && normalizeImportBarcode(movie.catalogBarcode).padStart(13, "0") === base.barcode.padStart(13, "0"));
+      const matchesPhoto = (movie) => [movie.title, movie.originalTitle].some((title) =>
+        String(title || "").trim().toLowerCase() === evidence.film.title.trim().toLowerCase())
+        && (!movie.year || !evidence.film.year || String(movie.year) === String(evidence.film.year));
+      const automatic = exact?.length === 1 ? exact[0]
+        : movies.length === 1 && matchesPhoto(movies[0]) && !movies[0].catalogBarcode ? movies[0] : null;
+      const metadataPreview = {proposal: {movieUpdates: {title: base.title, year: base.year}}};
+      const options = [];
+      const manual = {...base, metadataPreview};
+      const failure = !payload ? importCenter.lookupPreviewMessage || tNext("photoAi.failed", "Photo recognition settings or service are unavailable.")
+        : fallback?.retryable ? releaseFallbackOutcomeMessage().text : "";
+      if (releases.length || (movies.length && !automatic) || failure) {
+        for (const release of releases) {
+          const film = fallback.film || {};
+          const label = [photoFilmLabel(film), release.releaseTitle || release.title, release.edition,
+            release.format && physicalFormatLabel(release.format), release.releaseDate, release.barcode]
+            .filter(Boolean).join(" · ");
+          const title = film.title || base.title;
+          const year = film.year || base.year;
+          options.push({label, request: {...base, barcode: release.barcode || (fallback.barcodeConfirmed === true ? base.barcode : ""),
+            title, year, tmdbId: film.tmdbMovieId || "", imdbId: film.imdbId || "",
+            metadataPreview: {proposal: {movieUpdates: {title, year}}},
+            releaseCandidate: release, releaseFallbackFilm: film}});
+        }
+        for (const movie of movies) {
+          options.push({
+            label: [photoFilmLabel(movie), movie.releaseTitle, movie.movieUpdates?.edition, movie.format && physicalFormatLabel(movie.format),
+              movie.catalogBarcode, movie.sourceLabel || movie.provider].filter(Boolean).join(" · "),
+            request: {...base, barcode: movie.catalogBarcode || "",
+              selectedMovieCandidate: {...movie, barcode: movie.catalogBarcode || ""}, metadataPreview}
+          });
+        }
+        options.push({label: tNext("releaseFallback.noneOfThese", "None of these - enter details myself"), request: manual});
+        review.options = options;
+        review.phase = "catalogue";
+        const legend = releases.length ? tNext("releaseFallback.pickEdition", "Which pressing is this?")
+          : tNext("importCenter.matches", "Matches");
+        photoAiNode("ReviewContent").innerHTML = `<fieldset><legend>${escapeHtml(legend)}</legend>
+          ${options.map(({label}, index) => `<label><input type="radio" name="photoCatalogueChoice" required value="${index}">
+            ${escapeHtml(label)}</label><br>`).join("")}</fieldset>
+          ${photoEvidenceHtml(evidence)}`;
+        photoAiMessage("ReviewStatus", failure || "", failure ? "warn" : "");
+        photoAiNode("ReviewConfirm").disabled = false;
+        return;
+      }
+      await loadPhotoReviewDraft(review, automatic
+        ? {...base, selectedMovieCandidate: automatic, metadataPreview: payload}
+        : manual);
+    }
+
+    async function loadPhotoReviewDraft(review, request) {
+      const {evidence} = review;
+      review.request = request;
+      review.phase = "loading";
+      photoAiNode("ReviewConfirm").disabled = true;
+      photoAiMessage("ReviewStatus", tNext("common.loading", "Loading"));
       try {
         const {draft, editions} = await postPhotoReview({
           ...request, photoReviewMode: "preview",
-          photoSuggestedBarcode: evidence.barcode, photoSuggestedEdition: evidence.edition
+          photoSuggestedEdition: evidence.edition
         });
         if (activePhotoReview !== review) return;
         review.catalogue = draft;
@@ -43189,6 +43292,11 @@ def ui_preview_html(
       } catch (error) {
         if (activePhotoReview === review) photoAiMessage("ReviewStatus", error.message || String(error), "bad");
       }
+    }
+
+    async function openPhotoReview(request, evidence) {
+      const review = beginPhotoReview(evidence);
+      if (review) await loadPhotoReviewDraft(review, request);
     }
 
     function renderPhotoReviewDraft(review, mode, supplement = null) {
@@ -43321,12 +43429,18 @@ def ui_preview_html(
       cancel.disabled = review.phase === "draft";
       photoAiMessage("ReviewStatus", "");
       try {
+        if (review.phase === "catalogue") {
+          const choice = photoAiNode("ReviewContent").querySelector('[name="photoCatalogueChoice"]:checked');
+          const option = choice && review.options[Number(choice.value)];
+          if (option) await loadPhotoReviewDraft(review, option.request);
+          return;
+        }
         if (review.phase === "choice") {
           const choice = photoAiNode("ReviewContent").querySelector('[name="photoEditionChoice"]:checked')?.value;
           if (!choice) return;
           const result = choice === "alternate" ? {} : await postPhotoReview({
             ...request, photoReviewMode: "preview", photoSupplementId: choice,
-            photoSuggestedBarcode: evidence.barcode, photoSuggestedEdition: evidence.edition
+            photoSuggestedEdition: evidence.edition
           });
           if (activePhotoReview === review) renderPhotoReviewDraft(review, choice, result.supplement);
           return;
@@ -43357,7 +43471,7 @@ def ui_preview_html(
         if (activePhotoReview === review) {
           review.busy = false;
           cancel.disabled = false;
-          confirm.disabled = false;
+          confirm.disabled = review.phase === "loading";
         }
       }
     }
@@ -43388,6 +43502,10 @@ def ui_preview_html(
       if (photoEvidence && !wantsBoxSet) {
         if (photoEvidence.boxSet) {
           setImportLookupActionMessage(tNext("importCenter.boxSetReview", "Box-set member review"), "warn");
+          return;
+        }
+        if (photoEvidence.film?.title) {
+          await openPhotoLookupReview(photoEvidence);
           return;
         }
         if (importCenter.releaseFallback?.phase === "waiting"
