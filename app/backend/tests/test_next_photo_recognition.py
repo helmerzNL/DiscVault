@@ -305,6 +305,7 @@ run().catch((error) => { console.error(error); process.exitCode = 1; });
                 ("function createImportBarcodeDetector", "async function tryNativeImportBarcodeScanner"),
                 ("function importBoxSetProposalKey", "function boxSetProposalProviderText"),
                 ("function barcodeBoxSetProposals", "function selectedBoxSetProposal"),
+                ("function normalizeLookupMovieCandidate", "function lookupMovieCandidates"),
                 ("async function previewBarcodeImport", "const PHOTO_REVIEW_TITLE_FIELDS"),
                 ("const PHOTO_REVIEW_TITLE_FIELDS", "async function addLookupMovie"),
             )
@@ -320,12 +321,14 @@ const URL = {
 const document = {getElementById(id) {
   if (!nodes.has(id)) nodes.set(id, {
     value: "", hidden: true, handlers: {}, classList: {toggle(_, hidden) { this.hidden = hidden; }}, reset() {},
-    open: false, firstElementChild: {}, innerHTML: "",
+    open: false, firstElementChild: {}, html: "",
+    get innerHTML() { return this.html; },
+    set innerHTML(value) { this.html = value; this.firstElementChild = {}; },
     showModal() { this.open = true; }, close() { this.open = false; },
-    replaceChildren() { this.innerHTML = ""; },
+    replaceChildren(child) { this.innerHTML = ""; this.firstElementChild = child || {}; },
     querySelector(selector) {
       if (selector === '[data-photo-field="discCount"]') return countInput;
-      return selector.includes("photoCatalogueChoice") && choice !== null ? {value: choice} : null;
+      return selector.includes("photoCatalogueChoice") && choice !== null ? {value: choice, focus() {}} : null;
     },
     querySelectorAll(selector) {
       return id === "photoAiDiscRows" && selector === "[data-disc-row]" ? activePhotoReview.draft.discs.map((disc) =>
@@ -338,6 +341,11 @@ const document = {getElementById(id) {
   return nodes.get(id);
 }};
 const tNext = (_, text) => text, formatNumber = String;
+const localeState = {locale: "en-US"};
+const usableImage = (value) => String(value || "").startsWith("https://") ? value : "";
+const lookupCandidateImage = (_, candidate) => usableImage(candidate.posterUrl);
+const lookupCandidateLooksLikeBoxSet = () => false, pluginDisplayName = (_, label) => label;
+const SCAN_TITLE_NOISE_RE = /a^/, cleanScannedTitle = String;
 const escapeHtml = (text) => String(text).replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 const setImportMethodTab = (name) => {
   assert.equal(name, "single");
@@ -348,10 +356,11 @@ const setImportCenterMessage = noop, resetReleaseFallback = () => { importCenter
   setImportLookupActionMessage = noop, setImportLookupPreviewMessage = (message) => { importCenter.lookupPreviewMessage = message; },
   renderBarcodeLookup = noop;
 const hasAnyPermission = () => true, APP_PERMISSION_GROUPS = {mediaAdd: []}, barcodeLookupHasMatch = () => true;
-const photoCatalogueHasPressing = (barcode) => !!barcode;
+const photoCatalogueHasPressing = (barcode) => !!barcode && !releases.length;
 const releaseFallbackCandidates = () => importCenter.releaseFallback?.releases || [];
-const runReleaseDetailsFallback = async () => (importCenter.releaseFallback = {film: match, releases});
-const lookupMovieCandidates = () => importCenter.barcodeLookup?.metadata?.results || [];
+const runReleaseDetailsFallback = async () => (importCenter.releaseFallback = {film: match, releases, barcodeConfirmed: false});
+const lookupMovieCandidates = () => (importCenter.barcodeLookup?.metadata?.results || []).map((item, index) =>
+  normalizeLookupMovieCandidate({pluginId: item.provider, movieUpdates: {edition: "Shared edition"}}, index, item, 0));
 const sortBoxSetProposals = (proposals) => proposals;
 const match = {title: "The Odyssey", year: 2026};
 const evidence = {barcode: "4006381333931", boxSet: null,
@@ -440,9 +449,19 @@ async function run() {
   }
 
   const photo = photoLookupEvidence.get(importCenter.barcodeLookup);
-  releases = [{edition: "Edition A", format: "Blu-ray"}, {edition: "Edition B", format: "4K UHD"}];
+  const searchBarcode = "036000291452";
+  document.getElementById("importBarcodeInput").value = searchBarcode;
+  releases = [
+    {edition: "Edition A", format: "Blu-ray", source: "canonical", discCount: 1,
+      posterUrl: "https://example.test/a.jpg", barcodes: [{scope: "package", value: "4006381333931"}]},
+    {edition: "Edition B", format: "4K UHD", source: "external", discCount: 3,
+      barcodes: [{scope: "package", value: searchBarcode}]}
+  ];
   await openPhotoLookupReview(photo);
   assert.match(photoAiNode("ReviewContent").innerHTML, /Which pressing is this.*Edition A.*Edition B/s);
+  assert.match(photoAiNode("ReviewContent").innerHTML, /a\.jpg.*Edition A.*\(4006381333931 · 1 disc\).*tag blue">MovieVault.*No poster.*Edition B.*\(3 discs\)/s);
+  assert.doesNotMatch(photoAiNode("ReviewContent").innerHTML.split("<details>")[0], /036000291452/);
+  assert.equal((photoAiNode("ReviewContent").innerHTML.match(/tag blue">MovieVault/g) || []).length, 1);
   assert.doesNotMatch(photoAiNode("ReviewContent").innerHTML, /checked/);
   const before = requests.length;
   await submitPhotoReview({preventDefault: noop});
@@ -451,12 +470,42 @@ async function run() {
   await submitPhotoReview({preventDefault: noop});
   assert.equal(JSON.parse(requests.at(-1)[1].body).releaseCandidate.edition, "Edition B");
   assert.equal(activePhotoReview.draft.edition, "Edition B");
+  assert.equal(photoAiNode("ReviewBack").hidden, false);
+  await submitPhotoReview({preventDefault: noop});
+  await submitPhotoReview({preventDefault: noop});
+  assert.equal(activePhotoReview.step, 2);
+  const editor = photoAiNode("ReviewContent").firstElementChild;
+  editor.userEdit = "untouched editor";
+  for (let i = 0; i < 3; i++) photoAiNode("ReviewBack").handlers.click();
+  assert.equal(activePhotoReview.phase, "catalogue");
+  assert.match(photoAiNode("ReviewContent").innerHTML, /value="1" checked/);
+  assert.equal(requests.length, before + 1);
+  await submitPhotoReview({preventDefault: noop});
+  assert.equal(requests.length, before + 1);
+  assert.equal(photoAiNode("ReviewContent").firstElementChild, editor);
+  photoAiNode("ReviewBack").handlers.click();
+  choice = "0";
+  await submitPhotoReview({preventDefault: noop});
+  assert.equal(requests.length, before + 2);
+  const selected = JSON.parse(requests.at(-1)[1].body);
+  assert.equal(selected.releaseCandidate.edition, "Edition A");
+  assert.equal(selected.photoDraft, undefined);
+  assert.equal(activePhotoReview.draft.edition, "Edition A");
+  assert.notEqual(photoAiNode("ReviewContent").firstElementChild, editor);
   closePhotoReview();
 
+  document.getElementById("importBarcodeInput").value = "";
   releases = [];
-  movies = [{...match, title: "The Odyssey (variant A)"}, {...match, title: "The Odyssey (variant B)"}];
+  movies = [
+    {...match, title: "The Odyssey (variant A)", provider: "movievault_v2", releaseId: "release-a",
+      releaseBarcodes: ["4006381333931"], discCount: 2},
+    {...match, title: "The Odyssey (variant B)", provider: "movievault_v2", filmId: "film-only"}
+  ];
   await openPhotoLookupReview(photo);
   assert.match(photoAiNode("ReviewContent").innerHTML, /Matches.*variant A.*variant B/s);
+  assert.match(photoAiNode("ReviewContent").innerHTML, /variant A.*\(4006381333931 · 2 discs\).*tag blue">MovieVault.*variant B/s);
+  assert.equal((photoAiNode("ReviewContent").innerHTML.match(/tag blue">MovieVault/g) || []).length, 1);
+  assert.doesNotMatch(photoAiNode("ReviewContent").innerHTML, /Shared edition/);
   choice = "1";
   await submitPhotoReview({preventDefault: noop});
   assert.equal(JSON.parse(requests.at(-1)[1].body).selectedMovieCandidate.title, "The Odyssey (variant B)");
