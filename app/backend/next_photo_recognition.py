@@ -15,6 +15,7 @@ from urllib3.exceptions import ReadTimeoutError
 try:
     from .next_audit import audit_event
     from .next_common import NextApiError, response
+    from .next_discs import DISC_TEXT_LIMITS, DISC_TYPES
     from .next_metadata import normalize_audio_track_entry, normalize_subtitle_entry
     from .next_product_identifiers import classify_scanned_identifier
     from .next_settings_store import (
@@ -24,6 +25,7 @@ try:
 except ImportError:  # standalone backend entry point
     from next_audit import audit_event
     from next_common import NextApiError, response
+    from next_discs import DISC_TEXT_LIMITS, DISC_TYPES
     from next_metadata import normalize_audio_track_entry, normalize_subtitle_entry
     from next_product_identifiers import classify_scanned_identifier
     from next_settings_store import (
@@ -58,14 +60,26 @@ RESULT_INSTRUCTIONS = (
     'members as {"title":"…","year":null}. Do not count disc numbers, format copies of the same film, '
     "bonus features or extras as different films. "
     'For readable printed disc information, use entries like {"number":null,"format":null,'
-    '"kind":null,"contents":[],"audioTracks":[],"subtitles":[]} in "discs". Report the printed number only; use '
-    '"uhd", "blu-ray", or "dvd" for the printed format and "main", "multiple-films", or "bonus" '
-    "only when the printed information supports that role. Contents is a list of short printed titles "
-    "or descriptions tied to that disc, in the original language. Do not assign package-wide features "
+    '"kind":null,"label":null,"discTypeOther":null,"contents":[],"specs":{},'
+    '"audioTracks":[],"subtitles":[]} in "discs". Create an entry only if a printed disc number, '
+    "label, format or role identifies it. Never invent a number from its position in the list. "
+    'For the explicitly printed medium use "uhd", "blu-ray", "bluray_3d", "dvd", "hd_dvd", '
+    '"laserdisc", "vcd", "cd_audio", "dvd_audio", "sacd", "umd", or "other" '
+    '(with its printed medium in "discTypeOther"). For the printed role use "main", "multiple-films", '
+    '"bonus", or "feature_and_bonus" only when supported. Contents is a list of short printed titles, '
+    "season/episode designations or descriptions tied to that disc, in the original language. "
+    'In "specs", use "videoResolution" (480p, 576p, 720p, 1080i, 1080p, 2160p), '
+    '"videoCodecs" (mpeg2, vc1, h264, hevc, av1), "hdr" (hdr, hdr10, hdr10_plus, hlg, dolby_vision), '
+    '"screenRatios" (for example "2.39:1"), and "regions" (A, B, C, 1–8, FREE). '
+    "Except for resolution these are lists. Transcribe only explicitly readable values; for example, "
+    "do not infer 2160p, HDR or a codec from a UHD logo, or infer a region from a country. "
+    'Put package-wide or otherwise unassigned technical specs in the optional top-level "packageSpecs" '
+    "object instead. Do not assign package-wide features "
     'to a specific disc without evidence. For audio explicitly attributed to that disc, return '
     '{"languageCode":"en","codec":null,"channels":null,"immersiveFormat":null} per track, using ISO 639-1 '
     "language codes and only the stated codec, channel count and immersive format. Do not copy "
-    "package-wide audio to any disc. Read the subtitle listings separately from audio. "
+    'package-wide audio to any disc; put it in "packageSpecs.audioTracks". '
+    "Read the subtitle listings separately from audio. "
     'Return subtitles as {"languageCode":"en","subtitleType":"full"}, using ISO 639-1 language codes. '
     'Use "full" for unqualified subtitles; use "sdh", "forced", "commentary", or "closed_caption" '
     "only when printed. Preserve different variants of the same language. Put subtitles in a disc's "
@@ -83,6 +97,13 @@ MAX_ITEMS = 16
 MAX_EVIDENCE_ITEMS = 12
 ADD_PERMISSIONS = ("collection.add", "collection.add_own", "collection.import")
 MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]*(?:/[A-Za-z0-9][A-Za-z0-9_.:-]*)?")
+PHOTO_DISC_FORMATS = (set(DISC_TYPES) - {"uhd_bluray", "bluray"}) | {"uhd", "blu-ray"}
+PHOTO_DISC_KINDS = ("main", "multiple-films", "bonus", "feature_and_bonus")
+PHOTO_DISC_VOCABULARY = {
+    "videoCodecs": ("mpeg2", "vc1", "h264", "hevc", "av1"),
+    "hdr": ("hdr", "hdr10", "hdr10_plus", "hlg", "dolby_vision"),
+    "regions": ("A", "B", "C", "1", "2", "3", "4", "5", "6", "7", "8", "FREE"),
+}
 
 
 def _error(code, message, status):
@@ -256,6 +277,25 @@ def _evidence_list(value, limit=MAX_EVIDENCE_ITEMS):
     return value[:limit] if isinstance(value, list) else []
 
 
+def _printed_disc_specs(raw):
+    if not isinstance(raw, dict):
+        return {}
+    specs = {}
+    resolution = _printed_text(raw.get("videoResolution"))
+    if resolution in ("480p", "576p", "720p", "1080i", "1080p", "2160p"):
+        specs["videoResolution"] = resolution
+    for field, vocabulary in PHOTO_DISC_VOCABULARY.items():
+        values = dict.fromkeys(map(_printed_text, _evidence_list(raw.get(field))))
+        if selected := [value for value in values if value in vocabulary]:
+            specs[field] = selected
+    ratios = dict.fromkeys(map(_printed_text, _evidence_list(raw.get("screenRatios"))))
+    if selected := [
+        ratio for ratio in ratios if ratio and re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{1,3})?:[0-9]{1,2}", ratio)
+    ]:
+        specs["screenRatios"] = selected
+    return specs
+
+
 def _printed_audio(value):
     tracks = []
     for raw in _evidence_list(value, 16):
@@ -323,27 +363,38 @@ def _release_evidence(result):
         contents = list(dict.fromkeys(filter(None, map(_printed_text, _evidence_list(raw_disc.get("contents"), 6)))))
         disc = {
             "number": number if type(number) is int and 1 <= number <= 999 else None,
-            "format": media_format if media_format in ("uhd", "blu-ray", "dvd") else None,
-            "kind": kind if kind in ("main", "multiple-films", "bonus") else None,
+            "format": media_format if isinstance(media_format, str) and media_format in PHOTO_DISC_FORMATS else None,
+            "kind": kind if kind in PHOTO_DISC_KINDS else None,
             "contents": contents,
         }
+        for key, column in (("label", "label"), ("discTypeOther", "disc_type_other")):
+            text = _printed_text(raw_disc.get(key))
+            if text and len(text) <= DISC_TEXT_LIMITS[column] and (key == "label" or disc["format"] == "other"):
+                disc[key] = text
+        if specs := _printed_disc_specs(raw_disc.get("specs")):
+            disc["specs"] = specs
         audio = _printed_audio(raw_disc.get("audioTracks"))
         if audio:
             disc["audioTracks"] = audio
         subtitles = _printed_subtitles(raw_disc.get("subtitles"))
         if subtitles:
             disc["subtitles"] = subtitles
-        if any(disc.values()) and disc not in discs:
+        if any(disc.get(key) for key in ("number", "format", "kind", "label")) and disc not in discs:
             discs.append(disc)
     edition = _printed_text(result.get("edition"))
     if edition and len(edition) > 160:
         edition = None
     subtitles = _printed_subtitles(result.get("subtitles"))
-    if barcode or box_set or discs or edition or subtitles:
+    package_specs = _printed_disc_specs(result.get("packageSpecs"))
+    if isinstance(result.get("packageSpecs"), dict):
+        if audio := _printed_audio(result["packageSpecs"].get("audioTracks")):
+            package_specs["audioTracks"] = audio
+    if barcode or box_set or discs or edition or subtitles or package_specs:
         return {
             "barcode": barcode, "boxSet": box_set, "discs": discs,
             **({"edition": edition} if edition else {}),
             **({"subtitles": subtitles} if subtitles else {}),
+            **({"packageSpecs": package_specs} if package_specs else {}),
         }
     return None
 
@@ -363,7 +414,7 @@ def _parse_result(provider, payload):
     fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", text, flags=re.DOTALL | re.IGNORECASE)
     result = json.loads(fenced[1] if fenced else text)
     if not isinstance(result, dict) or not {"title", "year"} <= result.keys() or result.keys() - {
-        "title", "year", "barcode", "boxSet", "discs", "edition", "subtitles",
+        "title", "year", "barcode", "boxSet", "discs", "edition", "subtitles", "packageSpecs",
     }:
         raise ValueError("Invalid recognition object")
     title, year = result["title"], result["year"]
