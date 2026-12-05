@@ -99,6 +99,9 @@ MAX_COMPLETION_TOKENS = 8192
 MAX_ITEMS = 16
 MAX_EVIDENCE_ITEMS = 12
 ADD_PERMISSIONS = ("collection.add", "collection.add_own", "collection.import")
+# Mirrors next_auth.NATIVE_CLIENT_KINDS, kept local so this module stays
+# importable on its own (the standalone entry point imports it directly).
+NATIVE_CLIENT_KINDS = ("ios", "android")
 MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]*(?:/[A-Za-z0-9][A-Za-z0-9_.:-]*)?")
 PHOTO_DISC_FORMATS = (set(DISC_TYPES) - {"uhd_bluray", "bluray"}) | {"uhd", "blu-ray"}
 PHOTO_DISC_KINDS = ("main", "multiple-films", "bonus", "feature_and_bonus")
@@ -501,6 +504,15 @@ def register_photo_recognition_routes(app, *, connect, require_admin, require_pe
 
     def recognition_actor(conn):
         actor = require_session(require_permission(conn, ADD_PERMISSIONS))
+        # The mobile apps sign in through the native token exchange, so their
+        # actor arrives on an API token. That token is "this app, on this
+        # device", re-decided at every login, and it already had to pass the
+        # add-permission check above as an intersection with the role. Any
+        # other API token -- one a user created, an MCP client's -- is still
+        # refused here; the admin routes below stay session-only.
+        token = actor.get("apiToken")
+        if isinstance(token, dict) and token.get("clientKind") in NATIVE_CLIENT_KINDS:
+            return actor
         deny_api_token(conn, actor, surface="photo recognition")
         return actor
 
