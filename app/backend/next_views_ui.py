@@ -43242,9 +43242,9 @@ def ui_preview_html(
       )));
       const features = new Set(discs.filter((disc) => disc.kind === "main" && disc.format).map((disc) => disc.format));
       const physicalCombo = !evidence.boxSet && discs.length === 2 && identifiedDiscs.length === 2
-        && identifiedDiscs.some((disc) => disc.discType === "uhd_bluray" && disc.discRole !== "bonus")
+        && identifiedDiscs.some((disc) => disc.discType === "uhd_bluray")
         && identifiedDiscs.some((disc) => disc.discType === "bluray")
-        && discs.every((disc) => disc.kind !== "multiple-films");
+        && discs.every((disc) => !["bonus", "multiple-films"].includes(disc.kind));
       const featureCombo = features.size === 2 && features.has("uhd") && features.has("blu-ray");
       const format = physicalCombo || featureCombo ? "4K UHD + Blu-ray"
         : features.size === 1 ? {uhd: "4K UHD", "blu-ray": "Blu-ray", dvd: "DVD"}[[...features][0]] : "";

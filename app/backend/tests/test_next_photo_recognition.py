@@ -310,15 +310,19 @@ async function run() {
     {number: 1, format: "uhd", kind: first, contents: []},
     {number: 2, format: secondFormat, kind: second, contents: []}
   ]});
-  for (const [uhdRole, blurayRole] of [[null, null], ["main", "bonus"], [null, "bonus"]]) {
+  for (const [uhdRole, blurayRole] of [[null, null], ["main", null], [null, "main"]]) {
     const value = photoReviewSuggestions(catalogue, pair(uhdRole, blurayRole)).format;
     assert.equal(value, "4K UHD + Blu-ray");
     assert.match(movieFormatOptionsHtml(value), /<option value="4K UHD \+ Blu-ray" selected>/);
   }
-  assert.equal(photoReviewSuggestions({...catalogue, format: "4K UHD"}, pair(null, "bonus")).format, "4K UHD");
+  assert.equal(photoReviewSuggestions(catalogue, pair("main", "bonus")).format, "4K UHD");
+  assert.equal(photoReviewSuggestions(catalogue, pair(null, "bonus")).format, "");
+  assert.equal(photoReviewSuggestions({...catalogue, format: "4K UHD"}, pair(null, null)).format, "4K UHD");
+  assert.equal(photoReviewSuggestions({...catalogue, format: "4K UHD + Blu-ray"}, pair("main", "bonus")).format,
+    "4K UHD + Blu-ray");
   assert.equal(photoReviewSuggestions(catalogue, pair("main", "bonus", "dvd")).format, "4K UHD");
   assert.equal(photoReviewSuggestions(catalogue, pair("multiple-films", "bonus")).format, "");
-  assert.equal(photoReviewSuggestions(catalogue, {...pair("main", "bonus"), boxSet: {}}).format, "4K UHD");
+  assert.equal(photoReviewSuggestions(catalogue, {...pair("main", null), boxSet: {}}).format, "4K UHD");
   assert.deepEqual(suggestions.subtitles, [dutch]);
   assert.deepEqual(suggestions.discs.map(disc => disc.subtitles), [[sdh], [sdh], []]);
   assert.equal(suggestions.discs[0].videoResolution, undefined);
