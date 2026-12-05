@@ -16,3 +16,4 @@ psycopg[binary,pool]>=3.2,<4
 segno==1.6.1
 openpyxl==3.1.5
 reportlab==4.4.10
+pycountry==24.6.1

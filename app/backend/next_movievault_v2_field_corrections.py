@@ -19,11 +19,15 @@ Every exclusion below is a place where translating would have invented data.
 
 from __future__ import annotations
 
+import gettext
 import hashlib
 import json
 import re
 import uuid
+from functools import cache
 from typing import Any
+
+import pycountry
 
 try:
     from .next_common import physical_format_label
@@ -53,11 +57,8 @@ _UUID_PATTERN = re.compile(
 )
 #: MovieVault stores `country_code char(2)` and validates `^[A-Z]{2}$`.
 _COUNTRY_PATTERN = re.compile(r"^[A-Z]{2}$")
-#: The same two letters in any case. `movies.country` is free text, so a record
-#: holding "nl" names exactly the country MovieVault spells "NL" -- upper-casing
-#: it is a normalisation, not a guess. Anything that needs a lookup table
-#: ("Netherlands", "NLD", "Nederland") stays on the other side of that line and
-#: is withheld, because there the wrong answer is silent.
+#: Existing two-letter values remain supported; country names and alpha-3
+#: values are resolved by the ISO country catalogue below.
 _COUNTRY_LIKE_PATTERN = re.compile(r"^[A-Za-z]{2}$")
 #: MovieVault puts no pattern on `language_code`, which means it would happily
 #: store "Dutch". DiscVault's `movies.language` is free text, so the shape is
@@ -389,18 +390,45 @@ def _clean(value: Any) -> Any:
     return value
 
 
-def _normalise_country(value: Any) -> Any:
-    """Upper-case a two-letter country value, and change nothing else.
+@cache
+def _country_codes_by_name() -> dict[str, str]:
+    names: dict[str, str] = {}
+    dutch = gettext.translation(
+        "iso3166-1", pycountry.LOCALES_DIR, languages=["nl"]
+    ).gettext
+    for country in pycountry.countries:
+        for key in ("name", "official_name", "common_name", "alpha_3"):
+            name = getattr(country, key, None)
+            if name:
+                names[name.casefold()] = country.alpha_2
+                if key != "alpha_3":
+                    names[dutch(name).casefold()] = country.alpha_2
+    names["great britain"] = "GB"
+    names["uk"] = "GB"
+    names["south korea"] = "KR"
+    names["north korea"] = "KP"
+    names["russia"] = "RU"
+    names["taiwan"] = "TW"
+    return names
 
-    `movies.country` is free text, so the same country arrives written several
-    ways. Two ASCII letters name a country unambiguously whatever their case,
-    so `nl` -> `NL` costs nothing and stops a user being told their value is
-    not a country code when it is one. Everything longer needs a lookup table,
-    which is a data decision with a wrong-answer mode: those stay withheld.
+
+def _normalise_country(value: Any) -> Any:
+    """Resolve exact English/Dutch country names and ISO codes, never languages.
+
+    Unrecognised text stays intact so eligibility can explain its exclusion.
+    No fuzzy matching: a market region or a list of countries is not one country.
     """
-    if isinstance(value, str) and _COUNTRY_LIKE_PATTERN.fullmatch(value):
-        return value.upper()
-    return value
+    if not isinstance(value, str):
+        return value
+    text = _clean(value)
+    if text is None:
+        return None
+    code = _country_codes_by_name().get(text.casefold())
+    if code:
+        return code
+    if _COUNTRY_LIKE_PATTERN.fullmatch(text):
+        return text.upper()
+    return text
 
 
 #: The display spellings MovieVault's free-text `format` actually holds.
@@ -1210,11 +1238,9 @@ def mirror_values(conn: Any, target: dict[str, Any]) -> dict[str, Any] | None:
 def _withheld_reason(field: str, entity: str, value: Any) -> str | None:
     """Why a field with a local counterpart still may not travel.
 
-    Both cases are about shape rather than policy. MovieVault validates
-    `countryCode` as two capitals and would reject "Netherlands" outright; it
-    puts no pattern at all on `languageCode`, which means it would *accept*
-    "Dutch" and quietly poison a shared catalogue. The first is a bad request,
-    the second is worse, and neither is worth guessing a mapping for.
+    Country names have already been resolved to codes; any remaining prose
+    cannot satisfy MovieVault's two-capital shape. Language prose must also
+    stay local, even though upstream would accept it without a pattern.
     """
     if value is None:
         return None
