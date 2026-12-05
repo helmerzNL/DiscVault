@@ -6321,9 +6321,16 @@ def ui_preview_html(
     @media (prefers-reduced-motion: reduce) {
       .photo-ai-scan::after { animation: none; top: 50%; }
     }
+    html:has(#photoAiReview[open]),
+    body:has(#photoAiReview[open]) {
+      overflow: hidden;
+    }
     #photoAiReview {
       width: min(52rem, calc(100% - 2rem));
       max-height: calc(100% - 2rem);
+      max-height: calc(100dvh - 2rem);
+      overflow: auto;
+      overscroll-behavior: none;
       color: var(--text);
       background: var(--panel);
       border: 1px solid var(--line);
