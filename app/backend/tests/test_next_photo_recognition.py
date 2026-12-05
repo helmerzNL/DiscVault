@@ -490,7 +490,7 @@ async function run() {
   ];
   await openPhotoLookupReview(photo);
   assert.match(photoAiNode("ReviewContent").innerHTML, /Which pressing is this.*Edition A.*Edition B/s);
-  assert.match(photoAiNode("ReviewContent").innerHTML, /a\.jpg.*Edition A[^<]*<\/span>\s*<span class="wishlist-search-meta">\(4006381333931 · 1 disc\).*tag blue">MovieVault.*No poster.*Edition B.*\(3 discs\)/s);
+  assert.match(photoAiNode("ReviewContent").innerHTML, /a\.jpg.*Edition A[^<]*<\/span>\s*<span class="wishlist-search-meta"><bdi>4006381333931<\/bdi><\/span>\s*<span class="wishlist-search-meta">\(Discs: 1\).*tag blue">MovieVault.*No poster.*Edition B.*\(Discs: 3\)/s);
   assert.doesNotMatch(photoAiNode("ReviewContent").innerHTML.split("<details>")[0], /036000291452/);
   assert.equal((photoAiNode("ReviewContent").innerHTML.match(/tag blue">MovieVault/g) || []).length, 1);
   assert.doesNotMatch(photoAiNode("ReviewContent").innerHTML, /checked/);
@@ -565,7 +565,8 @@ async function run() {
   await openPhotoLookupReview(photo);
   assert.match(photoAiNode("ReviewContent").innerHTML, /Matches.*variant A.*variant B/s);
   assert.doesNotMatch(photoAiNode("ReviewContent").innerHTML, /checked/);
-  assert.match(photoAiNode("ReviewContent").innerHTML, /variant A.*\(4006381333931 · 2 discs\).*tag blue">MovieVault.*variant B/s);
+  assert.match(photoAiNode("ReviewContent").innerHTML, /variant A.*<bdi>4006381333931<\/bdi>.*\(Discs: 2\).*tag blue">MovieVault.*variant B/s);
+  assert.doesNotMatch(photoAiNode("ReviewContent").innerHTML.split("variant B")[1], /\(Discs:/);
   assert.equal((photoAiNode("ReviewContent").innerHTML.match(/tag blue">MovieVault/g) || []).length, 1);
   assert.doesNotMatch(photoAiNode("ReviewContent").innerHTML, /Shared edition/);
   choice = "1";

@@ -43377,22 +43377,19 @@ def ui_preview_html(
       const countLabel = (value) => {
         const count = Number(value);
         if (!Number.isSafeInteger(count) || count < 1) return "";
-        const locale = localeState.locale;
-        const plural = new Intl.PluralRules(locale).select(count);
-        const fallback = tNext("photoAi.candidateDiscs.other", "{count} discs");
-        return tNext(`photoAi.candidateDiscs.${plural}`, plural === "one" ? "{count} disc" : fallback)
-          .replace("{count}", count.toLocaleString(locale));
+        return `${tNext("movieDetail.discs", "Discs")}: ${count.toLocaleString(localeState.locale)}`;
       };
       const host = photoAiNode("ReviewContent");
       host.innerHTML = `<div role="group" aria-label="${escapeHtml(catalogueLegend)}" class="photo-review-card app-admin-role-wizard-panel">
         <h4>${escapeHtml(catalogueLegend)}</h4>
         ${review.options.map(({label, release, poster, barcodes, discCount, inMovieVault}, index) => {
-          const facts = [barcodes?.join(" / "), countLabel(discCount)].filter(Boolean).join(" · ");
+          const count = countLabel(discCount);
           const fallbackPoster = release && !usableImage(poster);
           return `<label class="photo-review-choice"><input type="radio" name="photoCatalogueChoice" required value="${index}"${index === catalogueIndex ? " checked" : ""}>
             ${release || poster !== undefined ? `<span class="wishlist-search-poster"${fallbackPoster ? " data-photo-fallback-poster" : ""}>${photoCandidatePosterHtml(fallbackPoster ? review.fallback?.posterUrl : poster)}</span>` : ""}
             <span class="wishlist-search-body"><span>${escapeHtml(label)}</span>
-            ${facts ? `<span class="wishlist-search-meta">(${escapeHtml(facts)})</span>` : ""}
+            ${barcodes?.length ? `<span class="wishlist-search-meta"><bdi>${escapeHtml(barcodes.join(" / "))}</bdi></span>` : ""}
+            ${count ? `<span class="wishlist-search-meta">(${escapeHtml(count)})</span>` : ""}
             ${inMovieVault ? '<span class="tag blue">MovieVault</span>' : ""}</span></label>`;
         }).join("")}
         <details><summary>${escapeHtml(tNext("photoAi.suggestions", "AI suggestions from the photo"))}</summary>${photoEvidenceHtml(review.evidence)}</details></div>`;
