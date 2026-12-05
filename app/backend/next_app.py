@@ -11844,7 +11844,7 @@ def photo_review_editions(conn, actor, draft, *, media_type=None, tmdb_id=None, 
 def checked_photo_review(body: Any, *, supplement: bool = False) -> dict[str, Any]:
     allowed = PHOTO_REVIEW_FIELDS.keys() | PHOTO_REVIEW_TECHNICAL.keys() | {"discs"}
     if supplement:
-        allowed.add("discAudio")
+        allowed.update({"discAudio", "discAdditions"})
     if not isinstance(body, dict) or body.keys() - allowed:
         raise NextApiError("Invalid photo review fields", 400)
     numeric = {"year", "runtimeMinutes", "discCount"}
@@ -11908,6 +11908,31 @@ def photo_supplement_disc_audio(existing, technical, discs, requested):
         {**disc, "audioTracks": additions[disc["id"]]} if disc["id"] in additions else disc
         for disc in discs
     ]
+
+
+def photo_supplement_disc_additions(existing, technical, discs, requested):
+    if not photo_supplement_can_assign_audio(existing, technical, discs):
+        raise NextApiError("The stored disc details cannot be supplemented", 409)
+    if not isinstance(requested, list) or not requested:
+        raise NextApiError("Invalid reviewed disc additions", 400)
+    for disc in requested:
+        if (not isinstance(disc, dict) or disc.get("id")
+                or disc.get("discType") not in DISC_TYPES or disc.get("discRole") not in DISC_ROLES):
+            raise NextApiError("Each added disc needs a type and role", 400)
+    count = existing.get("disc_count")
+    known = list(discs)
+    for disc in requested:
+        if any(
+            (not stored.get("discType") or stored["discType"] == disc["discType"])
+            and (not stored.get("discRole") or stored["discRole"] == disc["discRole"]
+                 or "feature_and_bonus" in (stored["discRole"], disc["discRole"]))
+            for stored in known
+        ):
+            raise NextApiError("An added disc overlaps with the existing breakdown", 409)
+        known.append(disc)
+    if count and len(known) > count:
+        raise NextApiError("The added discs exceed the stored disc count", 409)
+    return known
 
 
 def release_candidate_identity(
@@ -34108,11 +34133,18 @@ def register_routes(flask_app: Flask) -> None:
                 discs = existing.get("discs") or []
                 requested = {key: value for key, value in body.items() if value}
                 disc_audio = requested.pop("discAudio", None)
+                disc_additions = requested.pop("discAdditions", None)
+                if requested.get("discs") and (disc_audio is not None or disc_additions is not None):
+                    raise NextApiError("A new disc breakdown cannot be combined with disc supplements", 400)
                 body = photo_supplement_values(existing, specs, discs, requested)
                 if requested.keys() != body.keys():
                     raise NextApiError("Photo review can only fill empty, unlocked fields. Review this edition again.", 409)
                 if disc_audio is not None:
                     body["discs"] = photo_supplement_disc_audio(existing, specs, discs, disc_audio)
+                if disc_additions is not None:
+                    body["discs"] = photo_supplement_disc_additions(
+                        existing, specs, body.get("discs", discs), disc_additions,
+                    )
                 if not body:
                     raise NextApiError("No missing details were selected", 422)
                 if body.get("barcode") and photo_review_barcode_owner(conn, body["barcode"]):

@@ -6326,11 +6326,43 @@ def ui_preview_html(
       max-height: calc(100% - 2rem);
       color: var(--text);
       background: var(--panel);
-      border: 1px solid var(--border);
+      border: 1px solid var(--line);
       border-radius: 0.75rem;
     }
     #photoAiReview::backdrop { background: rgb(0 0 0 / 65%); }
-    #photoAiReview fieldset { margin-block: 0.75rem; min-width: 0; }
+    #photoAiReview :is(h3, h4, p) { margin: 0; }
+    #photoAiReview [data-photo-panel][hidden] { display: none; }
+    #photoAiReview fieldset { min-width: 0; }
+    #photoAiReview .photo-review-card {
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--bg-solid) 60%, transparent);
+    }
+    #photoAiReview .app-admin-role-wizard-actions {
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+      justify-content: flex-end;
+      padding-block: 10px 0;
+      border-top: 1px solid var(--line);
+      background: var(--panel);
+    }
+    #photoAiReview .app-admin-role-wizard-step { cursor: pointer; }
+    #photoAiReview .photo-review-summary { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    #photoAiReview .photo-review-choice {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    #photoAiReview .photo-review-choice:has(:checked) { border-color: var(--accent); }
+    #photoAiReview input:is([type="radio"], [type="checkbox"]) { width: auto; }
+    #photoAiReview .movie-edit-disc-head > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    #photoAiReview #photoAiDiscAdd { justify-self: start; }
     .import-method-panel {
       display: grid;
       gap: 14px;
@@ -16643,12 +16675,13 @@ def ui_preview_html(
             </div>
             <div class="import-method-panel hidden" id="importMethodPanelSingle" role="tabpanel" aria-labelledby="importMethodTabSingle" aria-hidden="true" data-import-method-panel="single">
               <dialog id="photoAiReview" aria-labelledby="photoAiReviewTitle">
-                <form id="photoAiReviewForm" class="movie-edit-form">
+                <form id="photoAiReviewForm" class="profile-form movie-edit-form app-admin-role-wizard" novalidate>
                   <h3 id="photoAiReviewTitle" data-next-i18n="photoAi.review">Review photo import</h3>
                   <div id="photoAiReviewContent"></div>
                   <p id="photoAiReviewStatus" class="login-message" role="status"></p>
-                  <div class="button-row compact">
+                  <div class="app-admin-role-wizard-actions">
                     <button type="button" class="secondary-button" id="photoAiReviewCancel" data-next-i18n="common.cancel">Cancel</button>
+                    <button type="button" hidden class="secondary-button" id="photoAiReviewBack" data-next-i18n="appAdmin.roleWizardBack">Back</button>
                     <button type="submit" class="primary-button" id="photoAiReviewConfirm"></button>
                   </div>
                 </form>
@@ -32837,7 +32870,7 @@ def ui_preview_html(
       </div>`;
     }
 
-    function discRowHtml(disc, index, {showSeasons = true} = {}) {
+    function discRowHtml(disc, index, {showSeasons = true, badge = ""} = {}) {
       const entry = disc || {};
       const isOther = entry.discType === "other";
       // Stored discs arrive with a list; a re-render from the live form arrives
@@ -32848,7 +32881,8 @@ def ui_preview_html(
         : String(entry.screenRatios || "");
       return `<div class="movie-edit-disc-row" data-disc-row data-disc-id="${escapeHtml(entry.id || "")}">
         <div class="movie-edit-disc-head">
-          <span class="movie-edit-disc-number">${escapeHtml(tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", index + 1))}</span>
+          <div><span class="movie-edit-disc-number">${escapeHtml(tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", index + 1))}</span>
+            ${badge ? `<span class="tag blue">${escapeHtml(badge)}</span>` : ""}</div>
           <button type="button" class="movie-edit-track-remove movie-edit-disc-remove" aria-label="${escapeHtml(tNext("movieDetail.discRemove", "Remove disc"))}">&times;</button>
         </div>
         <div class="movie-edit-grid">
@@ -38685,6 +38719,10 @@ def ui_preview_html(
         if (evidence?.film?.title && !evidence.boxSet) openPhotoLookupReview(evidence);
       });
       photoAiNode("ReviewForm")?.addEventListener("submit", submitPhotoReview);
+      photoAiNode("ReviewBack")?.addEventListener("click", () => {
+        const review = activePhotoReview;
+        if (review?.phase === "draft" && !review.busy && review.step > 0) setPhotoReviewStep(review, review.step - 1);
+      });
       photoAiNode("ReviewCancel")?.addEventListener("click", closePhotoReview);
       photoAiNode("Review")?.addEventListener("cancel", (event) => {
         event.preventDefault();
@@ -43110,8 +43148,9 @@ def ui_preview_html(
 
     function photoReviewSuggestions(draft, evidence) {
       const {barcode, edition, discs = [], film} = evidence;
-      const sameBarcode = barcode && draft.barcode && barcode.padStart(13, "0") === String(draft.barcode).padStart(13, "0");
-      if (barcode && draft.barcode && !sameBarcode) return draft;
+      const trustedBarcode = evidence.barcodeDecoded && barcode;
+      const sameBarcode = trustedBarcode && draft.barcode && trustedBarcode.padStart(13, "0") === String(draft.barcode).padStart(13, "0");
+      if (trustedBarcode && draft.barcode && !sameBarcode) return draft;
       const titleKey = (value) => String(value || "").trim().toLowerCase();
       if (!sameBarcode && film?.title && draft.title
           && (!([draft.title, draft.originalTitle].some((title) => titleKey(title) === titleKey(film.title)))
@@ -43121,16 +43160,20 @@ def ui_preview_html(
         discRole: {main: "feature", "multiple-films": "feature", bonus: "bonus"}[disc.kind] || "",
         label: disc.number ? tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", disc.number) : "",
         notes: disc.contents.join(" / "),
-        audioTracks: disc.audioTracks || []
+        audioTracks: disc.audioTracks || [],
+        photoSuggested: true
       }));
       const features = new Set(discs.filter((disc) => disc.kind === "main" && disc.format).map((disc) => disc.format));
       const format = features.size === 1 ? {uhd: "4K UHD", "blu-ray": "Blu-ray", dvd: "DVD"}[[...features][0]]
         : features.size === 2 && features.has("uhd") && features.has("blu-ray") ? "4K UHD + Blu-ray" : "";
-      const matchingDiscs = draft.discs?.length ? draft.discs.map((disc) => {
-        const suggestion = uniquePhotoDiscMatch(disc, draft.discs, photoDiscs);
-        if (!suggestion) return disc;
-        return {...disc, notes: disc.notes || suggestion.notes, audioTracks: disc.audioTracks?.length ? disc.audioTracks : suggestion.audioTracks};
-      }) : photoDiscs;
+      const catalogue = draft.discs || [];
+      const matchingDiscs = catalogue.length ? [...catalogue.map((disc) => {
+        const suggestion = uniquePhotoDiscMatch(disc, catalogue, photoDiscs);
+        const audio = suggestion?.audioTracks.length && !disc.audioTracks?.length;
+        const notes = suggestion?.notes && !disc.notes;
+        return audio || notes ? {...disc, notes: disc.notes || suggestion.notes,
+          audioTracks: audio ? suggestion.audioTracks : disc.audioTracks, photoSuggested: true} : disc;
+      }), ...distinctPhotoDiscs(catalogue, photoDiscs)] : photoDiscs;
       return {
         ...draft,
         barcode: draft.barcode || (evidence.barcodeDecoded ? barcode : "") || "",
@@ -43143,7 +43186,20 @@ def ui_preview_html(
       if (!disc.discType || !disc.discRole) return null;
       const sameSlot = (candidate) => candidate.discType === disc.discType && candidate.discRole === disc.discRole;
       const matching = suggestions.filter(sameSlot);
-      return matching.length === 1 && targets.filter(sameSlot).length === 1 ? matching[0] : null;
+      return matching.length === 1 && suggestions.filter((candidate) => photoDiscSlotsOverlap(disc, candidate)).length === 1
+        && targets.filter((candidate) => photoDiscSlotsOverlap(disc, candidate)).length === 1 ? matching[0] : null;
+    }
+
+    function photoDiscSlotsOverlap(left, right) {
+      return (!left.discType || !right.discType || left.discType === right.discType)
+        && (!left.discRole || !right.discRole || left.discRole === right.discRole
+          || left.discRole === "feature_and_bonus" || right.discRole === "feature_and_bonus");
+    }
+
+    function distinctPhotoDiscs(stored, proposed) {
+      return proposed.filter((disc) => disc.discType && disc.discRole
+        && !stored.some((row) => photoDiscSlotsOverlap(row, disc))
+        && proposed.filter((row) => photoDiscSlotsOverlap(row, disc)).length === 1);
     }
 
     function closePhotoReview() {
@@ -43172,6 +43228,7 @@ def ui_preview_html(
       photoAiNode("ReviewConfirm").disabled = true;
       photoAiNode("ReviewConfirm").textContent = tNext("photoAi.review", "Review photo import");
       photoAiNode("ReviewCancel").disabled = false;
+      photoAiNode("ReviewBack").hidden = true;
       photoAiMessage("ReviewStatus", tNext("common.loading", "Loading"));
       dialog.showModal();
       return review;
@@ -43239,10 +43296,11 @@ def ui_preview_html(
         review.phase = "catalogue";
         const legend = releases.length ? tNext("releaseFallback.pickEdition", "Which pressing is this?")
           : tNext("importCenter.matches", "Matches");
-        photoAiNode("ReviewContent").innerHTML = `<fieldset><legend>${escapeHtml(legend)}</legend>
-          ${options.map(({label}, index) => `<label><input type="radio" name="photoCatalogueChoice" required value="${index}">
-            ${escapeHtml(label)}</label><br>`).join("")}</fieldset>
-          ${photoEvidenceHtml(evidence)}`;
+        photoAiNode("ReviewContent").innerHTML = `<div role="group" aria-label="${escapeHtml(legend)}" class="photo-review-card app-admin-role-wizard-panel">
+          <h4>${escapeHtml(legend)}</h4>
+          ${options.map(({label}, index) => `<label class="photo-review-choice"><input type="radio" name="photoCatalogueChoice" required value="${index}">
+            ${escapeHtml(label)}</label>`).join("")}
+          <details><summary>${escapeHtml(tNext("photoAi.suggestions", "AI suggestions from the photo"))}</summary>${photoEvidenceHtml(evidence)}</details></div>`;
         photoAiMessage("ReviewStatus", failure || "", failure ? "warn" : "");
         photoAiNode("ReviewConfirm").disabled = false;
         return;
@@ -43276,17 +43334,17 @@ def ui_preview_html(
         const editionText = (item) => [photoFilmLabel(item), item.format && physicalFormatLabel(item.format), item.edition, item.barcode]
           .filter(Boolean).join(" · ");
         photoAiNode("ReviewContent").innerHTML = `
-          <fieldset>
-            <legend>${escapeHtml(tNext("importCenter.conflictExisting", "Already in library"))}</legend>
+          <div class="photo-review-card app-admin-role-wizard-panel">
+            <h4>${escapeHtml(tNext("importCenter.conflictExisting", "Already in library"))}</h4>
             <ul>${editions.map((item) => `<li>${escapeHtml(editionText(item))}</li>`).join("")}</ul>
             ${editions.filter((item) => item.canSupplement).map((item) => `
-              <label><input type="radio" name="photoEditionChoice" required value="${escapeHtml(item.id)}">
+              <label class="photo-review-choice"><input type="radio" name="photoEditionChoice" required value="${escapeHtml(item.id)}">
                 ${escapeHtml(tNext("photoAi.supplement", "Fill missing details in this edition"))}: ${escapeHtml(editionText(item))}
-              </label><br>`).join("")}
-            <label><input type="radio" name="photoEditionChoice" required value="alternate">
+              </label>`).join("")}
+            <label class="photo-review-choice"><input type="radio" name="photoEditionChoice" required value="alternate">
               ${escapeHtml(tNext("photoAi.alternate", "Add a different edition"))}
             </label>
-          </fieldset>`;
+          </div>`;
         photoAiNode("ReviewConfirm").textContent = tNext("photoAi.review", "Review photo import");
         photoAiNode("ReviewConfirm").disabled = false;
       } catch (error) {
@@ -43307,7 +43365,12 @@ def ui_preview_html(
         review.draft = {...review.draft, barcode: ""};
       }
       const {draft} = review;
-      const {available, stored, allowDiscs, storedDiscs, assignAudio} = supplement || {};
+      const {available, stored, allowDiscs, storedDiscs = [], assignAudio} = supplement || {};
+      const additions = assignAudio ? distinctPhotoDiscs(storedDiscs, draft.discs || []) : [];
+      const canAdd = additions.length && (!stored.discCount || storedDiscs.length + additions.length <= stored.discCount);
+      const editableDiscs = supplement ? (allowDiscs ? draft.discs || [] : canAdd ? additions : []) : draft.discs || [];
+      const hasDiscEditor = !supplement || allowDiscs || canAdd;
+      const aiLabel = tNext("photoAi.suggestions", "AI suggestions from the photo");
       const field = ([key, i18n, fallback, limit]) => {
         const fromPhoto = draft[key] && !review.catalogue[key] && ["barcode", "edition", "format"].includes(key);
         const label = escapeHtml(tNext(i18n, fallback));
@@ -43323,8 +43386,8 @@ def ui_preview_html(
               ${key === "releaseDate" ? 'type="date"' : limit ? `maxlength="${limit}"` : 'type="number" min="1"'}>`;
         return `<label><span>${label}${source}</span>${input}</label>`;
       };
-      const group = (title, fields) => `<fieldset><legend>${escapeHtml(title)}</legend>
-        <div class="movie-edit-grid">${fields.map(field).join("")}</div></fieldset>`;
+      const group = (title, fields) => `<div class="photo-review-card app-admin-role-wizard-panel">
+        <h4>${escapeHtml(title)}</h4><div class="movie-edit-grid">${fields.map(field).join("")}</div></div>`;
       const tech = Object.entries(PHOTO_REVIEW_TECHNICAL).map(([key, [i18n, fallback, labeller]]) => {
         if (!draft[key] || (available && !available.includes(key))) return "";
         const values = Array.isArray(draft[key]) ? draft[key] : [draft[key]];
@@ -43349,49 +43412,136 @@ def ui_preview_html(
           <button type="button" class="ghost-button" data-disc-track-add="audioTracks">${escapeHtml(tNext("movieDetail.audioTrackAdd", "Add audio track"))}</button>
         </div>`;
       }).join("") : "";
-      const hasDiscEditor = !supplement || allowDiscs;
       const host = photoAiNode("ReviewContent");
-      host.innerHTML = `<div>
-        <p>${escapeHtml(tNext("photoAi.reviewHelp", "Review the catalogue details and AI suggestions. Nothing is saved until you confirm."))}</p>
-        <details open><summary>${escapeHtml(tNext("photoAi.suggestions", "AI suggestions from the photo"))}</summary>
-          ${review.evidence.film?.title ? `<p>${escapeHtml(photoFilmLabel(review.evidence.film))}</p>` : ""}
+      const steps = [
+        tNext("movieDetail.release", "Release"),
+        tNext("movieDetail.discs", "Discs"),
+        tNext("appAdmin.roleWizardStepReview", "Review and save")
+      ];
+      const panel = (index, content) => `<section class="app-admin-role-wizard-panel" data-photo-panel="${index}"
+        aria-labelledby="photoAiStep${index}"${index ? " hidden" : ""}>${content}</section>`;
+      host.innerHTML = `<div class="app-admin-role-wizard-panel">
+        <div class="photo-review-card photo-review-summary">
+          <strong id="photoAiReviewFilm"></strong>
+          <span class="tag blue" id="photoAiReviewFormat"></span>
+          <span class="tag" id="photoAiDiscBadge"></span>
+        </div>
+        <ol class="app-admin-role-wizard-steps" aria-label="${escapeHtml(tNext("photoAi.review", "Review photo import"))}">
+          ${steps.map((label, index) => `<li><button type="button" class="app-admin-role-wizard-step"
+            id="photoAiStep${index}" data-photo-step="${index}"><span class="app-admin-role-wizard-step-number">${index + 1}</span>
+            <span>${escapeHtml(label)}</span></button></li>`).join("")}
+        </ol>
+        ${panel(0, `
+          ${group(tNext("movieDetail.titleDetails", "Title details"), PHOTO_REVIEW_TITLE_FIELDS)}
+          ${group(tNext("movieDetail.release", "Release"), PHOTO_REVIEW_RELEASE_FIELDS)}
+        `)}
+        ${panel(1, `
+          ${hasDiscEditor ? `<div class="photo-review-card app-admin-role-wizard-panel">
+            <h4>${escapeHtml(steps[1])}</h4>
+            <p>${escapeHtml(tNext("photoAi.discScope", "Only details assigned to a disc are saved when discs are listed. Package-wide audio and video are not copied onto a disc."))}</p>
+            <p id="photoAiDiscWarning" class="login-message warn" role="status" hidden></p>
+            <div id="photoAiDiscRows" class="movie-edit-disc-list"></div>
+            ${supplement && !allowDiscs ? "" : `<button type="button" id="photoAiDiscAdd" class="secondary-button">${escapeHtml(tNext("movieDetail.discAdd", "Add disc"))}</button>`}
+          </div>` : ""}
+          ${missingAudio ? `<div class="photo-review-card app-admin-role-wizard-panel"><h4>${escapeHtml(tNext("movieDetail.audio", "Audio"))}</h4>${missingAudio}</div>` : ""}
+          ${!hasDiscEditor ? `<p>${escapeHtml(tNext("photoAi.keepDiscs", "Existing disc details and package-wide audio and video are kept as-is."))}</p>` : ""}
+          <div class="photo-review-card app-admin-role-wizard-panel">
+            <h4>${escapeHtml(tNext("movieDetail.technical", "Technical"))}</h4>
+            ${tech}
+            ${tracks(["audioTracks", "movieDetail.audio", "Audio", audioTrackRowHtml, "movieDetail.audioTrackAdd", "Add audio track"])}
+            ${tracks(["subtitles", "movieDetail.subtitles", "Subtitles", subtitleRowHtml, "movieDetail.subtitleAdd", "Add subtitle"])}
+          </div>
+        `)}
+        ${panel(2, `<div class="photo-review-card app-admin-role-wizard-panel">
+          <h4>${escapeHtml(steps[2])}</h4>
+          <p>${escapeHtml(tNext("photoAi.reviewHelp", "Review the catalogue details and AI suggestions. Nothing is saved until you confirm."))}</p>
+          <div id="photoAiDiscSummary" class="photo-review-summary"></div>
+        </div>`)}
+        <details class="photo-review-card"><summary>${escapeHtml(aiLabel)}</summary>
           ${photoEvidenceHtml(review.evidence)}
         </details>
-        ${group(tNext("movieDetail.titleDetails", "Title details"), PHOTO_REVIEW_TITLE_FIELDS)}
-        ${group(tNext("movieDetail.release", "Release"), PHOTO_REVIEW_RELEASE_FIELDS)}
-        <fieldset>
-          <legend>${escapeHtml(tNext("movieDetail.technical", "Technical"))}</legend>
-          ${tech}
-          ${tracks(["audioTracks", "movieDetail.audio", "Audio", audioTrackRowHtml, "movieDetail.audioTrackAdd", "Add audio track"])}
-          ${tracks(["subtitles", "movieDetail.subtitles", "Subtitles", subtitleRowHtml, "movieDetail.subtitleAdd", "Add subtitle"])}
-        </fieldset>
-        ${hasDiscEditor ? `<fieldset><legend>${escapeHtml(tNext("movieDetail.discs", "Discs"))}</legend>
-          <p id="photoAiDiscScope">${escapeHtml(tNext("photoAi.discScope", "Only details assigned to a disc are saved when discs are listed. Package-wide audio and video are not copied onto a disc."))}</p>
-          <div id="photoAiDiscRows"></div>
-          <button type="button" id="photoAiDiscAdd" class="ghost-button">${escapeHtml(tNext("movieDetail.discAdd", "Add disc"))}</button>
-        </fieldset>` : missingAudio
-          ? `<fieldset><legend>${escapeHtml(tNext("movieDetail.discs", "Discs"))}</legend>${missingAudio}</fieldset>`
-          : `<p>${escapeHtml(tNext("photoAi.keepDiscs", "Existing disc details and package-wide audio and video are kept as-is."))}</p>`}
       </div>`;
-      const discRows = photoAiNode("DiscRows");
+      const discRows = hasDiscEditor ? photoAiNode("DiscRows") : null;
+      const count = host.querySelector('[data-photo-field="discCount"]');
+      let autoCount = Boolean(count && !count.value);
+      if (count) count.addEventListener("input", () => { autoCount = false; syncPhotoDiscs(); });
       function syncPhotoDiscs() {
         const rows = [...(discRows?.querySelectorAll("[data-disc-row]") || [])];
-        host.querySelectorAll("[data-photo-derived]").forEach((node) => node.classList.toggle("hidden", rows.length > 0));
+        const populated = collectDiscRows(rows).filter((disc) => Object.values(disc).some((value) =>
+          Array.isArray(value) ? value.length : String(value || "").trim())).length;
+        const described = storedDiscs.length + populated;
+        if (autoCount && hasDiscEditor) count.value = populated ? String(described) : "";
+        const badge = photoAiNode("DiscBadge");
+        badge.textContent = `${steps[1]}: ${formatNumber(described)}`;
+        badge.hidden = !described;
+        const stated = Number(count?.value || stored?.discCount);
+        const warning = photoAiNode("DiscWarning");
+        if (warning) {
+          warning.hidden = !(stated && described && stated !== described);
+          warning.textContent = warning.hidden ? "" : tNext("movieDetail.discCountMismatch", "{described} discs described, but the release says {stated}.")
+            .replace("{described}", formatNumber(described)).replace("{stated}", formatNumber(stated));
+        }
+        host.querySelectorAll("[data-photo-derived]").forEach((node) => node.classList.toggle("hidden", described > 0));
         rows.forEach((row, index) => {
-          row.querySelector(".movie-edit-disc-number").textContent = tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", index + 1);
+          row.querySelector(".movie-edit-disc-number").textContent = tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", storedDiscs.length + index + 1);
         });
       }
       if (discRows) {
-        discRows.innerHTML = (draft.discs || []).map((disc, index) => discRowHtml(disc, index, {showSeasons: false})).join("");
-        photoAiNode("DiscAdd").addEventListener("click", () => {
+        discRows.innerHTML = editableDiscs.map((disc, index) => discRowHtml(disc, index, {
+          showSeasons: false, badge: disc.photoSuggested ? aiLabel : ""
+        })).join("");
+        photoAiNode("DiscAdd")?.addEventListener("click", () => {
           discRows.insertAdjacentHTML("beforeend", discRowHtml({}, discRows.children.length, {showSeasons: false}));
           syncPhotoDiscs();
         });
+        discRows.addEventListener("input", syncPhotoDiscs);
       }
       wireDiscRows(host.firstElementChild, syncPhotoDiscs);
       syncPhotoDiscs();
-      photoAiNode("ReviewConfirm").textContent = tNext("common.save", "Save");
+      host.querySelectorAll("[data-photo-step]").forEach((button) => button.addEventListener("click", () => {
+        if (!review.busy && validPhotoReviewFields(review)) setPhotoReviewStep(review, Number(button.dataset.photoStep));
+      }));
+      setPhotoReviewStep(review, 0, false);
       photoAiNode("ReviewConfirm").disabled = false;
+    }
+
+    function validPhotoReviewFields(review, all = false) {
+      const host = photoAiNode("ReviewContent");
+      const invalid = [...host.querySelectorAll(all ? "[data-photo-panel] :invalid" : `[data-photo-panel="${review.step}"] :invalid`)][0];
+      if (!invalid) return true;
+      setPhotoReviewStep(review, Number(invalid.closest("[data-photo-panel]").dataset.photoPanel), false);
+      invalid.reportValidity();
+      return false;
+    }
+
+    function setPhotoReviewStep(review, step, focus = true) {
+      review.step = step;
+      const host = photoAiNode("ReviewContent");
+      host.querySelectorAll("[data-photo-panel]").forEach((panel) => { panel.hidden = Number(panel.dataset.photoPanel) !== step; });
+      const {draft, supplement} = review;
+      const value = (key) => host.querySelector(`[data-photo-field="${key}"]`)?.value ?? supplement?.stored?.[key] ?? draft[key];
+      photoAiNode("ReviewFilm").textContent = photoFilmLabel({title: value("title"), year: value("year")});
+      const format = photoAiNode("ReviewFormat");
+      format.textContent = value("format") ? physicalFormatLabel(value("format")) : "";
+      format.hidden = !format.textContent;
+      host.querySelectorAll("[data-photo-step]").forEach((button) => {
+        const current = Number(button.dataset.photoStep) === step;
+        button.classList.toggle("active", current);
+        if (current) button.setAttribute("aria-current", "step");
+        else button.removeAttribute("aria-current");
+      });
+      const back = photoAiNode("ReviewBack");
+      back.hidden = step === 0;
+      photoAiNode("ReviewConfirm").textContent = step === 2 ? tNext("common.save", "Save") : tNext("appAdmin.roleWizardNext", "Next");
+      if (step === 2) {
+        const discs = collectDiscRows(host.querySelectorAll("[data-disc-row]"));
+        photoAiNode("DiscSummary").innerHTML = discs.map((disc, index) => {
+          const label = [discHeadingText(disc, (review.supplement?.storedDiscs?.length || 0) + index),
+            discTypeLabel(disc.discType), discRoleLabel(disc.discRole)].filter(Boolean).join(" · ");
+          return `<span class="tag blue">${escapeHtml(label)}</span>`;
+        }).join("");
+      }
+      if (focus) photoAiNode(`Step${step}`)?.focus();
     }
 
     function collectPhotoReviewDraft(review) {
@@ -43399,7 +43549,7 @@ def ui_preview_html(
       const values = Object.fromEntries([...host.querySelectorAll("[data-photo-field]")]
         .map((input) => [input.dataset.photoField, input.type === "number" && input.value ? input.valueAsNumber : input.value.trim()]));
       const discs = collectDiscRows(host.querySelectorAll("[data-disc-row]"));
-      if (discs.length) values.discs = discs;
+      if (discs.length) values[review.supplement?.storedDiscs?.length ? "discAdditions" : "discs"] = discs;
       host.querySelectorAll("[data-photo-technical]:checked").forEach((input) => {
         const key = input.dataset.photoTechnical;
         if (!discs.length || !PHOTO_REVIEW_DERIVED.has(key)) values[key] = review.draft[key];
@@ -43421,6 +43571,13 @@ def ui_preview_html(
       event.preventDefault();
       const review = activePhotoReview;
       if (!review || review.busy || review.phase === "loading") return;
+      if (review.phase === "draft") {
+        if (review.step < 2) {
+          if (validPhotoReviewFields(review)) setPhotoReviewStep(review, review.step + 1);
+          return;
+        }
+        if (!validPhotoReviewFields(review, true)) return;
+      }
       const {request, evidence} = review;
       const confirm = photoAiNode("ReviewConfirm");
       const cancel = photoAiNode("ReviewCancel");
@@ -43433,11 +43590,15 @@ def ui_preview_html(
           const choice = photoAiNode("ReviewContent").querySelector('[name="photoCatalogueChoice"]:checked');
           const option = choice && review.options[Number(choice.value)];
           if (option) await loadPhotoReviewDraft(review, option.request);
+          else photoAiNode("ReviewContent").querySelector('[name="photoCatalogueChoice"]')?.reportValidity();
           return;
         }
         if (review.phase === "choice") {
           const choice = photoAiNode("ReviewContent").querySelector('[name="photoEditionChoice"]:checked')?.value;
-          if (!choice) return;
+          if (!choice) {
+            photoAiNode("ReviewContent").querySelector('[name="photoEditionChoice"]')?.reportValidity();
+            return;
+          }
           const result = choice === "alternate" ? {} : await postPhotoReview({
             ...request, photoReviewMode: "preview", photoSupplementId: choice,
             photoSuggestedEdition: evidence.edition
