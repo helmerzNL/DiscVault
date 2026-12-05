@@ -207,6 +207,7 @@ const photoAiNode = (id) => {
     open: false, firstElementChild: {}, innerHTML: "",
     replaceChildren() { this.innerHTML = ""; },
     showModal() { this.open = true; }, close() { this.open = false; },
+    querySelectorAll() { return []; },
     querySelector(selector) { return selector.includes("photoEditionChoice") ? {value: choice} : null; }
   });
   return nodes.get(id);
@@ -231,7 +232,19 @@ async function run() {
     ["bluray", "feature", [{languageCode: "fr"}]],
     ["bluray", "bonus", []]
   ]);
-  assert.equal(photoReviewSuggestions({...catalogue, barcode: "other"}, evidence).discs, undefined);
+  const partial = {discType: "bluray", discRole: "feature", audioTracks: [{languageCode: "it"}]};
+  const merged = photoReviewSuggestions({...catalogue, barcode: "different", discs: [partial]}, evidence);
+  assert.deepEqual(merged.discs.map(disc => [disc.discType, disc.discRole, disc.audioTracks]), [
+    ["bluray", "feature", [{languageCode: "it"}]],
+    ["uhd_bluray", "feature", [{languageCode: "en"}]],
+    ["bluray", "bonus", []]
+  ]);
+  assert.equal(photoReviewSuggestions({...catalogue, barcode: "different"}, {...evidence, barcodeDecoded: true}).discs, undefined);
+  const ambiguous = photoReviewSuggestions({...catalogue, discs: [{discType: "bluray"}]}, evidence);
+  assert.deepEqual(ambiguous.discs.map(disc => disc.discRole), [undefined, "feature"]);
+  const competing = photoReviewSuggestions({...catalogue, discs: [{discType: "uhd_bluray", discRole: "feature"}]},
+    {...evidence, discs: [...evidence.discs, {...evidence.discs[1], number: 4}]});
+  assert.deepEqual(competing.discs.map(disc => disc.discRole), ["feature", "bonus"]);
   let release;
   preview = new Promise((resolve) => { release = resolve; });
   const pending = openPhotoReview({title: "Arrival"}, evidence);
@@ -244,7 +257,7 @@ async function run() {
 
   // Use a simulated editable form after choosing; the real request handlers
   // must still separate the preview click from the final write.
-  renderPhotoReviewDraft = (review, mode, supplement) => Object.assign(review, {phase: "draft", mode, supplement});
+  renderPhotoReviewDraft = (review, mode, supplement) => Object.assign(review, {phase: "draft", mode, supplement, step: 2});
   collectPhotoReviewDraft = (review) => review.supplement
     ? {discAudio: [{id: "disc", audioTracks: [{languageCode: "en"}]}]}
     : {title: catalogue.title, discs: suggestions.discs};
@@ -310,8 +323,15 @@ const document = {getElementById(id) {
     open: false, firstElementChild: {}, innerHTML: "",
     showModal() { this.open = true; }, close() { this.open = false; },
     replaceChildren() { this.innerHTML = ""; },
-    querySelector(selector) { return selector.includes("photoCatalogueChoice") && choice !== null ? {value: choice} : null; },
-    querySelectorAll() { return []; },
+    querySelector(selector) {
+      if (selector === '[data-photo-field="discCount"]') return countInput;
+      return selector.includes("photoCatalogueChoice") && choice !== null ? {value: choice} : null;
+    },
+    querySelectorAll(selector) {
+      return id === "photoAiDiscRows" && selector === "[data-disc-row]" ? activePhotoReview.draft.discs.map((disc) =>
+        ({disc, querySelector: () => ({textContent: ""})})) : [];
+    },
+    focus() {},
     setAttribute(name, value) { this[name] = value; }, removeAttribute(name) { delete this[name]; },
     addEventListener(event, callback) { this.handlers[event] = callback; }
   });
@@ -348,6 +368,8 @@ function carrierTypeLabel(value) { return value; }
 function outerPackagingLabel(value) { return value; }
 function finishLabel(value) { return value; }
 const wireDiscRows = noop, audioTrackRowHtml = noop, subtitleRowHtml = noop;
+const collectDiscRows = (rows) => rows.map(({disc}) => disc);
+const countInput = {value: "", addEventListener: noop};
 const discRowHtml = ({discType, discRole}) => `${discType}:${discRole};`;
 let decoded = [], recognize, releases = [], movies = [], choice = null, lookupFailure = false, postponeLookup = false, finishLookup;
 class BarcodeDetector { async detect() { return decoded.map(rawValue => ({rawValue})); } }
@@ -385,6 +407,7 @@ async function run() {
     const url = photoAiNode("ScanImage").src;
     assert.equal(photoAiNode("Message").textContent, "Examining the photo…");
     recognize.resolve({match, evidence});
+    countInput.value = "";
     await pending;
     assert.equal(photoAiNode("Scan").hidden, true);
     assert.equal(photoAiNode("ScanImage").src, undefined);
@@ -396,6 +419,12 @@ async function run() {
     assert.match(photoAiNode("ReviewContent").innerHTML, /Disc 3.*Blu-ray.*Bonus material.*&lt;Interviews&gt;/);
     assert.equal(photoAiNode("ReviewContent").innerHTML.includes("check the digits"), !barcode);
     assert.equal(photoAiNode("DiscRows").innerHTML, "uhd_bluray:feature;bluray:feature;bluray:bonus;");
+    assert.equal(countInput.value, "3");
+    assert.equal(photoAiNode("DiscBadge").textContent, "Discs: 3");
+    assert.equal(photoAiNode("ReviewConfirm").textContent, "Next");
+    await submitPhotoReview({preventDefault: noop});
+    assert.equal(activePhotoReview.step, 1);
+    assert.equal(requests.length, 3);
     const lookup = JSON.parse(requests[1][1].body);
     assert.equal(lookup.barcode, barcode);
     assert.equal(lookup.title, match.title);
@@ -494,11 +523,11 @@ class PhotoReviewPersistenceTests(unittest.TestCase):
     def setUp(self):
         self.client = next_app.create_app().test_client()
         token = uuid.uuid4().hex
-        self.title = f"Photo Review Probe {token}"
+        self.title = f"The Odyssey (photo review {token})"
         self.barcode = str(int(token, 16))[:13]
         self.import_request = {
             "title": self.title,
-            "year": "2016",
+            "year": "2026",
             "barcode": self.barcode,
             "importMode": "movie",
             "metadataPreview": {"proposal": {"movieUpdates": {"title": self.title, "edition": "Wrong pressing"}}},
@@ -536,10 +565,11 @@ class PhotoReviewPersistenceTests(unittest.TestCase):
             {"discType": "bluray", "discRole": "feature", "audioTracks": [{"languageCode": "fr"}]},
             {"discType": "bluray", "discRole": "bonus", "notes": "Interviews"},
         ]
+        draft["discCount"] = 3
         created = self.import_photo("new", photoDraft=draft)
         self.assertEqual(created.status_code, 201, created.get_data(as_text=True))
         movie, = self.stored_movies()
-        self.assertIsNone(movie["disc_count"])
+        self.assertEqual(movie["disc_count"], 3)
         self.assertEqual(movie["edition"], "Reviewed pressing")
         self.assertEqual(
             [[track["languageCode"] for track in disc["audioTracks"]] for disc in movie["discs"]],
@@ -574,6 +604,39 @@ class PhotoReviewPersistenceTests(unittest.TestCase):
         self.assertEqual(first["id"], movie["id"])
         self.assertEqual(second["edition"], "Another pressing")
         self.assertIsNone(second["barcode"])
+
+    def test_supplement_creates_or_completes_the_reviewed_disc_breakdown(self):
+        uhd = {"discType": "uhd_bluray", "discRole": "feature", "audioTracks": [{"languageCode": "en"}]}
+        bluray = {"discType": "bluray", "discRole": "feature", "audioTracks": [{"languageCode": "it"}]}
+        bonus = {"discType": "bluray", "discRole": "bonus", "audioTracks": [{"languageCode": "en"}]}
+        cases = (
+            ("new", {"barcode": self.barcode}, {"discCount": 3, "discs": [uhd, bluray, bonus]}),
+            ("alternate", {"discCount": 3, "discs": [{**uhd, "audioTracks": []}]}, {
+                "discAdditions": [bluray, bonus],
+            }),
+        )
+        for mode, seed, supplement in cases:
+            with self.subTest(mode=mode):
+                result = self.import_photo(mode, photoDraft={"title": self.title, "year": 2026, **seed})
+                self.assertEqual(result.status_code, 201, result.get_data(as_text=True))
+                movie = self.stored_movies()[-1]
+                path = f"/api/next/movies/{movie['id']}"
+                if mode == "alternate":
+                    supplement["discAudio"] = [{"id": movie["discs"][0]["id"], "audioTracks": uhd["audioTracks"]}]
+                    ambiguous = self.client.patch(path, json={"photoSupplement": {"discAdditions": [uhd]}})
+                    self.assertEqual(ambiguous.status_code, 409)
+                    self.assertEqual(self.stored_movies()[-1]["discs"], movie["discs"])
+                saved = self.client.patch(path, json={"photoSupplement": supplement})
+                self.assertEqual(saved.status_code, 200, saved.get_data(as_text=True))
+                reloaded = self.stored_movies()[-1]
+                self.assertEqual(reloaded["disc_count"], 3)
+                self.assertEqual(
+                    [(disc["discType"], disc["discRole"], [track["languageCode"] for track in disc["audioTracks"]])
+                     for disc in reloaded["discs"]],
+                    [("uhd_bluray", "feature", ["en"]), ("bluray", "feature", ["it"]), ("bluray", "bonus", ["en"])],
+                )
+                if mode == "alternate":
+                    self.assertEqual(reloaded["discs"][0]["id"], movie["discs"][0]["id"])
 
     def test_barcode_catalogue_discs_are_reviewable_and_removed_discs_do_not_reappear(self):
         body = {
