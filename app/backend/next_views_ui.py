@@ -34831,15 +34831,10 @@ def ui_preview_html(
       // this attempt. The mirror holds no barcodes, so without a live read
       // there is nothing honest to state as the current list.
       needs_live_catalogue: ["contribute.withheld.needsLiveCatalogue", "This is a complete replacement list, so it can only be sent when MovieVault is reachable and can say what it would replace."],
-      // The two refusals that a user can actually clear, and the reason this
-      // disclosure had to start naming the culprit. DiscVault's track columns
-      // hold structured tracks and legacy free text side by side; MovieVault
-      // requires a language and a codec. One unconvertible track withholds the
-      // whole list, because these are replacement lists and a partial one would
-      // delete what it could not express. Until now it withheld it silently,
-      // which read as "nothing to correct here".
-      local_tracks_are_free_text: ["contribute.withheld.freeTextTracks", "One track is stored as free text rather than as a language and a codec, so the whole list stays here. Give that track a language and a codec to contribute it."],
-      disc_tracks_are_free_text: ["contribute.withheld.freeTextDiscTracks", "One disc has a track stored as free text rather than as a language and a codec, so the whole disc breakdown stays here. Give that track a language and a codec to contribute it."],
+      // Keep the existing reason codes: they also cover incomplete structured
+      // tracks and unsupported values, not only legacy prose.
+      local_tracks_are_free_text: ["contribute.withheld.freeTextTracks", "One audio or subtitle track is incomplete or unsupported. Correct the indicated track to contribute the whole list. Audio requires a language and a supported codec; subtitles require a language and a supported subtitle type."],
+      disc_tracks_are_free_text: ["contribute.withheld.freeTextDiscTracks", "One disc has an incomplete or unsupported audio or subtitle track. Correct the indicated track to contribute the whole disc breakdown. Audio requires a language and a supported codec; subtitles require a language and a supported subtitle type."],
       // MovieVault refuses to link seasons to a work it holds as a film, so
       // the field is not offered rather than sent to a refusal.
       catalogue_records_a_film: ["contribute.withheld.catalogueFilm", "MovieVault records this title as a film, so it has no seasons to link. Season links can be sent once MovieVault records it as a series."]
@@ -34892,19 +34887,16 @@ def ui_preview_html(
         tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", index + 1),
         disc.discTypeOther || discTypeLabel(disc.discType),
       ].filter(Boolean).join(": ");
-      // A summary rather than the whole disc: the counts are what tell a
-      // reader the tracks are travelling with it, and the full lists would
-      // make a two-disc set unreadable in a checkbox row.
       const detail = [
         disc.label,
         disc.discRole ? discRoleLabel(disc.discRole) : null,
         disc.videoResolution,
         (disc.hdrFormats || []).map(hdrFormatLabel).filter(Boolean).join("/") || null,
         (disc.audioTracks || []).length
-          ? `${disc.audioTracks.length}× ${tNext("contribute.field.audioTracks", "Audio tracks")}`
+          ? `${tNext("contribute.field.audioTracks", "Audio tracks")}: ${audioTracksText(disc.audioTracks)}`
           : null,
         (disc.subtitles || []).length
-          ? `${disc.subtitles.length}× ${tNext("contribute.field.subtitles", "Subtitles")}`
+          ? `${tNext("contribute.field.subtitles", "Subtitles")}: ${subtitlesText(disc.subtitles)}`
           : null,
       ].filter(Boolean).join(", ");
       return detail ? `${head} — ${detail}` : head;
@@ -35330,7 +35322,7 @@ def ui_preview_html(
         const note = document.createElement("details");
         note.className = "contribute-withheld";
         const summary = document.createElement("summary");
-        summary.textContent = tNext("contribute.withheldTitle", "Fields that are never sent");
+        summary.textContent = tNext("contribute.withheldTitle", "Fields not sent in this contribution");
         note.appendChild(summary);
         withheld.forEach(([field, code]) => {
           const line = document.createElement("p");
@@ -35388,7 +35380,7 @@ def ui_preview_html(
           contributeSetMessage(
             entity,
             result.queued
-              ? tNext("contribute.queued", "Sent for moderation. A moderator decides whether it is applied.")
+              ? tNext("contribute.queued", "Queued for delivery to MovieVault. After delivery, a moderator decides whether it is applied.")
               : tNext("contribute.notQueued", "Nothing was sent."),
             result.queued ? "good" : ""
           );

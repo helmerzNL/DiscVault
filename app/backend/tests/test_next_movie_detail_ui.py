@@ -1,4 +1,7 @@
+import json
 import os
+import shutil
+import subprocess
 import unittest
 
 
@@ -62,6 +65,45 @@ class NextMovieDetailUiTests(unittest.TestCase):
         body = self.source[start : self.source.index("function contributeSetMessage(")]
         self.assertNotIn("node.className =", body)
         self.assertIn('node.classList.remove("good", "bad")', body)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the disc preview")
+    def test_disc_contribution_preview_names_tracks_instead_of_only_counting_them(self):
+        start = self.source.index("function contributeDiscText(")
+        renderer = self.source[start : self.source.index("function contributeValueText(", start)]
+        script = """
+const tNext = (key, fallback) => fallback;
+const discTypeLabel = (value) => value || "";
+const discRoleLabel = (value) => value;
+const hdrFormatLabel = (value) => value;
+const audioTracksText = (tracks) => tracks.map(
+  (track) => [track.languageCode, track.codec, track.channels].filter(Boolean).join(" ")
+).join(", ");
+const subtitlesText = (tracks) => tracks.map(
+  (track) => `${track.languageCode} ${track.subtitleType}`
+).join(", ");
+""" + renderer + """
+console.log(JSON.stringify([
+  contributeDiscText({
+    discType: "uhd_bluray",
+    audioTracks: [
+      {languageCode: "en", codec: "dolby_truehd", channels: "7.1"},
+      {languageCode: "fr", codec: "dolby_digital_plus", channels: "5.1"}
+    ],
+    subtitles: [
+      {languageCode: "nl", subtitleType: "full"},
+      {languageCode: "en", subtitleType: "sdh"}
+    ]
+  }, 0),
+  contributeDiscText({discType: "bluray", audioTracks: [], subtitles: []}, 1)
+]));
+"""
+        result = subprocess.run(
+            ["node", "-e", script], capture_output=True, text=True, check=True,
+        )
+        populated, empty = json.loads(result.stdout)
+        self.assertIn("Audio tracks: en dolby_truehd 7.1, fr dolby_digital_plus 5.1", populated)
+        self.assertIn("Subtitles: nl full, en sdh", populated)
+        self.assertEqual(empty, "Disc 2: bluray")
 
     def test_section_tabs_are_above_personal_lists(self):
         tabs_index = self.source.index(
