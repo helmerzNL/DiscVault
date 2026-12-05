@@ -38472,25 +38472,28 @@ def ui_preview_html(
     }
     function photoEvidenceHtml(evidence) {
       if (!evidence) return "";
-      const {barcode, barcodeDecoded, boxSet, edition, discs = []} = evidence;
+      const {barcode, barcodeDecoded, boxSet, edition, discs = [], subtitles = []} = evidence;
+      const subtitleLabel = tNext("movieDetail.subtitles", "Subtitles");
       const discKinds = {
         main: tNext("movieDiscRole.feature", "Feature"),
         "multiple-films": tNext("photoAi.multipleFilms", "Multiple films"),
         bonus: tNext("movieDiscRole.bonus", "Bonus material")
       };
       const discFormats = {uhd: "4K Ultra HD", "blu-ray": "Blu-ray", dvd: "DVD"};
-      const discItems = discs.map(({number, format, kind, contents, audioTracks}) => {
+      const discItems = discs.map(({number, format, kind, contents, audioTracks, subtitles}) => {
         const label = [
           number && tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", formatNumber(number)),
           discFormats[format], discKinds[kind]
         ].filter(Boolean).join(" · ");
-        return `<li>${escapeHtml([label, ...contents, audioTracks?.length && audioTracksText(audioTracks)].filter(Boolean).join(" — "))}</li>`;
+        return `<li>${escapeHtml([label, ...contents, audioTracks?.length && audioTracksText(audioTracks),
+          subtitles?.length && `${subtitleLabel}: ${subtitlesText(subtitles)}`].filter(Boolean).join(" — "))}</li>`;
       }).join("");
       return `
         ${barcode ? `<p>${escapeHtml(barcodeDecoded
           ? tNext("importCenter.manualBarcode", "Barcode")
           : tNext("photoAi.checkBarcode", "Suggested barcode — check the digits"))}: <bdi>${escapeHtml(barcode)}</bdi></p>` : ""}
         ${edition ? `<p>${escapeHtml(tNext("movieDetail.edition", "Edition"))}: ${escapeHtml(edition)}</p>` : ""}
+        ${subtitles.length ? `<p><strong>${escapeHtml(tNext("movieDetail.release", "Release"))} — ${escapeHtml(subtitleLabel)}:</strong> ${escapeHtml(subtitlesText(subtitles))}</p>` : ""}
         ${boxSet ? `<p><strong>${escapeHtml(tNext("photoAi.possibleBoxSet", "Possible box-set"))}</strong>${boxSet.title ? `: ${escapeHtml(boxSet.title)}` : ""}${boxSet.filmCount ? ` (${escapeHtml(tNext("photoAi.filmCount", "Printed film count: {count}").replace("{count}", formatNumber(boxSet.filmCount)))})` : ""}</p>
         ${boxSet.members.length ? `<ul>${boxSet.members.map((member) => `<li>${escapeHtml(photoFilmLabel(member))}</li>`).join("")}</ul>` : ""}` : ""}
         ${discItems ? `<p><strong>${escapeHtml(tNext("photoAi.discContents", "Printed disc details"))}</strong></p><ul>${discItems}</ul>` : ""}
@@ -38602,7 +38605,7 @@ def ui_preview_html(
         photoAiImport.file = null;
         photoAiImport.match = match;
         const barcode = decoded ? decoded.value : reviewedPhotoBarcode(evidence?.barcode);
-        if (barcode || evidence?.boxSet || evidence?.edition || evidence?.discs?.length) {
+        if (barcode || evidence?.boxSet || evidence?.edition || evidence?.discs?.length || evidence?.subtitles?.length) {
           photoAiImport.evidence = {...evidence, barcode, barcodeDecoded: Boolean(decoded?.value)};
         }
         photoAiMessage("Message", match
@@ -43194,6 +43197,7 @@ def ui_preview_html(
         label: disc.number ? tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", disc.number) : "",
         notes: disc.contents.join(" / "),
         audioTracks: disc.audioTracks || [],
+        subtitles: disc.subtitles || [],
         photoSuggested: true
       }));
       const features = new Set(discs.filter((disc) => disc.kind === "main" && disc.format).map((disc) => disc.format));
@@ -43203,15 +43207,18 @@ def ui_preview_html(
       const matchingDiscs = catalogue.length ? [...catalogue.map((disc) => {
         const suggestion = uniquePhotoDiscMatch(disc, catalogue, photoDiscs);
         const audio = suggestion?.audioTracks.length && !disc.audioTracks?.length;
+        const subtitles = suggestion?.subtitles.length && !disc.subtitles?.length;
         const notes = suggestion?.notes && !disc.notes;
-        return audio || notes ? {...disc, notes: disc.notes || suggestion.notes,
-          audioTracks: audio ? suggestion.audioTracks : disc.audioTracks, photoSuggested: true} : disc;
+        return audio || subtitles || notes ? {...disc, notes: disc.notes || suggestion.notes,
+          audioTracks: audio ? suggestion.audioTracks : disc.audioTracks,
+          subtitles: subtitles ? suggestion.subtitles : disc.subtitles, photoSuggested: true} : disc;
       }), ...distinctPhotoDiscs(catalogue, photoDiscs)] : photoDiscs;
       return {
         ...draft,
         barcode: draft.barcode || (evidence.barcodeDecoded ? barcode : "") || "",
         edition: draft.edition || edition || "",
         format: draft.format || format,
+        subtitles: draft.subtitles?.length ? draft.subtitles : evidence.subtitles,
         discs: matchingDiscs
       };
     }
@@ -43527,15 +43534,21 @@ def ui_preview_html(
           <button type="button" class="ghost-button" data-disc-track-add="${key}">${escapeHtml(tNext(addKey, addFallback))}</button>
         </div>`;
       };
-      const missingAudio = assignAudio ? storedDiscs.map((disc, index) => {
-        if (disc.audioTracks?.length) return "";
-        const seed = uniquePhotoDiscMatch(disc, storedDiscs, draft.discs || [])?.audioTracks || [];
-        return `<div class="movie-edit-track-editor" data-disc-tracks="audioTracks" data-photo-disc-audio="${escapeHtml(disc.id)}">
-          <strong>${escapeHtml([discHeadingText(disc, index), discTypeLabel(disc.discType), discRoleLabel(disc.discRole)].filter(Boolean).join(" · "))}</strong>
-          <div class="movie-edit-track-rows">${seed.map(audioTrackRowHtml).join("")}</div>
-          <button type="button" class="ghost-button" data-disc-track-add="audioTracks">${escapeHtml(tNext("movieDetail.audioTrackAdd", "Add audio track"))}</button>
-        </div>`;
-      }).join("") : "";
+      const audioEditor = ["audioTracks", "movieDetail.audio", "Audio", audioTrackRowHtml, "movieDetail.audioTrackAdd", "Add audio track"];
+      const subtitleEditor = ["subtitles", "movieDetail.subtitles", "Subtitles", subtitleRowHtml, "movieDetail.subtitleAdd", "Add subtitle"];
+      const missingDiscTracks = ([key, i18n, fallback, rows, addKey, addFallback]) => {
+        if (!assignAudio) return "";
+        const editors = storedDiscs.map((disc, index) => {
+          if (disc[key]?.length) return "";
+          const seed = uniquePhotoDiscMatch(disc, storedDiscs, draft.discs || [])?.[key] || [];
+          return `<div class="movie-edit-track-editor" data-disc-tracks="${key}" data-photo-stored-disc="${escapeHtml(disc.id)}">
+            <strong>${escapeHtml([discHeadingText(disc, index), discTypeLabel(disc.discType), discRoleLabel(disc.discRole)].filter(Boolean).join(" · "))}</strong>
+            <div class="movie-edit-track-rows">${seed.map(rows).join("")}</div>
+            <button type="button" class="ghost-button" data-disc-track-add="${key}">${escapeHtml(tNext(addKey, addFallback))}</button>
+          </div>`;
+        }).join("");
+        return editors ? `<div class="photo-review-card app-admin-role-wizard-panel"><h4>${escapeHtml(tNext(i18n, fallback))}</h4>${editors}</div>` : "";
+      };
       const host = photoAiNode("ReviewContent");
       const steps = [
         tNext("movieDetail.release", "Release"),
@@ -43567,13 +43580,18 @@ def ui_preview_html(
             <div id="photoAiDiscRows" class="movie-edit-disc-list"></div>
             ${supplement && !allowDiscs ? "" : `<button type="button" id="photoAiDiscAdd" class="secondary-button">${escapeHtml(tNext("movieDetail.discAdd", "Add disc"))}</button>`}
           </div>` : ""}
-          ${missingAudio ? `<div class="photo-review-card app-admin-role-wizard-panel"><h4>${escapeHtml(tNext("movieDetail.audio", "Audio"))}</h4>${missingAudio}</div>` : ""}
+          ${missingDiscTracks(audioEditor)}
+          ${missingDiscTracks(subtitleEditor)}
           ${!hasDiscEditor ? `<p>${escapeHtml(tNext("photoAi.keepDiscs", "Existing disc details and package-wide audio and video are kept as-is."))}</p>` : ""}
           <div class="photo-review-card app-admin-role-wizard-panel">
             <h4>${escapeHtml(tNext("movieDetail.technical", "Technical"))}</h4>
             ${tech}
-            ${tracks(["audioTracks", "movieDetail.audio", "Audio", audioTrackRowHtml, "movieDetail.audioTrackAdd", "Add audio track"])}
-            ${tracks(["subtitles", "movieDetail.subtitles", "Subtitles", subtitleRowHtml, "movieDetail.subtitleAdd", "Add subtitle"])}
+            ${tracks(audioEditor)}
+            ${tracks(subtitleEditor)}
+            ${review.evidence.subtitles?.length ? `<p data-photo-release-subtitles hidden>
+              <strong>${escapeHtml(tNext("movieDetail.release", "Release"))} — ${escapeHtml(tNext("movieDetail.subtitles", "Subtitles"))}:</strong>
+              ${escapeHtml(subtitlesText(review.evidence.subtitles))} <small>${escapeHtml(aiLabel)}</small>
+            </p>` : ""}
           </div>
         `)}
         ${panel(2, `<div class="photo-review-card app-admin-role-wizard-panel">
@@ -43606,6 +43624,11 @@ def ui_preview_html(
             .replace("{described}", formatNumber(described)).replace("{stated}", formatNumber(stated));
         }
         host.querySelectorAll("[data-photo-derived]").forEach((node) => node.classList.toggle("hidden", described > 0));
+        const releaseSubtitles = host.querySelector("[data-photo-release-subtitles]");
+        if (releaseSubtitles) {
+          releaseSubtitles.hidden = !described && (!available || available.includes("subtitles"))
+            && draft.subtitles === review.evidence.subtitles;
+        }
         rows.forEach((row, index) => {
           row.querySelector(".movie-edit-disc-number").textContent = tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", storedDiscs.length + index + 1);
         });
@@ -43696,10 +43719,14 @@ def ui_preview_html(
         if (audio.length) values.audioTracks = audio;
         if (subtitles.length) values.subtitles = subtitles;
       }
-      const discAudio = [...host.querySelectorAll("[data-photo-disc-audio]")].map((node) => ({
-        id: node.dataset.photoDiscAudio, audioTracks: collectAudioTrackRows(node)
-      })).filter((item) => item.audioTracks.length);
-      if (discAudio.length) values.discAudio = discAudio;
+      for (const [field, output, collect] of [
+        ["audioTracks", "discAudio", collectAudioTrackRows], ["subtitles", "discSubtitles", collectSubtitleRows]
+      ]) {
+        const tracks = [...host.querySelectorAll(`[data-photo-stored-disc][data-disc-tracks="${field}"]`)]
+          .map((node) => ({id: node.dataset.photoStoredDisc, [field]: collect(node)}))
+          .filter((item) => item[field].length);
+        if (tracks.length) values[output] = tracks;
+      }
       return values;
     }
 
