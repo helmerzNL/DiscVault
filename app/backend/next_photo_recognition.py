@@ -85,7 +85,9 @@ RESULT_INSTRUCTIONS = (
     "only when printed. Preserve different variants of the same language. Put subtitles in a disc's "
     "list only if the cover explicitly attributes them to that disc. Put unassigned or package-wide "
     "subtitles in the top-level list only; do not copy them onto discs. "
-    "List at most 12 members, 12 discs, 6 contents per disc, and 16 entries per track list."
+    "List at most 12 members, 12 discs, 6 contents per disc, and 16 entries per track list. "
+    'Keep the JSON compact. Always include "title" and "year"; omit other fields with no evidence '
+    "instead of emitting empty lists, empty objects or null placeholders."
 )
 SETTINGS_KEY = "ai.photo.settings"
 RATE_KEY = "ai.photo.last_request"
@@ -93,6 +95,7 @@ MAX_PHOTO_BYTES = 5 * 1024 * 1024
 MAX_PHOTO_PIXELS = 32_000_000
 MAX_SETTINGS_BYTES = 512 * 1024
 MAX_REPLY_BYTES = 128 * 1024
+MAX_COMPLETION_TOKENS = 8192
 MAX_ITEMS = 16
 MAX_EVIDENCE_ITEMS = 12
 ADD_PERMISSIONS = ("collection.add", "collection.add_own", "collection.import")
@@ -233,7 +236,7 @@ def _provider_request(provider, model, key, prompt, photo):
             else "https://api.openai.com/v1/chat/completions"
         )
         return endpoint, {"Authorization": f"Bearer {key}"}, {
-            "model": model, ("max_tokens" if provider == "openrouter" else "max_completion_tokens"): 2048,
+            "model": model, ("max_tokens" if provider == "openrouter" else "max_completion_tokens"): MAX_COMPLETION_TOKENS,
             "messages": [
                 {"role": "system", "content": RESULT_INSTRUCTIONS},
                 {"role": "user", "content": [
@@ -244,7 +247,7 @@ def _provider_request(provider, model, key, prompt, photo):
         }
     if provider == "anthropic":
         return "https://api.anthropic.com/v1/messages", {"x-api-key": key, "anthropic-version": "2023-06-01"}, {
-            "model": model, "max_tokens": 2048, "system": RESULT_INSTRUCTIONS,
+            "model": model, "max_tokens": MAX_COMPLETION_TOKENS, "system": RESULT_INSTRUCTIONS,
             "messages": [{"role": "user", "content": [
                 {"type": "text", "text": prompt},
                 {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": photo}},
@@ -257,7 +260,7 @@ def _provider_request(provider, model, key, prompt, photo):
             {
                 "systemInstruction": {"parts": [{"text": RESULT_INSTRUCTIONS}]},
                 "contents": [{"parts": [{"text": prompt}, {"inlineData": {"mimeType": "image/jpeg", "data": photo}}]}],
-                "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 2048},
+                "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": MAX_COMPLETION_TOKENS},
             },
         )
     raise _error("settings", "Unknown AI provider.", 503)
@@ -401,9 +404,18 @@ def _release_evidence(result):
 
 def _parse_result(provider, payload):
     if provider in ("openrouter", "openai"):
-        text = payload["choices"][0]["message"]["content"]
+        choice = payload["choices"][0]
+        truncated = choice.get("finish_reason") == "length"
     else:
-        parts = payload["content"] if provider == "anthropic" else payload["candidates"][0]["content"]["parts"]
+        choice = payload if provider == "anthropic" else payload["candidates"][0]
+        truncated = (choice.get("stop_reason") in ("max_tokens", "model_context_window_exceeded")
+                     if provider == "anthropic" else choice.get("finishReason") == "MAX_TOKENS")
+    if truncated:
+        raise ProviderFailure("response_truncated", "Provider reached its output limit before completing recognition", answer=True)
+    if provider in ("openrouter", "openai"):
+        text = choice["message"]["content"]
+    else:
+        parts = choice["content"] if provider == "anthropic" else choice["content"]["parts"]
         text = "".join(
             part["text"] for part in parts
             if (part.get("type") == "text" if provider == "anthropic" else "text" in part and not part.get("thought"))
