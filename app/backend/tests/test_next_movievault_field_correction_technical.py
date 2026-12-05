@@ -264,6 +264,33 @@ class RefusingOutLoudTests(unittest.TestCase):
         )
         self.assertEqual(details["audioTracks"], "en / ?")
 
+    def test_missing_disc_codec_withholds_the_list_until_completed_without_losing_subtitles(self):
+        discs = [
+            {
+                "discType": "uhd_bluray",
+                "audioTracks": [{"languageCode": "en", "codec": ""}],
+                "subtitles": [{"languageCode": "nl", "subtitleType": "full"}],
+            },
+            {
+                "discType": "bluray",
+                "audioTracks": [{"languageCode": "fr", "codec": "dolby_digital"}],
+                "subtitles": [{"languageCode": "en", "subtitleType": "sdh"}],
+            },
+        ]
+        reasons, details = corrections._untravellable_reasons({}, discs)
+        self.assertEqual(reasons, {"discs": "disc_tracks_are_free_text"})
+        self.assertEqual(details, {"discs": "Disc 1 - en / ?"})
+        self.assertIsNone(corrections._movie_discs(discs))
+
+        discs[0]["audioTracks"][0]["codec"] = "dolby_truehd"
+        converted = corrections._movie_discs(discs)
+        self.assertEqual(corrections._untravellable_reasons({}, discs), ({}, {}))
+        self.assertEqual(len(converted), 2)
+        self.assertEqual(converted[0]["audioTracks"][0]["codec"], "dolby_truehd")
+        self.assertEqual(converted[1]["audioTracks"][0]["codec"], "dolby_digital")
+        for original, sent in zip(discs, converted):
+            self.assertEqual(sent["subtitles"], original["subtitles"])
+
     def test_tracks_that_all_convert_are_not_a_refusal(self):
         reasons, details = corrections._untravellable_reasons(
             {"audio_tracks": [{"languageCode": "en", "codec": "dts_hd_ma"}]},
