@@ -6360,6 +6360,10 @@ def ui_preview_html(
       cursor: pointer;
     }
     #photoAiReview .photo-review-choice:has(:checked) { border-color: var(--accent); }
+    #photoAiReview .photo-review-choice + .photo-review-choice { margin-top: 6px; }
+    #photoAiReview .photo-review-choice .wishlist-search-poster { flex: 0 0 46px; }
+    #photoAiReview .photo-review-choice .wishlist-search-body { overflow-wrap: anywhere; }
+    #photoAiReview .photo-review-choice .tag { justify-self: start; }
     #photoAiReview input:is([type="radio"], [type="checkbox"]) { width: auto; }
     #photoAiReview .movie-edit-disc-head > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     #photoAiReview #photoAiDiscAdd { justify-self: start; }
@@ -38719,10 +38723,7 @@ def ui_preview_html(
         if (evidence?.film?.title && !evidence.boxSet) openPhotoLookupReview(evidence);
       });
       photoAiNode("ReviewForm")?.addEventListener("submit", submitPhotoReview);
-      photoAiNode("ReviewBack")?.addEventListener("click", () => {
-        const review = activePhotoReview;
-        if (review?.phase === "draft" && !review.busy && review.step > 0) setPhotoReviewStep(review, review.step - 1);
-      });
+      photoAiNode("ReviewBack")?.addEventListener("click", backPhotoReview);
       photoAiNode("ReviewCancel")?.addEventListener("click", closePhotoReview);
       photoAiNode("Review")?.addEventListener("cancel", (event) => {
         event.preventDefault();
@@ -41478,6 +41479,12 @@ def ui_preview_html(
       const posterUrl = lookupCandidateImage(result, candidate, "poster");
       const backdropUrl = lookupCandidateImage(result, candidate, "backdrop");
       const catalogBarcode = String(candidate.barcode || candidate.externalBarcode || candidate.external_barcode || candidate.ean || candidate.upc || "").trim();
+      const catalogDisplayBarcode = catalogBarcode || (Array.isArray(candidate.releaseBarcodes)
+        ? [...new Set(candidate.releaseBarcodes.filter(Boolean))].join(" / ") : "");
+      const catalogDiscCount = candidate.discCount ?? candidate.disc_count ?? candidate.movie?.discCount;
+      const catalogEdition = candidate.edition || candidate.movie?.edition || "";
+      const catalogPosterUrl = lookupCandidateImage(null, candidate);
+      const inMovieVault = result?.pluginId === "movievault_v2" && Boolean(candidate.releaseId || candidate.canonicalRelease === true);
       const barcode = catalogBarcode || String(document.getElementById("importBarcodeInput")?.value || "").trim();
       // What makes a series a series. Both were being dropped here, which is why
       // a television result -- once one could be returned at all -- still arrived
@@ -41541,6 +41548,11 @@ def ui_preview_html(
         format,
         barcode,
         catalogBarcode,
+        catalogDisplayBarcode,
+        catalogDiscCount,
+        catalogEdition,
+        catalogPosterUrl,
+        inMovieVault,
         posterUrl,
         backdropUrl,
         overview: String(candidate.overview || candidate.plot || candidate.description || movieUpdates.overview || metadataUpdates.overview || "").trim(),
@@ -41572,7 +41584,7 @@ def ui_preview_html(
             normalized.seriesKey,
             normalized.sourceRef,
             normalized.posterUrl,
-            ...(distinguishEditions ? [normalized.catalogBarcode, normalized.releaseTitle, normalized.movieUpdates?.edition] : [])
+            ...(distinguishEditions ? [normalized.catalogDisplayBarcode, normalized.catalogDiscCount, normalized.releaseTitle, normalized.catalogEdition] : [])
           ].join("|");
           if (seen.has(identity)) return;
           seen.add(identity);
@@ -42619,6 +42631,12 @@ def ui_preview_html(
         if (!poster || importCenter.releaseFallback !== token) return;
         importCenter.releaseFallback.posterUrl = poster;
         renderReleaseFallback();
+        const review = activePhotoReview;
+        if (review?.phase === "catalogue" && review.fallback === token) {
+          for (const placeholder of photoAiNode("ReviewContent").querySelectorAll("[data-photo-fallback-poster]")) {
+            placeholder.innerHTML = photoCandidatePosterHtml(poster);
+          }
+        }
       } catch (error) {
         // Decoration. A picker without a poster is complete, so a failed
         // lookup is noted and nothing else changes.
@@ -43270,50 +43288,109 @@ def ui_preview_html(
       const manual = {...base, metadataPreview};
       const failure = !payload ? importCenter.lookupPreviewMessage || tNext("photoAi.failed", "Photo recognition settings or service are unavailable.")
         : fallback?.retryable ? releaseFallbackOutcomeMessage().text : "";
-      if (releases.length || (movies.length && !automatic) || failure) {
+      if (releases.length || movies.length || failure) {
         for (const release of releases) {
           const film = fallback.film || {};
           const label = [photoFilmLabel(film), release.releaseTitle || release.title, release.edition,
-            release.format && physicalFormatLabel(release.format), release.releaseDate, release.barcode]
+            release.format && physicalFormatLabel(release.format), release.releaseDate]
             .filter(Boolean).join(" · ");
           const title = film.title || base.title;
           const year = film.year || base.year;
-          options.push({label, request: {...base, barcode: release.barcode || (fallback.barcodeConfirmed === true ? base.barcode : ""),
+          const barcodes = Array.isArray(release.barcodes) ? release.barcodes
+            .filter((item) => item?.scope === "package").map((item) => item.value).filter((value) =>
+              value && !(fallback.barcodeConfirmed === false
+                && normalizeImportBarcode(value).padStart(13, "0") === base.barcode.padStart(13, "0"))) : [];
+          options.push({label, release: true, poster: release.posterUrl, barcode: release.barcode || [...new Set(barcodes)].join(" / "),
+            discCount: release.discCount, inMovieVault: release.source === "canonical",
+            request: {...base, barcode: release.barcode || (fallback.barcodeConfirmed === true ? base.barcode : ""),
             title, year, tmdbId: film.tmdbMovieId || "", imdbId: film.imdbId || "",
             metadataPreview: {proposal: {movieUpdates: {title, year}}},
             releaseCandidate: release, releaseFallbackFilm: film}});
         }
         for (const movie of movies) {
           options.push({
-            label: [photoFilmLabel(movie), movie.releaseTitle, movie.movieUpdates?.edition, movie.format && physicalFormatLabel(movie.format),
-              movie.catalogBarcode, movie.sourceLabel || movie.provider].filter(Boolean).join(" · "),
-            request: {...base, barcode: movie.catalogBarcode || "",
+            label: [photoFilmLabel(movie), movie.releaseTitle, movie.catalogEdition, movie.format && physicalFormatLabel(movie.format),
+              movie.inMovieVault ? "" : movie.sourceLabel || movie.provider].filter(Boolean).join(" · "),
+            poster: movie.catalogPosterUrl || "", barcode: movie.catalogDisplayBarcode, discCount: movie.catalogDiscCount, inMovieVault: movie.inMovieVault,
+            request: automatic === movie && !releases.length && !failure
+              ? {...base, selectedMovieCandidate: automatic, metadataPreview: payload}
+              : {...base, barcode: movie.catalogBarcode || "",
               selectedMovieCandidate: {...movie, barcode: movie.catalogBarcode || ""}, metadataPreview}
           });
         }
         options.push({label: tNext("releaseFallback.noneOfThese", "None of these - enter details myself"), request: manual});
         review.options = options;
-        review.phase = "catalogue";
-        const legend = releases.length ? tNext("releaseFallback.pickEdition", "Which pressing is this?")
+        review.fallback = fallback;
+        review.catalogueStatus = failure;
+        review.catalogueLegend = releases.length ? tNext("releaseFallback.pickEdition", "Which pressing is this?")
           : tNext("importCenter.matches", "Matches");
-        photoAiNode("ReviewContent").innerHTML = `<div role="group" aria-label="${escapeHtml(legend)}" class="photo-review-card app-admin-role-wizard-panel">
-          <h4>${escapeHtml(legend)}</h4>
-          ${options.map(({label}, index) => `<label class="photo-review-choice"><input type="radio" name="photoCatalogueChoice" required value="${index}">
-            ${escapeHtml(label)}</label>`).join("")}
-          <details><summary>${escapeHtml(tNext("photoAi.suggestions", "AI suggestions from the photo"))}</summary>${photoEvidenceHtml(evidence)}</details></div>`;
-        photoAiMessage("ReviewStatus", failure || "", failure ? "warn" : "");
-        photoAiNode("ReviewConfirm").disabled = false;
+        if (automatic && !releases.length && !failure) {
+          review.catalogueIndex = movies.indexOf(automatic);
+          await loadPhotoReviewDraft(review, options[review.catalogueIndex].request);
+        } else {
+          renderPhotoCatalogue(review, true);
+        }
         return;
       }
-      await loadPhotoReviewDraft(review, automatic
-        ? {...base, selectedMovieCandidate: automatic, metadataPreview: payload}
-        : manual);
+      await loadPhotoReviewDraft(review, manual);
+    }
+
+    function photoCandidatePosterHtml(value) {
+      const poster = usableImage(value);
+      return poster ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy">`
+        : `<span>${escapeHtml(tNext("collection.noPoster", "No poster"))}</span>`;
+    }
+
+    function renderPhotoCatalogue(review, focus = false) {
+      const {catalogueLegend, catalogueStatus, catalogueIndex} = review;
+      review.phase = "catalogue";
+      const countLabel = (value) => {
+        const count = Number(value);
+        if (!Number.isSafeInteger(count) || count < 1) return "";
+        const locale = localeState.locale;
+        const plural = new Intl.PluralRules(locale).select(count);
+        const fallback = tNext("photoAi.candidateDiscs.other", "{count} discs");
+        return tNext(`photoAi.candidateDiscs.${plural}`, plural === "one" ? "{count} disc" : fallback)
+          .replace("{count}", count.toLocaleString(locale));
+      };
+      const host = photoAiNode("ReviewContent");
+      host.innerHTML = `<div role="group" aria-label="${escapeHtml(catalogueLegend)}" class="photo-review-card app-admin-role-wizard-panel">
+        <h4>${escapeHtml(catalogueLegend)}</h4>
+        ${review.options.map(({label, release, poster, barcode, discCount, inMovieVault}, index) => {
+          const facts = [barcode, countLabel(discCount)].filter(Boolean).join(" · ");
+          const fallbackPoster = release && !usableImage(poster);
+          return `<label class="photo-review-choice"><input type="radio" name="photoCatalogueChoice" required value="${index}"${index === catalogueIndex ? " checked" : ""}>
+            ${release || poster !== undefined ? `<span class="wishlist-search-poster"${fallbackPoster ? " data-photo-fallback-poster" : ""}>${photoCandidatePosterHtml(fallbackPoster ? review.fallback?.posterUrl : poster)}</span>` : ""}
+            <span class="wishlist-search-body"><span>${escapeHtml(label)}${facts ? ` (${escapeHtml(facts)})` : ""}</span>
+            ${inMovieVault ? '<span class="tag blue">MovieVault</span>' : ""}</span></label>`;
+        }).join("")}
+        <details><summary>${escapeHtml(tNext("photoAi.suggestions", "AI suggestions from the photo"))}</summary>${photoEvidenceHtml(review.evidence)}</details></div>`;
+      photoAiMessage("ReviewStatus", catalogueStatus || "", catalogueStatus ? "warn" : "");
+      photoAiNode("ReviewBack").hidden = true;
+      const confirm = photoAiNode("ReviewConfirm");
+      confirm.textContent = tNext("photoAi.review", "Review photo import");
+      confirm.disabled = false;
+      if (focus) (host.querySelector('[name="photoCatalogueChoice"]:checked') || host.querySelector('[name="photoCatalogueChoice"]'))?.focus();
+    }
+
+    function backPhotoReview() {
+      const review = activePhotoReview;
+      if (!review || review.busy) return;
+      if (review.phase === "draft" && review.step > 0) {
+        setPhotoReviewStep(review, review.step - 1);
+      } else if (review.options && (review.phase === "draft" || review.phase === "choice")) {
+        // Keep the live editor and its event handlers only for the current candidate.
+        const content = photoAiNode("ReviewContent").firstElementChild;
+        review.catalogueReturn = {content, phase: review.phase};
+        renderPhotoCatalogue(review, true);
+      }
     }
 
     async function loadPhotoReviewDraft(review, request) {
       const {evidence} = review;
       review.request = request;
       review.phase = "loading";
+      photoAiNode("ReviewBack").hidden = true;
       photoAiNode("ReviewConfirm").disabled = true;
       photoAiMessage("ReviewStatus", tNext("common.loading", "Loading"));
       try {
@@ -43347,8 +43424,12 @@ def ui_preview_html(
           </div>`;
         photoAiNode("ReviewConfirm").textContent = tNext("photoAi.review", "Review photo import");
         photoAiNode("ReviewConfirm").disabled = false;
+        photoAiNode("ReviewBack").hidden = !review.options;
       } catch (error) {
-        if (activePhotoReview === review) photoAiMessage("ReviewStatus", error.message || String(error), "bad");
+        if (activePhotoReview === review) {
+          if (review.options) renderPhotoCatalogue(review);
+          photoAiMessage("ReviewStatus", error.message || String(error), "bad");
+        }
       }
     }
 
@@ -43531,7 +43612,7 @@ def ui_preview_html(
         else button.removeAttribute("aria-current");
       });
       const back = photoAiNode("ReviewBack");
-      back.hidden = step === 0;
+      back.hidden = step === 0 && !review.options;
       photoAiNode("ReviewConfirm").textContent = step === 2 ? tNext("common.save", "Save") : tNext("appAdmin.roleWizardNext", "Next");
       if (step === 2) {
         const discs = collectDiscRows(host.querySelectorAll("[data-disc-row]"));
@@ -43587,10 +43668,28 @@ def ui_preview_html(
       photoAiMessage("ReviewStatus", "");
       try {
         if (review.phase === "catalogue") {
-          const choice = photoAiNode("ReviewContent").querySelector('[name="photoCatalogueChoice"]:checked');
-          const option = choice && review.options[Number(choice.value)];
-          if (option) await loadPhotoReviewDraft(review, option.request);
-          else photoAiNode("ReviewContent").querySelector('[name="photoCatalogueChoice"]')?.reportValidity();
+          const host = photoAiNode("ReviewContent");
+          const choice = host.querySelector('[name="photoCatalogueChoice"]:checked');
+          const index = choice ? Number(choice.value) : -1;
+          const option = review.options[index];
+          if (!option) {
+            host.querySelector('[name="photoCatalogueChoice"]')?.reportValidity();
+            return;
+          }
+          const previous = review.catalogueReturn;
+          review.catalogueReturn = null;
+          if (previous && index === review.catalogueIndex) {
+            host.replaceChildren(previous.content);
+            review.phase = previous.phase;
+            if (review.phase === "draft") setPhotoReviewStep(review, 0);
+            else {
+              photoAiNode("ReviewBack").hidden = false;
+              (host.querySelector('[name="photoEditionChoice"]:checked') || host.querySelector('[name="photoEditionChoice"]'))?.focus();
+            }
+          } else {
+            review.catalogueIndex = index;
+            await loadPhotoReviewDraft(review, option.request);
+          }
           return;
         }
         if (review.phase === "choice") {
