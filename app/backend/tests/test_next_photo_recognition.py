@@ -181,6 +181,24 @@ class ProviderTests(unittest.TestCase):
         ])
         self.assertNotIn("audioTracks", bonus)
 
+    def test_subtitles_keep_printed_scope_and_variants(self):
+        english = {"languageCode": "EN"}
+        sdh = {"languageCode": "en", "subtitleType": "sdh"}
+        dutch = {"languageCode": "nl", "subtitleType": "full"}
+        result = self.parse_evidence(
+            title="Arrival", year=2016, subtitles=[dutch],
+            discs=[
+                {"number": 1, "subtitles": [english, english, sdh, {"languageCode": "??"},
+                                           {"languageCode": "de", "subtitleType": "unknown"}]},
+                {"number": 2},
+            ],
+        )
+        self.assertEqual(result["evidence"]["subtitles"], [dutch])
+        first, second = result["evidence"]["discs"]
+        self.assertEqual(first["subtitles"], [{"languageCode": "en", "subtitleType": "full"}, sdh])
+        self.assertNotIn("subtitles", second)
+        self.assertEqual(self.parse_evidence(subtitles=[dutch])["evidence"]["subtitles"], [dutch])
+
 
 @unittest.skipUnless(NODE, "node is not available")
 class PhotoRecognitionUiTests(unittest.TestCase):
@@ -219,21 +237,27 @@ async function authApiJson(url, options) {
   return {movie: {id: "saved"}};
 }
 const catalogue = {title: "Arrival", year: 2016, barcode: "4006381333931"};
+const sdh = {languageCode: "en", subtitleType: "sdh"};
+const dutch = {languageCode: "nl", subtitleType: "full"};
 const evidence = {film: {title: "Arrival", year: 2016}, barcode: catalogue.barcode, discs: [
-  {number: 1, format: "uhd", kind: "main", contents: [], audioTracks: [{languageCode: "en"}]},
-  {number: 2, format: "blu-ray", kind: "main", contents: [], audioTracks: [{languageCode: "fr"}]},
+  {number: 1, format: "uhd", kind: "main", contents: [], audioTracks: [{languageCode: "en"}], subtitles: [sdh]},
+  {number: 2, format: "blu-ray", kind: "main", contents: [], audioTracks: [{languageCode: "fr"}], subtitles: [sdh]},
   {number: 3, format: "blu-ray", kind: "bonus", contents: ["Interviews"]}
-]};
+], subtitles: [dutch]};
 const matches = [{...catalogue, id: "stored", barcodeMatch: true, canSupplement: true}];
 async function run() {
   const suggestions = photoReviewSuggestions(catalogue, evidence);
+  assert.deepEqual(suggestions.subtitles, [dutch]);
+  assert.deepEqual(suggestions.discs.map(disc => disc.subtitles), [[sdh], [sdh], []]);
   assert.deepEqual(suggestions.discs.map(disc => [disc.discType, disc.discRole, disc.audioTracks]), [
     ["uhd_bluray", "feature", [{languageCode: "en"}]],
     ["bluray", "feature", [{languageCode: "fr"}]],
     ["bluray", "bonus", []]
   ]);
-  const partial = {discType: "bluray", discRole: "feature", audioTracks: [{languageCode: "it"}]};
+  const partial = {discType: "bluray", discRole: "feature", audioTracks: [{languageCode: "it"}], subtitles: [dutch]};
   const merged = photoReviewSuggestions({...catalogue, barcode: "different", discs: [partial]}, evidence);
+  assert.deepEqual(merged.discs[0].subtitles, [dutch]);
+  assert.deepEqual(photoReviewSuggestions({...catalogue, discs: [{...partial, subtitles: []}]}, evidence).discs[0].subtitles, [sdh]);
   assert.deepEqual(merged.discs.map(disc => [disc.discType, disc.discRole, disc.audioTracks]), [
     ["bluray", "feature", [{languageCode: "it"}]],
     ["uhd_bluray", "feature", [{languageCode: "en"}]],
@@ -375,18 +399,19 @@ const physicalFormatLabel = String, movieFormatOptionsHtml = String;
 const discHeadingText = (disc) => disc.label;
 const discTypeLabel = String, discRoleLabel = String;
 const audioTracksText = (tracks) => tracks.map(({languageCode}) => languageCode).join(", ");
+const subtitlesText = (tracks) => tracks.map(({languageCode, subtitleType}) => `${languageCode} ${subtitleType}`).join(", ");
 function discRegionLabel(value) { return value; }
 function videoCodecLabel(value) { return value; }
 function hdrFormatLabel(value) { return value; }
 function carrierTypeLabel(value) { return value; }
 function outerPackagingLabel(value) { return value; }
 function finishLabel(value) { return value; }
-const wireDiscRows = noop, audioTrackRowHtml = noop, subtitleRowHtml = noop;
+const wireDiscRows = noop, audioTrackRowHtml = noop, subtitleRowHtml = (track) => `<span>${subtitlesText([track])}</span>`;
 const collectDiscRows = (rows) => rows.map(({disc}) => disc);
 const countInput = {value: "", addEventListener: noop};
 const barcodeInput = {value: "", dataset: {photoField: "barcode"}, focus: noop, addEventListener: noop};
 const titleInput = {value: "The Odyssey", dataset: {photoField: "title"}};
-const collectAudioTrackRows = () => [], collectSubtitleRows = () => [];
+const collectAudioTrackRows = () => [], collectSubtitleRows = (node) => node?.subtitles || [];
 const resetImportSingleSearch = noop, openAppMovieDetail = noop, loadAppSnapshot = async () => {};
 const discRowHtml = ({discType, discRole}) => `${discType}:${discRole};`;
 let decoded = [], recognize, releases = [], movies = [], choice = null, lookupFailure = false, postponeLookup = false, finishLookup, catalogueBarcode, allowSave = false;
@@ -469,6 +494,17 @@ async function run() {
   }
 
   const photo = photoLookupEvidence.get(importCenter.barcodeLookup);
+  const packageSubtitles = [{languageCode: "nl", subtitleType: "full"}];
+  photoAiImport.provider = "openai";
+  photoAiNode("File").handlers.change({target: {files: [{size: 55, name: "subtitles.jpg"}]}});
+  const subtitleScan = photoAiNode("Form").handlers.submit({preventDefault: noop});
+  recognize.resolve({match, evidence: {subtitles: packageSubtitles}});
+  await subtitleScan;
+  assert.deepEqual(activePhotoReview.draft.subtitles, packageSubtitles);
+  assert.deepEqual(activePhotoReview.draft.discs, []);
+  assert.match(photoAiNode("ReviewContent").innerHTML, /data-disc-tracks="subtitles" data-photo-derived>.*<span>nl full<\/span>/s);
+  closePhotoReview();
+
   catalogueBarcode = "036000291452";
   await openPhotoLookupReview(photo);
   assert.match(photoAiNode("ReviewContent").innerHTML, /data-photo-field="barcode" value="036000291452".*Keep current details/s);
@@ -526,9 +562,12 @@ async function run() {
   closePhotoReview();
 
   barcodeInput.value = "";
-  const manualPhoto = {...photo, edition: "Printed edition", discs: [
-    {...photo.discs[0], audioTracks: [{languageCode: "en"}]}, ...photo.discs.slice(1)
+  const printedSubtitle = {languageCode: "nl", subtitleType: "sdh"};
+  const manualPhoto = {...photo, edition: "Printed edition", subtitles: [printedSubtitle], discs: [
+    {...photo.discs[0], audioTracks: [{languageCode: "en"}], subtitles: [printedSubtitle]}, ...photo.discs.slice(1)
   ]};
+  assert.match(photoEvidenceHtml(manualPhoto), /Release .* Subtitles:<\/strong> nl sdh/);
+  assert.match(photoEvidenceHtml(manualPhoto), /Disc 1.*Subtitles: nl sdh/);
   document.getElementById("importBarcodeInput").value = "";
   await openPhotoLookupReview(manualPhoto);
   choice = "0";
@@ -552,6 +591,8 @@ async function run() {
   assert.equal(manualSave.releaseCandidate, undefined);
   assert.equal(manualSave.photoDraft.barcode, evidence.barcode);
   assert.deepEqual(manualSave.photoDraft.discs[0].audioTracks, [{languageCode: "en"}]);
+  assert.deepEqual(manualSave.photoDraft.discs[0].subtitles, [printedSubtitle]);
+  assert.equal(manualSave.photoDraft.subtitles, undefined);
   assert.equal(manualSave.photoDraft.title, match.title);
   allowSave = false;
 
@@ -696,8 +737,11 @@ class PhotoReviewPersistenceTests(unittest.TestCase):
         self.assertEqual(draft["audioTracks"][0]["languageCode"], "de")
         self.assertEqual(self.stored_movies(), [])
 
+        english_sdh = {"languageCode": "en", "subtitleType": "sdh"}
+        dutch_full = {"languageCode": "nl", "subtitleType": "full"}
         draft["discs"] = [
-            {"discType": "uhd_bluray", "discRole": "feature", "audioTracks": [{"languageCode": "en"}]},
+            {"discType": "uhd_bluray", "discRole": "feature", "audioTracks": [{"languageCode": "en"}],
+             "subtitles": [english_sdh]},
             {"discType": "bluray", "discRole": "feature", "audioTracks": [{"languageCode": "fr"}]},
             {"discType": "bluray", "discRole": "bonus", "notes": "Interviews"},
         ]
@@ -707,6 +751,7 @@ class PhotoReviewPersistenceTests(unittest.TestCase):
         movie, = self.stored_movies()
         self.assertEqual(movie["disc_count"], 3)
         self.assertEqual(movie["edition"], "Reviewed pressing")
+        self.assertEqual([disc["subtitles"] for disc in movie["discs"]], [[english_sdh], [], []])
         self.assertEqual(
             [[track["languageCode"] for track in disc["audioTracks"]] for disc in movie["discs"]],
             [["en"], ["fr"], []],
@@ -721,22 +766,31 @@ class PhotoReviewPersistenceTests(unittest.TestCase):
 
         bonus_id = movie["discs"][2]["id"]
         supplement = self.client.patch(f"/api/next/movies/{movie['id']}", json={
-            "photoSupplement": {"discAudio": [{"id": bonus_id, "audioTracks": [{"languageCode": "es"}]}]},
+            "photoSupplement": {
+                "discAudio": [{"id": bonus_id, "audioTracks": [{"languageCode": "es"}]}],
+                "discSubtitles": [{"id": bonus_id, "subtitles": [dutch_full]}],
+            },
         })
         self.assertEqual(supplement.status_code, 200, supplement.get_data(as_text=True))
         augmented, = self.stored_movies()
         self.assertEqual(augmented["discs"][:2], movie["discs"][:2])
         self.assertEqual(augmented["discs"][2]["audioTracks"][0]["languageCode"], "es")
+        self.assertEqual(augmented["discs"][2]["subtitles"], [dutch_full])
+        self.assertEqual(augmented["discs"][2]["id"], bonus_id)
         rejected = self.client.patch(f"/api/next/movies/{movie['id']}", json={
-            "photoSupplement": {"edition": "Overwrite", "discAudio": [{"id": bonus_id, "audioTracks": [{"languageCode": "it"}]}]},
+            "photoSupplement": {"discSubtitles": [{"id": bonus_id, "subtitles": [english_sdh]}]},
         })
         self.assertEqual(rejected.status_code, 409, rejected.get_data(as_text=True))
         unchanged, = self.stored_movies()
         self.assertEqual(unchanged["updated_at"], augmented["updated_at"])
 
-        alternate = self.import_photo("alternate", photoDraft={"title": self.title, "edition": "Another pressing"})
+        alternate = self.import_photo("alternate", photoDraft={
+            "title": self.title, "edition": "Another pressing", "subtitles": [dutch_full],
+        })
         self.assertEqual(alternate.status_code, 201, alternate.get_data(as_text=True))
         first, second = self.stored_movies()
+        with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
+            self.assertEqual(next_app.movie_technical_spec_entity(conn, second["id"])["subtitles"], [dutch_full])
         self.assertEqual(first["id"], movie["id"])
         self.assertEqual(second["edition"], "Another pressing")
         self.assertIsNone(second["barcode"])

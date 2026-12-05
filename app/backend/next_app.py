@@ -11844,7 +11844,7 @@ def photo_review_editions(conn, actor, draft, *, media_type=None, tmdb_id=None, 
 def checked_photo_review(body: Any, *, supplement: bool = False) -> dict[str, Any]:
     allowed = PHOTO_REVIEW_FIELDS.keys() | PHOTO_REVIEW_TECHNICAL.keys() | {"discs"}
     if supplement:
-        allowed.update({"discAudio", "discAdditions"})
+        allowed.update({"discAudio", "discSubtitles", "discAdditions"})
     if not isinstance(body, dict) or body.keys() - allowed:
         raise NextApiError("Invalid photo review fields", 400)
     numeric = {"year", "runtimeMinutes", "discCount"}
@@ -11875,7 +11875,7 @@ def photo_supplement_values(existing, technical, discs, reviewed):
     return patch
 
 
-def photo_supplement_can_assign_audio(existing, technical, discs):
+def photo_supplement_can_assign_disc_tracks(existing, technical, discs):
     if not discs or movie_locked_fields(existing.get("metadata")).intersection([*PHOTO_DISC_SPEC_KEYS, "discs"]):
         return False
     # The normal writer preserves unattributed legacy specs by pushing them
@@ -11890,28 +11890,28 @@ def photo_supplement_can_assign_audio(existing, technical, discs):
     return True
 
 
-def photo_supplement_disc_audio(existing, technical, discs, requested):
-    if not isinstance(requested, list) or not photo_supplement_can_assign_audio(existing, technical, discs):
+def photo_supplement_disc_tracks(existing, technical, discs, requested, field):
+    if not isinstance(requested, list) or not photo_supplement_can_assign_disc_tracks(existing, technical, discs):
         raise NextApiError("The stored disc details cannot be supplemented", 409)
     stored = {disc["id"]: disc for disc in discs}
     additions = {}
     for item in requested:
-        if not isinstance(item, dict) or item.keys() != {"id", "audioTracks"} or not isinstance(item["id"], str):
-            raise NextApiError("Invalid reviewed disc audio", 400)
+        if not isinstance(item, dict) or item.keys() != {"id", field} or not isinstance(item["id"], str):
+            raise NextApiError("Invalid reviewed disc tracks", 400)
         disc_id = item["id"]
-        if disc_id not in stored or stored[disc_id].get("audioTracks") or disc_id in additions:
-            raise NextApiError("The stored disc audio cannot be supplemented", 409)
-        if not isinstance(item["audioTracks"], list) or not item["audioTracks"]:
-            raise NextApiError("Reviewed disc audio must contain at least one track", 400)
-        additions[disc_id] = item["audioTracks"]
+        if disc_id not in stored or stored[disc_id].get(field) or disc_id in additions:
+            raise NextApiError("The stored disc tracks cannot be supplemented", 409)
+        if not isinstance(item[field], list) or not item[field]:
+            raise NextApiError("Reviewed disc tracks must contain at least one track", 400)
+        additions[disc_id] = item[field]
     return [
-        {**disc, "audioTracks": additions[disc["id"]]} if disc["id"] in additions else disc
+        {**disc, field: additions[disc["id"]]} if disc["id"] in additions else disc
         for disc in discs
     ]
 
 
 def photo_supplement_disc_additions(existing, technical, discs, requested):
-    if not photo_supplement_can_assign_audio(existing, technical, discs):
+    if not photo_supplement_can_assign_disc_tracks(existing, technical, discs):
         raise NextApiError("The stored disc details cannot be supplemented", 409)
     if not isinstance(requested, list) or not requested:
         raise NextApiError("Invalid reviewed disc additions", 400)
@@ -34132,15 +34132,18 @@ def register_routes(flask_app: Flask) -> None:
                 specs = movie_technical_spec_entity(conn, movie_uuid) or {}
                 discs = existing.get("discs") or []
                 requested = {key: value for key, value in body.items() if value}
-                disc_audio = requested.pop("discAudio", None)
+                disc_tracks = {field: requested.pop(key, None) for key, field in (
+                    ("discAudio", "audioTracks"), ("discSubtitles", "subtitles"),
+                )}
                 disc_additions = requested.pop("discAdditions", None)
-                if requested.get("discs") and (disc_audio is not None or disc_additions is not None):
+                if requested.get("discs") and (any(value is not None for value in disc_tracks.values()) or disc_additions is not None):
                     raise NextApiError("A new disc breakdown cannot be combined with disc supplements", 400)
                 body = photo_supplement_values(existing, specs, discs, requested)
                 if requested.keys() != body.keys():
                     raise NextApiError("Photo review can only fill empty, unlocked fields. Review this edition again.", 409)
-                if disc_audio is not None:
-                    body["discs"] = photo_supplement_disc_audio(existing, specs, discs, disc_audio)
+                for field, tracks in disc_tracks.items():
+                    if tracks is not None:
+                        body["discs"] = photo_supplement_disc_tracks(existing, specs, body.get("discs", discs), tracks, field)
                 if disc_additions is not None:
                     body["discs"] = photo_supplement_disc_additions(
                         existing, specs, body.get("discs", discs), disc_additions,
@@ -39597,7 +39600,7 @@ def register_routes(flask_app: Flask) -> None:
                                 ),
                                 "stored": json_ready(photo_review_values({**technical, **existing})),
                                 "storedDiscs": json_ready(discs),
-                                "assignAudio": photo_supplement_can_assign_audio(existing, technical, discs),
+                                "assignAudio": photo_supplement_can_assign_disc_tracks(existing, technical, discs),
                             }
                         return response({
                             "status": "ok",
