@@ -835,7 +835,7 @@ class PhotoReviewPersistenceTests(unittest.TestCase):
             "photoSupplement": {
                 "discAudio": [{"id": bonus_id, "audioTracks": [{"languageCode": "es"}]}],
                 "discSubtitles": [{"id": bonus_id, "subtitles": [dutch_full]}],
-                "discSpecs": [{"id": bonus_id, "regions": ["B"], "screenRatios": "2.39:1", "notes": "Behind the scenes"}],
+                "discSpecs": [{"id": bonus_id, "regions": ["B"], "screenRatios": "2.39:1", "label": "Behind the scenes"}],
             },
         })
         self.assertEqual(supplement.status_code, 200, supplement.get_data(as_text=True))
@@ -845,7 +845,8 @@ class PhotoReviewPersistenceTests(unittest.TestCase):
         self.assertEqual(augmented["discs"][2]["subtitles"], [dutch_full])
         self.assertEqual(augmented["discs"][2]["regions"], ["B"])
         self.assertEqual(augmented["discs"][2]["screenRatios"], ["2.39:1"])
-        self.assertEqual(augmented["discs"][2]["notes"], "Behind the scenes")
+        self.assertEqual(augmented["discs"][2]["label"], "Behind the scenes")
+        self.assertEqual(augmented["discs"][2]["notes"], "Interviews")
         self.assertEqual(augmented["discs"][2]["id"], bonus_id)
         rejected = self.client.patch(f"/api/next/movies/{movie['id']}", json={
             "photoSupplement": {"discSpecs": [{"id": bonus_id, "regions": ["A"]}]},
