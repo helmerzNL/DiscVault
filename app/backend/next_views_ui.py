@@ -6359,7 +6359,11 @@ def ui_preview_html(
       border-radius: 10px;
       cursor: pointer;
     }
-    #photoAiReview .photo-review-choice:has(:checked) { border-color: var(--accent); }
+    #photoAiReview .photo-review-choice:has(:checked) {
+      border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+      background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+    }
+    #photoAiReview .photo-review-choice:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
     #photoAiReview .photo-review-choice + .photo-review-choice { margin-top: 6px; }
     #photoAiReview .photo-review-choice .wishlist-search-poster { flex: 0 0 46px; }
     #photoAiReview .photo-review-choice .wishlist-search-body { overflow-wrap: anywhere; }
@@ -41479,8 +41483,8 @@ def ui_preview_html(
       const posterUrl = lookupCandidateImage(result, candidate, "poster");
       const backdropUrl = lookupCandidateImage(result, candidate, "backdrop");
       const catalogBarcode = String(candidate.barcode || candidate.externalBarcode || candidate.external_barcode || candidate.ean || candidate.upc || "").trim();
-      const catalogDisplayBarcode = catalogBarcode || (Array.isArray(candidate.releaseBarcodes)
-        ? [...new Set(candidate.releaseBarcodes.filter(Boolean))].join(" / ") : "");
+      const catalogBarcodes = [...new Set([catalogBarcode,
+        ...(Array.isArray(candidate.releaseBarcodes) ? candidate.releaseBarcodes : [])].filter(Boolean))];
       const catalogDiscCount = candidate.discCount ?? candidate.disc_count ?? candidate.movie?.discCount;
       const catalogEdition = candidate.edition || candidate.movie?.edition || "";
       const catalogPosterUrl = lookupCandidateImage(null, candidate);
@@ -41548,7 +41552,7 @@ def ui_preview_html(
         format,
         barcode,
         catalogBarcode,
-        catalogDisplayBarcode,
+        catalogBarcodes,
         catalogDiscCount,
         catalogEdition,
         catalogPosterUrl,
@@ -41584,7 +41588,7 @@ def ui_preview_html(
             normalized.seriesKey,
             normalized.sourceRef,
             normalized.posterUrl,
-            ...(distinguishEditions ? [normalized.catalogDisplayBarcode, normalized.catalogDiscCount, normalized.releaseTitle, normalized.catalogEdition] : [])
+            ...(distinguishEditions ? [normalized.catalogBarcodes.join("/"), normalized.catalogDiscCount, normalized.releaseTitle, normalized.catalogEdition] : [])
           ].join("|");
           if (seen.has(identity)) return;
           seen.add(identity);
@@ -43276,13 +43280,15 @@ def ui_preview_html(
       const fallback = importCenter.releaseFallback;
       const releases = releaseFallbackCandidates();
       const movies = lookupMovieCandidates({distinguishEditions: true});
-      const exact = base.barcode && movies.filter((movie) => movie.catalogBarcode
-        && normalizeImportBarcode(movie.catalogBarcode).padStart(13, "0") === base.barcode.padStart(13, "0"));
+      // The import field is filled from a local decode or an explicit barcode
+      // search, not from photo evidence that is still only an AI suggestion.
+      const matchesBarcode = (value) => Boolean(base.barcode && value
+        && normalizeImportBarcode(value).padStart(13, "0") === base.barcode.padStart(13, "0"));
       const matchesPhoto = (movie) => [movie.title, movie.originalTitle].some((title) =>
         String(title || "").trim().toLowerCase() === evidence.film.title.trim().toLowerCase())
         && (!movie.year || !evidence.film.year || String(movie.year) === String(evidence.film.year));
-      const automatic = exact?.length === 1 ? exact[0]
-        : movies.length === 1 && matchesPhoto(movies[0]) && !movies[0].catalogBarcode ? movies[0] : null;
+      const automatic = !base.barcode && movies.length === 1 && matchesPhoto(movies[0]) && !movies[0].catalogBarcodes.length
+        ? movies[0] : null;
       const metadataPreview = {proposal: {movieUpdates: {title: base.title, year: base.year}}};
       const options = [];
       const manual = {...base, metadataPreview};
@@ -43298,9 +43304,12 @@ def ui_preview_html(
           const year = film.year || base.year;
           const barcodes = Array.isArray(release.barcodes) ? release.barcodes
             .filter((item) => item?.scope === "package").map((item) => item.value).filter((value) =>
-              value && !(fallback.barcodeConfirmed === false
-                && normalizeImportBarcode(value).padStart(13, "0") === base.barcode.padStart(13, "0"))) : [];
-          options.push({label, release: true, poster: release.posterUrl, barcode: release.barcode || [...new Set(barcodes)].join(" / "),
+              value && !(fallback.barcodeConfirmed === false && matchesBarcode(value))) : [];
+          const releaseBarcodes = [...new Set([release.barcode, ...barcodes].filter(Boolean))];
+          if (fallback.barcodeConfirmed === true && base.barcode && !releaseBarcodes.some(matchesBarcode)) {
+            releaseBarcodes.push(base.barcode);
+          }
+          options.push({label, release: true, poster: release.posterUrl, barcodes: releaseBarcodes,
             discCount: release.discCount, inMovieVault: release.source === "canonical",
             request: {...base, barcode: release.barcode || (fallback.barcodeConfirmed === true ? base.barcode : ""),
             title, year, tmdbId: film.tmdbMovieId || "", imdbId: film.imdbId || "",
@@ -43308,14 +43317,14 @@ def ui_preview_html(
             releaseCandidate: release, releaseFallbackFilm: film}});
         }
         for (const movie of movies) {
+          const matched = movie.catalogBarcodes.some(matchesBarcode);
           options.push({
             label: [photoFilmLabel(movie), movie.releaseTitle, movie.catalogEdition, movie.format && physicalFormatLabel(movie.format),
               movie.inMovieVault ? "" : movie.sourceLabel || movie.provider].filter(Boolean).join(" · "),
-            poster: movie.catalogPosterUrl || "", barcode: movie.catalogDisplayBarcode, discCount: movie.catalogDiscCount, inMovieVault: movie.inMovieVault,
-            request: automatic === movie && !releases.length && !failure
-              ? {...base, selectedMovieCandidate: automatic, metadataPreview: payload}
-              : {...base, barcode: movie.catalogBarcode || "",
-              selectedMovieCandidate: {...movie, barcode: movie.catalogBarcode || ""}, metadataPreview}
+            poster: movie.catalogPosterUrl || "", barcodes: movie.catalogBarcodes, discCount: movie.catalogDiscCount, inMovieVault: movie.inMovieVault,
+            request: {...base, barcode: matched ? base.barcode : movie.catalogBarcode || "",
+              selectedMovieCandidate: {...movie, barcode: matched ? base.barcode : movie.catalogBarcode || ""},
+              metadataPreview: automatic === movie && !releases.length && !failure ? payload : metadataPreview}
           });
         }
         options.push({label: tNext("releaseFallback.noneOfThese", "None of these - enter details myself"), request: manual});
@@ -43328,6 +43337,14 @@ def ui_preview_html(
           review.catalogueIndex = movies.indexOf(automatic);
           await loadPhotoReviewDraft(review, options[review.catalogueIndex].request);
         } else {
+          const matchingOptions = options.flatMap((option, index) => option.barcodes?.some(matchesBarcode) ? [index] : []);
+          if (matchingOptions.length === 1) {
+            const [index] = matchingOptions;
+            review.catalogueIndex = index;
+            if (!releases.length && !failure && matchesBarcode(movies[index].catalogBarcode)) {
+              options[index].request.metadataPreview = payload;
+            }
+          }
           renderPhotoCatalogue(review, true);
         }
         return;
@@ -43356,12 +43373,13 @@ def ui_preview_html(
       const host = photoAiNode("ReviewContent");
       host.innerHTML = `<div role="group" aria-label="${escapeHtml(catalogueLegend)}" class="photo-review-card app-admin-role-wizard-panel">
         <h4>${escapeHtml(catalogueLegend)}</h4>
-        ${review.options.map(({label, release, poster, barcode, discCount, inMovieVault}, index) => {
-          const facts = [barcode, countLabel(discCount)].filter(Boolean).join(" · ");
+        ${review.options.map(({label, release, poster, barcodes, discCount, inMovieVault}, index) => {
+          const facts = [barcodes?.join(" / "), countLabel(discCount)].filter(Boolean).join(" · ");
           const fallbackPoster = release && !usableImage(poster);
           return `<label class="photo-review-choice"><input type="radio" name="photoCatalogueChoice" required value="${index}"${index === catalogueIndex ? " checked" : ""}>
             ${release || poster !== undefined ? `<span class="wishlist-search-poster"${fallbackPoster ? " data-photo-fallback-poster" : ""}>${photoCandidatePosterHtml(fallbackPoster ? review.fallback?.posterUrl : poster)}</span>` : ""}
-            <span class="wishlist-search-body"><span>${escapeHtml(label)}${facts ? ` (${escapeHtml(facts)})` : ""}</span>
+            <span class="wishlist-search-body"><span>${escapeHtml(label)}</span>
+            ${facts ? `<span class="wishlist-search-meta">(${escapeHtml(facts)})</span>` : ""}
             ${inMovieVault ? '<span class="tag blue">MovieVault</span>' : ""}</span></label>`;
         }).join("")}
         <details><summary>${escapeHtml(tNext("photoAi.suggestions", "AI suggestions from the photo"))}</summary>${photoEvidenceHtml(review.evidence)}</details></div>`;

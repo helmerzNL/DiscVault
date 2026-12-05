@@ -459,7 +459,7 @@ async function run() {
   ];
   await openPhotoLookupReview(photo);
   assert.match(photoAiNode("ReviewContent").innerHTML, /Which pressing is this.*Edition A.*Edition B/s);
-  assert.match(photoAiNode("ReviewContent").innerHTML, /a\.jpg.*Edition A.*\(4006381333931 · 1 disc\).*tag blue">MovieVault.*No poster.*Edition B.*\(3 discs\)/s);
+  assert.match(photoAiNode("ReviewContent").innerHTML, /a\.jpg.*Edition A[^<]*<\/span>\s*<span class="wishlist-search-meta">\(4006381333931 · 1 disc\).*tag blue">MovieVault.*No poster.*Edition B.*\(3 discs\)/s);
   assert.doesNotMatch(photoAiNode("ReviewContent").innerHTML.split("<details>")[0], /036000291452/);
   assert.equal((photoAiNode("ReviewContent").innerHTML.match(/tag blue">MovieVault/g) || []).length, 1);
   assert.doesNotMatch(photoAiNode("ReviewContent").innerHTML, /checked/);
@@ -503,6 +503,7 @@ async function run() {
   ];
   await openPhotoLookupReview(photo);
   assert.match(photoAiNode("ReviewContent").innerHTML, /Matches.*variant A.*variant B/s);
+  assert.doesNotMatch(photoAiNode("ReviewContent").innerHTML, /checked/);
   assert.match(photoAiNode("ReviewContent").innerHTML, /variant A.*\(4006381333931 · 2 discs\).*tag blue">MovieVault.*variant B/s);
   assert.equal((photoAiNode("ReviewContent").innerHTML.match(/tag blue">MovieVault/g) || []).length, 1);
   assert.doesNotMatch(photoAiNode("ReviewContent").innerHTML, /Shared edition/);
@@ -510,6 +511,30 @@ async function run() {
   await submitPhotoReview({preventDefault: noop});
   assert.equal(JSON.parse(requests.at(-1)[1].body).selectedMovieCandidate.title, "The Odyssey (variant B)");
   closePhotoReview();
+
+  document.getElementById("importBarcodeInput").value = searchBarcode;
+  movies[0].releaseBarcodes = ["4006381333931", "0036000291452"];
+  const beforeMatch = requests.length;
+  await openPhotoLookupReview({...photo, barcode: searchBarcode, barcodeDecoded: true});
+  assert.equal(activePhotoReview.phase, "catalogue");
+  assert.match(photoAiNode("ReviewContent").innerHTML, /value="0" checked/);
+  assert.equal(requests.length, beforeMatch + 1);
+  assert.equal(requests.at(-1)[0], "/api/next/metadata/lookup");
+  choice = "1";
+  await submitPhotoReview({preventDefault: noop});
+  const override = JSON.parse(requests.at(-1)[1].body);
+  assert.equal(override.selectedMovieCandidate.title, "The Odyssey (variant B)");
+  assert.equal(override.barcode, "");
+  photoAiNode("ReviewBack").handlers.click();
+  assert.match(photoAiNode("ReviewContent").innerHTML, /value="1" checked/);
+  closePhotoReview();
+
+  movies[1].barcode = searchBarcode;
+  await openPhotoLookupReview({...photo, barcode: searchBarcode, barcodeDecoded: true});
+  assert.equal(activePhotoReview.phase, "catalogue");
+  assert.doesNotMatch(photoAiNode("ReviewContent").innerHTML, /checked/);
+  closePhotoReview();
+  document.getElementById("importBarcodeInput").value = "";
 
   movies = [];
   postponeLookup = true;
