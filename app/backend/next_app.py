@@ -11748,6 +11748,10 @@ PHOTO_DISC_SPEC_KEYS = {
     "video_resolution": "videoResolution", "video_codecs": "videoCodecs",
     "hdr": "hdr", "screen_ratios": "screenRatios",
 }
+PHOTO_DISC_SUPPLEMENT_FIELDS = {
+    **PHOTO_DISC_SPEC_KEYS, "disc_type": "discType", "disc_type_other": "discTypeOther",
+    "disc_role": "discRole", "label": "label", "notes": "notes",
+}
 
 
 def photo_review_values(payload: dict[str, Any]) -> dict[str, Any]:
@@ -11844,7 +11848,7 @@ def photo_review_editions(conn, actor, draft, *, media_type=None, tmdb_id=None, 
 def checked_photo_review(body: Any, *, supplement: bool = False) -> dict[str, Any]:
     allowed = PHOTO_REVIEW_FIELDS.keys() | PHOTO_REVIEW_TECHNICAL.keys() | {"discs"}
     if supplement:
-        allowed.update({"discAudio", "discSubtitles", "discAdditions"})
+        allowed.update({"discAudio", "discSubtitles", "discSpecs", "discAdditions"})
     if not isinstance(body, dict) or body.keys() - allowed:
         raise NextApiError("Invalid photo review fields", 400)
     numeric = {"year", "runtimeMinutes", "discCount"}
@@ -11868,7 +11872,7 @@ def photo_supplement_values(existing, technical, discs, reviewed):
             patch[key] = value
     if (reviewed.get("discs") and not discs
             and not any(technical.get(field) for field in PHOTO_DISC_TECHNICAL.values())
-            and not locks.intersection([*PHOTO_DISC_TECHNICAL.values(), "discs"])):
+            and not locks.intersection([*PHOTO_DISC_SUPPLEMENT_FIELDS, "discs"])):
         patch["discs"] = reviewed["discs"]
         for key in PHOTO_DISC_TECHNICAL:
             patch.pop(key, None)
@@ -11910,11 +11914,49 @@ def photo_supplement_disc_tracks(existing, technical, discs, requested, field):
     ]
 
 
+def photo_supplement_locked_disc_fields(existing):
+    locks = movie_locked_fields(existing.get("metadata"))
+    return [key for column, key in PHOTO_DISC_SUPPLEMENT_FIELDS.items() if column in locks]
+
+
+def photo_supplement_disc_specs(existing, technical, discs, requested):
+    if not photo_supplement_can_assign_disc_tracks(existing, technical, discs):
+        raise NextApiError("The stored disc details cannot be supplemented", 409)
+    if not isinstance(requested, list) or not requested:
+        raise NextApiError("Invalid reviewed disc details", 400)
+    allowed = set(PHOTO_DISC_SUPPLEMENT_FIELDS.values()) - {"audioTracks", "subtitles"}
+    list_fields = {"videoCodecs", "hdr", "regions", "screenRatios"}
+    locked = set(photo_supplement_locked_disc_fields(existing))
+    stored = {disc["id"]: disc for disc in discs}
+    updates = {}
+    for item in requested:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+            raise NextApiError("Invalid reviewed disc details", 400)
+        disc_id = item["id"]
+        values = {key: value for key, value in item.items() if key != "id"}
+        if isinstance(values.get("screenRatios"), str):
+            values["screenRatios"] = [part.strip() for part in values["screenRatios"].split(",") if part.strip()]
+        if not values or values.keys() - allowed or any(
+            not (isinstance(value, list) and value and all(isinstance(entry, str) and entry.strip() for entry in value)
+                 if key in list_fields else isinstance(value, str) and value.strip())
+            for key, value in values.items()
+        ):
+            raise NextApiError("Invalid reviewed disc fields", 400)
+        if disc_id not in stored or disc_id in updates or values.keys() & locked or any(
+            stored[disc_id].get(key) for key in values
+        ):
+            raise NextApiError("Photo review can only fill empty, unlocked fields. Review this edition again.", 409)
+        updates[disc_id] = values
+    return [{**disc, **updates.get(disc["id"], {})} for disc in discs]
+
+
 def photo_supplement_disc_additions(existing, technical, discs, requested):
     if not photo_supplement_can_assign_disc_tracks(existing, technical, discs):
         raise NextApiError("The stored disc details cannot be supplemented", 409)
     if not isinstance(requested, list) or not requested:
         raise NextApiError("Invalid reviewed disc additions", 400)
+    if photo_supplement_locked_disc_fields(existing):
+        raise NextApiError("The stored disc details cannot be supplemented", 409)
     for disc in requested:
         if (not isinstance(disc, dict) or disc.get("id")
                 or disc.get("discType") not in DISC_TYPES or disc.get("discRole") not in DISC_ROLES):
@@ -34136,7 +34178,10 @@ def register_routes(flask_app: Flask) -> None:
                     ("discAudio", "audioTracks"), ("discSubtitles", "subtitles"),
                 )}
                 disc_additions = requested.pop("discAdditions", None)
-                if requested.get("discs") and (any(value is not None for value in disc_tracks.values()) or disc_additions is not None):
+                disc_specs = requested.pop("discSpecs", None)
+                if requested.get("discs") and any(
+                    value is not None for value in (*disc_tracks.values(), disc_specs, disc_additions)
+                ):
                     raise NextApiError("A new disc breakdown cannot be combined with disc supplements", 400)
                 body = photo_supplement_values(existing, specs, discs, requested)
                 if requested.keys() != body.keys():
@@ -34144,6 +34189,8 @@ def register_routes(flask_app: Flask) -> None:
                 for field, tracks in disc_tracks.items():
                     if tracks is not None:
                         body["discs"] = photo_supplement_disc_tracks(existing, specs, body.get("discs", discs), tracks, field)
+                if disc_specs is not None:
+                    body["discs"] = photo_supplement_disc_specs(existing, specs, body.get("discs", discs), disc_specs)
                 if disc_additions is not None:
                     body["discs"] = photo_supplement_disc_additions(
                         existing, specs, body.get("discs", discs), disc_additions,
@@ -39601,6 +39648,7 @@ def register_routes(flask_app: Flask) -> None:
                                 "stored": json_ready(photo_review_values({**technical, **existing})),
                                 "storedDiscs": json_ready(discs),
                                 "assignAudio": photo_supplement_can_assign_disc_tracks(existing, technical, discs),
+                                "lockedDiscSpecs": photo_supplement_locked_disc_fields(existing),
                             }
                         return response({
                             "status": "ok",

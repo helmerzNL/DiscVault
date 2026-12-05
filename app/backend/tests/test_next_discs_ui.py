@@ -87,7 +87,7 @@ class DiscEditorSurfaceTests(unittest.TestCase):
         """The schema refuses the pair, so the form must not invite it."""
         self.assertIn('select[data-disc-field="discType"]', self.source)
         self.assertIn('other.hidden = select.value !== "other"', self.source)
-        self.assertIn('if (disc.discType !== "other") disc.discTypeOther = "";', self.source)
+        self.assertIn('if ("discType" in disc && disc.discType !== "other") disc.discTypeOther = "";', self.source)
 
     def test_episodes_are_only_sent_under_a_ticked_season(self):
         """An episode left checked below a season the user has since unticked is

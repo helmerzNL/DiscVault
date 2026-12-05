@@ -199,6 +199,54 @@ class ProviderTests(unittest.TestCase):
         self.assertNotIn("subtitles", second)
         self.assertEqual(self.parse_evidence(subtitles=[dutch])["evidence"]["subtitles"], [dutch])
 
+    def test_technical_evidence_keeps_printed_disc_and_package_specs_separate(self):
+        result = self.parse_evidence(
+            discs=[
+                {"number": 1, "format": "uhd"},
+                {"number": 2, "format": "other", "discTypeOther": "Video CD-ROM",
+                 "kind": "feature_and_bonus", "label": "Programme", "contents": ["Season 2, episode 3"],
+                 "specs": {"videoResolution": "1080i", "videoCodecs": ["h264", "h264", "unsupported"],
+                           "hdr": ["hlg", {}], "screenRatios": ["2.39:1", "unknown"], "regions": ["B", "?"],
+                           "episodeIds": ["not a catalogue ID"]}},
+                {"specs": {"videoResolution": "720p"}},
+            ],
+            packageSpecs={"regions": ["FREE"], "audioTracks": [{"languageCode": "nl"}]},
+        )["evidence"]
+        uhd, programme = result["discs"]
+        self.assertNotIn("specs", uhd)
+        self.assertEqual(programme["specs"], {
+            "videoResolution": "1080i", "videoCodecs": ["h264"], "hdr": ["hlg"],
+            "screenRatios": ["2.39:1"], "regions": ["B"],
+        })
+        self.assertEqual(programme["label"], "Programme")
+        self.assertEqual(programme["discTypeOther"], "Video CD-ROM")
+        self.assertEqual(programme["contents"], ["Season 2, episode 3"])
+        self.assertEqual(result["packageSpecs"]["regions"], ["FREE"])
+        self.assertEqual(result["packageSpecs"]["audioTracks"][0]["languageCode"], "nl")
+        self.assertNotIn("audioTracks", programme)
+
+
+class PhotoDiscSupplementTests(unittest.TestCase):
+    def test_fills_only_blank_fields_on_the_requested_disc(self):
+        discs = [{"id": "first", "hdr": ["hdr10"], "label": "Feature"}, {"id": "second", "hdr": []}]
+        result = next_app.photo_supplement_disc_specs({}, {"hdr": ["hdr10"]}, discs, [{
+            "id": "second", "hdr": ["hlg"], "videoResolution": "1080i",
+        }])
+        self.assertEqual(result, [discs[0], {"id": "second", "hdr": ["hlg"], "videoResolution": "1080i"}])
+        self.assertEqual(discs[1]["hdr"], [])
+
+    def test_rejects_overwrites_locks_and_unassigned_legacy_specs(self):
+        discs = [{"id": "first", "hdr": ["hdr10"]}]
+        for existing, technical, patch in (
+            ({}, {}, {"hdr": ["hlg"]}),
+            ({"metadata": {"field_locks": ["notes"]}}, {}, {"notes": "Bonus"}),
+            ({"metadata": {"field_locks": ["video_resolution"]}}, {}, {"videoResolution": "1080i"}),
+            ({}, {"regions": ["FREE"]}, {"videoResolution": "1080i"}),
+        ):
+            with self.subTest(existing=existing, technical=technical, patch=patch):
+                with self.assertRaises(next_app.NextApiError):
+                    next_app.photo_supplement_disc_specs(existing, technical, discs, [{"id": "first", **patch}])
+
 
 @unittest.skipUnless(NODE, "node is not available")
 class PhotoRecognitionUiTests(unittest.TestCase):
@@ -206,11 +254,21 @@ class PhotoRecognitionUiTests(unittest.TestCase):
         source = (Path(__file__).parent.parent / "next_views_ui.py").read_text(encoding="utf-8")
         start = source.index("const PHOTO_REVIEW_TITLE_FIELDS")
         script = source[start:source.index("async function addLookupMovie", start)]
+        for first, last in (
+            ("const MOVIE_FORMAT_OPTIONS", "const MOVIE_FORMAT_DISC_TYPES"),
+            ("function normalizedMovieFormatValue", "function renderMovieEditFormatOptions"),
+            ("function movieFormatOptionsHtml", "function renderImportFormatOptions"),
+        ):
+            offset = source.index(first)
+            script += "\n" + source[offset:source.index(last, offset)]
         harness = r"""
 const assert = require("node:assert/strict");
 const nodes = new Map(), requests = [], opened = [], noop = () => {};
 const tNext = (_, value) => value, escapeHtml = String, physicalFormatLabel = String;
+const collectorsModeEnabled = () => false;
+const movieFormatIsFourKBlurayCombo = (value) => value === "4K UHD + Blu-ray";
 const photoFilmLabel = ({title}) => title, photoEvidenceHtml = () => "";
+const collectDiscRows = (rows) => rows;
 function discRegionLabel(value) { return value; }
 function videoCodecLabel(value) { return value; }
 function hdrFormatLabel(value) { return value; }
@@ -241,22 +299,56 @@ const sdh = {languageCode: "en", subtitleType: "sdh"};
 const dutch = {languageCode: "nl", subtitleType: "full"};
 const evidence = {film: {title: "Arrival", year: 2016}, barcode: catalogue.barcode, discs: [
   {number: 1, format: "uhd", kind: "main", contents: [], audioTracks: [{languageCode: "en"}], subtitles: [sdh]},
-  {number: 2, format: "blu-ray", kind: "main", contents: [], audioTracks: [{languageCode: "fr"}], subtitles: [sdh]},
+  {number: 2, format: "blu-ray", kind: "main", contents: [], audioTracks: [{languageCode: "fr"}],
+    subtitles: [sdh], specs: {videoResolution: "1080p", hdr: ["hlg"], screenRatios: ["2.39:1"]}},
   {number: 3, format: "blu-ray", kind: "bonus", contents: ["Interviews"]}
-], subtitles: [dutch]};
+], subtitles: [dutch], packageSpecs: {videoCodecs: ["av1"]}};
 const matches = [{...catalogue, id: "stored", barcodeMatch: true, canSupplement: true}];
 async function run() {
   const suggestions = photoReviewSuggestions(catalogue, evidence);
+  const pair = (first, second, secondFormat = "blu-ray") => ({discs: [
+    {number: 1, format: "uhd", kind: first, contents: []},
+    {number: 2, format: secondFormat, kind: second, contents: []}
+  ]});
+  for (const [uhdRole, blurayRole] of [[null, null], ["main", null], [null, "main"]]) {
+    const value = photoReviewSuggestions(catalogue, pair(uhdRole, blurayRole)).format;
+    assert.equal(value, "4K UHD + Blu-ray");
+    assert.match(movieFormatOptionsHtml(value), /<option value="4K UHD \+ Blu-ray" selected>/);
+  }
+  assert.equal(photoReviewSuggestions(catalogue, pair("main", "bonus")).format, "4K UHD");
+  assert.equal(photoReviewSuggestions(catalogue, pair(null, "bonus")).format, "");
+  assert.equal(photoReviewSuggestions({...catalogue, format: "4K UHD"}, pair(null, null)).format, "4K UHD");
+  assert.equal(photoReviewSuggestions({...catalogue, format: "4K UHD + Blu-ray"}, pair("main", "bonus")).format,
+    "4K UHD + Blu-ray");
+  assert.equal(photoReviewSuggestions(catalogue, pair("main", "bonus", "dvd")).format, "4K UHD");
+  assert.equal(photoReviewSuggestions(catalogue, pair("multiple-films", "bonus")).format, "");
+  assert.equal(photoReviewSuggestions(catalogue, {...pair("main", null), boxSet: {}}).format, "4K UHD");
   assert.deepEqual(suggestions.subtitles, [dutch]);
   assert.deepEqual(suggestions.discs.map(disc => disc.subtitles), [[sdh], [sdh], []]);
+  assert.equal(suggestions.discs[0].videoResolution, undefined);
+  assert.equal(suggestions.discs[1].videoResolution, "1080p");
+  assert(suggestions.discs.every(disc => disc.videoCodecs === undefined));
   assert.deepEqual(suggestions.discs.map(disc => [disc.discType, disc.discRole, disc.audioTracks]), [
     ["uhd_bluray", "feature", [{languageCode: "en"}]],
     ["bluray", "feature", [{languageCode: "fr"}]],
     ["bluray", "bonus", []]
   ]);
-  const partial = {discType: "bluray", discRole: "feature", audioTracks: [{languageCode: "it"}], subtitles: [dutch]};
+  const partial = {discType: "bluray", discRole: "feature", audioTracks: [{languageCode: "it"}],
+    subtitles: [dutch], hdr: ["hdr10"]};
   const merged = photoReviewSuggestions({...catalogue, barcode: "different", discs: [partial]}, evidence);
   assert.deepEqual(merged.discs[0].subtitles, [dutch]);
+  assert.deepEqual(merged.discs[0].hdr, ["hdr10"]);
+  assert.deepEqual(merged.discs[0].screenRatios, ["2.39:1"]);
+  const explicitlyMatched = photoReviewSuggestions({...catalogue, discs: [{label: "Disc 2"}]}, evidence);
+  assert.equal(explicitlyMatched.discs[0].videoResolution, "1080p");
+  assert.equal(explicitlyMatched.discs[0].discType, "bluray");
+  assert.equal(photoReviewSuggestions({...catalogue, discs: [{...partial, label: "Disc 9"}]}, evidence)
+    .discs[0].videoResolution, undefined);
+  const duplicate = {...evidence.discs[1], specs: {videoResolution: "720p"}};
+  assert(!photoReviewSuggestions(catalogue, {...evidence, discs: [...evidence.discs, duplicate]})
+    .discs.some((disc) => disc.printedNumber === 2));
+  const patches = collectPhotoDiscSpecs({querySelectorAll: () => [{id: "stored", hdr: [], notes: "User edit"}]});
+  assert.deepEqual(patches, [{id: "stored", notes: "User edit"}]);
   assert.deepEqual(photoReviewSuggestions({...catalogue, discs: [{...partial, subtitles: []}]}, evidence).discs[0].subtitles, [sdh]);
   assert.deepEqual(merged.discs.map(disc => [disc.discType, disc.discRole, disc.audioTracks]), [
     ["bluray", "feature", [{languageCode: "it"}]],
@@ -769,6 +861,7 @@ class PhotoReviewPersistenceTests(unittest.TestCase):
             "photoSupplement": {
                 "discAudio": [{"id": bonus_id, "audioTracks": [{"languageCode": "es"}]}],
                 "discSubtitles": [{"id": bonus_id, "subtitles": [dutch_full]}],
+                "discSpecs": [{"id": bonus_id, "regions": ["B"], "screenRatios": "2.39:1", "label": "Behind the scenes"}],
             },
         })
         self.assertEqual(supplement.status_code, 200, supplement.get_data(as_text=True))
@@ -776,9 +869,13 @@ class PhotoReviewPersistenceTests(unittest.TestCase):
         self.assertEqual(augmented["discs"][:2], movie["discs"][:2])
         self.assertEqual(augmented["discs"][2]["audioTracks"][0]["languageCode"], "es")
         self.assertEqual(augmented["discs"][2]["subtitles"], [dutch_full])
+        self.assertEqual(augmented["discs"][2]["regions"], ["B"])
+        self.assertEqual(augmented["discs"][2]["screenRatios"], ["2.39:1"])
+        self.assertEqual(augmented["discs"][2]["label"], "Behind the scenes")
+        self.assertEqual(augmented["discs"][2]["notes"], "Interviews")
         self.assertEqual(augmented["discs"][2]["id"], bonus_id)
         rejected = self.client.patch(f"/api/next/movies/{movie['id']}", json={
-            "photoSupplement": {"discSubtitles": [{"id": bonus_id, "subtitles": [english_sdh]}]},
+            "photoSupplement": {"discSpecs": [{"id": bonus_id, "regions": ["A"]}]},
         })
         self.assertEqual(rejected.status_code, 409, rejected.get_data(as_text=True))
         unchanged, = self.stored_movies()

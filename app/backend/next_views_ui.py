@@ -32885,64 +32885,65 @@ def ui_preview_html(
       </div>`;
     }
 
-    function discRowHtml(disc, index, {showSeasons = true, badge = ""} = {}) {
+    function discRowHtml(disc, index, {showSeasons = true, badge = "", onlyFields = null, heading = ""} = {}) {
       const entry = disc || {};
       const isOther = entry.discType === "other";
+      const field = (key, html) => !onlyFields || onlyFields.includes(key) ? html : "";
       // Stored discs arrive with a list; a re-render from the live form arrives
       // with whatever the user typed into the comma-separated field. Both are
       // valid input to the server, so both have to survive a round trip here.
       const ratios = Array.isArray(entry.screenRatios)
         ? entry.screenRatios.join(", ")
         : String(entry.screenRatios || "");
-      return `<div class="movie-edit-disc-row" data-disc-row data-disc-id="${escapeHtml(entry.id || "")}">
+      return `<div class="movie-edit-disc-row" ${onlyFields ? "data-photo-disc-specs" : "data-disc-row"} data-disc-id="${escapeHtml(entry.id || "")}">
         <div class="movie-edit-disc-head">
-          <div><span class="movie-edit-disc-number">${escapeHtml(tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", index + 1))}</span>
+          <div><span class="movie-edit-disc-number">${escapeHtml(heading || tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", index + 1))}</span>
             ${badge ? `<span class="tag blue">${escapeHtml(badge)}</span>` : ""}</div>
-          <button type="button" class="movie-edit-track-remove movie-edit-disc-remove" aria-label="${escapeHtml(tNext("movieDetail.discRemove", "Remove disc"))}">&times;</button>
+          ${onlyFields ? "" : `<button type="button" class="movie-edit-track-remove movie-edit-disc-remove" aria-label="${escapeHtml(tNext("movieDetail.discRemove", "Remove disc"))}">&times;</button>`}
         </div>
         <div class="movie-edit-grid">
-          <label>
+          ${field("discType", `<label>
             <span>${escapeHtml(tNext("movieDetail.discType", "Disc type"))}</span>
             ${discSelectHtml("discType", DISC_TYPE_VALUES, entry.discType, discTypeLabel, "movieDiscType.unset", "Not specified")}
-          </label>
-          <label class="movie-edit-disc-other"${isOther ? "" : " hidden"}>
+          </label>`)}
+          ${field("discTypeOther", `<label class="movie-edit-disc-other"${isOther ? "" : " hidden"}>
             <span>${escapeHtml(tNext("movieDetail.discTypeOther", "Other disc type"))}</span>
             <input data-disc-field="discTypeOther" maxlength="80" autocomplete="off" value="${escapeHtml(entry.discTypeOther || "")}">
-          </label>
-          <label>
+          </label>`)}
+          ${field("discRole", `<label>
             <span>${escapeHtml(tNext("movieDetail.discRole", "Content"))}</span>
             ${discSelectHtml("discRole", DISC_ROLE_VALUES, entry.discRole, discRoleLabel, "movieDiscRole.unset", "Not specified")}
-          </label>
-          <label>
+          </label>`)}
+          ${field("label", `<label>
             <span>${escapeHtml(tNext("movieDetail.discLabel", "Label"))}</span>
             <input data-disc-field="label" maxlength="160" autocomplete="off" value="${escapeHtml(entry.label || "")}">
-          </label>
-          <label>
+          </label>`)}
+          ${field("videoResolution", `<label>
             <span>${escapeHtml(tNext("movieDetail.videoResolution", "Resolution"))}</span>
             ${discSelectHtml("videoResolution", VIDEO_RESOLUTION_VALUES, entry.videoResolution, null, "common.notSet", "Not set")}
-          </label>
-          ${discCheckboxGroupHtml("hdr", HDR_FORMAT_VALUES, entry.hdr, hdrFormatLabel, "movieDetail.hdr", "HDR")}
-          ${discCheckboxGroupHtml("videoCodecs", VIDEO_CODEC_VALUES, entry.videoCodecs, videoCodecLabel, "movieDetail.videoCodecs", "Video codec")}
-          ${discCheckboxGroupHtml("regions", DISC_REGION_VALUES, entry.regions, discRegionLabel, "movieDetail.regions", "Regions")}
-          <label class="wide">
+          </label>`)}
+          ${field("hdr", discCheckboxGroupHtml("hdr", HDR_FORMAT_VALUES, entry.hdr, hdrFormatLabel, "movieDetail.hdr", "HDR"))}
+          ${field("videoCodecs", discCheckboxGroupHtml("videoCodecs", VIDEO_CODEC_VALUES, entry.videoCodecs, videoCodecLabel, "movieDetail.videoCodecs", "Video codec"))}
+          ${field("regions", discCheckboxGroupHtml("regions", DISC_REGION_VALUES, entry.regions, discRegionLabel, "movieDetail.regions", "Regions"))}
+          ${field("screenRatios", `<label class="wide">
             <span>${escapeHtml(tNext("movieDetail.screenRatio", "Screen ratio"))}</span>
             <input data-disc-field="screenRatios" maxlength="160" autocomplete="off" placeholder="${escapeHtml(tNext("movieDetail.commaSeparated", "Comma separated"))}" value="${escapeHtml(ratios)}">
-          </label>
-          <div class="movie-edit-track-editor wide" data-disc-tracks="audioTracks">
+          </label>`)}
+          ${field("audioTracks", `<div class="movie-edit-track-editor wide" data-disc-tracks="audioTracks">
             <span>${escapeHtml(tNext("movieDetail.audio", "Audio"))}</span>
             <div class="movie-edit-track-rows">${(entry.audioTracks || []).map(audioTrackRowHtml).join("")}</div>
             <button type="button" class="ghost-button movie-edit-track-add" data-disc-track-add="audioTracks">${escapeHtml(tNext("movieDetail.audioTrackAdd", "Add audio track"))}</button>
-          </div>
-          <div class="movie-edit-track-editor wide" data-disc-tracks="subtitles">
+          </div>`)}
+          ${field("subtitles", `<div class="movie-edit-track-editor wide" data-disc-tracks="subtitles">
             <span>${escapeHtml(tNext("movieDetail.subtitles", "Subtitles"))}</span>
             <div class="movie-edit-track-rows">${(entry.subtitles || []).map(subtitleRowHtml).join("")}</div>
             <button type="button" class="ghost-button movie-edit-track-add" data-disc-track-add="subtitles">${escapeHtml(tNext("movieDetail.subtitleAdd", "Add subtitle"))}</button>
-          </div>
+          </div>`)}
           ${showSeasons ? discSeasonPickerHtml(entry) : ""}
-          <label class="wide">
+          ${field("notes", `<label class="wide">
             <span>${escapeHtml(tNext("movieDetail.fieldNotes", "Notes"))}</span>
             <input data-disc-field="notes" maxlength="2000" autocomplete="off" value="${escapeHtml(entry.notes || "")}">
-          </label>
+          </label>`)}
         </div>
       </div>`;
     }
@@ -33040,7 +33041,7 @@ def ui_preview_html(
         // server refuses the pair outright rather than guessing which of the two
         // the user meant. Dropping it here keeps a stale value left behind by
         // switching the type back from turning into an error nobody caused.
-        if (disc.discType !== "other") disc.discTypeOther = "";
+        if ("discType" in disc && disc.discType !== "other") disc.discTypeOther = "";
         return disc;
       });
     }
@@ -38470,24 +38471,42 @@ def ui_preview_html(
     function photoFilmLabel({title, year}) {
       return `${title}${year ? ` (${year})` : ""}`;
     }
+    function photoDiscSpecsText(specs = {}) {
+      return [
+        ["videoResolution", "movieDetail.videoResolution", "Resolution"],
+        ["videoCodecs", "movieDetail.videoCodecs", "Video codec", videoCodecLabel],
+        ["hdr", "movieDetail.hdr", "HDR", hdrFormatLabel],
+        ["screenRatios", "movieDetail.screenRatio", "Screen ratio"],
+        ["regions", "movieDetail.regions", "Regions", discRegionLabel],
+        ["audioTracks", "movieDetail.audio", "Audio", null, audioTracksText]
+      ].flatMap(([key, label, fallback, display, tracks]) => {
+        const value = specs[key];
+        if (!value?.length) return [];
+        const text = tracks ? tracks(value) : Array.isArray(value)
+          ? value.map((item) => display?.(item) || item).join(", ") : value;
+        return `${tNext(label, fallback)}: ${text}`;
+      });
+    }
     function photoEvidenceHtml(evidence) {
       if (!evidence) return "";
-      const {barcode, barcodeDecoded, boxSet, edition, discs = [], subtitles = []} = evidence;
+      const {barcode, barcodeDecoded, boxSet, edition, discs = [], subtitles = [], packageSpecs} = evidence;
       const subtitleLabel = tNext("movieDetail.subtitles", "Subtitles");
       const discKinds = {
         main: tNext("movieDiscRole.feature", "Feature"),
         "multiple-films": tNext("photoAi.multipleFilms", "Multiple films"),
-        bonus: tNext("movieDiscRole.bonus", "Bonus material")
+        bonus: tNext("movieDiscRole.bonus", "Bonus material"),
+        feature_and_bonus: tNext("movieDiscRole.featureAndBonus", "Feature and bonus")
       };
       const discFormats = {uhd: "4K Ultra HD", "blu-ray": "Blu-ray", dvd: "DVD"};
-      const discItems = discs.map(({number, format, kind, contents, audioTracks, subtitles}) => {
-        const label = [
+      const discItems = discs.map(({number, format, kind, contents, audioTracks, subtitles, label, discTypeOther, specs}) => {
+        const heading = [
           number && tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", formatNumber(number)),
-          discFormats[format], discKinds[kind]
+          label, discTypeOther || discFormats[format] || (format && discTypeLabel(format)), discKinds[kind]
         ].filter(Boolean).join(" · ");
-        return `<li>${escapeHtml([label, ...contents, audioTracks?.length && audioTracksText(audioTracks),
+        return `<li>${escapeHtml([heading, ...contents, ...photoDiscSpecsText({...specs, audioTracks}),
           subtitles?.length && `${subtitleLabel}: ${subtitlesText(subtitles)}`].filter(Boolean).join(" — "))}</li>`;
       }).join("");
+      const packageDetails = packageSpecs ? photoDiscSpecsText(packageSpecs) : [];
       return `
         ${barcode ? `<p>${escapeHtml(barcodeDecoded
           ? tNext("importCenter.manualBarcode", "Barcode")
@@ -38497,6 +38516,7 @@ def ui_preview_html(
         ${boxSet ? `<p><strong>${escapeHtml(tNext("photoAi.possibleBoxSet", "Possible box-set"))}</strong>${boxSet.title ? `: ${escapeHtml(boxSet.title)}` : ""}${boxSet.filmCount ? ` (${escapeHtml(tNext("photoAi.filmCount", "Printed film count: {count}").replace("{count}", formatNumber(boxSet.filmCount)))})` : ""}</p>
         ${boxSet.members.length ? `<ul>${boxSet.members.map((member) => `<li>${escapeHtml(photoFilmLabel(member))}</li>`).join("")}</ul>` : ""}` : ""}
         ${discItems ? `<p><strong>${escapeHtml(tNext("photoAi.discContents", "Printed disc details"))}</strong></p><ul>${discItems}</ul>` : ""}
+        ${packageDetails.length ? `<p><strong>${escapeHtml(tNext("movieDetail.release", "Release"))} — ${escapeHtml(tNext("movieDetail.technical", "Technical"))}:</strong> ${escapeHtml(packageDetails.join(" — "))}</p>` : ""}
       `;
     }
     function renderPhotoAiImport() {
@@ -38605,7 +38625,7 @@ def ui_preview_html(
         photoAiImport.file = null;
         photoAiImport.match = match;
         const barcode = decoded ? decoded.value : reviewedPhotoBarcode(evidence?.barcode);
-        if (barcode || evidence?.boxSet || evidence?.edition || evidence?.discs?.length || evidence?.subtitles?.length) {
+        if (barcode || evidence?.boxSet || evidence?.edition || evidence?.discs?.length || evidence?.subtitles?.length || evidence?.packageSpecs) {
           photoAiImport.evidence = {...evidence, barcode, barcodeDecoded: Boolean(decoded?.value)};
         }
         photoAiMessage("Message", match
@@ -43176,10 +43196,23 @@ def ui_preview_html(
       finishes: ["movieDetail.finishes", "Finish", finishLabel]
     };
     const PHOTO_REVIEW_DERIVED = new Set(["discRegions", "videoResolution", "videoCodecs", "hdrFormats", "aspectRatios"]);
+    const PHOTO_DISC_REVIEW_FIELDS = ["discType", "discTypeOther", "discRole", "label", "notes",
+      "videoResolution", "videoCodecs", "hdr", "screenRatios", "regions", "audioTracks", "subtitles"];
     let activePhotoReview = null;
 
     function reviewedPhotoBarcode(value) {
       return typeof value === "string" && /^[0-9]{12,13}$/.test(value) && validateImportBarcode(value) ? value : "";
+    }
+
+    function photoDiscHasValue(value) {
+      return Array.isArray(value) ? Boolean(value.length) : Boolean(String(value ?? "").trim());
+    }
+
+    function missingPhotoDiscFields(disc, suggestion, fields = PHOTO_DISC_REVIEW_FIELDS) {
+      return Object.fromEntries(fields.filter((key) => !photoDiscHasValue(disc[key])
+        && photoDiscHasValue(suggestion?.[key])
+        && (key !== "discTypeOther" || (disc.discType || (fields.includes("discType") && suggestion.discType)) === "other"))
+        .map((key) => [key, suggestion[key]]));
     }
 
     function photoReviewSuggestions(draft, evidence) {
@@ -43191,28 +43224,35 @@ def ui_preview_html(
       if (!sameBarcode && film?.title && draft.title
           && (!([draft.title, draft.originalTitle].some((title) => titleKey(title) === titleKey(film.title)))
             || (film.year && draft.year && String(film.year) !== String(draft.year)))) return draft;
-      const photoDiscs = discs.map((disc) => ({
-        discType: {uhd: "uhd_bluray", "blu-ray": "bluray", dvd: "dvd"}[disc.format] || "",
-        discRole: {main: "feature", "multiple-films": "feature", bonus: "bonus"}[disc.kind] || "",
-        label: disc.number ? tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", disc.number) : "",
+      const photoDiscs = discs.filter((disc) => disc.number || disc.format || disc.kind || disc.label).map((disc) => ({
+        ...disc.specs,
+        discType: disc.format === "uhd" ? "uhd_bluray" : disc.format === "blu-ray" ? "bluray" : disc.format || "",
+        discTypeOther: disc.discTypeOther || "",
+        discRole: {main: "feature", "multiple-films": "feature", bonus: "bonus", feature_and_bonus: "feature_and_bonus"}[disc.kind] || "",
+        label: disc.label || (disc.number ? tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", disc.number) : ""),
         notes: disc.contents.join(" / "),
         audioTracks: disc.audioTracks || [],
         subtitles: disc.subtitles || [],
-        photoSuggested: true
+        photoSuggested: true,
+        printedNumber: disc.number
       }));
+      const identifiedDiscs = photoDiscs.filter((disc) => photoDiscs.every((other) => other === disc || (
+        !(disc.printedNumber && disc.printedNumber === other.printedNumber)
+        && (!photoDiscSlotsOverlap(disc, other) || (disc.label && other.label && disc.label !== other.label))
+      )));
       const features = new Set(discs.filter((disc) => disc.kind === "main" && disc.format).map((disc) => disc.format));
-      const format = features.size === 1 ? {uhd: "4K UHD", "blu-ray": "Blu-ray", dvd: "DVD"}[[...features][0]]
-        : features.size === 2 && features.has("uhd") && features.has("blu-ray") ? "4K UHD + Blu-ray" : "";
+      const physicalCombo = !evidence.boxSet && discs.length === 2 && identifiedDiscs.length === 2
+        && identifiedDiscs.some((disc) => disc.discType === "uhd_bluray")
+        && identifiedDiscs.some((disc) => disc.discType === "bluray")
+        && discs.every((disc) => !["bonus", "multiple-films"].includes(disc.kind));
+      const featureCombo = features.size === 2 && features.has("uhd") && features.has("blu-ray");
+      const format = physicalCombo || featureCombo ? "4K UHD + Blu-ray"
+        : features.size === 1 ? {uhd: "4K UHD", "blu-ray": "Blu-ray", dvd: "DVD"}[[...features][0]] : "";
       const catalogue = draft.discs || [];
       const matchingDiscs = catalogue.length ? [...catalogue.map((disc) => {
-        const suggestion = uniquePhotoDiscMatch(disc, catalogue, photoDiscs);
-        const audio = suggestion?.audioTracks.length && !disc.audioTracks?.length;
-        const subtitles = suggestion?.subtitles.length && !disc.subtitles?.length;
-        const notes = suggestion?.notes && !disc.notes;
-        return audio || subtitles || notes ? {...disc, notes: disc.notes || suggestion.notes,
-          audioTracks: audio ? suggestion.audioTracks : disc.audioTracks,
-          subtitles: subtitles ? suggestion.subtitles : disc.subtitles, photoSuggested: true} : disc;
-      }), ...distinctPhotoDiscs(catalogue, photoDiscs)] : photoDiscs;
+        const missing = missingPhotoDiscFields(disc, uniquePhotoDiscMatch(disc, catalogue, identifiedDiscs));
+        return Object.keys(missing).length ? {...disc, ...missing, photoSuggested: true} : disc;
+      }), ...distinctPhotoDiscs(catalogue, identifiedDiscs)] : identifiedDiscs;
       return {
         ...draft,
         barcode: draft.barcode || (evidence.barcodeDecoded ? barcode : "") || "",
@@ -43223,10 +43263,18 @@ def ui_preview_html(
       };
     }
     function uniquePhotoDiscMatch(disc, targets, suggestions) {
+      const label = String(disc.label || "").trim().toLowerCase();
+      if (label) {
+        const sameLabel = (row) => String(row.label || "").trim().toLowerCase() === label;
+        const matches = suggestions.filter(sameLabel);
+        if (matches.length) return matches.length === 1 && targets.filter(sameLabel).length === 1
+          && photoDiscSlotsOverlap(disc, matches[0]) ? matches[0] : null;
+      }
       if (!disc.discType || !disc.discRole) return null;
       const sameSlot = (candidate) => candidate.discType === disc.discType && candidate.discRole === disc.discRole;
       const matching = suggestions.filter(sameSlot);
-      return matching.length === 1 && suggestions.filter((candidate) => photoDiscSlotsOverlap(disc, candidate)).length === 1
+      return matching.length === 1 && !(label && matching[0].label)
+        && suggestions.filter((candidate) => photoDiscSlotsOverlap(disc, candidate)).length === 1
         && targets.filter((candidate) => photoDiscSlotsOverlap(disc, candidate)).length === 1 ? matching[0] : null;
     }
 
@@ -43481,8 +43529,8 @@ def ui_preview_html(
         review.draft = {...review.draft, barcode: ""};
       }
       const {draft} = review;
-      const {available, stored, allowDiscs, storedDiscs = [], assignAudio} = supplement || {};
-      const additions = assignAudio ? distinctPhotoDiscs(storedDiscs, draft.discs || []) : [];
+      const {available, stored, allowDiscs, storedDiscs = [], assignAudio, lockedDiscSpecs = []} = supplement || {};
+      const additions = assignAudio && !lockedDiscSpecs.length ? distinctPhotoDiscs(storedDiscs, draft.discs || []) : [];
       const canAdd = additions.length && (!stored.discCount || storedDiscs.length + additions.length <= stored.discCount);
       const editableDiscs = supplement ? (allowDiscs ? draft.discs || [] : canAdd ? additions : []) : draft.discs || [];
       const hasDiscEditor = !supplement || allowDiscs || canAdd;
@@ -43549,6 +43597,17 @@ def ui_preview_html(
         }).join("");
         return editors ? `<div class="photo-review-card app-admin-role-wizard-panel"><h4>${escapeHtml(tNext(i18n, fallback))}</h4>${editors}</div>` : "";
       };
+      const missingDiscSpecs = assignAudio ? storedDiscs.map((disc, index) => {
+        const suggestion = uniquePhotoDiscMatch(disc, storedDiscs, draft.discs || []);
+        const fields = PHOTO_DISC_REVIEW_FIELDS.filter((key) =>
+          !["audioTracks", "subtitles"].includes(key) && !lockedDiscSpecs.includes(key));
+        const values = missingPhotoDiscFields(disc, suggestion, fields);
+        const onlyFields = Object.keys(values);
+        if (!onlyFields.length) return "";
+        const heading = [discHeadingText(disc, index), discTypeLabel(disc.discType), discRoleLabel(disc.discRole)]
+          .filter(Boolean).join(" · ");
+        return discRowHtml({...disc, ...values}, index, {showSeasons: false, onlyFields, heading, badge: suggestion.photoSuggested ? aiLabel : ""});
+      }).join("") : "";
       const host = photoAiNode("ReviewContent");
       const steps = [
         tNext("movieDetail.release", "Release"),
@@ -43582,6 +43641,7 @@ def ui_preview_html(
           </div>` : ""}
           ${missingDiscTracks(audioEditor)}
           ${missingDiscTracks(subtitleEditor)}
+          ${missingDiscSpecs}
           ${!hasDiscEditor ? `<p>${escapeHtml(tNext("photoAi.keepDiscs", "Existing disc details and package-wide audio and video are kept as-is."))}</p>` : ""}
           <div class="photo-review-card app-admin-role-wizard-panel">
             <h4>${escapeHtml(tNext("movieDetail.technical", "Technical"))}</h4>
@@ -43694,13 +43754,25 @@ def ui_preview_html(
       photoAiNode("ReviewConfirm").textContent = step === 2 ? tNext("common.save", "Save") : tNext("appAdmin.roleWizardNext", "Next");
       if (step === 2) {
         const discs = collectDiscRows(host.querySelectorAll("[data-disc-row]"));
-        photoAiNode("DiscSummary").innerHTML = discs.map((disc, index) => {
-          const label = [discHeadingText(disc, (review.supplement?.storedDiscs?.length || 0) + index),
+        const changed = new Set(collectPhotoDiscSpecs(host).map(({id}) => id));
+        const stored = (review.supplement?.storedDiscs || []).flatMap((disc, index) => changed.has(disc.id) ? [[disc, index]] : []);
+        photoAiNode("DiscSummary").innerHTML = [...stored,
+          ...discs.map((disc, index) => [disc, (review.supplement?.storedDiscs?.length || 0) + index])
+        ].map(([disc, index]) => {
+          const label = [discHeadingText(disc, index),
             discTypeLabel(disc.discType), discRoleLabel(disc.discRole)].filter(Boolean).join(" · ");
           return `<span class="tag blue">${escapeHtml(label)}</span>`;
         }).join("");
       }
       if (focus) photoAiNode(`Step${step}`)?.focus();
+    }
+
+    function collectPhotoDiscSpecs(host) {
+      return collectDiscRows(host.querySelectorAll("[data-photo-disc-specs]")).flatMap((disc) => {
+        const fields = Object.fromEntries(PHOTO_DISC_REVIEW_FIELDS.filter((key) =>
+          !["audioTracks", "subtitles"].includes(key) && photoDiscHasValue(disc[key])).map((key) => [key, disc[key]]));
+        return Object.keys(fields).length ? [{id: disc.id, ...fields}] : [];
+      });
     }
 
     function collectPhotoReviewDraft(review) {
@@ -43709,6 +43781,8 @@ def ui_preview_html(
         .map((input) => [input.dataset.photoField, input.type === "number" && input.value ? input.valueAsNumber : input.value.trim()]));
       const discs = collectDiscRows(host.querySelectorAll("[data-disc-row]"));
       if (discs.length) values[review.supplement?.storedDiscs?.length ? "discAdditions" : "discs"] = discs;
+      const discSpecs = collectPhotoDiscSpecs(host);
+      if (discSpecs.length) values.discSpecs = discSpecs;
       host.querySelectorAll("[data-photo-technical]:checked").forEach((input) => {
         const key = input.dataset.photoTechnical;
         if (!discs.length || !PHOTO_REVIEW_DERIVED.has(key)) values[key] = review.draft[key];
