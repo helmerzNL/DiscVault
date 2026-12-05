@@ -1103,6 +1103,24 @@ class PhotoRecognitionRoutesTests(unittest.TestCase):
         self.admin.side_effect = photo.NextApiError("Admin required", 403)
         self.assertEqual(self.client.get(ADMIN).status_code, 403)
 
+    def test_native_mobile_token_may_recognize_but_other_tokens_may_not(self):
+        self.save_config()
+        native = {"id": "user", "apiToken": {"id": "t", "permissionKeys": ["collection.add"], "clientKind": "ios"}}
+        handmade = {"id": "user", "apiToken": {"id": "t", "permissionKeys": ["collection.add"], "clientKind": None}}
+        self.denied_tokens.side_effect = lambda conn, actor, **kw: (
+            None if not actor.get("apiToken") else (_ for _ in ()).throw(photo.NextApiError("No tokens", 403))
+        )
+
+        self.user.return_value = native
+        self.assertEqual(self.client.get(RECOGNITION).json, {"provider": "openai"})
+        with patch.object(photo, "_recognize", return_value={"match": None}):
+            self.assertEqual(self.send_photo().status_code, 200)
+        self.denied_tokens.assert_not_called()
+
+        self.user.return_value = handmade
+        self.assertEqual(self.client.get(RECOGNITION).status_code, 403)
+        self.assertEqual(self.send_photo().status_code, 403)
+
     def test_provider_change_cannot_reuse_another_providers_key(self):
         config = self.save_config()
         config["profiles"][0]["provider"] = "gemini"

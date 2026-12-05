@@ -1329,9 +1329,8 @@ def next_auth_current_api_token_user(conn, token: str) -> dict[str, Any] | None:
         # a client-supplied one would be a claim rather than evidence.
         observed = _observed_request_ip()
         stored_keys = [str(item) for item in (row["api_token_permission_keys"] or [])]
-        reconciled = _reconciled_native_token_permissions(
-            row.pop("api_token_client_kind"), stored_keys
-        )
+        client_kind = row.pop("api_token_client_kind")
+        reconciled = _reconciled_native_token_permissions(client_kind, stored_keys)
         cur.execute(
             """
             UPDATE api_access_tokens
@@ -1355,6 +1354,10 @@ def next_auth_current_api_token_user(conn, token: str) -> dict[str, Any] | None:
         "name": row.pop("api_token_name"),
         "scopes": row.pop("api_token_scopes") or [],
         "permissionKeys": row.pop("api_token_permission_keys") or [],
+        # Which client minted the token. Only `issue_mobile_api_token` writes a
+        # native kind, so a route can tell "this app, on this device" from a
+        # token somebody created by hand.
+        "clientKind": str(client_kind or "") or None,
     }
     return row
 
