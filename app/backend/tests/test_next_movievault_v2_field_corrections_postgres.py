@@ -477,15 +477,13 @@ class FieldCorrectionResolutionPostgresTests(unittest.TestCase):
         self.assertIn("title", corrections.BOX_SET_FIELD_SOURCES)
         self.assertNotIn("title", corrections.BOX_SET_FIELDS_WITHHELD)
 
-    def test_a_country_that_is_not_a_code_is_withheld_rather_than_rejected_upstream(self):
+    def test_a_country_name_that_matches_the_catalogue_is_not_withheld(self):
         movie = self._movie(barcode=BARCODE, country="Netherlands")
         self._lookup(corrections.barcode_lookup_hash(BARCODE), "release", self.release_id)
 
         preview = corrections.correction_preview(self.conn, entity="movie", record=movie, metadata={})
 
-        self.assertEqual(
-            preview["withheld"]["countryCode"], "local_value_is_not_a_country_code"
-        )
+        self.assertNotIn("countryCode", preview["withheld"])
         self.assertNotIn("countryCode", {item["field"] for item in preview["changes"]})
 
     def test_a_lower_case_country_code_is_normalised_rather_than_withheld(self):
@@ -518,11 +516,8 @@ class FieldCorrectionResolutionPostgresTests(unittest.TestCase):
         self.assertNotIn("countryCode", preview["withheld"])
         self.assertNotIn("countryCode", {item["field"] for item in preview["changes"]})
 
-    def test_a_country_that_needs_a_lookup_table_stays_withheld(self):
-        """The line is case-folding, not derivation. "NLD" and "nl-NL" name the
-        Netherlands to a reader and to nothing else here; mapping them needs a
-        table, which is a data decision with a silent wrong-answer mode."""
-        for value in ("NLD", "nl-NL", "Nederland"):
+    def test_a_language_or_market_region_stays_withheld(self):
+        for value in ("Europe", "nl-NL", "Netherlands / Italy"):
             with self.subTest(country=value):
                 # Resolved through the stored identifier rather than a barcode:
                 # `movies.barcode` is UNIQUE, so several movies in one test

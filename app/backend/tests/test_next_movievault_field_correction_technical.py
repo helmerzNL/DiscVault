@@ -28,6 +28,63 @@ if repo_root not in sys.path:
 from app.backend import next_movievault_v2_field_corrections as corrections
 
 
+class CountryCodeTests(unittest.TestCase):
+    def test_exact_country_names_and_codes_become_uppercase_country_codes(self):
+        for raw, expected in (
+            ("Italy", "IT"), ("Italië", "IT"), ("  italy  ", "IT"),
+            ("Netherlands", "NL"), ("Nederland", "NL"), ("NLD", "NL"),
+            ("nl", "NL"), ("Germany", "DE"), ("Duitsland", "DE"),
+            ("United States", "US"), ("USA", "US"), ("UK", "GB"),
+            ("South Korea", "KR"),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(corrections._normalise_country(raw), expected)
+
+    def test_ambiguous_regions_and_language_values_remain_withheld(self):
+        for raw in ("Europe", "Nordic", "nl-NL", "Netherlands / Italy", "Dutch", "unknown"):
+            with self.subTest(raw=raw):
+                value = corrections._normalise_country(raw)
+                self.assertEqual(value, raw)
+                self.assertEqual(
+                    corrections._withheld_reason("countryCode", "movie", value),
+                    "local_value_is_not_a_country_code",
+                )
+        self.assertIsNone(corrections._normalise_country(None))
+        self.assertIsNone(corrections._normalise_country(" "))
+
+    def test_country_names_produced_by_imports_are_contributable_but_regions_are_not(self):
+        from app.backend.next_metadata import _IMPORT_COUNTRY_MAP
+
+        regions = {"Europe", "Nordic", "Scandinavia"}
+        for name in set(_IMPORT_COUNTRY_MAP.values()):
+            with self.subTest(name=name):
+                value = corrections._normalise_country(name)
+                if name in regions:
+                    self.assertEqual(value, name)
+                else:
+                    self.assertIsNone(corrections._withheld_reason("countryCode", "movie", value))
+
+    def test_names_are_normalised_before_eligibility_and_diff_without_changing_local_data(self):
+        record = {"country": "Italië", "language": "en"}
+        local = corrections._local_release_values(record, {})
+        allowed, withheld = corrections.eligible_fields(
+            entity="movie", local=local, locked=set(),
+        )
+        self.assertNotIn("countryCode", withheld)
+        changes = corrections.build_changes(
+            allowed=allowed, local=local,
+            mirror={"countryCode": "NL", "languageCode": "en"},
+            fields=["countryCode"],
+        )
+        self.assertEqual(changes, [{"field": "countryCode", "expected": "NL", "proposed": "IT"}])
+        self.assertEqual(record, {"country": "Italië", "language": "en"})
+        local["countryCode"] = corrections._normalise_country("Nederland")
+        self.assertEqual(corrections.build_changes(
+            allowed=allowed, local=local, mirror={"countryCode": "NL"},
+            fields=["countryCode"],
+        ), [])
+
+
 class VocabularyListTests(unittest.TestCase):
     def test_a_set_is_sorted_so_two_orderings_are_one_answer(self):
         """Upstream sorts these too. If either side did not, a whole-list
