@@ -38601,7 +38601,7 @@ def ui_preview_html(
         if (generation !== photoAiImport.generation) return;
         photoAiImport.file = null;
         photoAiImport.match = match;
-        const barcode = decoded ? decoded.value : evidence?.barcode;
+        const barcode = decoded ? decoded.value : reviewedPhotoBarcode(evidence?.barcode);
         if (barcode || evidence?.boxSet || evidence?.edition || evidence?.discs?.length) {
           photoAiImport.evidence = {...evidence, barcode, barcodeDecoded: Boolean(decoded?.value)};
         }
@@ -43175,6 +43175,10 @@ def ui_preview_html(
     const PHOTO_REVIEW_DERIVED = new Set(["discRegions", "videoResolution", "videoCodecs", "hdrFormats", "aspectRatios"]);
     let activePhotoReview = null;
 
+    function reviewedPhotoBarcode(value) {
+      return typeof value === "string" && /^[0-9]{12,13}$/.test(value) && validateImportBarcode(value) ? value : "";
+    }
+
     function photoReviewSuggestions(draft, evidence) {
       const {barcode, edition, discs = [], film} = evidence;
       const trustedBarcode = evidence.barcodeDecoded && barcode;
@@ -43298,7 +43302,9 @@ def ui_preview_html(
         ? movies[0] : null;
       const metadataPreview = {proposal: {movieUpdates: {title: base.title, year: base.year}}};
       const options = [];
-      const manual = {...base, metadataPreview};
+      const {title, year} = evidence.film;
+      const manual = {barcode: base.barcode, title, year: year || "", importMode: "movie",
+        metadataPreview: {proposal: {movieUpdates: {title, year}}}};
       const failure = !payload ? importCenter.lookupPreviewMessage || tNext("photoAi.failed", "Photo recognition settings or service are unavailable.")
         : fallback?.retryable ? releaseFallbackOutcomeMessage().text : "";
       if (releases.length || movies.length || failure) {
@@ -43477,12 +43483,26 @@ def ui_preview_html(
       const editableDiscs = supplement ? (allowDiscs ? draft.discs || [] : canAdd ? additions : []) : draft.discs || [];
       const hasDiscEditor = !supplement || allowDiscs || canAdd;
       const aiLabel = tNext("photoAi.suggestions", "AI suggestions from the photo");
+      const suggestedBarcode = reviewedPhotoBarcode(review.evidence.barcode);
+      const samePhotoBarcode = (value) => Boolean(value && suggestedBarcode
+        && normalizeImportBarcode(value).padStart(13, "0") === suggestedBarcode.padStart(13, "0"));
+      const currentBarcode = stored?.barcode || review.catalogue.barcode || draft.barcode;
+      const barcodeConflict = suggestedBarcode && currentBarcode && !samePhotoBarcode(currentBarcode);
+      const canApplyBarcode = suggestedBarcode && !review.evidence.barcodeDecoded && !currentBarcode
+        && (!available || available.includes("barcode"))
+        && !(mode === "alternate" && review.editions.some((item) => samePhotoBarcode(item.barcode)));
+      const barcodeNote = canApplyBarcode || barcodeConflict ? `<div class="button-row compact">
+        <span id="photoAiReviewBarcodeNote">${escapeHtml(review.evidence.barcodeDecoded ? tNext("common.barcode", "Barcode")
+          : tNext("photoAi.checkBarcode", "Suggested barcode — check the digits"))}: <bdi>${escapeHtml(suggestedBarcode)}</bdi></span>
+        ${canApplyBarcode ? `<button type="button" class="secondary-button" id="photoAiApplyBarcode"
+          aria-describedby="photoAiReviewBarcodeNote">${escapeHtml(tNext("common.apply", "Apply"))}</button>`
+          : `<small>${escapeHtml(tNext("movieDetail.releaseCandidatesKeep", "Keep current details"))}</small>`}</div>` : "";
       const field = ([key, i18n, fallback, limit]) => {
-        const fromPhoto = draft[key] && !review.catalogue[key] && ["barcode", "edition", "format"].includes(key);
+        const fromPhoto = draft[key] && !review.catalogue[key] && ["edition", "format"].includes(key);
         const label = escapeHtml(tNext(i18n, fallback));
         const source = fromPhoto ? ` <small>${escapeHtml(tNext("photoAi.suggestions", "AI suggestions from the photo"))}</small>` : "";
         if (available && !available.includes(key)) {
-          return stored[key] ? `<div><span>${label}</span><p>${escapeHtml(stored[key])}</p></div>` : "";
+          return stored[key] ? `<div><span>${label}</span><p>${escapeHtml(stored[key])}</p>${key === "barcode" ? barcodeNote : ""}</div>` : "";
         }
         const value = escapeHtml(draft[key] ?? "");
         const attribute = `data-photo-field="${key}"`;
@@ -43490,7 +43510,8 @@ def ui_preview_html(
           : key === "format" ? `<select ${attribute}>${movieFormatOptionsHtml(draft[key])}</select>`
           : `<input ${attribute} value="${value}" ${key === "title" ? "required" : ""}
               ${key === "releaseDate" ? 'type="date"' : limit ? `maxlength="${limit}"` : 'type="number" min="1"'}>`;
-        return `<label><span>${label}${source}</span>${input}</label>`;
+        const control = `<label><span>${label}${source}</span>${input}</label>`;
+        return key === "barcode" && barcodeNote ? `<div>${control}${barcodeNote}</div>` : control;
       };
       const group = (title, fields) => `<div class="photo-review-card app-admin-role-wizard-panel">
         <h4>${escapeHtml(title)}</h4><div class="movie-edit-grid">${fields.map(field).join("")}</div></div>`;
@@ -43604,6 +43625,18 @@ def ui_preview_html(
       }
       wireDiscRows(host.firstElementChild, syncPhotoDiscs);
       syncPhotoDiscs();
+      if (canApplyBarcode) {
+        const input = host.querySelector('[data-photo-field="barcode"]');
+        const apply = photoAiNode("ApplyBarcode");
+        apply.disabled = Boolean(input.value.trim());
+        input.addEventListener("input", () => { apply.disabled = Boolean(input.value.trim()); });
+        apply.addEventListener("click", () => {
+          if (review.busy || input.value.trim()) return;
+          input.value = suggestedBarcode;
+          apply.disabled = true;
+          input.focus();
+        });
+      }
       host.querySelectorAll("[data-photo-step]").forEach((button) => button.addEventListener("click", () => {
         if (!review.busy && validPhotoReviewFields(review)) setPhotoReviewStep(review, Number(button.dataset.photoStep));
       }));
