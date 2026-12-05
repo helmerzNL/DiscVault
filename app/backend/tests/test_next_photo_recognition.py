@@ -254,10 +254,19 @@ class PhotoRecognitionUiTests(unittest.TestCase):
         source = (Path(__file__).parent.parent / "next_views_ui.py").read_text(encoding="utf-8")
         start = source.index("const PHOTO_REVIEW_TITLE_FIELDS")
         script = source[start:source.index("async function addLookupMovie", start)]
+        for first, last in (
+            ("const MOVIE_FORMAT_OPTIONS", "const MOVIE_FORMAT_DISC_TYPES"),
+            ("function normalizedMovieFormatValue", "function renderMovieEditFormatOptions"),
+            ("function movieFormatOptionsHtml", "function renderImportFormatOptions"),
+        ):
+            offset = source.index(first)
+            script += "\n" + source[offset:source.index(last, offset)]
         harness = r"""
 const assert = require("node:assert/strict");
 const nodes = new Map(), requests = [], opened = [], noop = () => {};
 const tNext = (_, value) => value, escapeHtml = String, physicalFormatLabel = String;
+const collectorsModeEnabled = () => false;
+const movieFormatIsFourKBlurayCombo = (value) => value === "4K UHD + Blu-ray";
 const photoFilmLabel = ({title}) => title, photoEvidenceHtml = () => "";
 const collectDiscRows = (rows) => rows;
 function discRegionLabel(value) { return value; }
@@ -297,6 +306,19 @@ const evidence = {film: {title: "Arrival", year: 2016}, barcode: catalogue.barco
 const matches = [{...catalogue, id: "stored", barcodeMatch: true, canSupplement: true}];
 async function run() {
   const suggestions = photoReviewSuggestions(catalogue, evidence);
+  const pair = (first, second, secondFormat = "blu-ray") => ({discs: [
+    {number: 1, format: "uhd", kind: first, contents: []},
+    {number: 2, format: secondFormat, kind: second, contents: []}
+  ]});
+  for (const [uhdRole, blurayRole] of [[null, null], ["main", "bonus"], [null, "bonus"]]) {
+    const value = photoReviewSuggestions(catalogue, pair(uhdRole, blurayRole)).format;
+    assert.equal(value, "4K UHD + Blu-ray");
+    assert.match(movieFormatOptionsHtml(value), /<option value="4K UHD \+ Blu-ray" selected>/);
+  }
+  assert.equal(photoReviewSuggestions({...catalogue, format: "4K UHD"}, pair(null, "bonus")).format, "4K UHD");
+  assert.equal(photoReviewSuggestions(catalogue, pair("main", "bonus", "dvd")).format, "4K UHD");
+  assert.equal(photoReviewSuggestions(catalogue, pair("multiple-films", "bonus")).format, "");
+  assert.equal(photoReviewSuggestions(catalogue, {...pair("main", "bonus"), boxSet: {}}).format, "4K UHD");
   assert.deepEqual(suggestions.subtitles, [dutch]);
   assert.deepEqual(suggestions.discs.map(disc => disc.subtitles), [[sdh], [sdh], []]);
   assert.equal(suggestions.discs[0].videoResolution, undefined);

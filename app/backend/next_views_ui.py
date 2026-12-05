@@ -43241,8 +43241,13 @@ def ui_preview_html(
         && (!photoDiscSlotsOverlap(disc, other) || (disc.label && other.label && disc.label !== other.label))
       )));
       const features = new Set(discs.filter((disc) => disc.kind === "main" && disc.format).map((disc) => disc.format));
-      const format = features.size === 1 ? {uhd: "4K UHD", "blu-ray": "Blu-ray", dvd: "DVD"}[[...features][0]]
-        : features.size === 2 && features.has("uhd") && features.has("blu-ray") ? "4K UHD + Blu-ray" : "";
+      const physicalCombo = !evidence.boxSet && discs.length === 2 && identifiedDiscs.length === 2
+        && identifiedDiscs.some((disc) => disc.discType === "uhd_bluray" && disc.discRole !== "bonus")
+        && identifiedDiscs.some((disc) => disc.discType === "bluray")
+        && discs.every((disc) => disc.kind !== "multiple-films");
+      const featureCombo = features.size === 2 && features.has("uhd") && features.has("blu-ray");
+      const format = physicalCombo || featureCombo ? "4K UHD + Blu-ray"
+        : features.size === 1 ? {uhd: "4K UHD", "blu-ray": "Blu-ray", dvd: "DVD"}[[...features][0]] : "";
       const catalogue = draft.discs || [];
       const matchingDiscs = catalogue.length ? [...catalogue.map((disc) => {
         const missing = missingPhotoDiscFields(disc, uniquePhotoDiscMatch(disc, catalogue, identifiedDiscs));
