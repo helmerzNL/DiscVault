@@ -116,6 +116,51 @@ class ProviderTests(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 photo._parse_result("openai", vision_reply(text))
 
+    def test_completion_limit_is_distinguished_from_invalid_json(self):
+        partial = '{"title":"Arrival","year":2016,"discs":['
+        chat_reply = {"choices": [{"finish_reason": "length", "message": {"content": partial}}]}
+        cases = {
+            "openrouter": chat_reply,
+            "openai": chat_reply,
+            "anthropic": {"stop_reason": "max_tokens", "content": [{"type": "text", "text": partial}]},
+            "gemini": {"candidates": [{"finishReason": "MAX_TOKENS"}]},
+        }
+        for provider, payload in cases.items():
+            with self.subTest(provider=provider), patch.object(photo.requests, "post") as send:
+                reply = send.return_value.__enter__.return_value
+                reply.status_code = 200
+                reply.iter_content.return_value = [json.dumps(payload).encode()]
+                with self.assertRaises(photo.ProviderFailure) as raised:
+                    photo._recognize({"provider": provider, "model": "model"}, "test-key", "prompt", "base64")
+                self.assertEqual(raised.exception.reason, "response_truncated")
+                self.assertEqual(raised.exception.code, "photo_ai_answer")
+
+    def test_anthropic_can_return_a_detailed_disc_breakdown(self):
+        disc_specs = {
+            "format": "uhd", "kind": "main",
+            "specs": {"videoResolution": "2160p", "videoCodecs": ["hevc"], "hdr": ["hdr10", "dolby_vision"]},
+            "audioTracks": [{"languageCode": code, "codec": "dolby_truehd", "channels": "7.1",
+                             "immersiveFormat": "dolby_atmos"} for code in ("en", "nl", "de", "fr", "it", "es")],
+            "subtitles": [{"languageCode": code, "subtitleType": "full"} for code in ("en", "nl", "de", "fr", "it", "es")],
+        }
+        text = json.dumps({"title": "Arrival", "year": 2016, "discs": [
+            {"number": index, **disc_specs} for index in range(1, 13)
+        ]}, separators=(",", ":"))
+
+        def provider(_, **kwargs):
+            # Simulate the provider truncating a response with too small a budget.
+            complete = kwargs["json"]["max_tokens"] >= 4096
+            payload = {"stop_reason": "end_turn" if complete else "max_tokens",
+                       "content": [{"type": "text", "text": text if complete else text[:1024]}]}
+            reply = Mock(status_code=200)
+            reply.iter_content.return_value = [json.dumps(payload).encode()]
+            return nullcontext(reply)
+
+        with patch.object(photo.requests, "post", side_effect=provider):
+            result = photo._recognize({"provider": "anthropic", "model": "model"}, "test-key", "prompt", "base64")
+        self.assertEqual([disc["number"] for disc in result["evidence"]["discs"]], list(range(1, 13)))
+        self.assertEqual(result["evidence"]["discs"][-1]["subtitles"], disc_specs["subtitles"])
+
     def parse_evidence(self, **fields):
         return photo._parse_result("openai", vision_reply(json.dumps({"title": None, "year": None, **fields})))
 
@@ -1070,6 +1115,8 @@ class PhotoRecognitionRoutesTests(unittest.TestCase):
             (401, b'{"error":"untrusted-provider-message"}', None, "authentication"),
             (429, b'{"error":"untrusted-provider-message"}', None, "rate_limit"),
             (200, b'{"choices":[{"message":{"content":"untrusted-provider-message"}}]}', None, "invalid_response"),
+            (200, b'{"choices":[{"finish_reason":"length","message":{"content":"untrusted-provider-message"}}]}',
+             None, "response_truncated"),
             (None, b"", photo.requests.Timeout("private exception message"), "timeout"),
         ):
             with self.subTest(reason=reason):
