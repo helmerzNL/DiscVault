@@ -17709,9 +17709,24 @@ def actor_can_view_media_asset(conn, actor: dict[str, Any] | None, media_id: UUI
     )
 
 
+MOVIEVAULT_V2_POSTER_STORAGE_PREFIX = "media/movievault_posters/"
+
+
 def is_movievault_v2_poster_media_asset(asset: dict[str, Any]) -> bool:
     provider_id = str(asset.get("provider_id") or "")
-    return asset.get("kind") == "poster" and provider_id.startswith("movievault_v2:")
+    if asset.get("kind") == "poster" and provider_id.startswith("movievault_v2:"):
+        return True
+    # Several library queries join the poster asset without selecting
+    # `provider_id`, which leaves it empty here. The poster cache stores its
+    # bytes under one fixed directory, so the storage key identifies the same
+    # assets without every caller having to select the extra column. Without
+    # this a cached MovieVault cover was routed to the generic media route,
+    # which refuses it, and the tile rendered a broken image.
+    return (
+        asset.get("kind") == "poster"
+        and not provider_id
+        and str(asset.get("storage_key") or "").startswith(MOVIEVAULT_V2_POSTER_STORAGE_PREFIX)
+    )
 
 
 def movievault_v2_poster_media_asset_entity(conn, media_id: UUID) -> dict[str, Any] | None:
