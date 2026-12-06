@@ -291,6 +291,8 @@ class MovieVaultPosterPostgresTests(unittest.TestCase):
             out = self.apply(movie, url, provider)
             self.assertEqual(self.primary(movie), (picked, "movievault_v2"), provider)
             self.assertTrue(out.get("lockedPrimary"), provider)
+            self.assertIsNotNone(out["option"], provider)
+        self.assertEqual(self.links(movie), 3)
 
     def test_a_user_selected_provider_poster_is_not_replaced_by_a_movievault_cover(self):
         movie = self.movie()
@@ -302,8 +304,14 @@ class MovieVaultPosterPostgresTests(unittest.TestCase):
                 (self.tmdb_url("mine"),),
             )
         self.conn.commit()
-        self.apply(movie, art.local_poster_url(cover), "movievault_v2")
+        picked = self.primary(movie)
+        out = self.apply(movie, art.local_poster_url(cover), "movievault_v2")
+        self.assertEqual(self.primary(movie), picked)
         self.assertEqual(self.primary(movie)[1], "tmdb")
+        self.assertEqual(out["option"]["mediaId"], str(cover))
+        self.assertEqual(self.links(movie), 2)
+        self.apply(movie, art.local_poster_url(cover), "movievault_v2")
+        self.assertEqual(self.links(movie), 2, "refreshing again must not duplicate the alternative")
 
     def test_a_cover_the_user_hid_is_not_put_back(self):
         movie = self.movie()

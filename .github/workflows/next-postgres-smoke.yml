@@ -688,6 +688,12 @@ jobs:
       - name: Test MovieVault v2 PostgreSQL synchronization
         run: python -m unittest tests.test_next_movievault_v2_postgres
 
+      - name: Test MovieVault poster precedence and manual-primary alternatives
+        run: >-
+          python -m unittest
+          tests.test_next_movievault_poster_precedence
+          tests.test_next_movievault_poster_postgres
+
       # Below the migrations, unlike the pure-function conversions near the top:
       # these read through the real readers, so they need the tables to exist.
       # Placed above them first, where every case died on a missing relation --
