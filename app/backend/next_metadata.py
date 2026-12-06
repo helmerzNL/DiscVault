@@ -2358,6 +2358,22 @@ def normalize_box_set_proposal_contract(proposal: Any, *, plugin_id: str, source
     return {key: item for key, item in normalized.items() if value_present(item)}
 
 
+MOVIEVAULT_V2_LOCAL_POSTER_RE = re.compile(
+    r"^/api/next/movievault-v2/posters/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+)
+
+
+def local_movievault_poster_media_id(value: Any) -> str | None:
+    """The media-asset id behind a DiscVault-served MovieVault poster URL.
+
+    Once MovieVault's poster is cached, the plugin hands the refresh that local
+    route instead of the remote asset URL. It is not http(s), so it used to be
+    dropped as "not an image", the refresh produced no poster update, and the
+    library kept showing the previous cover."""
+    match = MOVIEVAULT_V2_LOCAL_POSTER_RE.match(clean_text(value) or "")
+    return match.group(1).lower() if match else None
+
+
 def image_url_options(*values: Any) -> list[str]:
     options: list[str] = []
     seen: set[str] = set()
@@ -2377,7 +2393,7 @@ def image_url_options(*values: Any) -> list[str]:
                     add(value.get(key))
             return
         text = clean_text(value) or ""
-        if not text.startswith(("http://", "https://")):
+        if not (text.startswith(("http://", "https://")) or local_movievault_poster_media_id(text)):
             return
         key = text.casefold()
         if key in seen:
@@ -5598,6 +5614,20 @@ def ensure_remote_media_asset(conn, *, kind: str, source_url: str, provider_id: 
     if kind not in {"poster", "backdrop", "profile"}:
         return None
     source_url = clean_text(source_url) or ""
+    local_poster_id = local_movievault_poster_media_id(source_url) if kind == "poster" else None
+    if local_poster_id:
+        # Already a verified, locally cached asset: link it as it is. Creating a
+        # `remote/` row for this path would point the library at a URL no
+        # browser can fetch from MovieVault.
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id FROM media_assets WHERE id=%s AND kind='poster' AND provider_id LIKE 'movievault_v2:%%'",
+                (local_poster_id,),
+            )
+            row = cur.fetchone()
+        if not row:
+            return None
+        return row["id"] if isinstance(row, dict) else row[0]
     if not source_url.startswith(("http://", "https://")):
         return None
     variant = "original"

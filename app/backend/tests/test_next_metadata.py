@@ -21,6 +21,8 @@ sys.modules.setdefault(
 )
 
 from app.backend.next_metadata import canonicalize_plugin_result
+from app.backend.next_metadata import image_url_options
+from app.backend.next_metadata import local_movievault_poster_media_id
 from app.backend.next_metadata import normalize_year_value
 from app.backend.next_metadata import count_update_fields
 from app.backend.next_metadata import flat_credit_entries
@@ -3119,6 +3121,29 @@ class NextMetadataYearCoercionTests(unittest.TestCase):
             },
         )
         self.assertEqual(normalized["movieUpdates"]["year"], "1979")
+
+
+class LocalMovieVaultPosterRefreshTests(unittest.TestCase):
+    """A cached MovieVault cover reaches the refresh as a DiscVault route."""
+
+    ASSET_ID = "3f1d2c7e-5a4b-4c3d-9e8f-1a2b3c4d5e6f"
+
+    def test_local_poster_route_is_recognised(self):
+        url = f"/api/next/movievault-v2/posters/{self.ASSET_ID.upper()}"
+        self.assertEqual(local_movievault_poster_media_id(url), self.ASSET_ID)
+        self.assertIsNone(local_movievault_poster_media_id("/api/next/media/assets/" + self.ASSET_ID))
+        self.assertIsNone(local_movievault_poster_media_id("/api/next/movievault-v2/posters/not-a-uuid"))
+
+    def test_image_options_keep_the_local_route(self):
+        url = f"/api/next/movievault-v2/posters/{self.ASSET_ID}"
+        self.assertEqual(image_url_options(url, "/somewhere/else.jpg"), [url])
+
+    def test_refresh_proposes_a_poster_update_for_a_cached_cover(self):
+        url = f"/api/next/movievault-v2/posters/{self.ASSET_ID}"
+        result = canonicalize_plugin_result(
+            "movievault_v2", "lookup", {"title": "X", "movie": {"title": "X", "posterUrl": url}, "posterUrl": url}
+        )
+        self.assertEqual(result["mediaUpdates"]["poster"]["sourceUrl"], url)
 
 
 if __name__ == "__main__":
