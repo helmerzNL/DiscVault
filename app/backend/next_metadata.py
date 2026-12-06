@@ -6092,7 +6092,9 @@ def link_media_option(
     if entity_type not in ENTITY_ARTWORK_TABLES:
         raise ValueError(f"unknown artwork entity type: {entity_type}")
     movie_id = entity_id
-    media_id = ensure_remote_media_asset(conn, kind=kind, source_url=source_url, provider_id=provider_id)
+    media_id = local_media_asset_for_poster_url(conn, source_url, kind)
+    if media_id is None:
+        media_id = ensure_remote_media_asset(conn, kind=kind, source_url=source_url, provider_id=provider_id)
     if not media_id or not table_exists(conn, "entity_media"):
         return None
     with conn.cursor() as cur:

@@ -71,6 +71,78 @@ class LocalPosterAddressTests(unittest.TestCase):
         self.assertEqual(artwork.local_poster_url(MEDIA_ID), LOCAL)
 
 
+class LocalPosterOptionTests(unittest.TestCase):
+    def test_a_local_cover_is_offered_without_replacing_the_manual_primary(self) -> None:
+        conn = mock.MagicMock()
+        cursor = conn.cursor.return_value.__enter__.return_value
+        picked = uuid.uuid4()
+        movie = uuid.uuid4()
+        cursor.fetchone.side_effect = [
+            {"id": uuid.UUID(MEDIA_ID)},
+            {
+                "id": picked,
+                "source_url": TMDB_POSTER,
+                "storage_key": "remote/poster/picked",
+                "metadata": {"userSelectedPrimary": True},
+                "provider_id": "tmdb",
+            },
+            None,
+            {"id": uuid.UUID(MEDIA_ID)},
+            None,
+        ]
+        with mock.patch.object(metadata, "table_exists", return_value=True):
+            out = metadata.apply_primary_media_update(
+                conn, movie_id=movie, kind="poster", source_url=LOCAL, provider_id="movievault_v2"
+            )
+
+        self.assertTrue(out["lockedPrimary"])
+        self.assertEqual(out["option"]["mediaId"], MEDIA_ID)
+        self.assertEqual(out["option"]["sourceUrl"], LOCAL)
+        writes = [
+            call for call in cursor.execute.call_args_list
+            if call.args[0].lstrip().startswith(("INSERT", "UPDATE"))
+        ]
+        self.assertEqual(len(writes), 1, "only the non-primary alternative may be written")
+        self.assertIn("INSERT INTO entity_media", writes[0].args[0])
+        self.assertIn("false", writes[0].args[0])
+        self.assertEqual(writes[0].args[1], ("movie", movie, uuid.UUID(MEDIA_ID), "poster", 30))
+
+    def test_a_local_cover_already_primary_hidden_or_deleted_is_not_reoffered(self) -> None:
+        for state in (
+            {"is_primary": True, "deleted_at": None, "hidden_at": None},
+            {"is_primary": False, "deleted_at": None, "hidden_at": "hidden"},
+            {"is_primary": False, "deleted_at": "deleted", "hidden_at": None},
+        ):
+            with self.subTest(state=state):
+                conn = mock.MagicMock()
+                cursor = conn.cursor.return_value.__enter__.return_value
+                cursor.fetchone.side_effect = [{"id": uuid.UUID(MEDIA_ID)}, state]
+                with mock.patch.object(metadata, "table_exists", return_value=True):
+                    out = metadata.link_media_option(
+                        conn, movie_id=uuid.uuid4(), kind="poster", source_url=LOCAL,
+                        provider_id="movievault_v2", sort_order=30,
+                    )
+                self.assertIsNone(out)
+                self.assertEqual(cursor.fetchone.call_count, 2)
+                self.assertFalse(any(
+                    call.args[0].lstrip().startswith(("INSERT", "UPDATE"))
+                    for call in cursor.execute.call_args_list
+                ))
+
+    def test_a_missing_local_asset_links_nothing(self) -> None:
+        conn = mock.MagicMock()
+        cursor = conn.cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = None
+        with mock.patch.object(metadata, "table_exists", return_value=True):
+            out = metadata.link_media_option(
+                conn, movie_id=uuid.uuid4(), kind="poster", source_url=LOCAL,
+                provider_id="movievault_v2", sort_order=30,
+            )
+        self.assertIsNone(out)
+        self.assertEqual(cursor.execute.call_count, 1)
+        self.assertIn("SELECT id FROM media_assets", cursor.execute.call_args.args[0])
+
+
 def merged(movievault: dict[str, Any] | None, tmdb: dict[str, Any] | None) -> dict[str, Any]:
     """The merge of one MovieVault and one TMDB answer, in the pipeline's order and with its policy."""
     results = []
