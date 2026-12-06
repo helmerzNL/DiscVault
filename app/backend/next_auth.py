@@ -233,6 +233,7 @@ MOBILE_AUTH_TOKEN_PERMISSIONS = (
     "api.read",
     "metadata.search",
     "metadata.refresh_one",
+    "metadata.refresh_bulk",
     "collection.view",
     "collection.add",
     "collection.add_own",

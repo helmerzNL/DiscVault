@@ -13,10 +13,13 @@ Three properties, and the third is the one that is easy to ship without:
    a hidden button.
 """
 
+import json
 import pathlib
 import re
 import sys
 import unittest
+from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
 
 BACKEND = pathlib.Path(__file__).resolve().parents[1]
@@ -25,6 +28,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 try:
+    from app.backend import next_app, next_auth, next_preferences
     from app.backend.next_app import (
         actor_effective_has_any_permission,
         actor_effective_has_permission,
@@ -156,6 +160,84 @@ class NativeTokenReconciliationTests(unittest.TestCase):
         # [] currently means full role authority. Writing the native tuple over
         # it would take authority away, which is a revocation, not a repair.
         self.assertIsNone(_reconciled_native_token_permissions("ios", []))
+
+
+@unittest.skipIf(actor_effective_has_permission is None, "backend dependencies are required")
+class NativeBulkMetadataAuthorizationTests(unittest.TestCase):
+    def test_queue_and_reporting_require_bulk_permission_in_both_role_and_token(self):
+        bulk_key = "metadata.refresh_bulk"
+        stored_keys = ["api.read", "metadata.refresh_one"]
+        movie_ids = [uuid4(), uuid4()]
+        for name, client_kind, role_has_bulk, expected_status in (
+            ("existing native token", "ios", True, 201),
+            ("native token without role permission", "ios", False, 403),
+            ("manually scoped token", None, True, 403),
+        ):
+            with self.subTest(name=name):
+                role_keys = set(stored_keys)
+                if role_has_bulk:
+                    role_keys.add(bulk_key)
+                conn = MagicMock()
+                conn.__enter__.return_value = conn
+                cur = conn.cursor.return_value.__enter__.return_value
+                cur.fetchone.return_value = {
+                    "id": uuid4(),
+                    "username": "test-user",
+                    "api_token_id": uuid4(),
+                    "api_token_name": "Test token",
+                    "api_token_scopes": ["api", "metadata"],
+                    "api_token_permission_keys": stored_keys,
+                    "api_token_client_kind": client_kind,
+                }
+                cur.fetchall.return_value = [{"id": movie_id} for movie_id in movie_ids]
+                with (
+                    patch.object(next_app, "connect", return_value=conn),
+                    patch.object(next_auth, "_auth_table_exists", return_value=True),
+                    patch.object(next_auth, "next_api_token_hash", return_value="fixture-hash"),
+                    patch.object(next_app, "next_auth_effective_enabled", return_value=True),
+                    patch.object(next_app, "next_user_primary_role", return_value="media_editor"),
+                    patch.object(next_app, "next_user_permission_keys", return_value=role_keys),
+                    patch.object(next_app, "table_exists", return_value=True),
+                    patch.object(next_app, "visible_movie_where_sql", return_value=("TRUE", [])),
+                    patch.object(next_app, "audit_permission_denied"),
+                    patch.object(next_app, "audit_event"),
+                    patch.object(next_app, "notify_unconfigured_metadata_plugins"),
+                    patch.object(next_app, "create_background_job", return_value={}) as create_job,
+                    next_app.app.test_client() as client,
+                ):
+                    result = client.post(
+                        "/api/next/metadata/jobs",
+                        headers={"Authorization": f"Bearer {next_auth.API_TOKEN_PREFIX}fixture"},
+                        json={
+                            "movieIds": [str(movie_id) for movie_id in movie_ids],
+                            "dryRun": False,
+                            "confirm": "metadata-bulk-refresh",
+                        },
+                    )
+                    actor = next_app.require_next_authenticated_user(conn)
+                    effective_keys = next_app.actor_effective_permission_keys(conn, actor)
+                    capabilities = next_preferences.mobile_feature_capabilities(conn, actor)
+
+                self.assertEqual(result.status_code, expected_status, result.get_json())
+                allowed = expected_status == 201
+                self.assertEqual(bulk_key in effective_keys, allowed)
+                self.assertEqual(capabilities["metadata"]["refreshBulk"], allowed)
+                (token_update,) = (
+                    params[2]
+                    for query, params in (call.args for call in cur.execute.call_args_list)
+                    if "UPDATE api_access_tokens" in query
+                )
+                if client_kind:
+                    self.assertIn(bulk_key, json.loads(token_update))
+                else:
+                    self.assertIsNone(token_update)
+                    self.assertEqual(actor["apiToken"]["permissionKeys"], stored_keys)
+                if allowed:
+                    self.assertEqual(result.get_json()["queued"], len(movie_ids))
+                    self.assertEqual(create_job.call_count, len(movie_ids))
+                else:
+                    self.assertIn(bulk_key, result.get_json()["error"])
+                    create_job.assert_not_called()
 
 
 class RoleOnlyGatesRefuseTokensTests(unittest.TestCase):
