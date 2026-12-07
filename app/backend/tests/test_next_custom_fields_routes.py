@@ -422,6 +422,24 @@ class CustomFieldRouteTests(unittest.TestCase):
         self.assertTrue(any(entry["fieldId"] == local["id"] for entry in stored[0]["values"]))
         self.assertTrue(all(entry["fieldId"] != local["id"] for entry in stored[-1]["values"]))
 
+        # A restore can remove a definition without erasing the sync log.
+        with self.connect() as conn:
+            conn.execute("DELETE FROM movie_custom_field_values WHERE field_id=%s", (public["id"],))
+            conn.execute("DELETE FROM custom_field_definitions WHERE id=%s", (public["id"],))
+        try:
+            self.assertEqual(mutate("upsert", public, mutation_id=mutation_id)["customValues"], [])
+            response = self.client.get(f"/api/next/sync/delta?since={since}")
+            self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+            changes = response.get_json()["changes"]
+            self.assertTrue(all(
+                row["payload"]["entity"]["values"] == []
+                for row in changes if row["entity_type"] == "movie_custom_values"
+                and row["entity_id"] == movie_id
+            ))
+        finally:
+            with self.connect() as conn:
+                conn.execute("DELETE FROM sync_changes WHERE entity_id=%s", (public["id"],))
+
     def test_local_only_values_are_available_to_import_export_and_backup(self):
         response = self.client.post("/api/next/admin/custom-fields", json={
             "name": f"{PREFIX} {uuid.uuid4().hex[:8]}", "fieldType": "text",

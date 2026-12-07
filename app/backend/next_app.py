@@ -139,7 +139,6 @@ try:
     from .next_custom_fields import field_definition_entity
     from .next_custom_fields import import_mapping_field_key
     from .next_custom_fields import custom_field_definition_rows
-    from .next_custom_fields import local_only_custom_field_ids
     from .next_custom_fields import normalize_field_key
     from .next_custom_fields import normalize_field_name
     from .next_custom_fields import normalize_field_targets
@@ -147,7 +146,8 @@ try:
     from .next_custom_fields import normalize_field_value
     from .next_custom_fields import normalize_options
     from .next_custom_fields import normalize_sync_to_apps
-    from .next_custom_fields import omit_local_custom_values
+    from .next_custom_fields import synced_custom_field_ids
+    from .next_custom_fields import synced_custom_values
     from .next_custom_fields import value_column_for_type
     from .next_custom_fields import value_entity
     from .next_sync_republish import queue_custom_field_republish
@@ -480,7 +480,6 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_custom_fields import field_definition_entity
     from next_custom_fields import import_mapping_field_key
     from next_custom_fields import custom_field_definition_rows
-    from next_custom_fields import local_only_custom_field_ids
     from next_custom_fields import normalize_field_key
     from next_custom_fields import normalize_field_name
     from next_custom_fields import normalize_field_targets
@@ -488,7 +487,8 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_custom_fields import normalize_field_value
     from next_custom_fields import normalize_options
     from next_custom_fields import normalize_sync_to_apps
-    from next_custom_fields import omit_local_custom_values
+    from next_custom_fields import synced_custom_field_ids
+    from next_custom_fields import synced_custom_values
     from next_custom_fields import value_column_for_type
     from next_custom_fields import value_entity
     from next_sync_republish import queue_custom_field_republish
@@ -9120,18 +9120,18 @@ def project_custom_field_delta(conn, changes: list[dict[str, Any]]) -> None:
     ]
     if not custom_changes:
         return
-    # Old payloads stay in the server log. Project them using today's policy
-    # without changing their revisions, order, or whole-set replacement meaning.
-    local_ids = local_only_custom_field_ids(conn)
+    # Project retained payloads using today's policy, including definitions no
+    # longer present after a restore, without changing revisions or set semantics.
+    synced_ids = synced_custom_field_ids(conn)
     for change in custom_changes:
         entity = change["payload"]["entity"]
         if change["entity_type"] == "custom_field":
-            if entity["id"] in local_ids:
+            if entity["id"] not in synced_ids:
                 entity["syncToApps"] = False
             else:
                 entity.setdefault("syncToApps", True)
         else:
-            entity["values"] = omit_local_custom_values(entity["values"], local_ids)
+            entity["values"] = synced_custom_values(entity["values"], synced_ids)
 
 
 def emit_location_change(conn, location_id, *, operation: str, entity: dict[str, Any] | None = None) -> int:
@@ -42986,9 +42986,9 @@ def register_routes(flask_app: Flask) -> None:
             ]
             if custom_results:
                 # Replays can hold a full set recorded before sync was disabled.
-                local_ids = local_only_custom_field_ids(conn)
+                synced_ids = synced_custom_field_ids(conn)
                 for result in custom_results:
-                    result["customValues"] = omit_local_custom_values(result["customValues"], local_ids)
+                    result["customValues"] = synced_custom_values(result["customValues"], synced_ids)
             revision = current_revision(conn)
         payload = {
             "status": "ok",

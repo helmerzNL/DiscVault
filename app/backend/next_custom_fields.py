@@ -167,18 +167,18 @@ def normalize_sync_to_apps(value: Any) -> bool:
     return value
 
 
-def local_only_custom_field_ids(conn) -> set[str]:
+def synced_custom_field_ids(conn) -> set[str]:
     if not table_exists(conn, "custom_field_definitions"):
         return set()
     with conn.cursor() as cur:
-        cur.execute("SELECT id FROM custom_field_definitions WHERE NOT sync_to_apps")
+        cur.execute("SELECT id FROM custom_field_definitions WHERE sync_to_apps")
         return {str(row["id"]) for row in cur.fetchall()}
 
 
-def omit_local_custom_values(
-    values: list[dict[str, Any]], local_field_ids: set[str],
+def synced_custom_values(
+    values: list[dict[str, Any]], synced_field_ids: set[str],
 ) -> list[dict[str, Any]]:
-    return [value for value in values if value["fieldId"] not in local_field_ids]
+    return [value for value in values if value["fieldId"] in synced_field_ids]
 
 
 def normalize_field_value(
