@@ -28,7 +28,7 @@
   "appAdmin.customFieldsAdd": "Dodaj polje",
   "appAdmin.customFieldsEmpty": "Još nema definiranih polja.",
   "appAdmin.customFieldsExisting": "Vaša polja",
-  "appAdmin.customFieldsHelp": "Polja koja sami definirate. Pojavljuju se na svakom filmu, sinkroniziraju se s aplikacijama te se mogu filtrirati i izvoziti.",
+  "appAdmin.customFieldsHelp": "Definirajte polja za filmove, spremnike ili oboje.",
   "appAdmin.roleKeyGenerated": "Generirani ključ uloge",
   "appAdmin.roleKeyGeneratedHelp": "Ključ se generira iz naziva uloge i ne može se promijeniti nakon izrade.",
   "appAdmin.roleNameSlugRequired": "Unesite naziv uloge koji sadrži slova ili brojeve.",

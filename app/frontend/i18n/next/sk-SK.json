@@ -28,7 +28,7 @@
   "appAdmin.customFieldsAdd": "Pridať pole",
   "appAdmin.customFieldsEmpty": "Zatiaľ nie sú definované žiadne polia.",
   "appAdmin.customFieldsExisting": "Vaše polia",
-  "appAdmin.customFieldsHelp": "Polia, ktoré si určíte sami. Zobrazia sa pri každom filme, synchronizujú sa s aplikáciami a dajú sa filtrovať a exportovať.",
+  "appAdmin.customFieldsHelp": "Definujte polia pre filmy, kontajnery alebo oboje.",
   "appAdmin.roleKeyGenerated": "Vygenerovaný kľúč roly",
   "appAdmin.roleKeyGeneratedHelp": "Kľúč sa generuje z názvu roly a po vytvorení ho nemožno zmeniť.",
   "appAdmin.roleNameSlugRequired": "Zadajte názov roly obsahujúci písmená alebo číslice.",

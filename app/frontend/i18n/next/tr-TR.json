@@ -28,7 +28,7 @@
   "appAdmin.customFieldsAdd": "Alan ekle",
   "appAdmin.customFieldsEmpty": "Henüz alan tanımlanmadı.",
   "appAdmin.customFieldsExisting": "Alanların",
-  "appAdmin.customFieldsHelp": "Kendi tanımladığın alanlar. Her filmde görünür, uygulamalarla eşitlenir, filtrelenip dışa aktarılabilir.",
+  "appAdmin.customFieldsHelp": "Filmler, kapsayıcılar veya her ikisi için alanlar tanımla.",
   "appAdmin.roleKeyGenerated": "Oluşturulan rol anahtarı",
   "appAdmin.roleKeyGeneratedHelp": "Anahtar rol adından oluşturulur ve oluşturulduktan sonra değiştirilemez.",
   "appAdmin.roleNameSlugRequired": "Harf veya rakam içeren bir rol adı girin.",

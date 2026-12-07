@@ -264,7 +264,7 @@ def register_next_export_routes(flask_app: Flask, *, connect) -> None:  # pragma
         # the cross-platform default selection draws from.
         app = _next_app()
         with connect() as conn:
-            custom_fields = app.all_custom_field_entities(conn)
+            custom_fields = app.all_custom_field_entities(conn, target="movie")
         return response({"status": "ok", "columns": export_column_catalogue(custom_fields)})
 
     @flask_app.post("/api/next/collection/export")
@@ -278,7 +278,7 @@ def register_next_export_routes(flask_app: Flask, *, connect) -> None:  # pragma
             # On the connection that is already open. The definitions decide
             # which `custom:` column keys are legal, so they have to be read
             # before the payload is validated.
-            custom_fields = app.all_custom_field_entities(conn)
+            custom_fields = app.all_custom_field_entities(conn, target="movie")
         body, filename, mimetype = build_export(
             request.get_json(silent=True, force=True) or {}, custom_fields
         )

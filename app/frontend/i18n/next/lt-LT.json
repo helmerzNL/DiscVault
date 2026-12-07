@@ -28,7 +28,7 @@
   "appAdmin.customFieldsAdd": "Pridėti lauką",
   "appAdmin.customFieldsEmpty": "Laukų dar neapibrėžta.",
   "appAdmin.customFieldsExisting": "Jūsų laukai",
-  "appAdmin.customFieldsHelp": "Jūsų pačių apibrėžti laukai. Jie rodomi prie kiekvieno filmo, sinchronizuojami su programėlėmis, juos galima filtruoti ir eksportuoti.",
+  "appAdmin.customFieldsHelp": "Apibrėžkite laukus filmams, konteineriams arba abiem.",
   "appAdmin.roleKeyGenerated": "Sugeneruotas vaidmens raktas",
   "appAdmin.roleKeyGeneratedHelp": "Raktas generuojamas pagal vaidmens pavadinimą ir sukūrus jo keisti nebegalima.",
   "appAdmin.roleNameSlugRequired": "Įveskite vaidmens pavadinimą, kuriame yra raidžių arba skaičių.",

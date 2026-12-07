@@ -28,7 +28,7 @@
   "appAdmin.customFieldsAdd": "Adaugă un câmp",
   "appAdmin.customFieldsEmpty": "Încă nu există câmpuri definite.",
   "appAdmin.customFieldsExisting": "Câmpurile tale",
-  "appAdmin.customFieldsHelp": "Câmpuri definite de tine. Apar la fiecare film, se sincronizează cu aplicațiile și pot fi filtrate și exportate.",
+  "appAdmin.customFieldsHelp": "Definește câmpuri pentru filme, containere sau ambele.",
   "appAdmin.roleKeyGenerated": "Cheie de rol generată",
   "appAdmin.roleKeyGeneratedHelp": "Cheia este generată din numele rolului și nu poate fi modificată după creare.",
   "appAdmin.roleNameSlugRequired": "Introduceți un nume de rol care conține litere sau cifre.",

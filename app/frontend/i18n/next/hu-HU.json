@@ -28,7 +28,7 @@
   "appAdmin.customFieldsAdd": "Mező hozzáadása",
   "appAdmin.customFieldsEmpty": "Még nincsenek mezők megadva.",
   "appAdmin.customFieldsExisting": "A mezőid",
-  "appAdmin.customFieldsHelp": "Saját magad által megadott mezők. Minden filmnél megjelennek, szinkronizálódnak az alkalmazásokkal, szűrhetők és exportálhatók.",
+  "appAdmin.customFieldsHelp": "Határozz meg mezőket filmekhez, tárolókhoz vagy mindkettőhöz.",
   "appAdmin.roleKeyGenerated": "Létrehozott szerepkörkulcs",
   "appAdmin.roleKeyGeneratedHelp": "A kulcs a szerepkör nevéből jön létre, és létrehozás után nem módosítható.",
   "appAdmin.roleNameSlugRequired": "Adjon meg betűket vagy számokat tartalmazó szerepkörnevet.",

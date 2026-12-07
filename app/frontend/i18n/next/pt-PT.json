@@ -28,7 +28,7 @@
   "appAdmin.customFieldsAdd": "Adicionar um campo",
   "appAdmin.customFieldsEmpty": "Ainda não há campos definidos.",
   "appAdmin.customFieldsExisting": "Os seus campos",
-  "appAdmin.customFieldsHelp": "Campos definidos por si. Aparecem em cada filme, sincronizam com as apps e podem ser filtrados e exportados.",
+  "appAdmin.customFieldsHelp": "Defina campos para filmes, contentores ou ambos.",
   "appAdmin.roleKeyGenerated": "Chave da função gerada",
   "appAdmin.roleKeyGeneratedHelp": "A chave é gerada a partir do nome da função e não pode ser alterada após a criação.",
   "appAdmin.roleNameSlugRequired": "Introduza um nome de função que contenha letras ou números.",

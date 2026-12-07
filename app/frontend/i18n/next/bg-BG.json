@@ -28,7 +28,7 @@
   "appAdmin.customFieldsAdd": "Добавяне на поле",
   "appAdmin.customFieldsEmpty": "Все още няма определени полета.",
   "appAdmin.customFieldsExisting": "Вашите полета",
-  "appAdmin.customFieldsHelp": "Полета, които определяте сами. Появяват се при всеки филм, синхронизират се с приложенията и могат да се филтрират и експортират.",
+  "appAdmin.customFieldsHelp": "Определете полета за филми, контейнери или и за двете.",
   "appAdmin.roleKeyGenerated": "Генериран ключ на ролята",
   "appAdmin.roleKeyGeneratedHelp": "Ключът се генерира от името на ролята и не може да се променя след създаването.",
   "appAdmin.roleNameSlugRequired": "Въведете име на роля, което съдържа букви или цифри.",

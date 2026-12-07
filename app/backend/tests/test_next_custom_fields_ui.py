@@ -127,7 +127,7 @@ class EditFormTests(unittest.TestCase):
         self.assertIn("filter((field) => !field.archivedAt)", block)
 
     def test_an_emptied_input_clears_rather_than_storing_a_blank(self):
-        start = self.source.index("function collectMovieEditCustomValues")
+        start = self.source.index("function collectEditCustomValues")
         block = self.source[start : start + 900]
         self.assertIn("values[key] = null;", block)
 
@@ -183,7 +183,9 @@ class TheEditFormReadsTheKeyTheServerSendsTests(unittest.TestCase):
         block = source[start : start + 900]
         self.assertIn("attach_movie_custom_values(conn, [movie])", block)
         start = source.index("def attach_movie_custom_values")
-        block = source[start : start + 2500]
+        self.assertIn('attach_custom_values(conn, movies, target="movie")', source[start : start + 240])
+        start = source.index("def attach_custom_values")
+        block = source[start : start + 500]
         self.assertIn('"custom_values"', block)
 
 

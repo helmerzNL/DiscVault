@@ -132,7 +132,7 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
     TableSpec(
         "custom_field_definitions",
         ("id", "key", "name", "field_type", "options", "sort_order",
-         "archived_at", "created_at", "updated_at"),
+         "archived_at", "created_at", "updated_at", "applies_to"),
         frozenset({"options"}),
     ),
     TableSpec(
@@ -239,6 +239,11 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
             "updated_at",
         ),
         frozenset({"metadata"}),
+    ),
+    TableSpec(
+        "container_custom_field_values",
+        ("container_id", "field_id", "value_text", "value_number", "value_date",
+         "value_boolean", "created_at", "updated_at"),
     ),
     TableSpec(
         "container_identifiers",
@@ -423,6 +428,7 @@ CONFLICT_KEYS: dict[str, tuple[str, ...]] = {
     "person_localizations": ("person_id", "lang"),
     "movie_credits": ("id",),
     "containers": ("id",),
+    "container_custom_field_values": ("container_id", "field_id"),
     "container_identifiers": ("container_id", "provider_id", "identifier_type", "identifier"),
     "container_movies": ("container_id", "movie_id"),
     "collection_items": ("collection_id", "item_type", "item_id"),
@@ -463,6 +469,7 @@ SCOPE_TABLES: dict[str, tuple[str, ...]] = {
         "movie_localizations",
         "movie_technical_specs",
         "containers",
+        "container_custom_field_values",
         "container_identifiers",
         "container_movies",
         "collection_items",
@@ -520,6 +527,7 @@ COLLECTION_TABLES_ADDED_AFTER_V2: tuple[str, ...] = (
     "movie_origin_countries",
     "custom_field_definitions",
     "movie_custom_field_values",
+    "container_custom_field_values",
 )
 
 # Tables that older (v1) backups always omitted, plus the new scope-gated tables, are
@@ -542,6 +550,7 @@ RESTORE_DELETE_ORDER = (
     "collection_items",
     "container_movies",
     "container_identifiers",
+    "container_custom_field_values",
     "containers",
     "movie_credits",
     "movie_technical_specs",
@@ -1052,6 +1061,7 @@ def validate_relationships(tables: dict[str, list[dict[str, Any]]]) -> list[str]
     movie_ids = {str(row.get("id")) for row in tables.get("movies", []) if row.get("id")}
     person_ids = {str(row.get("id")) for row in tables.get("people", []) if row.get("id")}
     container_ids = {str(row.get("id")) for row in tables.get("containers", []) if row.get("id")}
+    custom_field_ids = {str(row.get("id")) for row in tables.get("custom_field_definitions", []) if row.get("id")}
     media_group_ids = {str(row.get("id")) for row in tables.get("media_groups", []) if row.get("id")}
     container_type_by_id = {
         str(row.get("id")): str(row.get("container_type") or "")
@@ -1074,6 +1084,8 @@ def validate_relationships(tables: dict[str, list[dict[str, Any]]]) -> list[str]
     check("movie_credits", "movie_id", movie_ids, "movie")
     check("movie_credits", "person_id", person_ids, "person")
     check("container_identifiers", "container_id", container_ids, "container")
+    check("container_custom_field_values", "container_id", container_ids, "container")
+    check("container_custom_field_values", "field_id", custom_field_ids, "custom field")
     check("container_movies", "container_id", container_ids, "container")
     check("container_movies", "movie_id", movie_ids, "movie")
     check("collection_items", "collection_id", container_ids, "collection container")
@@ -1318,6 +1330,8 @@ def restore_media_files(backup_zip: Path, data_dir: Path, tables: dict[str, list
 
 
 def adapt_value(spec: TableSpec, column: str, value: Any) -> Any:
+    if spec.name == "custom_field_definitions" and column == "applies_to" and value is None:
+        return ["movie"]  # Backups made before container fields were film-only.
     if column in spec.jsonb_columns:
         from psycopg.types.json import Jsonb
 
@@ -1342,12 +1356,17 @@ def build_upsert_query(spec: TableSpec):
         return insert + sql.SQL(" ON CONFLICT ({cols}) DO NOTHING").format(
             cols=sql.SQL(", ").join(sql.Identifier(col) for col in conflict),
         )
-    assignments = sql.SQL(", ").join(
+    assignments = [
         sql.SQL("{col}=EXCLUDED.{col}").format(col=sql.Identifier(col)) for col in update_cols
-    )
+        if not (spec.name == "custom_field_definitions" and col == "applies_to")
+    ]
+    if spec.name == "custom_field_definitions" and "applies_to" in update_cols:
+        assignments.append(sql.SQL(
+            "applies_to=ARRAY(SELECT DISTINCT unnest(custom_field_definitions.applies_to || EXCLUDED.applies_to) ORDER BY 1 DESC)"
+        ))
     return insert + sql.SQL(" ON CONFLICT ({cols}) DO UPDATE SET ").format(
         cols=sql.SQL(", ").join(sql.Identifier(col) for col in conflict),
-    ) + assignments
+    ) + sql.SQL(", ").join(assignments)
 
 
 def upsert_rows(
@@ -1868,6 +1887,8 @@ COLLECTION_UPSERT_ORDER = (
     "media_assets",
     "movies",
     "movie_identifiers",
+    "custom_field_definitions",
+    "movie_custom_field_values",
     "movie_localizations",
     "movie_technical_specs",
     "people",
@@ -1875,6 +1896,7 @@ COLLECTION_UPSERT_ORDER = (
     "person_localizations",
     "movie_credits",
     "containers",
+    "container_custom_field_values",
     "container_identifiers",
     "container_movies",
     "collection_items",

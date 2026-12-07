@@ -28,7 +28,7 @@
   "appAdmin.customFieldsAdd": "新增欄位",
   "appAdmin.customFieldsEmpty": "尚未定義欄位。",
   "appAdmin.customFieldsExisting": "你的欄位",
-  "appAdmin.customFieldsHelp": "由你自己定義的欄位。它們會出現在每部影片上，同步到各應用程式，並可篩選和匯出。",
+  "appAdmin.customFieldsHelp": "為影片、容器或兩者定義欄位。",
   "appAdmin.roleKeyGenerated": "產生的角色金鑰",
   "appAdmin.roleKeyGeneratedHelp": "此金鑰會根據角色名稱產生，建立後無法變更。",
   "appAdmin.roleNameSlugRequired": "輸入包含字母或數字的角色名稱。",

@@ -44,6 +44,17 @@ _VALUE_COLUMN_BY_TYPE: dict[str, str] = {
 }
 
 VALUE_COLUMNS: tuple[str, ...] = ("value_text", "value_number", "value_date", "value_boolean")
+FIELD_TARGETS: tuple[str, ...] = ("movie", "container")
+
+
+def normalize_field_targets(value: Any) -> list[str]:
+    if not isinstance(value, list) or not value or any(target not in FIELD_TARGETS for target in value):
+        raise NextApiError("appliesTo must be a non-empty list of movie and/or container", 400)
+    return [target for target in FIELD_TARGETS if target in value]
+
+
+def field_applies_to(field: dict[str, Any], target: str) -> bool:
+    return target in field.get("applies_to", ["movie"])
 
 _KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 
@@ -219,7 +230,7 @@ def custom_field_definition_rows(conn, *, include_archived: bool = True) -> list
         cur.execute(
             f"""
             SELECT id, key, name, field_type, options, sort_order,
-                   archived_at, created_at, updated_at
+                   archived_at, created_at, updated_at, applies_to
             FROM custom_field_definitions
             {where}
             ORDER BY sort_order, key
@@ -285,6 +296,9 @@ def fill_movie_custom_values(
         if field is None:
             reasons.append(f"{key}: no such custom field")
             continue
+        if not field_applies_to(field, "movie"):
+            reasons.append(f"{key}: field does not apply to movies")
+            continue
         if field.get("archived_at"):
             reasons.append(f"{key}: field is archived")
             continue
@@ -319,6 +333,7 @@ def field_definition_entity(row: dict[str, Any]) -> dict[str, Any]:
         "key": row.get("key"),
         "name": row.get("name"),
         "fieldType": row.get("field_type"),
+        "appliesTo": row.get("applies_to", ["movie"]),
         "options": row.get("options") or [],
         "sortOrder": int(row.get("sort_order") or 0),
         "archivedAt": row.get("archived_at"),
