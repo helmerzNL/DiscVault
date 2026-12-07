@@ -28822,7 +28822,7 @@ def ui_preview_html(
       const container = document.getElementById("advancedCustomFilters");
       const group = document.getElementById("advancedCustomFilterGroup");
       if (!container) return;
-      const definitions = customFieldDefinitions().filter((field) => !field.archivedAt);
+      const definitions = customFieldDefinitions(null).filter((field) => !field.archivedAt);
       if (group) group.classList.toggle("hidden", !definitions.length);
       if (!definitions.length) { container.innerHTML = ""; return; }
       const stored = normalizeAdvancedSearch(advancedSearch).custom || {};
@@ -28831,8 +28831,15 @@ def ui_preview_html(
         const operators = customFilterOperatorsFor(field.fieldType);
         const activeOp = operators.some((item) => item.op === constraint.op) ? constraint.op : "any";
         const valueHidden = activeOp === "any" || activeOp === "set" || activeOp === "unset";
+        const targets = (field.appliesTo || []).includes("container")
+          ? [
+              ...(field.appliesTo.includes("movie") ? [tNext("collection.movies", "Movies")] : []),
+              tNext("collection.containers", "Containers")
+            ]
+          : [];
+        const label = `${field.name || field.key}${targets.length ? ` (${targets.join(" / ")})` : ""}`;
         return `<label class="advanced-search-field">
-          <span>${escapeHtml(field.name || field.key)}</span>
+          <span>${escapeHtml(label)}</span>
           <div class="custom-filter-row">
             <select data-custom-filter-op="${escapeHtml(field.key)}">
               <option value="any"${activeOp === "any" ? " selected" : ""}>${escapeHtml(tNext("common.any", "Any"))}</option>
@@ -29572,9 +29579,9 @@ def ui_preview_html(
     function movieOriginLanguageValue(movie) {
       return normalizeOriginLanguageValue(movie?.original_language);
     }
-    function movieCustomValueMap(movie) {
+    function customValueMap(entity) {
       const values = new Map();
-      (movie?.custom_values || []).forEach((item) => values.set(String(item.key), item));
+      (entity?.custom_values || []).forEach((item) => values.set(String(item.key), item));
       return values;
     }
     // One comparison per operator, typed by what the value actually is. A number
@@ -29611,14 +29618,17 @@ def ui_preview_html(
       if (entry.type === "number") return Number(actual) === Number(wanted);
       return String(actual) === String(wanted);
     }
-    function movieMatchesCustomFilters(movie, custom) {
+    function customFilterFieldKeys(target, custom) {
+      if (!Object.keys(custom || {}).length) return new Set();
+      return new Set(customFieldDefinitions(target)
+        .filter((field) => Object.hasOwn(custom, field.key))
+        .map((field) => field.key));
+    }
+    function entityMatchesCustomFilters(entity, custom, fieldKeys) {
       const constraints = Object.entries(custom || {});
       if (!constraints.length) return true;
-      const values = movieCustomValueMap(movie);
-      // Every constraint must hold. A film that has no value at all for a
-      // constrained field fails, except under `unset`, which is what asks for
-      // exactly those films.
-      return constraints.every(([key, constraint]) => customValueMatches(values.get(key), constraint));
+      const values = customValueMap(entity);
+      return constraints.every(([key, constraint]) => fieldKeys.has(key) && customValueMatches(values.get(key), constraint));
     }
     function movieMatchesTagFilter(movie, filters) {
       const selected = normalizeTagSelection(Array.isArray(filters.tags) ? filters.tags : filters.tag);
@@ -29628,7 +29638,7 @@ def ui_preview_html(
         ? selected.every((id) => assigned.has(id))
         : selected.some((id) => assigned.has(id));
     }
-    function movieMatchesAdvancedSearch(movie, filters = effectiveAdvancedSearchFilters()) {
+    function movieMatchesAdvancedSearch(movie, filters = effectiveAdvancedSearchFilters(), customKeys) {
       const year = movieYearNumber(movie);
       const yearFrom = Number.parseInt(filters.yearFrom || "0", 10) || 0;
       const yearTo = Number.parseInt(filters.yearTo || "0", 10) || 0;
@@ -29678,7 +29688,8 @@ def ui_preview_html(
       if (filters.personal === "unrated" && movie?.personal_rating) return false;
       if (filters.originCountry !== "any" && !movieOriginCountryValues(movie).includes(filters.originCountry)) return false;
       if (filters.originalLanguage !== "any" && movieOriginLanguageValue(movie) !== filters.originalLanguage) return false;
-      if (!movieMatchesCustomFilters(movie, filters.custom)) return false;
+      if (Object.keys(filters.custom || {}).length &&
+          !entityMatchesCustomFilters(movie, filters.custom, customKeys ?? customFilterFieldKeys("movie", filters.custom))) return false;
       if (filters.location !== "any") {
         const movieLoc = String((movie && (movie.location_id || (movie.location && movie.location.id))) || "");
         if (!movieLoc || !locationSubtreeIds(filters.location).has(movieLoc)) return false;
@@ -29707,15 +29718,16 @@ def ui_preview_html(
         movie.search_credits,
         movieGenreSearchText(movie)
       ].filter(Boolean).join(" ")).join(" ");
-      const haystack = [
+      return [containerOwnSearchText(container), memberText.toLowerCase()].filter(Boolean).join(" ").includes(query);
+    }
+    function containerOwnSearchText(container) {
+      return [
         container.title,
         container.container_type,
         container.badge_label,
         container.year,
-        container.barcode,
-        memberText
+        container.barcode
       ].filter(Boolean).join(" ").toLowerCase();
-      return haystack.includes(query);
     }
     function containerPosterValue(container) {
       return container?.poster_url || container?.metadata?.poster_url || container?.metadata?.poster || container?.poster || "";
@@ -29794,29 +29806,56 @@ def ui_preview_html(
     function containerBackdropValue(container) {
       return container?.backdrop_url || container?.metadata?.backdrop_url || container?.metadata?.backdrop || container?.backdrop || "";
     }
-    function containerMatchesAdvancedSearch(container, filters = effectiveAdvancedSearchFilters()) {
-      if (!containerGroupingEnabled()) return false;
+    function containerMatchesAdvancedItemType(container, filters) {
       const type = String(container?.container_type || "");
-      if (filters.itemType === "movie") return false;
-      if (["box_set", "collection", "vault"].includes(filters.itemType) && type !== filters.itemType) return false;
-      const members = containerMemberMovies(container?.id);
-      if (filters.yearFrom || filters.yearTo || ["with", "without"].includes(filters.scoreAvailability) || scoreBoundNumber(filters.scoreFrom) !== null || scoreBoundNumber(filters.scoreTo) !== null || voteFloorNumber(filters.minVotes) !== null || filters.crew || ["plex", "jellyfin", "digital", "none"].includes(filters.digital) || ["watchlist", "watched", "unlisted", "onloan", "tagged", "rated", "unrated"].includes(filters.personal) || normalizeTagSelection(Array.isArray(filters.tags) ? filters.tags : filters.tag).length || filters.originCountry !== "any" || filters.originalLanguage !== "any" || Object.keys(filters.custom || {}).length) {
-        if (!members.some((movie) => movieMatchesAdvancedSearch(movie, filters))) return false;
-      }
+      return filters.itemType !== "movie" &&
+        (!["box_set", "collection", "vault"].includes(filters.itemType) || type === filters.itemType);
+    }
+    function containerMatchesAdvancedArtwork(container, filters) {
       if (filters.artwork === "missingPoster" && containerPosterValue(container)) return false;
       if (filters.artwork === "missingBackdrop" && containerBackdropValue(container)) return false;
       if (filters.artwork === "completeArtwork" && (!containerPosterValue(container) || !containerBackdropValue(container))) return false;
+      return true;
+    }
+    function advancedSearchNeedsMemberMovie(filters) {
+      return Boolean(filters.yearFrom || filters.yearTo || ["with", "without"].includes(filters.scoreAvailability) || scoreBoundNumber(filters.scoreFrom) !== null || scoreBoundNumber(filters.scoreTo) !== null || voteFloorNumber(filters.minVotes) !== null || filters.crew || ["plex", "jellyfin", "digital", "none"].includes(filters.digital) || ["watchlist", "watched", "unlisted", "onloan", "tagged", "rated", "unrated"].includes(filters.personal) || normalizeTagSelection(Array.isArray(filters.tags) ? filters.tags : filters.tag).length || filters.originCountry !== "any" || filters.originalLanguage !== "any");
+    }
+    function entityLocationId(entity) {
+      return String(entity?.location_id || entity?.location?.id || "");
+    }
+    function containerMatchesAdvancedSearch(container, filters = effectiveAdvancedSearchFilters(), movieCustomKeys) {
+      if (!containerGroupingEnabled() || !containerMatchesAdvancedItemType(container, filters)) return false;
+      const members = containerMemberMovies(container?.id);
+      if (advancedSearchNeedsMemberMovie(filters) || Object.keys(filters.custom || {}).length) {
+        if (!members.some((movie) => movieMatchesAdvancedSearch(movie, filters, movieCustomKeys))) return false;
+      }
+      if (!containerMatchesAdvancedArtwork(container, filters)) return false;
       if (filters.location !== "any") {
         const subtree = locationSubtreeIds(filters.location);
-        const ownLoc = String((container && (container.location_id || (container.location && container.location.id))) || "");
-        const ownMatch = Boolean(ownLoc && subtree.has(ownLoc));
-        const memberMatch = members.some((movie) => {
-          const ml = String((movie && (movie.location_id || (movie.location && movie.location.id))) || "");
-          return ml && subtree.has(ml);
-        });
-        if (!ownMatch && !memberMatch) return false;
+        if (!subtree.has(entityLocationId(container)) && !members.some((movie) => subtree.has(entityLocationId(movie)))) return false;
       }
       return true;
+    }
+    function containerMatchesOwnCustomSearch(container, filters, customKeys) {
+      // Missing values are meaningful only when the snapshot actually exposed
+      // the container's custom fields to this viewer.
+      if (!Array.isArray(container.custom_values) ||
+          !entityMatchesCustomFilters(container, filters.custom, customKeys) ||
+          !containerMatchesAdvancedItemType(container, filters) ||
+          !containerMatchesAdvancedArtwork(container, filters)) return false;
+      const members = containerMemberMovies(container.id);
+      const group = effectiveCollectionGroupFilter();
+      const ownGroup = !group || (group === "__ungrouped" && !members.length);
+      const ownSearch = containerOwnSearchText(container).includes(activeSearchQuery());
+      const ownLocation = filters.location === "any" || locationSubtreeIds(filters.location).has(entityLocationId(container));
+      if (ownGroup && ownSearch && ownLocation && !advancedSearchNeedsMemberMovie(filters) &&
+          !collectionFormatFilters?.size && (!collectionTypeFilter || collectionTypeFilter === "all") &&
+          !collectionGenreFilter && !collectionLocationFilter && !hideWatchlist && !hideWatched) return true;
+      // The residual movie-side constraints must describe one visible member,
+      // not a different member for each filter. Custom clauses stay on the container.
+      const memberFilters = {...filters, custom: {}, artwork: "any", location: ownLocation ? "any" : filters.location};
+      return members.some((movie) => movieMatchesLibraryFilters(movie) &&
+        (ownSearch || movieMatchesSearch(movie)) && movieMatchesAdvancedSearch(movie, memberFilters));
     }
     function movieFormatIsFourKBlurayCombo(value) {
       const lower = String(value || "").toLowerCase();
@@ -29942,19 +29981,23 @@ def ui_preview_html(
         return mode === "title_desc" ? -diff : diff;
       });
     }
-    function visibleContainerItems(eligibleMovieIds, visibleMovieIds, filters = effectiveAdvancedSearchFilters()) {
-      if (!containerGroupingEnabled()) return [];
+    function visibleContainerItems(eligibleMovieIds, visibleMovieIds, filters, movieCustomKeys, containerCustomKeys) {
+      const direct = containerCustomKeys.size > 0;
+      if (!direct && !containerGroupingEnabled()) return [];
       const visibleItems = (containers || [])
-        .filter((container) => containerMatchesGroup(container) && containerMatchesSearch(container) && containerMatchesFormat(container) && containerMatchesType(container) && containerMatchesAdvancedSearch(container, filters))
+        .filter((container) => direct
+          ? containerMatchesOwnCustomSearch(container, filters, containerCustomKeys)
+          : containerMatchesGroup(container) && containerMatchesSearch(container) && containerMatchesFormat(container) && containerMatchesType(container) && containerMatchesAdvancedSearch(container, filters, movieCustomKeys))
         .map((container) => {
-          const allowedIds = containerMatchesSearch(container) ? eligibleMovieIds : visibleMovieIds;
+          const allowedIds = direct ? visibleMovieIds : eligibleMovieIds;
           const visibleMovies = containerMemberMovies(container.id)
             .filter((movie) => allowedIds.has(String(movie.id || "")));
           return {kind: "container", container, visibleMovies, title: container.title || ""};
-        })
-        .filter((item) => item.visibleMovies.length > 0);
-      const visibleContainerIds = new Set(visibleItems.map((item) => String(item.container?.id || "")).filter(Boolean));
-      return visibleItems.filter((item) => !containerIsNestedChild(item.container?.id, visibleContainerIds));
+        });
+      if (direct) return visibleItems;
+      const populatedItems = visibleItems.filter((item) => item.visibleMovies.length > 0);
+      const visibleContainerIds = new Set(populatedItems.map((item) => String(item.container?.id || "")).filter(Boolean));
+      return populatedItems.filter((item) => !containerIsNestedChild(item.container?.id, visibleContainerIds));
     }
     function visibleSeriesItems(eligibleMovieIds, visibleMovieIds) {
       if (!seriesList.length) return [];
@@ -29967,28 +30010,33 @@ def ui_preview_html(
         })
         .filter((item) => item.visibleMovies.length > 0);
     }
-    function libraryDisplayItems(filters = effectiveAdvancedSearchFilters()) {
-      const eligibleMovies = (movies || []).filter((movie) => (
-        movieMatchesGroup(movie)
+    function movieMatchesLibraryFilters(movie) {
+      return movieMatchesGroup(movie)
         && movieMatchesFormat(movie)
         && movieMatchesType(movie)
         && movieMatchesGenre(movie)
         && movieMatchesLocation(movie)
-        && movieMatchesBehaviorExclusions(movie)
-        && movieMatchesAdvancedSearch(movie, filters)
+        && movieMatchesBehaviorExclusions(movie);
+    }
+    function libraryDisplayItems(filters = effectiveAdvancedSearchFilters()) {
+      const movieCustomKeys = customFilterFieldKeys("movie", filters.custom);
+      const containerCustomKeys = customFilterFieldKeys("container", filters.custom);
+      const eligibleMovies = (movies || []).filter((movie) => (
+        movieMatchesLibraryFilters(movie)
+        && movieMatchesAdvancedSearch(movie, filters, movieCustomKeys)
         && !["container", "box_set", "collection", "vault"].includes(filters.itemType)
       ));
       const visibleMovies = eligibleMovies.filter((movie) => movieMatchesSearch(movie));
       const eligibleMovieIds = new Set(eligibleMovies.map((movie) => String(movie.id || "")));
       const visibleMovieIds = new Set(visibleMovies.map((movie) => String(movie.id || "")));
-      if (collectionItemFilter === "containers") {
-        return sortLibraryItems(visibleContainerItems(eligibleMovieIds, visibleMovieIds, filters));
-      }
-      if (!mergeEditionsAsTitleEnabled()) {
-        return sortLibraryItems(visibleMovies.map((movie) => ({kind: "movie", movie, title: movie.title || ""})));
+      const mergeEditions = mergeEditionsAsTitleEnabled();
+      const containerItems = collectionItemFilter === "containers" || mergeEditions || containerCustomKeys.size
+        ? visibleContainerItems(eligibleMovieIds, visibleMovieIds, filters, movieCustomKeys, containerCustomKeys) : [];
+      if (collectionItemFilter === "containers") return sortLibraryItems(containerItems);
+      if (!mergeEditions) {
+        return sortLibraryItems([...containerItems, ...visibleMovies.map((movie) => ({kind: "movie", movie, title: movie.title || ""}))]);
       }
       const representedMovieIds = new Set();
-      const containerItems = visibleContainerItems(eligibleMovieIds, visibleMovieIds, filters);
       // A collection claims its discs first. It is the outermost grouping there
       // is -- the one container type a user files other containers into -- and
       // `containerIsNestedChild` already hides a box set that sits inside one.
@@ -30025,7 +30073,7 @@ def ui_preview_html(
           ...item,
           visibleMovies: item.visibleMovies.filter((movie) => !representedMovieIds.has(String(movie.id || ""))),
         }))
-        .filter((item) => item.visibleMovies.length > 0);
+        .filter((item) => containerCustomKeys.size || item.visibleMovies.length > 0);
       boxSetItems.forEach((item) => {
         item.visibleMovies.forEach((movie) => representedMovieIds.add(String(movie.id || "")));
       });
@@ -30530,7 +30578,7 @@ def ui_preview_html(
     function customExportCells(movie) {
       const cells = {};
       customFieldDefinitions().forEach((field) => {
-        cells[`custom:${field.key}`] = customValueDisplay(field, movieCustomValueMap(movie).get(field.key));
+        cells[`custom:${field.key}`] = customValueDisplay(field, customValueMap(movie).get(field.key));
       });
       return cells;
     }
@@ -30616,8 +30664,8 @@ def ui_preview_html(
     // compare numerically; everything else compares as a string, which is right
     // for ISO dates too.
     function compareCustomFieldValue(a, b, fieldKey, direction) {
-      const left = movieCustomValueMap(a?.movie || a).get(fieldKey);
-      const right = movieCustomValueMap(b?.movie || b).get(fieldKey);
+      const left = customValueMap(a?.movie || a).get(fieldKey);
+      const right = customValueMap(b?.movie || b).get(fieldKey);
       const leftHas = left !== undefined && left.value !== null && left.value !== "";
       const rightHas = right !== undefined && right.value !== null && right.value !== "";
       if (!leftHas && !rightHas) return 0;
@@ -33704,7 +33752,7 @@ def ui_preview_html(
     // the owner typed them.
     function customFieldDefinitions(target = "movie") {
       const definitions = Array.isArray(state?.customFields) ? state.customFields : [];
-      return definitions.filter((field) => (field.appliesTo || ["movie"]).includes(target));
+      return target === null ? definitions : definitions.filter((field) => (field.appliesTo || ["movie"]).includes(target));
     }
     // Beside the other owner-managed facts -- location, storage location,
     // edition -- rather than in a panel of its own: a custom field is one of
@@ -33720,7 +33768,7 @@ def ui_preview_html(
     function renderMovieDetailCustomFields(detail) {
       const container = document.getElementById("movieDetailCustomFields");
       if (!container) return;
-      const values = movieCustomValueMap(detail?.movie);
+      const values = customValueMap(detail?.movie);
       const entries = customFieldDefinitions()
         .filter((field) => values.has(String(field.key)))
         // The owner's own order from Admin -> Custom fields, which is the order
@@ -33801,7 +33849,7 @@ def ui_preview_html(
     }
     function renderContainerCustomFields(detail) {
       const definitions = customFieldDefinitions("container");
-      const values = movieCustomValueMap(detail?.container);
+      const values = customValueMap(detail?.container);
       document.getElementById("containerDetailCustomFields").innerHTML = detailFieldSubsection(
         tNext("movieDetail.customFields", "Custom fields"),
         definitions
@@ -38369,7 +38417,7 @@ def ui_preview_html(
       // Sparse, like the movie form: only what differs from what was loaded, and
       // only when the signed-in user may edit custom values at all.
       const customValues = activeContainerPayload?.actions?.canEditCustomValues
-        ? collectEditCustomValues("containerEditCustomFields", movieCustomValueMap(currentContainer))
+        ? collectEditCustomValues("containerEditCustomFields", customValueMap(currentContainer))
         : {};
       // Only send the value for a box-set. Sending it for a vault or a
       // collection - even as an empty string - is a 400 from the API.

@@ -311,7 +311,7 @@ class ScoreFilterWiringTests(unittest.TestCase):
     def test_a_container_delegates_the_score_to_its_members(self):
         # A box set carries no score of its own, so without this a box set of
         # well-reviewed films vanishes from a score search.
-        block = self.source[self.source.index("function containerMatchesAdvancedSearch") :][:2500]
+        block = _function_source(self.source, "advancedSearchNeedsMemberMovie")
         self.assertIn("scoreBoundNumber(filters.scoreFrom) !== null", block)
         self.assertIn("scoreBoundNumber(filters.scoreTo) !== null", block)
 

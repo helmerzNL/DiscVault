@@ -21,8 +21,8 @@ class ScoreVisibilityTests(unittest.TestCase):
                  'libraryListExternalScoreHtml', 'libraryVisibleSlice', 'libraryRenderSentinelHtml',
                  'setAdvancedControlValue', 'syncScoreAvailabilityControls', 'readAdvancedSearchControls',
                  'movieMatchesAdvancedSearch', 'movieYearNumber', 'movieMatchesTagFilter',
-                 'movieMatchesCustomFilters', 'movieCustomValueMap', 'customValueMatches',
-                 'containerMatchesAdvancedSearch']
+                 'containerMatchesAdvancedItemType', 'containerMatchesAdvancedArtwork',
+                 'advancedSearchNeedsMemberMovie', 'containerMatchesAdvancedSearch']
         script = '\n'.join(_function_source(source, name) for name in names)
         paging = (ROOT / 'frontend/js/library-paging.js').read_text(encoding='utf-8')
         script += '\n' + '\n'.join(_function_source(paging, name) for name in ['requestRender', 'renderWithProgressFocus', 'warn', 'translate'])

@@ -470,7 +470,7 @@ class FilterWiringTests(unittest.TestCase):
         self.assertIn("movieVoteCount(movie)", block)
 
     def test_a_container_delegates_the_floor_to_its_members(self):
-        block = _function_source(self.source, "containerMatchesAdvancedSearch")
+        block = _function_source(self.source, "advancedSearchNeedsMemberMovie")
         self.assertIn("voteFloorNumber(filters.minVotes) !== null", block)
 
     def test_the_panel_says_how_many_films_have_no_count(self):

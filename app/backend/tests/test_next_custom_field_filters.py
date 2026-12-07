@@ -14,6 +14,8 @@ default selection that included one could never produce the same file twice.
 """
 
 import os
+import shutil
+import subprocess
 import sys
 import unittest
 
@@ -167,22 +169,166 @@ class MatchingTests(unittest.TestCase):
         block = self.source[start : start + 2000]
         self.assertIn('if (entry.type === "number")', block)
 
-    def test_every_constraint_must_hold(self):
-        start = self.source.index("function movieMatchesCustomFilters")
-        block = self.source[start : start + 800]
-        self.assertIn("constraints.every(", block)
+@unittest.skipUnless(shutil.which("node"), "node is unavailable")
+class LibraryCustomFilterBehaviorTests(unittest.TestCase):
+    def run_js(self, body):
+        source = _source()
+        names = (
+            "advancedSearchDefaults", "normalizeCustomFilters", "normalizeAdvancedSearch",
+            "normalizeScoreBound", "scoreBoundNumber", "normalizeVoteFloor", "voteFloorNumber",
+            "normalizeTagSelection", "customFieldDefinitions", "customFilterFieldKeys",
+            "customValueMap", "customValueMatches", "entityMatchesCustomFilters",
+            "customFilterOperatorsFor", "customFilterValueInputHtml", "renderCustomFilterControls",
+            "movieMatchesAdvancedSearch", "movieMatchesTagFilter", "movieYearNumber",
+            "movieScoreNumber", "movieVoteCount", "movieMatchesLibraryFilters",
+            "movieMatchesGroup", "movieMatchesSearch", "movieMatchesGenre", "movieGenreValues",
+            "movieMatchesLocation", "movieMatchesType", "movieMediaType", "movieMatchesBehaviorExclusions",
+            "movieMatchesFormat", "normalizedMovieFormat",
+            "entityLocationId", "containerOwnSearchText", "containerMatchesSearch", "containerMatchesGroup",
+            "containerMatchesFormat", "containerMatchesType", "containerMatchesAdvancedItemType",
+            "containerMatchesAdvancedArtwork", "advancedSearchNeedsMemberMovie",
+            "containerMatchesAdvancedSearch", "containerMatchesOwnCustomSearch",
+            "containerPosterValue", "containerBackdropValue", "containerIsCollection",
+            "containerMembershipRows", "containerMemberIndex", "containerMemberMovies", "containerIsNestedChild",
+            "libraryDisplayItems", "visibleContainerItems", "visibleSeriesItems", "seriesMatchesSearch", "itemMovieRows",
+        )
+        functions = "\n".join(_function_source(source, name) for name in names)
+        fixtures = r"""
+const assert = require("node:assert/strict");
+const CUSTOM_FILTER_OPS = ["is", "contains", "gte", "lte", "set", "unset"];
+const state = {customFields: [
+  {key:"copies", name:"Copies", fieldType:"number", appliesTo:["container"], syncToApps:false},
+  {key:"shared", name:"Shared", fieldType:"boolean", appliesTo:["movie","container"]},
+  {key:"film_note", name:"Film note", fieldType:"text"},
+  {key:"retired", name:"Retired", fieldType:"text", appliesTo:["container"], archivedAt:"2026-01-01"}
+]};
+const normalizeOriginLanguageValue = value => value || "any";
+const sortLibraryItems = rows => rows;
+const movieGenreSearchText = () => "";
+const normalizedMovieFormatValue = value => value;
+const locationSubtreeIds = location => new Set([location]);
+const escapeHtml = value => String(value);
+const tNext = (key, fallback) => fallback;
+let query = "", grouping = true, merge = true;
+const activeSearchQuery = () => query;
+const containerGroupingEnabled = () => grouping;
+const mergeEditionsAsTitleEnabled = () => merge;
+const effectiveCollectionGroupFilter = () => "";
+const seriesMemberMovies = id => movies.filter(movie => movie.series_id === id);
+let hideWatched = false, hideWatchlist = false;
+let collectionItemFilter = "all", collectionTypeFilter = "all", collectionGenreFilter = "", collectionLocationFilter = "";
+let collectionFormatFilters = new Set();
+let containerMemberIndexCache = null;
+const value = (key, type, value) => ({key, type, value});
+const box = (id, container_type, custom_values, extra) => ({id, title:id, container_type, custom_values, ...extra});
+const link = (container_id, movie_id) => ({container_id, movie_id});
+const lookup = (custom, extra) => libraryDisplayItems(normalizeAdvancedSearch({custom, ...extra}));
+const ids = rows => rows.map(row => row.container?.id || row.movie?.id || row.series?.id).sort();
+const movieRows = rows => [...new Set(rows.flatMap(itemMovieRows).map(row => row.id))].sort();
+let movies = [], containers = [], containerMembership = [], seriesList = [];
+"""
+        result = subprocess.run(
+            [shutil.which("node"), "-"], input=functions + fixtures + body,
+            encoding="utf-8", capture_output=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_the_predicate_is_in_the_advanced_search_chain(self):
-        start = self.source.index("function movieMatchesAdvancedSearch")
-        block = self.source[start : start + 4000]
-        self.assertIn("movieMatchesCustomFilters(movie, filters.custom)", block)
+    def test_container_only_values_include_empty_and_nested_results_but_not_their_movies(self):
+        self.run_js(r"""
+movies = [{id:"unrelated", title:"Unrelated"}];
+containers = [
+  box("parent", "collection", [value("copies", "number", 100)]),
+  box("nested", "box_set", [value("copies", "number", 12)]),
+  box("empty", "collection", [value("copies", "number", 2)]),
+  box("unset", "vault", []),
+  box("not_readable", "vault", undefined)
+];
+containerMembership = [link("nested","unrelated"), {container_id:"parent", child_container_id:"nested"}];
+const custom = {copies:{op:"lte", value:"12"}};
+assert.deepEqual(ids(lookup(custom)), ["empty","nested"]);
+assert.deepEqual(movieRows(lookup(custom)), []);
+assert.deepEqual(ids(lookup(custom, {itemType:"box_set"})), ["nested"]);
+assert.deepEqual(ids(lookup(custom, {itemType:"movie"})), []);
+assert.deepEqual(ids(lookup({copies:{op:"unset"}})), ["unset"]);
+assert.deepEqual(ids(lookup({no_such_key:{op:"unset"}})), []);
+assert.deepEqual(ids(lookup({retired:{op:"unset"}})), ["empty","nested","parent","unset"]);
+merge = false;
+grouping = false;
+assert.deepEqual(ids(lookup(custom)), ["empty","nested"]);
+""")
 
-    def test_a_container_delegates_custom_filters_to_its_members(self):
-        # Without this a box set of ripped discs vanishes under a rip filter,
-        # because a container carries no custom values of its own.
-        start = self.source.index("function containerMatchesAdvancedSearch")
-        block = self.source[start : start + 2500]
-        self.assertIn("Object.keys(filters.custom || {}).length", block)
+    def test_shared_field_evaluates_each_target_and_keeps_direct_matches_after_grouping(self):
+        self.run_js(r"""
+movies = [
+  {id:"series_disc", title:"Series disc", series_id:"show", custom_values:[value("shared","boolean",false)]},
+  {id:"loose", title:"Loose", custom_values:[value("shared","boolean",false)]},
+  {id:"unrelated", title:"Unrelated", custom_values:[value("shared","boolean",true)]},
+  {id:"unset_movie", title:"Unset movie"}
+];
+seriesList = [{id:"show",title:"Show"}];
+containers = [
+  box("matched", "box_set", [value("shared","boolean",false)]),
+  box("empty", "vault", [value("shared","boolean",false)]),
+  box("unmatched", "box_set", [value("shared","boolean",true)]),
+  box("unset_vault", "vault", [])
+];
+containerMembership = [link("matched","series_disc"), link("matched","unrelated"), link("unmatched","loose")];
+const custom = {shared:{op:"is", value:"false"}};
+const found = lookup(custom);
+assert.deepEqual(ids(found), ["empty","loose","matched","show"]);
+assert.deepEqual(found.find(row => row.container?.id === "matched").visibleMovies, []);
+assert.deepEqual(movieRows(found), ["loose","series_disc"]);
+assert.deepEqual(ids(lookup(custom, {itemType:"container"})), ["empty","matched"]);
+assert.deepEqual(ids(lookup(custom, {itemType:"movie"})), ["loose","show"]);
+assert.deepEqual(ids(lookup({shared:{op:"unset"}})), ["unset_movie","unset_vault"]);
+query = "matched";
+assert.deepEqual(ids(lookup(custom)), ["matched"]);
+assert.deepEqual(movieRows(lookup(custom)), []);
+""")
+
+    def test_movie_only_grouping_and_and_constraints_do_not_cross_records(self):
+        self.run_js(r"""
+movies = [
+  {id:"text", title:"A film", year:1990, format:"Blu-ray", custom_values:[value("film_note","text","Ripped"),value("shared","boolean",true)]},
+  {id:"later", title:"A newer film", year:2020, format:"DVD", custom_values:[value("shared","boolean",false)]}
+];
+containers = [
+  box("group", "box_set", [value("copies","number",2),value("shared","boolean",true)]),
+  box("wrong_field", "vault", [value("shared","boolean",false)])
+];
+containerMembership = [link("group","text"),link("group","later")];
+const film = {film_note:{op:"contains",value:"rip"}};
+assert.deepEqual(ids(lookup(film)), ["group"]);
+assert.deepEqual(movieRows(lookup(film)), ["text"]);
+assert.deepEqual(ids(lookup({...film, shared:{op:"is",value:"false"}})), []);
+const own = {copies:{op:"set"}};
+assert.deepEqual(ids(lookup({...own, ...film})), []);
+assert.deepEqual(ids(lookup({...own, shared:{op:"is",value:"false"}})), []);
+assert.deepEqual(ids(lookup(own, {yearFrom:"2000"})), ["group"]);
+assert.deepEqual(movieRows(lookup(own, {yearFrom:"2000"})), []);
+collectionFormatFilters = new Set(["Blu-ray"]);
+assert.deepEqual(ids(lookup(own, {yearFrom:"2000"})), []);
+assert.deepEqual(ids(lookup(own, {yearTo:"2000"})), ["group"]);
+query = "newer";
+assert.deepEqual(ids(lookup(own)), []);
+query = "group";
+assert.deepEqual(ids(lookup(own)), ["group"]);
+""")
+
+    def test_panel_shows_each_live_field_once_with_its_applicable_targets(self):
+        self.run_js(r"""
+const node = {innerHTML:""};
+const document = {getElementById:id => id === "advancedCustomFilters" ? node : null};
+const advancedSearch = {custom:{copies:{op:"gte",value:12}}};
+renderCustomFilterControls();
+assert.match(node.innerHTML, /Copies \(Containers\)/);
+assert.match(node.innerHTML, /Shared \(Movies \/ Containers\)/);
+assert.equal((node.innerHTML.match(/data-custom-filter-op="shared"/g) || []).length, 1);
+assert.match(node.innerHTML, /data-custom-filter-op="film_note"/);
+assert.match(node.innerHTML, /<option value="gte" selected>/);
+assert.match(node.innerHTML, /type="number" step="any" data-custom-filter-value="copies" value="12"/);
+assert.doesNotMatch(node.innerHTML, /Retired/);
+""")
 
 
 class SortingTests(unittest.TestCase):

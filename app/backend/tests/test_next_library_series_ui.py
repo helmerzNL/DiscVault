@@ -260,7 +260,7 @@ class SeriesLibraryGroupingTests(unittest.TestCase):
 
     def test_the_merge_switch_off_still_returns_a_flat_movie_list(self):
         body = self._function_body("libraryDisplayItems")
-        early_return = body.index("if (!mergeEditionsAsTitleEnabled())")
+        early_return = body.index("if (!mergeEditions)")
         series_items = body.index("const seriesItems = visibleSeriesItems(")
         self.assertLess(
             early_return,
