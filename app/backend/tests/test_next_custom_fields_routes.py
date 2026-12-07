@@ -106,6 +106,7 @@ class CustomFieldRouteTests(unittest.TestCase):
                     (f"{PREFIX}%",),
                 )
                 cur.execute("DELETE FROM movies WHERE title LIKE %s", (f"{PREFIX}%",))
+                cur.execute("DELETE FROM idempotency_records WHERE key LIKE %s", (f"sync:{PREFIX}:%",))
                 cur.execute("DELETE FROM audit_events WHERE actor_user_id=%s", (self.actor["id"],))
                 cur.execute("DELETE FROM users WHERE username LIKE %s", (f"{PREFIX}%",))
             conn.commit()
@@ -361,6 +362,42 @@ class CustomFieldRouteTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         self.assertEqual(response.get_json()["customValues"], [])
+
+    def test_sync_delete_retains_an_archived_value_until_the_field_is_restored(self):
+        field = self._field()
+        movie_id = self._movie()
+        values_url = f"/api/next/movies/{movie_id}/custom-values"
+        field_url = f"/api/next/admin/custom-fields/{field['id']}"
+        self.assertEqual(self.client.put(values_url, json={"values": {field["key"]: "Shelf B"}}).status_code, 200)
+
+        def delete_via_sync():
+            with patch("app.backend.next_app.require_next_authenticated_user", return_value=self.actor):
+                response = self.client.post(
+                    "/api/next/sync/mutations",
+                    json={
+                        "clientId": PREFIX,
+                        "mutations": [{
+                            "clientMutationId": str(uuid.uuid4()),
+                            "entityType": "movieCustomValue",
+                            "operation": "delete",
+                            "payload": {"movieId": str(movie_id), "fieldId": field["id"]},
+                        }],
+                    },
+                )
+            self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+            return response.get_json()["results"][0]
+
+        self.assertEqual(self.client.patch(field_url, json={"archived": True}).status_code, 200)
+        rejected = delete_via_sync()
+        self.assertEqual(rejected["status"], "rejected")
+        self.assertEqual(rejected["error"], f"Custom field is archived: {field['key']}")
+        self.assertEqual(self.client.get(f"{field_url}/usage").get_json()["movies"], 1)
+
+        self.assertEqual(self.client.patch(field_url, json={"archived": False}).status_code, 200)
+        applied = delete_via_sync()
+        self.assertEqual(applied["status"], "applied")
+        self.assertEqual(applied["changed"], 1)
+        self.assertEqual(applied["customValues"], [])
 
     def test_a_stored_value_comes_back_on_the_detail_payload_the_edit_form_reads(self):
         """The round trip, not just the write.
