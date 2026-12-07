@@ -85,9 +85,23 @@ RESULT_INSTRUCTIONS = (
     "only when printed. Preserve different variants of the same language. Put subtitles in a disc's "
     "list only if the cover explicitly attributes them to that disc. Put unassigned or package-wide "
     "subtitles in the top-level list only; do not copy them onto discs. "
+    'Optionally include top-level "audioTracks" for package-wide audio in the track shape above, '
+    'and "hdrFormats" from "HDR", "HDR10", "HDR10+", "Dolby Vision", and "HLG" '
+    "for explicitly printed package-wide or otherwise unassigned HDR. "
     "List at most 12 members, 12 discs, 6 contents per disc, and 16 entries per track list. "
     'Keep the JSON compact. Always include "title" and "year"; omit other fields with no evidence '
     "instead of emitting empty lists, empty objects or null placeholders."
+    "\n\n"
+    "Also read audio, subtitles and HDR explicitly attributed to each named film in a box set. "
+    'A boxSet member may include "audioTracks":[], "subtitles":[], "hdrFormats":[], and "discs":[] '
+    "in the shapes and limits above; include them only for that member's printed specifications. "
+    "A member disc belongs only to that member. For HDR explicitly attributed to any disc, use "
+    '"specs":{"hdr":[]} on that disc, with values from "hdr", "hdr10", "hdr10_plus", "dolby_vision", '
+    'and "hlg". Read HDR and Dolby Vision logos separately; use "HDR" in hdrFormats for an '
+    "explicitly printed generic HDR logo, and do not infer HDR10 from Dolby Vision or a base audio "
+    "codec from an immersive logo. Leave set-wide or otherwise unassigned audio, subtitles and HDR "
+    "in the top-level lists, never copied onto members or discs. Return separate tracks for the "
+    "visible languages and subtitle variants even when no codec or channel count is printed."
 )
 SETTINGS_KEY = "ai.photo.settings"
 RATE_KEY = "ai.photo.last_request"
@@ -109,6 +123,9 @@ PHOTO_DISC_VOCABULARY = {
     "videoCodecs": ("mpeg2", "vc1", "h264", "hevc", "av1"),
     "hdr": ("hdr", "hdr10", "hdr10_plus", "hlg", "dolby_vision"),
     "regions": ("A", "B", "C", "1", "2", "3", "4", "5", "6", "7", "8", "FREE"),
+}
+PHOTO_HDR_LABELS = {
+    "hdr": "HDR", "hdr10": "HDR10", "hdr10_plus": "HDR10+", "hlg": "HLG", "dolby_vision": "Dolby Vision",
 }
 
 
@@ -337,32 +354,14 @@ def _printed_subtitles(value):
     return tracks
 
 
-def _release_evidence(result):
-    barcode_raw = result.get("barcode")
-    barcode = None
-    if isinstance(barcode_raw, str) and len(barcode_raw) <= 32 and barcode_raw.isascii():
-        scanned = classify_scanned_identifier(barcode_raw)
-        if scanned and len(scanned[1]) in (12, 13):
-            barcode = scanned[1]
+def _printed_hdr_formats(value):
+    values = (PHOTO_HDR_LABELS.get(text, text) for text in map(_printed_text, _evidence_list(value)))
+    return list(dict.fromkeys(text for text in values if text in PHOTO_HDR_LABELS.values()))
 
-    raw_box = result.get("boxSet")
-    box_set = None
-    if isinstance(raw_box, dict):
-        members = []
-        seen = set()
-        for member in _evidence_list(raw_box.get("members")):
-            title = _printed_text(member.get("title")) if isinstance(member, dict) else None
-            key = " ".join(title.casefold().split()) if title else None
-            if key and key not in seen:
-                seen.add(key)
-                members.append({"title": title, "year": _film_year(member.get("year"))})
-        count = raw_box.get("filmCount")
-        count = count if type(count) is int and 2 <= count <= 999 and count >= len(members) else None
-        if count or len(members) >= 2:
-            box_set = {"title": _printed_text(raw_box.get("title")), "filmCount": count, "members": members}
 
+def _printed_discs(value):
     discs = []
-    for raw_disc in _evidence_list(result.get("discs")):
+    for raw_disc in _evidence_list(value):
         if not isinstance(raw_disc, dict):
             continue
         number, media_format, kind = (raw_disc.get(key) for key in ("number", "format", "kind"))
@@ -387,19 +386,58 @@ def _release_evidence(result):
             disc["subtitles"] = subtitles
         if any(disc.get(key) for key in ("number", "format", "kind", "label")) and disc not in discs:
             discs.append(disc)
+    return discs
+
+
+def _release_evidence(result):
+    barcode_raw = result.get("barcode")
+    barcode = None
+    if isinstance(barcode_raw, str) and len(barcode_raw) <= 32 and barcode_raw.isascii():
+        scanned = classify_scanned_identifier(barcode_raw)
+        if scanned and len(scanned[1]) in (12, 13):
+            barcode = scanned[1]
+
+    raw_box = result.get("boxSet")
+    box_set = None
+    if isinstance(raw_box, dict):
+        members = []
+        seen = set()
+        for member in _evidence_list(raw_box.get("members")):
+            title = _printed_text(member.get("title")) if isinstance(member, dict) else None
+            key = " ".join(title.casefold().split()) if title else None
+            if key and key not in seen:
+                seen.add(key)
+                normalized = {"title": title, "year": _film_year(member.get("year"))}
+                for field, normalize in (
+                    ("audioTracks", _printed_audio), ("subtitles", _printed_subtitles),
+                    ("hdrFormats", _printed_hdr_formats), ("discs", _printed_discs),
+                ):
+                    if values := normalize(member.get(field)):
+                        normalized[field] = values
+                members.append(normalized)
+        count = raw_box.get("filmCount")
+        count = count if type(count) is int and 2 <= count <= 999 and count >= len(members) else None
+        if count or len(members) >= 2:
+            box_set = {"title": _printed_text(raw_box.get("title")), "filmCount": count, "members": members}
+
+    discs = _printed_discs(result.get("discs"))
     edition = _printed_text(result.get("edition"))
     if edition and len(edition) > 160:
         edition = None
     subtitles = _printed_subtitles(result.get("subtitles"))
+    audio = _printed_audio(result.get("audioTracks"))
+    hdr_formats = _printed_hdr_formats(result.get("hdrFormats"))
     package_specs = _printed_disc_specs(result.get("packageSpecs"))
     if isinstance(result.get("packageSpecs"), dict):
-        if audio := _printed_audio(result["packageSpecs"].get("audioTracks")):
-            package_specs["audioTracks"] = audio
-    if barcode or box_set or discs or edition or subtitles or package_specs:
+        if package_audio := _printed_audio(result["packageSpecs"].get("audioTracks")):
+            package_specs["audioTracks"] = package_audio
+    if barcode or box_set or discs or edition or subtitles or audio or hdr_formats or package_specs:
         return {
             "barcode": barcode, "boxSet": box_set, "discs": discs,
             **({"edition": edition} if edition else {}),
             **({"subtitles": subtitles} if subtitles else {}),
+            **({"audioTracks": audio} if audio else {}),
+            **({"hdrFormats": hdr_formats} if hdr_formats else {}),
             **({"packageSpecs": package_specs} if package_specs else {}),
         }
     return None
@@ -430,6 +468,7 @@ def _parse_result(provider, payload):
     result = json.loads(fenced[1] if fenced else text)
     if not isinstance(result, dict) or not {"title", "year"} <= result.keys() or result.keys() - {
         "title", "year", "barcode", "boxSet", "discs", "edition", "subtitles", "packageSpecs",
+        "audioTracks", "hdrFormats",
     }:
         raise ValueError("Invalid recognition object")
     title, year = result["title"], result["year"]

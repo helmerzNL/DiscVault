@@ -270,6 +270,120 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(result["packageSpecs"]["audioTracks"][0]["languageCode"], "nl")
         self.assertNotIn("audioTracks", programme)
 
+    def test_box_set_preserves_member_tracks_and_hdr_without_changing_scope(self):
+        english = {"languageCode": "en", "codec": "", "channels": None, "immersiveFormat": "dolby_atmos"}
+        dutch = {"languageCode": "nl", "subtitleType": "full"}
+        members = [
+            {"title": "Arrival", "year": 2016, "audioTracks": [english], "subtitles": [dutch],
+             "hdrFormats": ["Dolby Vision"], "discs": [
+                 {"number": 1, "format": "uhd", "kind": None, "contents": [],
+                  "specs": {"hdr": ["dolby_vision"]}},
+             ]},
+            {"title": "Contact", "year": 1997, "discs": [
+                {"number": 1, "format": "blu-ray", "kind": None, "contents": [],
+                 "audioTracks": [english], "subtitles": [dutch], "specs": {"hdr": ["hdr"]}},
+            ]},
+            {"title": "Interstellar", "year": 2014},
+        ]
+        result = self.parse_evidence(
+            boxSet={"title": "Space", "filmCount": 3, "members": members},
+            packageSpecs={"hdr": ["hdr10"], "audioTracks": [{"languageCode": "fr"}]},
+            subtitles=[{"languageCode": "de", "subtitleType": "sdh"}],
+            discs=[{"label": "Unassigned bonus", "specs": {"hdr": ["hlg"]}}],
+        )["evidence"]
+        self.assertEqual(result["boxSet"]["members"], members)
+        self.assertEqual(result["packageSpecs"]["hdr"], ["hdr10"])
+        self.assertEqual(result["packageSpecs"]["audioTracks"][0]["languageCode"], "fr")
+        self.assertEqual(result["subtitles"], [{"languageCode": "de", "subtitleType": "sdh"}])
+        self.assertEqual(len(result["discs"]), 1)
+        self.assertEqual(result["discs"][0]["label"], "Unassigned bonus")
+        self.assertNotIn("audioTracks", result["discs"][0])
+
+    def test_release_extension_preserves_unassigned_audio_and_hdr_for_films_and_sets(self):
+        for box_set in (None, {"filmCount": 2, "members": [{"title": "Arrival"}, {"title": "Contact"}]}):
+            with self.subTest(box_set=box_set):
+                result = self.parse_evidence(
+                    title="Arrival", year=2016, boxSet=box_set,
+                    audioTracks=[{"languageCode": "EN", "immersiveFormat": "dolby_atmos"}],
+                    hdrFormats=["HDR", "HDR10", "HDR10+", "Dolby Vision", "HLG", "dolby_vision"],
+                    packageSpecs={"hdr": ["hdr10"], "audioTracks": [{"languageCode": "fr"}]},
+                    discs=[{"number": 1, "specs": {"hdr": ["dolby_vision"]}}],
+                )
+                evidence = result["evidence"]
+                self.assertEqual(evidence["audioTracks"], [
+                    {"languageCode": "en", "codec": "", "channels": None, "immersiveFormat": "dolby_atmos"}
+                ])
+                self.assertEqual(evidence["hdrFormats"], ["HDR", "HDR10", "HDR10+", "Dolby Vision", "HLG"])
+                self.assertEqual(evidence["packageSpecs"]["hdr"], ["hdr10"])
+                self.assertEqual(evidence["packageSpecs"]["audioTracks"][0]["languageCode"], "fr")
+                self.assertEqual(evidence["discs"], [
+                    {"number": 1, "format": None, "kind": None, "contents": [],
+                     "specs": {"hdr": ["dolby_vision"]}}
+                ])
+                if box_set:
+                    self.assertEqual(evidence["boxSet"]["members"], [
+                        {"title": "Arrival", "year": None}, {"title": "Contact", "year": None}
+                    ])
+                else:
+                    self.assertEqual(result["match"], {"title": "Arrival", "year": 2016})
+        self.assertEqual(
+            self.parse_evidence(hdrFormats=["Dolby Vision"])["evidence"]["hdrFormats"],
+            ["Dolby Vision"],
+        )
+        self.assertEqual(self.parse_evidence(audioTracks=[{"languageCode": "nl"}])["evidence"]["discs"], [])
+
+    def test_member_evidence_reuses_strict_validators_and_omits_invalid_optional_fields(self):
+        invalid = [None, True, 1, "HDR", {}, [None, True, 1, {}, [], "unknown"]]
+        for value in invalid:
+            with self.subTest(value=value):
+                members = [{"title": "Arrival", "year": 2016}, {"title": "Contact", "year": None}]
+                result = self.parse_evidence(
+                    boxSet={"filmCount": 2, "members": [
+                        {**members[0], **dict.fromkeys(("audioTracks", "subtitles", "hdrFormats", "discs"), value)},
+                        members[1],
+                    ]},
+                    audioTracks=value, hdrFormats=value,
+                )["evidence"]
+                self.assertEqual(result["boxSet"]["members"], members)
+                self.assertNotIn("audioTracks", result)
+                self.assertNotIn("hdrFormats", result)
+        result = self.parse_evidence(boxSet={"filmCount": 2, "members": [
+            {"title": "Arrival", "audioTracks": [
+                {"languageCode": "??"}, {"languageCode": "NL", "codec": {}, "channels": "x" * 17},
+            ], "subtitles": [{"languageCode": "en", "subtitleType": {}}, {"languageCode": "nl"}],
+             "hdrFormats": ["dolby_vision", "HDR10+", "hdr", "Dolby Vision", {}],
+             "discs": [{"specs": {"hdr": ["hdr10"]}}, {"label": "Film", "specs": {"hdr": ["dolby_vision", {}]}}]},
+            {"title": "Contact"},
+        ]})["evidence"]["boxSet"]["members"][0]
+        self.assertEqual(result["audioTracks"], [
+            {"languageCode": "nl", "codec": "", "channels": None, "immersiveFormat": None}
+        ])
+        self.assertEqual(result["subtitles"], [{"languageCode": "nl", "subtitleType": "full"}])
+        self.assertEqual(result["hdrFormats"], ["Dolby Vision", "HDR10+", "HDR"])
+        self.assertEqual(result["discs"], [
+            {"number": None, "format": None, "kind": None, "contents": [],
+             "label": "Film", "specs": {"hdr": ["dolby_vision"]}}
+        ])
+
+    def test_member_disc_and_track_limits_match_release_evidence_limits(self):
+        tracks = [{"languageCode": f"a{chr(ord('a') + index)}"} for index in range(17)]
+        discs = [{"number": index, "contents": [f"Part {part}" for part in range(7)],
+                  "audioTracks": tracks, "subtitles": tracks} for index in range(1, 14)]
+        member = {"title": "Arrival", "audioTracks": tracks, "subtitles": tracks, "discs": discs}
+        result = self.parse_evidence(
+            boxSet={"filmCount": 20, "members": [{**member, "title": f"Film {index}"} for index in range(13)]},
+            discs=discs,
+        )["evidence"]
+        self.assertEqual(len(result["boxSet"]["members"]), 12)
+        first = result["boxSet"]["members"][0]
+        self.assertEqual(len(first["audioTracks"]), 16)
+        self.assertEqual(len(first["subtitles"]), 16)
+        self.assertEqual(first["discs"], result["discs"])
+        self.assertEqual(len(first["discs"]), 12)
+        self.assertEqual(len(first["discs"][0]["contents"]), 6)
+        self.assertEqual(len(first["discs"][0]["audioTracks"]), 16)
+        self.assertEqual(len(first["discs"][0]["subtitles"]), 16)
+
 
 class PhotoDiscSupplementTests(unittest.TestCase):
     def test_fills_only_blank_fields_on_the_requested_disc(self):
@@ -1076,7 +1190,14 @@ class PhotoRecognitionRoutesTests(unittest.TestCase):
             reply.status_code = 200
             reply.iter_content.return_value = [json.dumps(vision_reply(json.dumps({
                 "title": None, "year": None, "barcode": "4006381333931",
-                "boxSet": {"title": "Film Collection", "filmCount": 2, "members": []},
+                "boxSet": {"title": "Film Collection", "filmCount": 2, "members": [
+                    {"title": "Arrival", "audioTracks": [{"languageCode": "nl"}],
+                     "hdrFormats": ["Dolby Vision"], "discs": [
+                         {"number": 1, "specs": {"hdr": ["dolby_vision"]}},
+                     ]},
+                    {"title": "Contact"},
+                ]},
+                "audioTracks": [{"languageCode": "fr"}], "hdrFormats": ["HDR"],
                 "discs": [{"kind": "bonus", "contents": ["Interviews"]}],
             }))).encode()]
             response = self.send_photo()
@@ -1085,6 +1206,13 @@ class PhotoRecognitionRoutesTests(unittest.TestCase):
         self.assertIsNone(response.json["match"])
         self.assertEqual(response.json["evidence"]["barcode"], "4006381333931")
         self.assertEqual(response.json["evidence"]["discs"][0]["contents"], ["Interviews"])
+        member, unspecified = response.json["evidence"]["boxSet"]["members"]
+        self.assertEqual(member["audioTracks"][0]["languageCode"], "nl")
+        self.assertEqual(member["hdrFormats"], ["Dolby Vision"])
+        self.assertEqual(member["discs"][0]["specs"]["hdr"], ["dolby_vision"])
+        self.assertEqual(unspecified, {"title": "Contact", "year": None})
+        self.assertEqual(response.json["evidence"]["audioTracks"][0]["languageCode"], "fr")
+        self.assertEqual(response.json["evidence"]["hdrFormats"], ["HDR"])
         self.assertEqual([call.args[1][0] for call in cursor.execute.call_args_list], [photo.SETTINGS_KEY, photo.RATE_KEY])
         photo._set_setting.assert_called_once()
         self.assertEqual(photo._set_setting.call_args.args[1], photo.RATE_KEY)
