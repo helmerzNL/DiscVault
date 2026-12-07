@@ -200,7 +200,7 @@ class WireShapeTests(unittest.TestCase):
 
     def test_definitions_publish_archive_flags_without_migrating_legacy_options(self):
         entity = cf.field_definition_entity(
-            {"field_type": "select", "options": [
+            {"field_type": "select", "sync_to_apps": True, "options": [
                 {"key": "done", "label": "Done", "archived": True},
                 {"key": "pending", "label": "Pending"},
             ]}

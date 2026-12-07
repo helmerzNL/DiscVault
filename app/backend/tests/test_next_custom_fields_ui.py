@@ -64,6 +64,7 @@ class AdminTabTests(unittest.TestCase):
             "data-custom-field-archive",
             "data-custom-field-rename",
             "data-custom-field-move",
+            "data-custom-field-sync",
             "data-custom-field-option-action",
         ):
             with self.subTest(attribute=attribute):
