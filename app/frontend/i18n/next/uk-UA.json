@@ -32,7 +32,7 @@
   "appAdmin.customFieldsAdd": "Додати поле",
   "appAdmin.customFieldsEmpty": "Поля ще не визначено.",
   "appAdmin.customFieldsExisting": "Ваші поля",
-  "appAdmin.customFieldsHelp": "Поля, які ви визначаєте самі. Вони з'являються на кожному фільмі, синхронізуються з застосунками, їх можна фільтрувати й експортувати.",
+  "appAdmin.customFieldsHelp": "Визначайте поля для фільмів, контейнерів або для обох.",
   "appAdmin.roleKeyGenerated": "Згенерований ключ ролі",
   "appAdmin.roleKeyGeneratedHelp": "Ключ генерується з назви ролі, і його не можна змінити після створення.",
   "appAdmin.roleNameSlugRequired": "Введіть назву ролі, що містить літери або цифри.",

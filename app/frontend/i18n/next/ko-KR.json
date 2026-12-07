@@ -32,7 +32,7 @@
   "appAdmin.customFieldsAdd": "필드 추가",
   "appAdmin.customFieldsEmpty": "아직 정의된 필드가 없습니다.",
   "appAdmin.customFieldsExisting": "내 필드",
-  "appAdmin.customFieldsHelp": "직접 정의하는 필드입니다. 모든 영화에 표시되고 앱과 동기화되며 필터링과 내보내기가 가능합니다.",
+  "appAdmin.customFieldsHelp": "영화, 컨테이너 또는 둘 모두에 사용할 필드를 정의하세요.",
   "appAdmin.roleKeyGenerated": "생성된 역할 키",
   "appAdmin.roleKeyGeneratedHelp": "키는 역할 이름으로부터 생성되며 생성 후에는 변경할 수 없습니다.",
   "appAdmin.roleNameSlugRequired": "문자 또는 숫자가 포함된 역할 이름을 입력하세요.",

@@ -32,7 +32,7 @@
   "appAdmin.customFieldsAdd": "Legg til felt",
   "appAdmin.customFieldsEmpty": "Ingen felt definert ennå.",
   "appAdmin.customFieldsExisting": "Dine felt",
-  "appAdmin.customFieldsHelp": "Felt du definerer selv. De vises på hver film, synkroniseres til appene og kan filtreres og eksporteres.",
+  "appAdmin.customFieldsHelp": "Definer felt for filmer, beholdere eller begge deler.",
   "appAdmin.roleKeyGenerated": "Generert rollenøkkel",
   "appAdmin.roleKeyGeneratedHelp": "Nøkkelen genereres fra rollenavnet og kan ikke endres etter opprettelsen.",
   "appAdmin.roleNameSlugRequired": "Skriv inn et rollenavn som inneholder bokstaver eller tall.",

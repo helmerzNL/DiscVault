@@ -32,7 +32,7 @@
   "appAdmin.customFieldsAdd": "Přidat pole",
   "appAdmin.customFieldsEmpty": "Zatím nejsou definována žádná pole.",
   "appAdmin.customFieldsExisting": "Vaše pole",
-  "appAdmin.customFieldsHelp": "Pole, která si určíte sami. Objeví se u každého filmu, synchronizují se s aplikacemi a lze je filtrovat a exportovat.",
+  "appAdmin.customFieldsHelp": "Definujte pole pro filmy, kontejnery nebo obojí.",
   "appAdmin.roleKeyGenerated": "Vygenerovaný klíč role",
   "appAdmin.roleKeyGeneratedHelp": "Klíč se generuje z názvu role a po vytvoření jej nelze změnit.",
   "appAdmin.roleNameSlugRequired": "Zadejte název role obsahující písmena nebo číslice.",

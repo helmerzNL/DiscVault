@@ -18,9 +18,8 @@ The fix is not a smaller answer or a larger one. It is an honest one:
 at what cap, so a client that cannot trust the snapshot knows exactly which part
 to distrust.
 
-**Nothing about the payload changed.** Both fields are additive, the caps are
-untouched, and a client that reads neither receives exactly what it received
-before.
+Diagnostics and custom-value set families are additive; existing payload
+families keep their own shapes and caps.
 """
 
 import os
@@ -129,6 +128,7 @@ class BootstrapCompletenessTests(unittest.TestCase):
                 # entities -- but capped all the same, so it is named here.
                 "ownImages",
                 "movieCustomValues",
+                "containerCustomValues",
             },
         )
         for name, entry in collections.items():
@@ -145,9 +145,7 @@ class BootstrapCompletenessTests(unittest.TestCase):
         for name in ("locations", "series", "seriesSeasons", "settings"):
             self.assertNotIn(name, collections)
 
-    def test_the_payload_shape_is_unchanged(self):
-        # Both new fields sit beside the payload rather than inside it, so a
-        # client that reads neither is exactly where it was.
+    def test_diagnostics_stay_out_of_the_payload(self):
         payload = self._bootstrap()
         self.assertIn("payload", payload)
         self.assertIn("movies", payload["payload"])

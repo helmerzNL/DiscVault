@@ -32,7 +32,7 @@
   "appAdmin.customFieldsAdd": "Dodaj pole",
   "appAdmin.customFieldsEmpty": "Nie zdefiniowano jeszcze pól.",
   "appAdmin.customFieldsExisting": "Twoje pola",
-  "appAdmin.customFieldsHelp": "Pola definiowane przez Ciebie. Pojawiają się przy każdym filmie, synchronizują się z aplikacjami i można je filtrować i eksportować.",
+  "appAdmin.customFieldsHelp": "Definiuj pola dla filmów, kontenerów lub obu kategorii.",
   "appAdmin.roleKeyGenerated": "Wygenerowany klucz roli",
   "appAdmin.roleKeyGeneratedHelp": "Klucz jest generowany na podstawie nazwy roli i nie można go zmienić po utworzeniu.",
   "appAdmin.roleNameSlugRequired": "Podaj nazwę roli zawierającą litery lub cyfry.",

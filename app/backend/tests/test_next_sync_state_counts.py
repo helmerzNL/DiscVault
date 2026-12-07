@@ -6,10 +6,9 @@ to learn it was to download the bootstrap, which is capped (1000 by default,
 5000 at most) and so cannot answer for a large collection -- the very collections
 where the answer matters most.
 
-`counts` is that number, and it is deliberately the *same population* the
-bootstrap would return: live rows only, the whole instance, no per-user
-visibility. Anything else would make "the server has N films" and "the bootstrap
-delivered N films" two different statements.
+`counts` reports the same live population as bootstrap for each family.
+Traditional library counts are instance-wide; container custom value sets are
+scoped to the containers the caller can see, exactly as in bootstrap.
 
 Two properties are pinned here because they are the ones a later edit would
 break quietly:
@@ -70,41 +69,42 @@ class SyncStateCountsRouteTests(unittest.TestCase):
                 "sync_library_counts",
                 return_value={"movies": 3, "containers": 2},
             ) as library_counts,
-            patch.object(next_app, "count_movie_custom_value_sets", return_value=1) as value_count,
+            patch.object(next_app, "count_movie_custom_value_sets", return_value=1) as movie_value_count,
+            patch.object(next_app, "count_container_custom_value_sets", return_value=2) as container_value_count,
         ):
             connect.return_value.__enter__.return_value = object()
             response = client.get(f"/api/next/sync/state{query}")
-        return response, library_counts, value_count
+        return response, library_counts, movie_value_count, container_value_count
 
     def test_the_plain_call_carries_no_counts_and_never_counts(self):
-        response, library_counts, value_count = self._get()
+        response, *counts = self._get()
 
         self.assertEqual(response.status_code, 200)
         self.assertNotIn("counts", response.get_json())
-        library_counts.assert_not_called()
-        value_count.assert_not_called()
+        for count in counts:
+            count.assert_not_called()
 
-    def test_the_counts_parameter_adds_all_three_numbers(self):
+    def test_the_counts_parameter_adds_library_and_custom_value_counts(self):
         for spelling in ("1", "true", "TRUE"):
             with self.subTest(counts=spelling):
-                response, library_counts, value_count = self._get(f"?counts={spelling}")
+                response, *counts = self._get(f"?counts={spelling}")
 
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(
                     response.get_json()["counts"],
-                    {"movies": 3, "containers": 2, "movieCustomValues": 1},
+                    {"movies": 3, "containers": 2, "movieCustomValues": 1, "containerCustomValues": 2},
                 )
-                library_counts.assert_called_once()
-                value_count.assert_called_once()
+                for count in counts:
+                    count.assert_called_once()
 
     def test_anything_else_is_not_a_request_for_counts(self):
         for spelling in ("0", "false", "", "yes"):
             with self.subTest(counts=spelling):
-                response, library_counts, value_count = self._get(f"?counts={spelling}")
+                response, *counts = self._get(f"?counts={spelling}")
 
                 self.assertNotIn("counts", response.get_json())
-                library_counts.assert_not_called()
-                value_count.assert_not_called()
+                for count in counts:
+                    count.assert_not_called()
 
     def test_the_rest_of_the_response_is_untouched_by_the_parameter(self):
         plain, *_ = self._get()

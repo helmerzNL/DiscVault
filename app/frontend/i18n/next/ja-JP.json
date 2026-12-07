@@ -32,7 +32,7 @@
   "appAdmin.customFieldsAdd": "項目を追加",
   "appAdmin.customFieldsEmpty": "まだ項目がありません。",
   "appAdmin.customFieldsExisting": "あなたの項目",
-  "appAdmin.customFieldsHelp": "自分で定義する項目です。すべての映画に表示され、アプリに同期し、絞り込みと書き出しができます。",
+  "appAdmin.customFieldsHelp": "映画、コンテナ、またはその両方に使う項目を定義します。",
   "appAdmin.roleKeyGenerated": "生成されたロールキー",
   "appAdmin.roleKeyGeneratedHelp": "キーはロール名から生成され、作成後は変更できません。",
   "appAdmin.roleNameSlugRequired": "英字または数字を含むロール名を入力してください。",

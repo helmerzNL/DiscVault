@@ -32,7 +32,7 @@
   "appAdmin.customFieldsAdd": "Lisa väli",
   "appAdmin.customFieldsEmpty": "Välju pole veel määratud.",
   "appAdmin.customFieldsExisting": "Sinu väljad",
-  "appAdmin.customFieldsHelp": "Ise määratud väljad. Need ilmuvad iga filmi juures, sünkroonitakse rakendustesse ning neid saab filtreerida ja eksportida.",
+  "appAdmin.customFieldsHelp": "Määra väljad filmidele, konteineritele või mõlemale.",
   "appAdmin.roleKeyGenerated": "Loodud rollivõti",
   "appAdmin.roleKeyGeneratedHelp": "Võti luuakse rolli nime põhjal ja seda ei saa pärast loomist muuta.",
   "appAdmin.roleNameSlugRequired": "Sisestage tähtedest või numbritest koosnev rolli nimi.",

@@ -26,7 +26,9 @@ each other and read alike: `actor_can_view_movie` takes a movie **id**, while
 """
 
 import os
+from pathlib import Path
 import sys
+import tempfile
 import unittest
 import uuid
 from unittest.mock import patch
@@ -44,6 +46,13 @@ except ModuleNotFoundError:
     dict_row = None
 
 from app.backend import next_app
+from app.backend.next_backup import (
+    TABLE_SPEC_BY_NAME,
+    export_functional_backup,
+    fetch_table_rows,
+    restore_functional_backup,
+)
+from app.backend.tests.test_next_backup import empty_tables, write_backup
 
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
@@ -80,6 +89,7 @@ class CustomFieldRouteTests(unittest.TestCase):
     def tearDown(self):
         with self.connect() as conn:
             with conn.cursor() as cur:
+                cur.execute("DELETE FROM containers WHERE title LIKE %s", (f"{PREFIX}%",))
                 cur.execute(
                     "DELETE FROM movie_custom_field_values WHERE field_id IN "
                     "(SELECT id FROM custom_field_definitions WHERE key LIKE %s)",
@@ -127,6 +137,184 @@ class CustomFieldRouteTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         return response.get_json()["field"]
+
+    def _container(self, container_type="vault"):
+        container_id = uuid.uuid4()
+        name = f"{PREFIX}-{container_id}"
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO containers (id, public_id, container_type, title) VALUES (%s,%s,%s,%s)",
+                (container_id, name, container_type, name),
+            )
+        return container_id
+
+    def _container_field(self, field_type="text", **kwargs):
+        response = self.client.post("/api/next/admin/custom-fields", json={
+            "name": f"{PREFIX} {uuid.uuid4().hex[:8]}",
+            "fieldType": field_type,
+            "appliesTo": ["container"],
+            **kwargs,
+        })
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        return response.get_json()["field"]
+
+    def _set_container_values(self, container_id, values):
+        return self.client.put(f"/api/next/containers/{container_id}/custom-values", json={"values": values})
+
+    def test_definition_targets_are_add_only_and_limit_writes(self):
+        old = self._field()
+        self.assertEqual(old["appliesTo"], ["movie"])
+        container_id = self._container()
+        original = self._set_container_values(container_id, {old["key"]: "wrong target"})
+        self.assertEqual(original.status_code, 400)
+        self.assertIn("does not apply to container", original.get_json()["error"])
+        route = f"/api/next/admin/custom-fields/{old['id']}"
+        for invalid in ([], ["series"], ["container"]):
+            self.assertEqual(self.client.patch(route, json={"appliesTo": invalid}).status_code, 400)
+        added = self.client.patch(route, json={"appliesTo": ["movie", "container"]})
+        self.assertEqual(added.get_json()["field"]["appliesTo"], ["movie", "container"])
+        self.assertEqual(self._set_container_values(container_id, {old["key"]: "now allowed"}).status_code, 200)
+        self.assertEqual(self.client.patch(route, json={"appliesTo": ["movie"]}).status_code, 400)
+        container_field = self._container_field()
+        result = self.client.put(
+            f"/api/next/movies/{self._movie()}/custom-values", json={"values": {container_field["key"]: "wrong target"}},
+        )
+        self.assertEqual(result.status_code, 400)
+        columns = self.client.get("/api/next/collection/export/columns").get_json()["columns"]
+        self.assertIn(f"custom:{old['key']}", {column["key"] for column in columns})
+        self.assertNotIn(f"custom:{container_field['key']}", {column["key"] for column in columns})
+
+    def test_sparse_container_values_are_readable_on_all_types_and_survive_conversion(self):
+        note, boolean = self._container_field(), self._container_field("boolean")
+        ids = {kind: self._container(kind) for kind in ("vault", "box_set", "collection")}
+        for container_type, container_id in ids.items():
+            with self.subTest(container_type=container_type):
+                result = self._set_container_values(container_id, {note["id"]: "Shelf A", boolean["key"]: False})
+                self.assertEqual(result.status_code, 200, result.get_data(as_text=True))
+                values = self._set_container_values(container_id, {note["key"]: None}).get_json()["customValues"]
+                self.assertEqual({row["key"]: row["value"] for row in values}, {boolean["key"]: False})
+                detail = self.client.get(f"/api/next/containers/{container_id}").get_json()["detail"]
+                self.assertEqual(detail["container"]["custom_values"], values)
+        summary = {row["id"]: row for row in self.client.get("/api/next/containers").get_json()["items"]}
+        self.assertTrue(all(summary[str(container_id)]["custom_values"] for container_id in ids.values()))
+        with patch.object(next_app, "require_next_authenticated_user", return_value=self.actor):
+            for target in ("box_set", "vault"):
+                converted = self.client.patch(
+                    f"/api/next/containers/{ids['vault']}", json={"containerType": target},
+                )
+                self.assertEqual(converted.status_code, 200, converted.get_data(as_text=True))
+                self.assertIs(converted.get_json()["detail"]["container"]["custom_values"][0]["value"], False)
+        with self.connect() as conn:
+            # Barcode imports use the unscoped detail builder; it must not read values.
+            self.assertNotIn("custom_values", next_app.container_detail_entity(conn, ids["box_set"])["container"])
+
+    def test_an_archived_choice_stays_on_its_container_but_cannot_be_newly_assigned(self):
+        field = self._container_field("select", options=[{"key": "a", "label": "A"}, {"key": "b", "label": "B"}])
+        first, second = self._container(), self._container()
+        self.assertEqual(self._set_container_values(first, {field["key"]: "a"}).status_code, 200)
+        field_route = f"/api/next/admin/custom-fields/{field['id']}"
+        options = [{**option, "archived": option["key"] == "a"} for option in field["options"]]
+        self.assertEqual(self.client.patch(field_route, json={"options": options}).status_code, 200)
+        unchanged = self._set_container_values(first, {field["key"]: "a"})
+        self.assertEqual(unchanged.get_json()["customValues"][0]["value"], "a")
+        rejected = self._set_container_values(second, {field["key"]: "a"})
+        self.assertEqual(rejected.status_code, 400)
+        self.assertIn("archived", rejected.get_json()["error"])
+        usage = self.client.get(f"{field_route}/usage").get_json()
+        self.assertEqual(usage["containerOptions"], {"a": 1, "b": 0})
+        self.assertEqual(usage["options"], {"a": 0, "b": 0})
+
+    def test_sync_uses_whole_sets_and_hides_unseen_container_values(self):
+        first, second = sorted([self._container(), self._container()])
+        note, boolean = self._container_field(), self._container_field("boolean")
+        with self.connect() as conn:
+            baseline = next_app.current_revision(conn)
+        self._set_container_values(first, {note["key"]: "Private", boolean["key"]: True})
+        self._set_container_values(second, {note["key"]: "Second"})
+        self.client.patch(f"/api/next/admin/custom-fields/{boolean['id']}", json={"archived": True})
+        paging_path = "/api/next/sync/bootstrap/container-custom-values"
+        after = uuid.UUID(int=first.int - 1)
+        first_page = self.client.get(f"{paging_path}?limit=1&after={after}").get_json()
+        self.assertEqual(first_page["nextAfter"], str(first))
+        self.assertFalse(first_page["done"])
+        self.assertEqual(first_page["containerCustomValues"][0]["containerId"], str(first))
+        self.assertEqual(len(first_page["containerCustomValues"][0]["values"]), 2)
+        later = self.client.get(f"{paging_path}?after={first}").get_json()
+        self.assertIn(str(second), [entry["containerId"] for entry in later["containerCustomValues"]])
+        self.assertTrue(later["done"])
+        self.assertIsNone(later["nextAfter"])
+        boot = self.client.get("/api/next/sync/bootstrap?limit=1").get_json()
+        self.assertFalse(boot["complete"])
+        self.assertTrue(boot["collections"]["containerCustomValues"]["truncated"])
+        self.assertEqual(boot["streamId"], first_page["streamId"])
+        self.assertGreaterEqual(self.client.get("/api/next/sync/state?counts=1").get_json()["counts"]["containerCustomValues"], 2)
+        private_actor = {**self.actor, "role": "member", "permissions": ["collection.view_own", "containers.edit"]}
+        with patch.object(next_app, "require_any_next_permission", return_value=private_actor), \
+             patch.object(next_app, "require_next_authenticated_user", return_value=private_actor):
+            self.assertEqual(self._set_container_values(first, {note["key"]: "hidden"}).status_code, 404)
+            self.assertEqual(self.client.get(f"/api/next/containers/{first}").status_code, 404)
+            visible_ids = [row["id"] for row in self.client.get("/api/next/containers").get_json()["items"]]
+            self.assertNotIn(str(first), visible_ids)
+            hidden_page = self.client.get(paging_path).get_json()
+            self.assertEqual(hidden_page["containerCustomValues"], [])
+            hidden_delta = self.client.get(f"/api/next/sync/delta?since={baseline}&limit=1").get_json()
+            self.assertEqual(hidden_delta["changes"], [])
+            self.assertTrue(hidden_delta["hasMore"])
+        manager_delta = self.client.get(f"/api/next/sync/delta?since={baseline}&limit=1").get_json()
+        self.assertEqual(hidden_delta["nextSince"], manager_delta["nextSince"])
+        self.assertTrue(any(change["entity_type"] == "container_custom_values" for change in manager_delta["changes"]))
+
+    def test_native_mutations_reject_archived_fields_and_publish_last_clear(self):
+        field, container_id = self._container_field(), self._container()
+        client_id = f"{PREFIX}-{uuid.uuid4()}"
+
+        def mutate(operation, **payload):
+            result = self.client.post("/api/next/sync/mutations", json={
+                "clientId": client_id, "mutations": [{
+                    "clientMutationId": str(uuid.uuid4()), "entityType": "containerCustomValue",
+                    "operation": operation, "payload": {"containerId": str(container_id), **payload},
+                }],
+            })
+            self.assertEqual(result.status_code, 200, result.get_data(as_text=True))
+            return result.get_json()["results"][0]
+
+        created = mutate(" upsert ", fieldId=field["id"], value="Mine")
+        self.assertEqual(created["status"], "applied")
+        self.assertEqual(created["customValues"][0]["value"], "Mine")
+        field_route = f"/api/next/admin/custom-fields/{field['id']}"
+        self.client.patch(field_route, json={"archived": True})
+        self.assertIn("archived", mutate("delete", key=field["key"])["error"])
+        self.client.patch(field_route, json={"archived": False})
+        cleared = mutate("delete", key=field["key"])
+        self.assertEqual(cleared["customValues"], [])
+        delta = self.client.get(f"/api/next/sync/delta?since={cleared['revision'] - 1}").get_json()
+        self.assertEqual(delta["changes"][0]["payload"]["entity"], {"containerId": str(container_id), "values": []})
+
+    def test_functional_backup_merges_container_values_and_preserves_added_targets_for_old_v2(self):
+        field, container_id = self._container_field("boolean"), self._container("box_set")
+        self.client.patch(f"/api/next/admin/custom-fields/{field['id']}", json={"appliesTo": ["movie", "container"]})
+        self._set_container_values(container_id, {field["key"]: False})
+        with tempfile.TemporaryDirectory() as tmp, self.connect() as conn:
+            data_dir = Path(tmp)
+            archive = data_dir / "current.zip"
+            export_functional_backup(conn, archive, data_dir=data_dir, scopes=["collection"])
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM container_custom_field_values WHERE container_id=%s", (container_id,))
+            restore_functional_backup(conn, archive, data_dir=data_dir, mode="merge")
+            values = next_app.custom_values_by_entity(conn, [container_id], target="container", actor=self.actor)
+            self.assertIs(values[str(container_id)][0]["value"], False)
+
+            old_archive = data_dir / "old.zip"
+            tables = empty_tables()
+            definitions = fetch_table_rows(conn, TABLE_SPEC_BY_NAME["custom_field_definitions"])
+            old_definition = next(row for row in definitions if str(row["id"]) == field["id"])
+            tables["custom_field_definitions"] = [next_app.json_ready({
+                key: value for key, value in old_definition.items() if key != "applies_to"
+            })]
+            write_backup(old_archive, tables, omit_tables=["container_custom_field_values"])
+            restore_functional_backup(conn, old_archive, data_dir=data_dir, mode="merge", scopes=["collection"])
+            restored = next_app.custom_field_sync_entity(conn, uuid.UUID(field["id"]))
+            self.assertEqual(restored["appliesTo"], ["movie", "container"])
 
     def test_creating_a_field_returns_it(self):
         field = self._field()

@@ -32,7 +32,7 @@
   "appAdmin.customFieldsAdd": "Feld hinzufügen",
   "appAdmin.customFieldsEmpty": "Noch keine Felder definiert.",
   "appAdmin.customFieldsExisting": "Deine Felder",
-  "appAdmin.customFieldsHelp": "Selbst definierte Felder. Sie erscheinen bei jedem Film, werden mit den Apps synchronisiert und lassen sich filtern und exportieren.",
+  "appAdmin.customFieldsHelp": "Definiere Felder für Filme, Container oder beides.",
   "appAdmin.roleKeyGenerated": "Generierter Rollenschlüssel",
   "appAdmin.roleKeyGeneratedHelp": "Der Schlüssel wird aus dem Rollennamen generiert und kann nach der Erstellung nicht mehr geändert werden.",
   "appAdmin.roleNameSlugRequired": "Geben Sie einen Rollennamen ein, der Buchstaben oder Zahlen enthält.",

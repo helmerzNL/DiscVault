@@ -32,7 +32,7 @@
   "appAdmin.customFieldsAdd": "Ajouter un champ",
   "appAdmin.customFieldsEmpty": "Aucun champ défini pour l'instant.",
   "appAdmin.customFieldsExisting": "Vos champs",
-  "appAdmin.customFieldsHelp": "Des champs que vous définissez. Ils apparaissent sur chaque film, se synchronisent avec les applications, et sont filtrables et exportables.",
+  "appAdmin.customFieldsHelp": "Définissez des champs pour les films, les conteneurs ou les deux.",
   "appAdmin.roleKeyGenerated": "Clé de rôle générée",
   "appAdmin.roleKeyGeneratedHelp": "La clé est générée à partir du nom du rôle et ne peut plus être modifiée après la création.",
   "appAdmin.roleNameSlugRequired": "Saisissez un nom de rôle contenant des lettres ou des chiffres.",

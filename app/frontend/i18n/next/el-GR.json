@@ -32,7 +32,7 @@
   "appAdmin.customFieldsAdd": "Προσθήκη πεδίου",
   "appAdmin.customFieldsEmpty": "Δεν έχουν οριστεί ακόμη πεδία.",
   "appAdmin.customFieldsExisting": "Τα πεδία σας",
-  "appAdmin.customFieldsHelp": "Πεδία που ορίζετε εσείς. Εμφανίζονται σε κάθε ταινία, συγχρονίζονται με τις εφαρμογές και μπορούν να φιλτραριστούν και να εξαχθούν.",
+  "appAdmin.customFieldsHelp": "Ορίστε πεδία για ταινίες, κοντέινερ ή και τα δύο.",
   "appAdmin.roleKeyGenerated": "Κλειδί ρόλου που δημιουργήθηκε",
   "appAdmin.roleKeyGeneratedHelp": "Το κλειδί δημιουργείται από το όνομα του ρόλου και δεν μπορεί να αλλάξει μετά τη δημιουργία.",
   "appAdmin.roleNameSlugRequired": "Εισαγάγετε ένα όνομα ρόλου που περιέχει γράμματα ή αριθμούς.",

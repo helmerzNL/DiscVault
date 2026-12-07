@@ -17787,6 +17787,14 @@ def ui_preview_html(
               <div class="detail-card">
                 <h3 data-next-i18n="containerDetail.overview">Overview</h3>
                 <div class="detail-fields" id="containerDetailOverviewFields"></div>
+                <div id="containerDetailCustomFields"></div>
+                <details class="hidden" id="containerCustomFieldsEditor">
+                  <summary data-next-i18n="common.edit">Edit</summary>
+                  <form class="profile-form" id="containerCustomFieldsForm">
+                    <div class="movie-edit-grid" id="containerEditCustomFields"></div>
+                    <button class="secondary-button" type="submit" data-next-i18n="common.save">Save</button>
+                  </form>
+                </details>
               </div>
               <div class="detail-card">
                 <h3 data-next-i18n="containerDetail.metadata">Metadata</h3>
@@ -20228,7 +20236,7 @@ def ui_preview_html(
                   <span class="profile-dashboard-card-icon">""" + nav_icon("edit_notes") + """</span>
                   <div>
                     <h3 data-next-i18n="appAdmin.tabCustomFields">Custom fields</h3>
-                    <p data-next-i18n="appAdmin.customFieldsHelp">Fields you define yourself. They appear on every film, sync to the apps, and can be filtered and exported.</p>
+                    <p data-next-i18n="appAdmin.customFieldsHelp">Define fields for movies, containers, or both.</p>
                   </div>
                 </div>
               </div>
@@ -20251,6 +20259,10 @@ def ui_preview_html(
                     <option value="select" data-next-i18n="appAdmin.customFieldTypeSelect">Choice list</option>
                   </select>
                 </label>
+                <div class="button-row">
+                  <label><input type="checkbox" name="appliesTo" value="movie" checked> <span data-next-i18n="collection.movies">Movies</span></label>
+                  <label><input type="checkbox" name="appliesTo" value="container"> <span data-next-i18n="collection.containers">Containers</span></label>
+                </div>
                 <label class="profile-field hidden" id="appAdminCustomFieldOptionsRow">
                   <span data-next-i18n="appAdmin.customFieldOptions">Choices</span>
                   <textarea id="appAdminCustomFieldOptions" rows="4" data-next-i18n-placeholder="appAdmin.customFieldOptionsPlaceholder" placeholder="One per line"></textarea>
@@ -22179,6 +22191,11 @@ def ui_preview_html(
       list.innerHTML = appAdminCustomFields.map((field, index) => {
         const archived = Boolean(field.archivedAt);
         const options = Array.isArray(field.options) ? field.options : [];
+        const targets = field.appliesTo || ["movie"];
+        const targetControl = (target, label) => {
+          const isAssigned = targets.includes(target);
+          return `<label><input type="checkbox" data-custom-field-target="${target}"${isAssigned ? " checked disabled" : ""}> ${escapeHtml(label)}</label>`;
+        };
         return `
           <div class="bulk-target${archived ? " danger" : ""}" data-custom-field-row="${escapeHtml(field.id)}">
             <div class="detail-card-head compact">
@@ -22187,6 +22204,10 @@ def ui_preview_html(
               ${archived ? `<span class="tag" data-next-i18n="appAdmin.customFieldArchived">Archived</span>` : ""}
             </div>
             <p class="import-source-meta"><code>${escapeHtml(field.key)}</code></p>
+            <div class="button-row compact">
+              ${targetControl("movie", tNext("collection.movies", "Movies"))}
+              ${targetControl("container", tNext("collection.containers", "Containers"))}
+            </div>
             <div class="button-row compact">
               <button type="button" class="secondary-button" data-custom-field-rename="${escapeHtml(field.id)}" data-next-i18n="appAdmin.customFieldRename">Rename</button>
               <button type="button" class="secondary-button" data-custom-field-move="${escapeHtml(field.id)}" data-direction="up"${index === 0 ? " disabled" : ""} aria-label="${escapeHtml(tNext("appAdmin.customFieldMoveUp", "Move up"))}">&uarr;</button>
@@ -22231,7 +22252,8 @@ def ui_preview_html(
       event.preventDefault();
       const name = document.getElementById("appAdminCustomFieldName")?.value || "";
       const fieldType = document.getElementById("appAdminCustomFieldType")?.value || "text";
-      const body = {name, fieldType};
+      const appliesTo = Array.from(event.currentTarget.querySelectorAll('[name="appliesTo"]:checked'), (input) => input.value);
+      const body = {name, fieldType, appliesTo};
       if (fieldType === "select") {
         body.options = parseCustomFieldOptions(document.getElementById("appAdminCustomFieldOptions")?.value);
       }
@@ -22263,15 +22285,18 @@ def ui_preview_html(
         // values survive archiving, and saying so is what stops this reading as
         // a delete.
         let usage = 0;
+        let containerUsage = 0;
         try {
           const payload = await authApiJson(`/api/next/admin/custom-fields/${encodeURIComponent(fieldId)}/usage`);
           usage = Number(payload.movies || 0);
+          containerUsage = Number(payload.containers || 0);
         } catch (error) {
           usage = 0;
         }
-        const question = usage
+        const question = (usage
           ? tNext("appAdmin.customFieldArchiveConfirmUsed", "{count} films have a value for this field. Archiving hides the input; the values stay.").replace("{count}", String(usage))
-          : tNext("appAdmin.customFieldArchiveConfirm", "Archive this field? The input disappears; anything already filled in stays.");
+          : tNext("appAdmin.customFieldArchiveConfirm", "Archive this field? The input disappears; anything already filled in stays."))
+          + (containerUsage ? `\n${tNext("collection.containers", "Containers")}: ${containerUsage}` : "");
         if (!window.confirm(question)) return;
       }
       await patchAppAdminCustomField(
@@ -22311,7 +22336,10 @@ def ui_preview_html(
           try {
             const usage = await authApiJson(`/api/next/admin/custom-fields/${encodeURIComponent(fieldId)}/usage`);
             const question = tNext("appAdmin.customFieldOptionArchiveConfirm", "Archive this choice? Films using it: {count}. Existing values will stay.")
-              .replace("{count}", String(usage.options[option.key]));
+              .replace("{count}", String(usage.options[option.key]))
+              + (field.appliesTo?.includes("container")
+                ? `\n${tNext("collection.containers", "Containers")}: ${usage.containerOptions?.[option.key] || 0}`
+                : "");
             if (!window.confirm(question)) return;
           } catch (error) {
             setAppAdminCustomFieldsMessage(error.message || String(error), "bad");
@@ -33531,8 +33559,9 @@ def ui_preview_html(
     // form can render a field the owner added without a deploy -- which is the
     // point of the feature, and also why none of these labels are translated:
     // the owner typed them.
-    function customFieldDefinitions() {
-      return Array.isArray(state?.customFields) ? state.customFields : [];
+    function customFieldDefinitions(target = "movie") {
+      const definitions = Array.isArray(state?.customFields) ? state.customFields : [];
+      return definitions.filter((field) => (field.appliesTo || ["movie"]).includes(target));
     }
     // Beside the other owner-managed facts -- location, storage location,
     // edition -- rather than in a panel of its own: a custom field is one of
@@ -33564,22 +33593,17 @@ def ui_preview_html(
       );
     }
     function renderMovieEditCustomFields(detail) {
-      const container = document.getElementById("movieEditCustomFields");
+      renderCustomFieldInputs("movieEditCustomFields", customFieldDefinitions(), detail?.movie?.custom_values);
+    }
+    function renderCustomFieldInputs(formId, definitions, customValues) {
+      const container = document.getElementById(formId);
       if (!container) return;
-      const definitions = customFieldDefinitions().filter((field) => !field.archivedAt);
-      // `detail.movie.custom_values`, which is where `movie_detail_entity`
-      // attaches them. This read `detail.customValues`, a key only sync
-      // mutation results and the PUT response ever carry -- so every input
-      // rendered empty, `collectMovieEditCustomValues` turned each empty input
-      // into a null, and saving a film for any unrelated reason deleted every
-      // custom value it had. Silent on both sides.
-      const values = new Map(
-        (detail?.movie?.custom_values || []).map((item) => [String(item.key), item.value])
-      );
+      definitions = definitions.filter((field) => !field.archivedAt);
+      const values = new Map((customValues || []).map((item) => [String(item.key), item.value]));
       container.classList.toggle("hidden", !definitions.length);
       container.innerHTML = definitions.map((field) => {
         const value = values.has(field.key) ? values.get(field.key) : "";
-        const id = `movieEditCustom_${field.key}`;
+        const id = `${formId}_${field.key}`;
         const label = `<span>${escapeHtml(field.name || field.key)}</span>`;
         if (field.fieldType === "boolean") {
           return `<label for="${id}" class="wide">${label}
@@ -33610,11 +33634,12 @@ def ui_preview_html(
           <input id="${id}" type="${inputType}"${step} data-custom-field-input="${escapeHtml(field.key)}" data-custom-field-type="${escapeHtml(field.fieldType)}" value="${escapeHtml(value === null || value === undefined ? "" : String(value))}"></label>`;
       }).join("");
     }
-    function collectMovieEditCustomValues() {
+    function collectEditCustomValues(formId, baseline) {
       const values = {};
-      document.querySelectorAll("[data-custom-field-input]").forEach((node) => {
+      document.getElementById(formId)?.querySelectorAll("[data-custom-field-input]").forEach((node) => {
         const key = node.dataset.customFieldInput;
         const raw = String(node.value ?? "").trim();
+        if (baseline && String(baseline.get(key)?.value ?? "") === raw) return;
         // An emptied input clears the value: the server deletes the row rather
         // than storing something that claims to exist and says nothing.
         if (!raw) { values[key] = null; return; }
@@ -33623,13 +33648,53 @@ def ui_preview_html(
       return values;
     }
     async function saveMovieCustomValues() {
-      const values = collectMovieEditCustomValues();
+      const values = collectEditCustomValues("movieEditCustomFields");
       if (!Object.keys(values).length) return;
       await authApiJson(`/api/next/movies/${encodeURIComponent(activeDetailMovieId)}/custom-values`, {
         method: "PUT",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({values})
       });
+    }
+    function renderContainerCustomFields(detail) {
+      const definitions = customFieldDefinitions("container");
+      const values = movieCustomValueMap(detail?.container);
+      document.getElementById("containerDetailCustomFields").innerHTML = detailFieldSubsection(
+        tNext("movieDetail.customFields", "Custom fields"),
+        definitions
+          .filter((field) => values.has(String(field.key)))
+          .map((field) => [field.name || field.key, customValueDisplay(field, values.get(String(field.key)))])
+      );
+      const canEdit = detail?.actions?.canEditCustomValues && definitions.some((field) => !field.archivedAt);
+      setElementVisible(document.getElementById("containerCustomFieldsEditor"), !!canEdit);
+      renderCustomFieldInputs("containerEditCustomFields", canEdit ? definitions : [], detail?.container?.custom_values);
+    }
+    async function saveContainerCustomValues(event) {
+      event.preventDefault();
+      const id = activeContainerId;
+      const detail = activeContainerPayload;
+      if (!id || !detail?.actions?.canEditCustomValues) return;
+      const values = collectEditCustomValues("containerEditCustomFields", movieCustomValueMap(detail.container));
+      if (!Object.keys(values).length) return;
+      const editor = document.getElementById("containerCustomFieldsEditor");
+      const submit = event.submitter;
+      if (submit) submit.disabled = true;
+      try {
+        const result = await authApiJson(`/api/next/containers/${encodeURIComponent(id)}/custom-values`, {
+          method: "PUT",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({values})
+        });
+        if (activeContainerPayload !== detail) return;
+        detail.container.custom_values = result.customValues;
+        renderContainerCustomFields(detail);
+        editor?.removeAttribute("open");
+        setContainerDetailMessage(tNext("preferences.saved", "Saved."), "good");
+      } catch (error) {
+        if (activeContainerPayload === detail) setContainerDetailMessage(error.message || String(error), "bad");
+      } finally {
+        if (submit) submit.disabled = false;
+      }
     }
     // The same Container picker the Library bulk bar uses: one list of box-sets,
     // vaults and collections (plus "+ New ..."), one choice. The title belongs to
@@ -36421,6 +36486,7 @@ def ui_preview_html(
           : [])
       ]);
       bindContainerDetailLinks("containerDetailOverviewFields");
+      renderContainerCustomFields(detail);
       renderContainerEditSummary(detail);
       fillContainerEditForm(detail);
       renderContainerAddForms(detail);
@@ -37514,6 +37580,8 @@ def ui_preview_html(
       document.getElementById("containerDetailTags").innerHTML = "";
       document.getElementById("containerDetailStats").innerHTML = "";
       document.getElementById("containerDetailOverviewFields").innerHTML = "";
+      renderContainerCustomFields(null);
+      document.getElementById("containerCustomFieldsEditor")?.removeAttribute("open");
       const editSummary = document.getElementById("containerEditSummary");
       if (editSummary) editSummary.innerHTML = "";
       document.getElementById("containerDetailMovies").innerHTML = "";
@@ -54839,6 +54907,14 @@ def ui_preview_html(
       });
       document.getElementById("appAdminCustomFieldForm")?.addEventListener("submit", createAppAdminCustomField);
       document.getElementById("appAdminCustomFieldType")?.addEventListener("change", syncAppAdminCustomFieldOptionsRow);
+      document.getElementById("appAdminCustomFieldsList")?.addEventListener("change", async (event) => {
+        const input = event.target.closest("[data-custom-field-target]");
+        if (!input?.checked) return;
+        const row = input.closest("[data-custom-field-row]");
+        const targets = Array.from(row.querySelectorAll("[data-custom-field-target]:checked"), (item) => item.dataset.customFieldTarget);
+        input.checked = false;
+        await patchAppAdminCustomField(row.dataset.customFieldRow, {appliesTo: targets}, "preferences.saved", "Saved.");
+      });
       // Delegated against the static container: a re-render replaces the rows
       // without orphaning a listener or stacking a second one.
       document.getElementById("appAdminCustomFieldsList")?.addEventListener("click", (event) => {
@@ -55657,6 +55733,7 @@ def ui_preview_html(
       document.getElementById("containerEditToggleButton")?.addEventListener("click", () => handleContainerEditAction());
       document.getElementById("containerEditCancelTopButton")?.addEventListener("click", () => cancelContainerEdit());
       document.getElementById("containerEditForm")?.addEventListener("submit", (event) => saveContainerDetails(event));
+      document.getElementById("containerCustomFieldsForm")?.addEventListener("submit", saveContainerCustomValues);
       document.getElementById("containerEditType")?.addEventListener("change", (event) => syncContainerValueFieldVisibility(event.target.value));
       document.getElementById("containerMetadataDryRunButton")?.addEventListener("click", () => refreshActiveContainerMetadata(true));
       document.getElementById("containerMetadataApplyButton")?.addEventListener("click", () => refreshActiveContainerMetadata(false));

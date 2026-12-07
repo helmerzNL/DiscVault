@@ -32,7 +32,7 @@
   "appAdmin.customFieldsAdd": "添加字段",
   "appAdmin.customFieldsEmpty": "尚未定义字段。",
   "appAdmin.customFieldsExisting": "你的字段",
-  "appAdmin.customFieldsHelp": "由你自己定义的字段。它们会出现在每部影片上，同步到各应用，并可筛选和导出。",
+  "appAdmin.customFieldsHelp": "为影片、容器或两者定义字段。",
   "appAdmin.roleKeyGenerated": "生成的角色键",
   "appAdmin.roleKeyGeneratedHelp": "该键根据角色名称生成，创建后无法更改。",
   "appAdmin.roleNameSlugRequired": "输入包含字母或数字的角色名称。",

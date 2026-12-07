@@ -32,7 +32,7 @@
   "appAdmin.customFieldsAdd": "Veld toevoegen",
   "appAdmin.customFieldsEmpty": "Nog geen velden bepaald.",
   "appAdmin.customFieldsExisting": "Je velden",
-  "appAdmin.customFieldsHelp": "Velden die je zelf bepaalt. Ze verschijnen bij elke film, syncen naar de apps, en zijn te filteren en te exporteren.",
+  "appAdmin.customFieldsHelp": "Definieer velden voor films, containers of allebei.",
   "appAdmin.roleKeyGenerated": "Gegenereerde rolsleutel",
   "appAdmin.roleKeyGeneratedHelp": "De sleutel wordt uit de rolnaam gemaakt en kan na het aanmaken niet meer worden gewijzigd.",
   "appAdmin.roleNameSlugRequired": "Vul een rolnaam met letters of cijfers in.",

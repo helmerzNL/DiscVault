@@ -32,7 +32,7 @@
   "appAdmin.customFieldsAdd": "Add a field",
   "appAdmin.customFieldsEmpty": "No fields defined yet.",
   "appAdmin.customFieldsExisting": "Your fields",
-  "appAdmin.customFieldsHelp": "Fields you define yourself. They appear on every film, sync to the apps, and can be filtered and exported.",
+  "appAdmin.customFieldsHelp": "Define fields for movies, containers, or both.",
   "appAdmin.roleKeyGenerated": "Generated role key",
   "appAdmin.roleKeyGeneratedHelp": "The key is generated from the role name and cannot be changed after creation.",
   "appAdmin.roleNameSlugRequired": "Enter a role name containing letters or numbers.",

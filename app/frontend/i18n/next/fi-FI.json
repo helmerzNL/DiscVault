@@ -32,7 +32,7 @@
   "appAdmin.customFieldsAdd": "Lisää kenttä",
   "appAdmin.customFieldsEmpty": "Kenttiä ei ole vielä määritetty.",
   "appAdmin.customFieldsExisting": "Kenttäsi",
-  "appAdmin.customFieldsHelp": "Itse määrittelemäsi kentät. Ne näkyvät jokaisessa elokuvassa, synkronoituvat sovelluksiin ja niitä voi suodattaa ja viedä.",
+  "appAdmin.customFieldsHelp": "Määritä kenttiä elokuville, säilöille tai molemmille.",
   "appAdmin.roleKeyGenerated": "Luotu rooliavain",
   "appAdmin.roleKeyGeneratedHelp": "Avain luodaan roolin nimestä, eikä sitä voi muuttaa luomisen jälkeen.",
   "appAdmin.roleNameSlugRequired": "Anna roolin nimi, joka sisältää kirjaimia tai numeroita.",
