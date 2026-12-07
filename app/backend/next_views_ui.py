@@ -36628,7 +36628,7 @@ def ui_preview_html(
         aggregateMoviesList.map((movie) => [
           movie.title || movie.original_title || "",
           [
-            movie.format,
+            physicalFormatLabel(movie.format),
             movie.edition,
             Number(movie.disc_count) > 0 ? `${movie.disc_count} ${tNext("movieDetail.discs", "Discs").toLowerCase()}` : ""
           ].filter(Boolean).join(" · ")

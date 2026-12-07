@@ -12,6 +12,7 @@ try:
     from app.backend.next_app import NextApiError
     from app.backend.next_app import actor_can_convert_container
     from app.backend.next_app import create_app
+    from app.backend.next_app import container_aggregate_summary
     from app.backend.next_app import container_payload
     from app.backend.next_app import container_detail_image
     from app.backend.next_app import container_type_change
@@ -28,6 +29,7 @@ except ModuleNotFoundError as exc:  # Local minimal test environments may omit F
         raise
     NextApiError = None
     actor_can_convert_container = None
+    container_aggregate_summary = None
     create_app = None
     container_payload = None
     container_detail_image = None
@@ -415,6 +417,14 @@ class NextContainerConversionRouteTests(unittest.TestCase):
         self.cursor.execute.assert_not_called()
         audit.assert_not_called()
         emit.assert_not_called()
+
+
+class NextContainerAggregateFormatTests(unittest.TestCase):
+    @unittest.skipIf(container_aggregate_summary is None, "Flask is not installed")
+    def test_formats_use_the_display_spelling_of_a_film(self):
+        movies = [{"format": "4K_UHD"}, {"format": "4K UHD"}, {"format": "blu-ray"}, {"format": ""}]
+        summary = container_aggregate_summary(movies, [], [])
+        self.assertEqual(summary["formats"], "4K UHD, Blu-ray")
 
 
 if __name__ == "__main__":
