@@ -1217,6 +1217,33 @@ console.log(JSON.stringify([
             self.source,
         )
 
+    def test_container_detail_menu_mirrors_the_film_page(self):
+        # Top menu: Movies / Overview / Metadata. Artwork, videos and own images
+        # sit in a Media card under the metadata, like the film page's Media block.
+        for gone in ("containerEditSummary", "containerAddContentPanel"):
+            self.assertNotIn(f'id="{gone}"', self.source)
+        for panel in ("Posters", "Backdrops", "Videos", "Images"):
+            self.assertNotIn(
+                f'data-detail-tab="containerDetail" data-detail-panel="containerDetail{panel}Panel"',
+                self.source,
+            )
+            self.assertIn(
+                f'data-detail-panel-group="containerMedia" id="containerDetail{panel}Panel"',
+                self.source,
+            )
+        # Editing: the read-only cards step aside, and the film list plus the
+        # add forms live in a section of the edit screen.
+        self.assertIn(
+            ".container-detail-page.container-editing .container-overview-grid {", self.source
+        )
+        for needle in (
+            'id="containerEditSectionContent"',
+            'id="containerEditMovies"',
+            'id="containerAddMovieForm"',
+            'id="containerAddItemForm"',
+        ):
+            self.assertIn(needle, self.source)
+
     def test_hint_and_ghost_button_classes_are_actually_styled(self):
         # Both shipped in the markup with no rule at all: hints rendered at
         # full body weight, and every add-row button fell back to the browser

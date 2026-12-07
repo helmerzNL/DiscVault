@@ -9687,6 +9687,9 @@ def ui_preview_html(
       gap: 6px;
       margin-top: 7px;
     }
+    .container-detail-page.container-editing .container-overview-grid {
+      display: none;
+    }
     .container-detail-page.container-editing .container-member-row-actions {
       display: flex;
     }
@@ -17776,10 +17779,6 @@ def ui_preview_html(
           <nav class="detail-submenu container-detail-submenu" aria-label="Container sections" data-next-i18n-aria="containerDetail.sections">
             <button type="button" class="active" data-detail-tab="containerDetail" data-detail-panel="containerDetailFilmsPanel" data-next-i18n="containerDetail.memberMovies">Movies</button>
             <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailOverviewPanel" data-next-i18n="containerDetail.overview">Overview</button>
-            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailPostersPanel" data-next-i18n="movieDetail.posters">Posters</button>
-            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailBackdropsPanel" data-next-i18n="movieDetail.backdrops">Backdrops</button>
-            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailVideosPanel" data-next-i18n="movieDetail.videos">Videos</button>
-            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailImagesPanel" data-next-i18n="ownImages.tab">Images</button>
             <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailMetadataPanel" data-next-i18n="containerDetail.metadata">Metadata</button>
           </nav>
           <div class="detail-subpanel hidden container-detail-panel" data-detail-panel-group="containerDetail" id="containerDetailOverviewPanel">
@@ -17794,7 +17793,6 @@ def ui_preview_html(
                 <div class="detail-fields" id="containerDetailMetadata"></div>
               </div>
             </div>
-            <div class="container-edit-summary" id="containerEditSummary"></div>
             <div class="detail-card full hidden" id="containerEditPanel">
               <div class="detail-card-head movie-edit-head">
                 <div>
@@ -17808,6 +17806,7 @@ def ui_preview_html(
                   <button type="button" id="containerEditTabCollectors" role="tab" aria-controls="containerEditSectionCollectors" aria-selected="false" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionCollectors" aria-label="Collectors" title="Collectors" data-next-i18n-aria="movieDetail.collectors" data-next-i18n-title="movieDetail.collectors">""" + nav_icon("edit_collectors") + """<span class="profile-tab-label" data-next-i18n="movieDetail.collectors">Collectors</span></button>
                   <button type="button" id="containerEditTabText" role="tab" aria-controls="containerEditSectionText" aria-selected="false" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionText" aria-label="Overview &amp; notes" title="Overview &amp; notes" data-next-i18n-aria="movieDetail.editSectionText" data-next-i18n-title="movieDetail.editSectionText">""" + nav_icon("edit_notes") + """<span class="profile-tab-label" data-next-i18n="movieDetail.editSectionText">Overview &amp; notes</span></button>
                   <button type="button" class="hidden" id="containerEditTabCustom" role="tab" aria-controls="containerEditSectionCustom" aria-selected="false" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionCustom" aria-label="Custom fields" title="Custom fields" data-next-i18n-aria="movieDetail.customFields" data-next-i18n-title="movieDetail.customFields">""" + nav_icon("edit_technical") + """<span class="profile-tab-label" data-next-i18n="movieDetail.customFields">Custom fields</span></button>
+                  <button type="button" id="containerEditTabContent" role="tab" aria-controls="containerEditSectionContent" aria-selected="false" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionContent" aria-label="Movies" title="Movies" data-next-i18n-aria="containerDetail.memberMovies" data-next-i18n-title="containerDetail.memberMovies">""" + nav_icon("library") + """<span class="profile-tab-label" data-next-i18n="containerDetail.memberMovies">Movies</span></button>
                 </nav>
                 <div class="movie-edit-sections">
                   <div class="detail-subsection" id="containerEditSectionRelease" role="tabpanel" aria-labelledby="containerEditTabRelease" data-detail-panel-group="containerEditSections">
@@ -17880,59 +17879,72 @@ def ui_preview_html(
                   <button type="submit" class="primary-button" id="containerEditSaveButton" data-next-i18n="common.save">Save</button>
                 </div>
               </form>
-            </div>
-            <div class="detail-card full hidden" id="containerAddContentPanel">
-              <h3 data-next-i18n="containerDetail.addContent">Add content</h3>
-              <div class="container-add-panels">
-                <form class="profile-form" id="containerAddMovieForm">
-                  <label for="containerAddMovieSelect">
-                    <span data-next-i18n="containerDetail.addMovie">Add movie</span>
-                    <select id="containerAddMovieSelect"></select>
-                  </label>
-                  <div class="profile-form-actions">
-                    <button type="submit" class="secondary-button" data-next-i18n="containerDetail.addMovieButton">Add movie</button>
+              <div class="detail-subsection hidden" id="containerEditSectionContent" role="tabpanel" aria-labelledby="containerEditTabContent" data-detail-panel-group="containerEditSections">
+                <div class="detail-card-head">
+                  <div>
+                    <h3 data-next-i18n="containerDetail.memberMovies">Movies</h3>
+                    <p data-next-i18n="containerDetail.memberMoviesHelp">Films linked directly to this container.</p>
                   </div>
-                </form>
-                <form class="profile-form hidden" id="containerScanAddForm">
-                  <label for="containerScanAddBarcode">
-                    <span data-next-i18n="containerDetail.scanToAdd">Scan / search to add</span>
-                    <input id="containerScanAddBarcode" autocomplete="off" inputmode="numeric" data-next-i18n-placeholder="importCenter.barcodePlaceholder" placeholder="EAN / UPC">
-                  </label>
-                  <div class="import-source-meta import-scan-preview" id="containerScanAddPreview" hidden></div>
-                  <label for="containerScanAddTitle">
-                    <span data-next-i18n="containerDetail.scanToAddTitle">Title (fallback)</span>
-                    <input id="containerScanAddTitle" autocomplete="off" data-next-i18n-placeholder="importCenter.titlePlaceholder" placeholder="Film or series title">
-                  </label>
-                  <label for="containerScanAddYear">
-                    <span data-next-i18n="importCenter.manualYear">Year</span>
-                    <input id="containerScanAddYear" autocomplete="off" inputmode="numeric" maxlength="40" data-next-i18n-placeholder="importCenter.yearPlaceholder" placeholder="2026">
-                  </label>
-                  <p class="import-source-meta" data-next-i18n="containerDetail.scanToAddHelp">Scan or type a member barcode to import the movie and link it here.</p>
-                  <div class="profile-form-actions">
-                    <button type="submit" class="secondary-button" data-next-i18n="containerDetail.scanToAddButton">Scan / add</button>
+                </div>
+                <div class="container-member-grid" id="containerEditMovies"></div>
+                <div class="detail-card-head" id="containerEditItemsHead">
+                  <div>
+                    <h3 data-next-i18n="containerDetail.collectionItems">Collection items</h3>
+                    <p data-next-i18n="containerDetail.collectionItemsHelp">Movies, vaults and box sets grouped in this collection.</p>
                   </div>
-                </form>
-                <form class="profile-form" id="containerAddItemForm">
-                  <label for="containerAddItemType">
-                    <span data-next-i18n="containerDetail.addCollectionItem">Add collection item</span>
-                    <select id="containerAddItemType">
-                      <option value="movie" data-next-i18n="containerDetail.type.movie">Movie</option>
-                      <option value="box_set" data-next-i18n="containerDetail.type.box_set">Box-set</option>
-                      <option value="vault" data-next-i18n="containerDetail.type.vault">Vault</option>
-                      <option value="collection" data-next-i18n="containerDetail.type.collection">Collection</option>
-                    </select>
-                  </label>
-                  <label for="containerAddItemSelect">
-                    <span data-next-i18n="containerDetail.item">Item</span>
-                    <select id="containerAddItemSelect"></select>
-                  </label>
-                  <div class="profile-form-actions">
-                    <button type="submit" class="secondary-button" data-next-i18n="containerDetail.addItemButton">Add item</button>
-                  </div>
-                </form>
+                </div>
+                <div class="container-member-grid" id="containerEditItems"></div>
+                <h3 data-next-i18n="containerDetail.addContent">Add content</h3>
+                <div class="container-add-panels">
+                  <form class="profile-form" id="containerAddMovieForm">
+                    <label for="containerAddMovieSelect">
+                      <span data-next-i18n="containerDetail.addMovie">Add movie</span>
+                      <select id="containerAddMovieSelect"></select>
+                    </label>
+                    <div class="profile-form-actions">
+                      <button type="submit" class="secondary-button" data-next-i18n="containerDetail.addMovieButton">Add movie</button>
+                    </div>
+                  </form>
+                  <form class="profile-form hidden" id="containerScanAddForm">
+                    <label for="containerScanAddBarcode">
+                      <span data-next-i18n="containerDetail.scanToAdd">Scan / search to add</span>
+                      <input id="containerScanAddBarcode" autocomplete="off" inputmode="numeric" data-next-i18n-placeholder="importCenter.barcodePlaceholder" placeholder="EAN / UPC">
+                    </label>
+                    <div class="import-source-meta import-scan-preview" id="containerScanAddPreview" hidden></div>
+                    <label for="containerScanAddTitle">
+                      <span data-next-i18n="containerDetail.scanToAddTitle">Title (fallback)</span>
+                      <input id="containerScanAddTitle" autocomplete="off" data-next-i18n-placeholder="importCenter.titlePlaceholder" placeholder="Film or series title">
+                    </label>
+                    <label for="containerScanAddYear">
+                      <span data-next-i18n="importCenter.manualYear">Year</span>
+                      <input id="containerScanAddYear" autocomplete="off" inputmode="numeric" maxlength="40" data-next-i18n-placeholder="importCenter.yearPlaceholder" placeholder="2026">
+                    </label>
+                    <p class="import-source-meta" data-next-i18n="containerDetail.scanToAddHelp">Scan or type a member barcode to import the movie and link it here.</p>
+                    <div class="profile-form-actions">
+                      <button type="submit" class="secondary-button" data-next-i18n="containerDetail.scanToAddButton">Scan / add</button>
+                    </div>
+                  </form>
+                  <form class="profile-form" id="containerAddItemForm">
+                    <label for="containerAddItemType">
+                      <span data-next-i18n="containerDetail.addCollectionItem">Add collection item</span>
+                      <select id="containerAddItemType">
+                        <option value="movie" data-next-i18n="containerDetail.type.movie">Movie</option>
+                        <option value="box_set" data-next-i18n="containerDetail.type.box_set">Box-set</option>
+                        <option value="vault" data-next-i18n="containerDetail.type.vault">Vault</option>
+                        <option value="collection" data-next-i18n="containerDetail.type.collection">Collection</option>
+                      </select>
+                    </label>
+                    <label for="containerAddItemSelect">
+                      <span data-next-i18n="containerDetail.item">Item</span>
+                      <select id="containerAddItemSelect"></select>
+                    </label>
+                    <div class="profile-form-actions">
+                      <button type="submit" class="secondary-button" data-next-i18n="containerDetail.addItemButton">Add item</button>
+                    </div>
+                  </form>
+                </div>
               </div>
             </div>
-          </div>
           <div class="detail-subpanel container-detail-panel" data-detail-panel-group="containerDetail" id="containerDetailFilmsPanel">
             <div class="detail-card full container-content-card">
               <div class="detail-card-head">
@@ -17963,51 +17975,6 @@ def ui_preview_html(
               <div class="container-member-grid" id="containerDetailItems"></div>
             </div>
           </div>
-          <div class="detail-subpanel hidden container-detail-panel" data-detail-panel-group="containerDetail" id="containerDetailPostersPanel">
-            <div class="detail-card full">
-              <h3 data-next-i18n="movieDetail.posters">Posters</h3>
-              <div class="art-option-grid" id="containerDetailPosterArtwork"></div>
-              <div class="art-upload-row" data-art-upload-row>
-                <input type="file" id="containerPosterUploadInput" accept="image/*">
-                <button type="button" class="secondary-button" data-upload-artwork="container" data-kind="poster" data-input="containerPosterUploadInput" data-next-i18n="movieDetail.uploadPoster">Upload poster</button>
-                <button type="button" class="secondary-button artwork-lock-toggle" id="containerPosterLockToggle" data-artwork-lock="container" data-kind="poster" aria-pressed="false">Lock poster</button>
-              </div>
-            </div>
-          </div>
-          <div class="detail-subpanel hidden container-detail-panel" data-detail-panel-group="containerDetail" id="containerDetailBackdropsPanel">
-            <div class="detail-card full">
-              <h3 data-next-i18n="movieDetail.backdrops">Backdrops</h3>
-              <div class="art-option-grid backdrops" id="containerDetailBackdropArtwork"></div>
-              <div class="art-upload-row" data-art-upload-row>
-                <input type="file" id="containerBackdropUploadInput" accept="image/*">
-                <button type="button" class="secondary-button" data-upload-artwork="container" data-kind="backdrop" data-input="containerBackdropUploadInput" data-next-i18n="movieDetail.uploadBackdrop">Upload backdrop</button>
-                <button type="button" class="secondary-button artwork-lock-toggle" id="containerBackdropLockToggle" data-artwork-lock="container" data-kind="backdrop" aria-pressed="false">Lock backdrop</button>
-              </div>
-            </div>
-          </div>
-          <div class="detail-subpanel hidden container-detail-panel" data-detail-panel-group="containerDetail" id="containerDetailVideosPanel">
-            <div class="detail-card full">
-              <h3 data-next-i18n="movieDetail.videos">Videos</h3>
-              <div class="detail-grid" id="containerDetailVideos"></div>
-            </div>
-          </div>
-          <div class="detail-subpanel hidden container-detail-panel" data-detail-panel-group="containerDetail" id="containerDetailImagesPanel" data-own-images-entity="container">
-            <div class="detail-card full">
-              <h3 data-next-i18n="ownImages.tab">Images</h3>
-              <p class="own-images-intro" data-next-i18n="ownImages.introContainer">Your own photographs of this set — the box, the spine, the booklet. They sync to your other devices.</p>
-              <div class="artwork-manager-status hidden" data-own-images-status></div>
-              <div class="art-option-grid own-image-grid" id="containerOwnImagesGrid" data-own-images-grid></div>
-              <button type="button" class="responsive-more-button hidden" id="containerOwnImagesMore" data-next-i18n="common.more">More</button>
-              <div class="art-upload-row own-image-upload-row" data-art-upload-row>
-                <input type="file" accept="image/*" multiple data-own-images-input>
-                <input type="file" accept="image/*" capture="environment" class="hidden" data-own-images-camera tabindex="-1" aria-hidden="true">
-                <select data-own-images-label aria-label="Image label" data-next-i18n-aria="ownImages.label"></select>
-                <button type="button" class="secondary-button hidden" data-own-images-capture data-next-i18n="ownImages.capture">Take photo</button>
-                <button type="button" class="secondary-button" data-own-images-upload data-next-i18n="ownImages.upload">Add images</button>
-                <span class="own-images-count" data-own-images-count></span>
-              </div>
-            </div>
-          </div>
           <div class="detail-subpanel hidden container-detail-panel" data-detail-panel-group="containerDetail" id="containerDetailMetadataPanel">
             <div class="detail-card">
               <h3 data-next-i18n="containerDetail.identifiers">Identifiers</h3>
@@ -18016,6 +17983,58 @@ def ui_preview_html(
             <div class="detail-card">
               <h3 data-next-i18n="containerDetail.metadata">Metadata</h3>
               <div class="detail-fields" id="containerDetailMetadataDetails"></div>
+            </div>
+            <div class="detail-card full container-media-card">
+              <div class="detail-card-head">
+                <h3 data-next-i18n="movieDetail.media">Media</h3>
+                <div class="detail-submenu" role="tablist" aria-label="Media" data-next-i18n-aria="movieDetail.media">
+                  <button type="button" class="active" data-detail-tab="containerMedia" data-detail-panel="containerDetailPostersPanel" data-next-i18n="movieDetail.posters">Posters</button>
+                  <button type="button" data-detail-tab="containerMedia" data-detail-panel="containerDetailBackdropsPanel" data-next-i18n="movieDetail.backdrops">Backdrops</button>
+                  <button type="button" data-detail-tab="containerMedia" data-detail-panel="containerDetailVideosPanel" data-next-i18n="movieDetail.videos">Videos</button>
+                  <button type="button" data-detail-tab="containerMedia" data-detail-panel="containerDetailImagesPanel" data-next-i18n="ownImages.tab">Images</button>
+                </div>
+              </div>
+            <div class="detail-subpanel" data-detail-panel-group="containerMedia" id="containerDetailPostersPanel">
+              <div>
+                <div class="art-option-grid" id="containerDetailPosterArtwork"></div>
+                <div class="art-upload-row" data-art-upload-row>
+                  <input type="file" id="containerPosterUploadInput" accept="image/*">
+                  <button type="button" class="secondary-button" data-upload-artwork="container" data-kind="poster" data-input="containerPosterUploadInput" data-next-i18n="movieDetail.uploadPoster">Upload poster</button>
+                  <button type="button" class="secondary-button artwork-lock-toggle" id="containerPosterLockToggle" data-artwork-lock="container" data-kind="poster" aria-pressed="false">Lock poster</button>
+                </div>
+              </div>
+            </div>
+            <div class="detail-subpanel hidden" data-detail-panel-group="containerMedia" id="containerDetailBackdropsPanel">
+              <div>
+                <div class="art-option-grid backdrops" id="containerDetailBackdropArtwork"></div>
+                <div class="art-upload-row" data-art-upload-row>
+                  <input type="file" id="containerBackdropUploadInput" accept="image/*">
+                  <button type="button" class="secondary-button" data-upload-artwork="container" data-kind="backdrop" data-input="containerBackdropUploadInput" data-next-i18n="movieDetail.uploadBackdrop">Upload backdrop</button>
+                  <button type="button" class="secondary-button artwork-lock-toggle" id="containerBackdropLockToggle" data-artwork-lock="container" data-kind="backdrop" aria-pressed="false">Lock backdrop</button>
+                </div>
+              </div>
+            </div>
+            <div class="detail-subpanel hidden" data-detail-panel-group="containerMedia" id="containerDetailVideosPanel">
+              <div>
+                <div class="detail-grid" id="containerDetailVideos"></div>
+              </div>
+            </div>
+            <div class="detail-subpanel hidden" data-detail-panel-group="containerMedia" id="containerDetailImagesPanel" data-own-images-entity="container">
+              <div>
+                <p class="own-images-intro" data-next-i18n="ownImages.introContainer">Your own photographs of this set — the box, the spine, the booklet. They sync to your other devices.</p>
+                <div class="artwork-manager-status hidden" data-own-images-status></div>
+                <div class="art-option-grid own-image-grid" id="containerOwnImagesGrid" data-own-images-grid></div>
+                <button type="button" class="responsive-more-button hidden" id="containerOwnImagesMore" data-next-i18n="common.more">More</button>
+                <div class="art-upload-row own-image-upload-row" data-art-upload-row>
+                  <input type="file" accept="image/*" multiple data-own-images-input>
+                  <input type="file" accept="image/*" capture="environment" class="hidden" data-own-images-camera tabindex="-1" aria-hidden="true">
+                  <select data-own-images-label aria-label="Image label" data-next-i18n-aria="ownImages.label"></select>
+                  <button type="button" class="secondary-button hidden" data-own-images-capture data-next-i18n="ownImages.capture">Take photo</button>
+                  <button type="button" class="secondary-button" data-own-images-upload data-next-i18n="ownImages.upload">Add images</button>
+                  <span class="own-images-count" data-own-images-count></span>
+                </div>
+              </div>
+            </div>
             </div>
             <div class="detail-card full debug-card hidden" id="containerDetailDebugCard">
               <details class="debug-card-details">
@@ -36232,7 +36251,6 @@ def ui_preview_html(
     }
     function setContainerEditPanelVisible(show) {
       const panel = document.getElementById("containerEditPanel");
-      const addPanel = document.getElementById("containerAddContentPanel");
       const page = document.getElementById("containerDetailPage");
       const editButton = document.getElementById("containerEditToggleButton");
       const cancelButton = document.getElementById("containerEditCancelTopButton");
@@ -36240,7 +36258,6 @@ def ui_preview_html(
       if (!panel) return;
       const editing = !!(show && canEditContainers);
       panel.classList.toggle("hidden", !editing);
-      if (addPanel) addPanel.classList.toggle("hidden", !editing);
       if (page) page.classList.toggle("container-editing", editing);
       // The form lives inside the Overview panel: pressing Edit from the Movies
       // tab used to open a panel the reader could not see, which reads as the
@@ -36301,6 +36318,9 @@ def ui_preview_html(
     function fillContainerEditForm(detail) {
       const container = detail.container || {};
       const typeInput = document.getElementById("containerEditType");
+      // Year is a stored override; left empty, the page shows the range of the member films.
+      const yearInput = document.getElementById("containerEditYear");
+      if (yearInput) yearInput.placeholder = (detail.aggregateSummary || {}).yearRange || "";
       const fields = {
         containerEditTitle: container.title || "",
         containerEditYear: container.year || "",
@@ -36521,7 +36541,6 @@ def ui_preview_html(
       ]);
       bindContainerDetailLinks("containerDetailOverviewFields");
       renderContainerCustomFields(detail);
-      renderContainerEditSummary(detail);
       fillContainerEditForm(detail);
       renderContainerAddForms(detail);
       const memberMovies = detail.memberMovies || [];
@@ -36534,6 +36553,19 @@ def ui_preview_html(
       const itemsNode = document.getElementById("containerDetailItems");
       setContainerMemberGridMode(itemsNode, containerItemsViewMode);
       itemsNode.innerHTML = renderContainerCollectionEntries(collectionItems, aggregateMovieById, canEditContainerLinks) || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noItems", "No collection items linked yet."))}</div>`;
+      const editMoviesNode = document.getElementById("containerEditMovies");
+      if (editMoviesNode) {
+        setContainerMemberGridMode(editMoviesNode, containerMoviesViewMode);
+        editMoviesNode.innerHTML = moviesNode.innerHTML;
+      }
+      const editItemsNode = document.getElementById("containerEditItems");
+      if (editItemsNode) {
+        setContainerMemberGridMode(editItemsNode, containerItemsViewMode);
+        editItemsNode.innerHTML = itemsNode.innerHTML;
+        const hasItems = collectionItems.length > 0;
+        editItemsNode.classList.toggle("hidden", !hasItems);
+        document.getElementById("containerEditItemsHead")?.classList.toggle("hidden", !hasItems);
+      }
       const identifiers = (detail.identifiers || []).map((item) => miniCard(
         `${item.provider_id || ""} ${item.identifier_type || ""}`.trim(),
         item.identifier
@@ -37615,9 +37647,11 @@ def ui_preview_html(
       document.getElementById("containerDetailStats").innerHTML = "";
       document.getElementById("containerDetailOverviewFields").innerHTML = "";
       renderContainerCustomFields(null);
-      const editSummary = document.getElementById("containerEditSummary");
-      if (editSummary) editSummary.innerHTML = "";
       document.getElementById("containerDetailMovies").innerHTML = "";
+      const editMoviesReset = document.getElementById("containerEditMovies");
+      if (editMoviesReset) editMoviesReset.innerHTML = "";
+      const editItemsReset = document.getElementById("containerEditItems");
+      if (editItemsReset) editItemsReset.innerHTML = "";
       document.getElementById("containerDetailItems").innerHTML = "";
       document.getElementById("containerDetailIdentifiers").innerHTML = "";
       document.getElementById("containerDetailMetadata").innerHTML = "";
@@ -37630,32 +37664,6 @@ def ui_preview_html(
       setBackdropImage(document.getElementById("containerDetailBackdrop"), "");
       activateDetailTab("containerDetail", "containerDetailFilmsPanel");
       setContainerDetailMessage("");
-    }
-    function renderContainerEditSummary(detail) {
-      const node = document.getElementById("containerEditSummary");
-      if (!node) return;
-      const container = detail.container || {};
-      const summary = detail.aggregateSummary || {};
-      const canEdit = collectorsModeEnabled() && hasPermission("containers.edit");
-      const ownPosters = (detail.mediaAssets || []).filter((asset) => asset.kind === "poster").length;
-      const ownBackdrops = (detail.mediaAssets || []).filter((asset) => asset.kind === "backdrop").length;
-      const aggregatePosters = (detail.aggregateMediaAssets || []).filter((asset) => asset.kind === "poster").length;
-      const aggregateBackdrops = (detail.aggregateMediaAssets || []).filter((asset) => asset.kind === "backdrop").length;
-      const rows = [
-        [tNext("containerDetail.editState", "Edit state"), canEdit ? tNext("containerDetail.editAvailable", "Edit tools available") : tNext("containerDetail.editUnavailable", "Read-only for your role")],
-        [tNext("containerDetail.memberMovies", "Movies"), `${formatNumber((detail.memberMovies || []).length)} ${tNext("collection.movies", "Movies").toLowerCase()}`],
-        [tNext("containerDetail.collectionItems", "Collection items"), `${formatNumber((detail.collectionItems || []).length)} ${tNext("containerDetail.items", "items")}`],
-        [tNext("containerDetail.aggregateArtwork", "Artwork"), summary.artwork || `${formatNumber(summary.posterCount || 0)} ${tNext("movieDetail.posters", "Posters").toLowerCase()}`],
-        [tNext("containerDetail.aggregateVideos", "Videos"), formatNumber(summary.videoCount || 0)],
-        [tNext("containerDetail.artworkSources", "Artwork sources"), `${tNext("containerDetail.ownArtwork", "Own")}: ${ownPosters + ownBackdrops} / ${tNext("containerDetail.fromMembers", "From members")}: ${aggregatePosters + aggregateBackdrops}`]
-      ];
-      node.innerHTML = rows.map(([label, value]) => `
-        <div class="container-edit-summary-row">
-          <strong>${escapeHtml(label)}</strong>
-          <span>${escapeHtml(value)}</span>
-        </div>
-      `).join("");
-      node.classList.toggle("hidden", !container.id);
     }
     async function openAppContainerDetail(containerId, pushUrl = true) {
       if (!containerId) return;
