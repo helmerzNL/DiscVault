@@ -226,6 +226,7 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
             "badge_label",
             "year",
             "description",
+            "notes",
             "primary_movie_id",
             "owner_id",
             "estimated_value",

@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Conteneur supprimé.",
   "containerDetail.deleting": "Suppression du conteneur...",
   "containerDetail.editDetails": "Modifier les details",
+  "containerDetail.editDetailsHelp": "Toutes les informations de ce conteneur, regroupées en sections. Les modifications ne sont enregistrées que lorsque vous cliquez sur Enregistrer.",
+  "containerDetail.customValuesNotSaved": "Le conteneur a été enregistré, mais pas ses champs personnalisés : {error}",
   "containerDetail.estimatedValue": "Valeur estimée",
   "containerDetail.estimatedValueCurrency": "Devise",
   "containerDetail.estimatedValueHelp": "Le prix du coffret dans son ensemble. Les films qu'il contient n'ont pas de prix propre.",

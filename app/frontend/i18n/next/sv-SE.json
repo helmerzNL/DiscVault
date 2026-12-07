@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Behållare borttagen.",
   "containerDetail.deleting": "Tar bort behållare...",
   "containerDetail.editDetails": "Redigera detaljer",
+  "containerDetail.editDetailsHelp": "Alla uppgifter om den här behållaren, grupperade i avsnitt. Ändringar sparas först när du trycker på Spara.",
+  "containerDetail.customValuesNotSaved": "Behållaren sparades, men dess anpassade fält sparades inte: {error}",
   "containerDetail.estimatedValue": "Uppskattat värde",
   "containerDetail.estimatedValueCurrency": "Valuta",
   "containerDetail.estimatedValueHelp": "Priset för boxen som helhet. Filmer i boxen har inget eget pris.",

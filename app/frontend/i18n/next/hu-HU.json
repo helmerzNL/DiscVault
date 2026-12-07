@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Tároló törölve.",
   "containerDetail.deleting": "Tároló törlése...",
   "containerDetail.editDetails": "Részletek szerkesztése",
+  "containerDetail.editDetailsHelp": "A tároló összes adata szakaszokba csoportosítva. A módosítások csak a Mentés gombra kattintva kerülnek mentésre.",
+  "containerDetail.customValuesNotSaved": "A tároló mentve lett, de az egyéni mezői nem: {error}",
   "containerDetail.estimatedValue": "Becsült érték",
   "containerDetail.estimatedValueCurrency": "Pénznem",
   "containerDetail.estimatedValueHelp": "A teljes díszdoboz ára. A benne lévő filmeknek nincs saját áruk.",

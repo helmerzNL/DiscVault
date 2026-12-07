@@ -991,6 +991,8 @@
   "containerDetail.deleted": "컨테이너가 삭제되었습니다.",
   "containerDetail.deleting": "컨테이너를 삭제하는 중...",
   "containerDetail.editDetails": "세부 정보 편집",
+  "containerDetail.editDetailsHelp": "이 컨테이너의 모든 세부 정보를 섹션별로 정리했습니다. 변경 사항은 저장할 때만 적용됩니다.",
+  "containerDetail.customValuesNotSaved": "컨테이너는 저장되었지만 사용자 지정 필드는 저장되지 않았습니다: {error}",
   "containerDetail.estimatedValue": "예상 가치",
   "containerDetail.estimatedValueCurrency": "통화",
   "containerDetail.estimatedValueHelp": "박스세트 전체의 가격입니다. 안에 있는 영화에는 개별 가격이 없습니다.",

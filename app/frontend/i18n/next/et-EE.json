@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Konteiner kustutatud.",
   "containerDetail.deleting": "Konteineri kustutamine...",
   "containerDetail.editDetails": "Muuda üksikasju",
+  "containerDetail.editDetailsHelp": "Selle konteineri kõik andmed jaotatuna sektsioonidesse. Muudatused salvestatakse alles siis, kui vajutad Salvesta.",
+  "containerDetail.customValuesNotSaved": "Konteiner salvestati, kuid selle kohandatud välju mitte: {error}",
   "containerDetail.estimatedValue": "Hinnanguline väärtus",
   "containerDetail.estimatedValueCurrency": "Valuuta",
   "containerDetail.estimatedValueHelp": "Kogu komplekti hind. Selles olevatel filmidel ei ole oma hinda.",

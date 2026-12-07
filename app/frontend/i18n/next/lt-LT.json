@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Konteineris ištrintas.",
   "containerDetail.deleting": "Trinamas konteineris...",
   "containerDetail.editDetails": "Redaguoti informaciją",
+  "containerDetail.editDetailsHelp": "Visa šio konteinerio informacija, sugrupuota į skyrius. Pakeitimai išsaugomi tik paspaudus Išsaugoti.",
+  "containerDetail.customValuesNotSaved": "Konteineris išsaugotas, bet jo pasirinktiniai laukai – ne: {error}",
   "containerDetail.estimatedValue": "Numatoma vertė",
   "containerDetail.estimatedValueCurrency": "Valiuta",
   "containerDetail.estimatedValueHelp": "Viso rinkinio kaina. Jame esantys filmai savo kainos neturi.",

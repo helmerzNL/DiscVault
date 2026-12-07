@@ -17788,13 +17788,6 @@ def ui_preview_html(
                 <h3 data-next-i18n="containerDetail.overview">Overview</h3>
                 <div class="detail-fields" id="containerDetailOverviewFields"></div>
                 <div id="containerDetailCustomFields"></div>
-                <details class="hidden" id="containerCustomFieldsEditor">
-                  <summary data-next-i18n="common.edit">Edit</summary>
-                  <form class="profile-form" id="containerCustomFieldsForm">
-                    <div class="movie-edit-grid" id="containerEditCustomFields"></div>
-                    <button class="secondary-button" type="submit" data-next-i18n="common.save">Save</button>
-                  </form>
-                </details>
               </div>
               <div class="detail-card">
                 <h3 data-next-i18n="containerDetail.metadata">Metadata</h3>
@@ -17803,60 +17796,88 @@ def ui_preview_html(
             </div>
             <div class="container-edit-summary" id="containerEditSummary"></div>
             <div class="detail-card full hidden" id="containerEditPanel">
-              <div class="detail-card-head">
-                <h3 data-next-i18n="containerDetail.editDetails">Edit details</h3>
+              <div class="detail-card-head movie-edit-head">
+                <div>
+                  <h3 data-next-i18n="containerDetail.editDetails">Edit details</h3>
+                  <p data-next-i18n="containerDetail.editDetailsHelp">All details of this container, grouped into sections. Changes are only stored when you save.</p>
+                </div>
               </div>
-              <form class="profile-form" id="containerEditForm">
-                <div class="detail-subsection">
-                  <h4 class="detail-subsection-title" data-next-i18n="movieDetail.release">Release</h4>
-                  <div class="movie-edit-grid">
-                    <label for="containerEditTitle">
-                      <span data-next-i18n="containerDetail.fieldTitle">Title</span>
-                      <input id="containerEditTitle" name="title" maxlength="240" autocomplete="off">
-                    </label>
-                    <label for="containerEditType">
-                      <span data-next-i18n="containerDetail.fieldType">Type</span>
-                      <select id="containerEditType" name="container_type">
-                        <option value="box_set" data-next-i18n="containerDetail.type.box_set">Box-set</option>
-                        <option value="collection" data-next-i18n="containerDetail.type.collection">Collection</option>
-                        <option value="vault" data-next-i18n="containerDetail.type.vault">Vault</option>
-                      </select>
-                    </label>
-                    <label for="containerEditYear">
-                      <span data-next-i18n="containerDetail.fieldYear">Year</span>
-                      <input id="containerEditYear" name="year" maxlength="40" autocomplete="off">
-                    </label>
-                    <label for="containerEditBarcode">
-                      <span data-next-i18n="containerDetail.fieldBarcode">Barcode</span>
-                      <input id="containerEditBarcode" name="barcode" maxlength="160" autocomplete="off">
-                    </label>
-                    <label for="containerEditBadge">
-                      <span data-next-i18n="containerDetail.fieldBadge">Badge</span>
-                      <input id="containerEditBadge" name="badge_label" maxlength="80" autocomplete="off">
-                    </label>
-                    <label for="containerEditDescription" class="wide">
-                      <span data-next-i18n="containerDetail.fieldDescription">Description</span>
-                      <textarea id="containerEditDescription" name="description" maxlength="2000"></textarea>
-                    </label>
+              <form class="profile-form movie-edit-layout" id="containerEditForm">
+                <nav class="detail-submenu movie-edit-nav" role="tablist" aria-label="Edit details" data-next-i18n-aria="containerDetail.editDetails">
+                  <button type="button" class="active" id="containerEditTabRelease" role="tab" aria-controls="containerEditSectionRelease" aria-selected="true" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionRelease" aria-label="Release" title="Release" data-next-i18n-aria="movieDetail.release" data-next-i18n-title="movieDetail.release">""" + nav_icon("edit_release") + """<span class="profile-tab-label" data-next-i18n="movieDetail.release">Release</span></button>
+                  <button type="button" id="containerEditTabCollectors" role="tab" aria-controls="containerEditSectionCollectors" aria-selected="false" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionCollectors" aria-label="Collectors" title="Collectors" data-next-i18n-aria="movieDetail.collectors" data-next-i18n-title="movieDetail.collectors">""" + nav_icon("edit_collectors") + """<span class="profile-tab-label" data-next-i18n="movieDetail.collectors">Collectors</span></button>
+                  <button type="button" id="containerEditTabText" role="tab" aria-controls="containerEditSectionText" aria-selected="false" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionText" aria-label="Overview &amp; notes" title="Overview &amp; notes" data-next-i18n-aria="movieDetail.editSectionText" data-next-i18n-title="movieDetail.editSectionText">""" + nav_icon("edit_notes") + """<span class="profile-tab-label" data-next-i18n="movieDetail.editSectionText">Overview &amp; notes</span></button>
+                  <button type="button" class="hidden" id="containerEditTabCustom" role="tab" aria-controls="containerEditSectionCustom" aria-selected="false" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionCustom" aria-label="Custom fields" title="Custom fields" data-next-i18n-aria="movieDetail.customFields" data-next-i18n-title="movieDetail.customFields">""" + nav_icon("edit_technical") + """<span class="profile-tab-label" data-next-i18n="movieDetail.customFields">Custom fields</span></button>
+                </nav>
+                <div class="movie-edit-sections">
+                  <div class="detail-subsection" id="containerEditSectionRelease" role="tabpanel" aria-labelledby="containerEditTabRelease" data-detail-panel-group="containerEditSections">
+                    <h4 class="detail-subsection-title" data-next-i18n="movieDetail.release">Release</h4>
+                    <div class="movie-edit-grid">
+                      <label for="containerEditTitle">
+                        <span data-next-i18n="containerDetail.fieldTitle">Title</span>
+                        <input id="containerEditTitle" name="title" maxlength="240" autocomplete="off" required>
+                      </label>
+                      <label for="containerEditType">
+                        <span data-next-i18n="containerDetail.fieldType">Type</span>
+                        <select id="containerEditType" name="container_type">
+                          <option value="box_set" data-next-i18n="containerDetail.type.box_set">Box-set</option>
+                          <option value="collection" data-next-i18n="containerDetail.type.collection">Collection</option>
+                          <option value="vault" data-next-i18n="containerDetail.type.vault">Vault</option>
+                        </select>
+                      </label>
+                      <label for="containerEditYear">
+                        <span data-next-i18n="containerDetail.fieldYear">Year</span>
+                        <input id="containerEditYear" name="year" maxlength="40" autocomplete="off">
+                      </label>
+                      <label for="containerEditBarcode">
+                        <span data-next-i18n="containerDetail.fieldBarcode">Barcode</span>
+                        <input id="containerEditBarcode" name="barcode" maxlength="160" autocomplete="off">
+                      </label>
+                      <label for="containerEditBadge">
+                        <span data-next-i18n="containerDetail.fieldBadge">Badge</span>
+                        <input id="containerEditBadge" name="badge_label" maxlength="80" autocomplete="off">
+                      </label>
+                    </div>
+                  </div>
+                  <div class="detail-subsection hidden" id="containerEditSectionCollectors" role="tabpanel" aria-labelledby="containerEditTabCollectors" data-detail-panel-group="containerEditSections">
+                    <h4 class="detail-subsection-title" data-next-i18n="movieDetail.collectors">Collectors</h4>
+                    <div class="movie-edit-grid">
+                      <label for="containerEditLocationSelect">
+                        <span data-next-i18n="locations.assign">Storage location</span>
+                        <select id="containerEditLocationSelect" name="locationId"></select>
+                      </label>
+                      <label for="containerEditEstimatedValue" class="container-value-field hidden" id="containerEditEstimatedValueField">
+                        <span data-next-i18n="containerDetail.estimatedValue">Estimated value</span>
+                        <input id="containerEditEstimatedValue" name="estimated_value" inputmode="decimal" maxlength="12" autocomplete="off">
+                        <small class="field-hint" data-next-i18n="containerDetail.estimatedValueHelp">The price of the box-set as a whole. Films inside it do not carry a price of their own.</small>
+                      </label>
+                      <label for="containerEditEstimatedValueCurrency" class="container-value-field hidden" id="containerEditEstimatedValueCurrencyField">
+                        <span data-next-i18n="containerDetail.estimatedValueCurrency">Currency</span>
+                        <select id="containerEditEstimatedValueCurrency" name="estimated_value_currency"></select>
+                      </label>
+                    </div>
+                  </div>
+                  <div class="detail-subsection hidden" id="containerEditSectionText" role="tabpanel" aria-labelledby="containerEditTabText" data-detail-panel-group="containerEditSections">
+                    <h4 class="detail-subsection-title" data-next-i18n="movieDetail.editSectionText">Overview &amp; notes</h4>
+                    <div class="movie-edit-grid">
+                      <label for="containerEditDescription" class="wide">
+                        <span data-next-i18n="containerDetail.fieldDescription">Description</span>
+                        <textarea id="containerEditDescription" name="description" maxlength="2000"></textarea>
+                      </label>
+                      <label for="containerEditNotes" class="wide">
+                        <span data-next-i18n="movieDetail.fieldNotes">Notes</span>
+                        <textarea id="containerEditNotes" name="notes" maxlength="5000"></textarea>
+                      </label>
+                    </div>
+                  </div>
+                  <div class="detail-subsection hidden" id="containerEditSectionCustom" role="tabpanel" aria-labelledby="containerEditTabCustom" data-detail-panel-group="containerEditSections">
+                    <h4 class="detail-subsection-title" data-next-i18n="movieDetail.customFields">Custom fields</h4>
+                    <div class="movie-edit-grid" id="containerEditCustomFields"></div>
                   </div>
                 </div>
-                <div class="detail-subsection">
-                  <h4 class="detail-subsection-title" data-next-i18n="movieDetail.collectors">Collectors</h4>
-                  <div class="movie-edit-grid">
-                    <label for="containerEditLocationSelect">
-                      <span data-next-i18n="locations.assign">Storage location</span>
-                      <select id="containerEditLocationSelect" name="locationId"></select>
-                    </label>
-                    <label for="containerEditEstimatedValue" class="container-value-field hidden" id="containerEditEstimatedValueField">
-                      <span data-next-i18n="containerDetail.estimatedValue">Estimated value</span>
-                      <input id="containerEditEstimatedValue" name="estimated_value" inputmode="decimal" maxlength="12" autocomplete="off">
-                      <small class="field-hint" data-next-i18n="containerDetail.estimatedValueHelp">The price of the box-set as a whole. Films inside it do not carry a price of their own.</small>
-                    </label>
-                    <label for="containerEditEstimatedValueCurrency" class="container-value-field hidden" id="containerEditEstimatedValueCurrencyField">
-                      <span data-next-i18n="containerDetail.estimatedValueCurrency">Currency</span>
-                      <select id="containerEditEstimatedValueCurrency" name="estimated_value_currency"></select>
-                    </label>
-                  </div>
+                <div class="movie-edit-actions">
+                  <button type="button" class="secondary-button" id="containerEditCancelButton" data-next-i18n="common.cancel">Cancel</button>
+                  <button type="submit" class="primary-button" id="containerEditSaveButton" data-next-i18n="common.save">Save</button>
                 </div>
               </form>
             </div>
@@ -33693,35 +33714,15 @@ def ui_preview_html(
           .filter((field) => values.has(String(field.key)))
           .map((field) => [field.name || field.key, customValueDisplay(field, values.get(String(field.key)))])
       );
-      const canEdit = detail?.actions?.canEditCustomValues && definitions.some((field) => !field.archivedAt);
-      setElementVisible(document.getElementById("containerCustomFieldsEditor"), !!canEdit);
+      // The inputs live in the "Custom fields" section of the edit form and are
+      // saved with it. The tab only exists when there is something to edit, so
+      // an owner with no container fields never sees an empty section.
+      const canEdit = !!(detail?.actions?.canEditCustomValues && definitions.some((field) => !field.archivedAt));
+      document.getElementById("containerEditTabCustom")?.classList.toggle("hidden", !canEdit);
       renderCustomFieldInputs("containerEditCustomFields", canEdit ? definitions : [], detail?.container?.custom_values);
-    }
-    async function saveContainerCustomValues(event) {
-      event.preventDefault();
-      const id = activeContainerId;
-      const detail = activeContainerPayload;
-      if (!id || !detail?.actions?.canEditCustomValues) return;
-      const values = collectEditCustomValues("containerEditCustomFields", movieCustomValueMap(detail.container));
-      if (!Object.keys(values).length) return;
-      const editor = document.getElementById("containerCustomFieldsEditor");
-      const submit = event.submitter;
-      if (submit) submit.disabled = true;
-      try {
-        const result = await authApiJson(`/api/next/containers/${encodeURIComponent(id)}/custom-values`, {
-          method: "PUT",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({values})
-        });
-        if (activeContainerPayload !== detail) return;
-        detail.container.custom_values = result.customValues;
-        renderContainerCustomFields(detail);
-        editor?.removeAttribute("open");
-        setContainerDetailMessage(tNext("preferences.saved", "Saved."), "good");
-      } catch (error) {
-        if (activeContainerPayload === detail) setContainerDetailMessage(error.message || String(error), "bad");
-      } finally {
-        if (submit) submit.disabled = false;
+      const customSection = document.getElementById("containerEditSectionCustom");
+      if (!canEdit && customSection && !customSection.classList.contains("hidden")) {
+        activateDetailTab("containerEditSections", "containerEditSectionRelease");
       }
     }
     // The same Container picker the Library bulk bar uses: one list of box-sets,
@@ -36244,7 +36245,10 @@ def ui_preview_html(
       // The form lives inside the Overview panel: pressing Edit from the Movies
       // tab used to open a panel the reader could not see, which reads as the
       // button doing nothing at all.
-      if (editing) activateDetailTab("containerDetail", "containerDetailOverviewPanel");
+      if (editing) {
+        activateDetailTab("containerDetail", "containerDetailOverviewPanel");
+        activateDetailTab("containerEditSections", "containerEditSectionRelease");
+      }
       setDetailEditToggleState(editButton, "containerEditToggleLabel", "containerEditToggleIcon", editing);
       if (cancelButton) cancelButton.classList.toggle("hidden", !editing);
       if (editing) document.getElementById("containerEditTitle")?.focus();
@@ -36302,7 +36306,8 @@ def ui_preview_html(
         containerEditYear: container.year || "",
         containerEditBarcode: container.barcode || "",
         containerEditBadge: container.badge_label || "",
-        containerEditDescription: container.description || ""
+        containerEditDescription: container.description || "",
+        containerEditNotes: container.notes || ""
       };
       Object.entries(fields).forEach(([id, value]) => {
         const input = document.getElementById(id);
@@ -36502,6 +36507,7 @@ def ui_preview_html(
         [tNext("containerDetail.fieldType", "Type"), typeLabel],
         [tNext("containerDetail.fieldYear", "Year"), container.year || summary.yearRange],
         [tNext("locations.assign", "Storage location"), containerLocationHtml ? {text: containerLocationLabel, html: containerLocationHtml} : containerLocationLabel],
+        [tNext("movieDetail.fieldNotes", "Notes"), container.notes],
         [tNext("containerDetail.aggregateFormats", "Formats"), summary.formats],
         [tNext("containerDetail.aggregateMovieCount", "Movies in scope"), summary.movieCount || directMovieCount],
         [tNext("containerDetail.items", "items"), collectionItemCount || directMovieCount],
@@ -37609,7 +37615,6 @@ def ui_preview_html(
       document.getElementById("containerDetailStats").innerHTML = "";
       document.getElementById("containerDetailOverviewFields").innerHTML = "";
       renderContainerCustomFields(null);
-      document.getElementById("containerCustomFieldsEditor")?.removeAttribute("open");
       const editSummary = document.getElementById("containerEditSummary");
       if (editSummary) editSummary.innerHTML = "";
       document.getElementById("containerDetailMovies").innerHTML = "";
@@ -38266,8 +38271,14 @@ def ui_preview_html(
         barcode: formTextValue("containerEditBarcode"),
         badgeLabel: formTextValue("containerEditBadge"),
         description: formTextValue("containerEditDescription"),
+        notes: formTextValue("containerEditNotes"),
         locationId: document.getElementById("containerEditLocationSelect")?.value || null
       };
+      // Sparse, like the movie form: only what differs from what was loaded, and
+      // only when the signed-in user may edit custom values at all.
+      const customValues = activeContainerPayload?.actions?.canEditCustomValues
+        ? collectEditCustomValues("containerEditCustomFields", movieCustomValueMap(currentContainer))
+        : {};
       // Only send the value for a box-set. Sending it for a vault or a
       // collection - even as an empty string - is a 400 from the API.
       if (requestedType === "box_set") {
@@ -38280,8 +38291,43 @@ def ui_preview_html(
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify(body)
         });
-        renderContainerDetail(payload.detail || {});
+        // Custom fields have their own endpoint and permission, so they are a
+        // second request after the container itself -- the same order the movie
+        // form uses. The two are not atomic: when the second one fails the
+        // container is already saved, and saying so beats a bare error that
+        // reads as "nothing was stored".
+        let customValuesError = "";
+        const detailAfterSave = payload.detail || {};
+        if (customValues && Object.keys(customValues).length) {
+          try {
+            const result = await authApiJson(`/api/next/containers/${encodeURIComponent(activeContainerId)}/custom-values`, {
+              method: "PUT",
+              headers: {"Content-Type": "application/json"},
+              body: JSON.stringify({values: customValues})
+            });
+            if (detailAfterSave.container) detailAfterSave.container.custom_values = result.customValues;
+          } catch (customError) {
+            customValuesError = customError.message || String(customError);
+          }
+        }
+        renderContainerDetail(detailAfterSave);
         await loadAppSnapshot();
+        if (customValuesError) {
+          // Stay in the editor on the section that failed, with the typed values
+          // still in the inputs, so Save can simply be pressed again.
+          renderContainerCustomFields({...detailAfterSave, actions: {...(detailAfterSave.actions || {}), canEditCustomValues: true}});
+          Object.entries(customValues).forEach(([key, value]) => {
+            const input = document.getElementById("containerEditCustomFields")
+              ?.querySelector(`[data-custom-field-input="${CSS.escape(key)}"]`);
+            if (input) input.value = value === null || value === undefined ? "" : String(value);
+          });
+          activateDetailTab("containerEditSections", "containerEditSectionCustom");
+          setContainerDetailMessage(tNext(
+            "containerDetail.customValuesNotSaved",
+            "The container was saved, but its custom fields were not: {error}"
+          ).replace("{error}", customValuesError), "bad");
+          return;
+        }
         setContainerEditPanelVisible(false);
         setContainerDetailMessage(tNext(
           payload.converted ? "containerDetail.converted" : "containerDetail.saved",
@@ -55766,7 +55812,13 @@ def ui_preview_html(
       document.getElementById("containerEditToggleButton")?.addEventListener("click", () => handleContainerEditAction());
       document.getElementById("containerEditCancelTopButton")?.addEventListener("click", () => cancelContainerEdit());
       document.getElementById("containerEditForm")?.addEventListener("submit", (event) => saveContainerDetails(event));
-      document.getElementById("containerCustomFieldsForm")?.addEventListener("submit", saveContainerCustomValues);
+      document.getElementById("containerEditCancelButton")?.addEventListener("click", () => cancelContainerEdit());
+      // Native validation may flag a control on a section that is not on screen;
+      // reveal that section so the browser can focus the control.
+      document.getElementById("containerEditForm")?.addEventListener("invalid", (event) => {
+        const section = event.target.closest("[data-detail-panel-group='containerEditSections']");
+        if (section && section.classList.contains("hidden")) activateDetailTab("containerEditSections", section.id);
+      }, true);
       document.getElementById("containerEditType")?.addEventListener("change", (event) => syncContainerValueFieldVisibility(event.target.value));
       document.getElementById("containerMetadataDryRunButton")?.addEventListener("click", () => refreshActiveContainerMetadata(true));
       document.getElementById("containerMetadataApplyButton")?.addEventListener("click", () => refreshActiveContainerMetadata(false));

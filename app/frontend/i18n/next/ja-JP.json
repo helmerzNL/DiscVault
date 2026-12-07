@@ -991,6 +991,8 @@
   "containerDetail.deleted": "コンテナーを削除しました。",
   "containerDetail.deleting": "コンテナーを削除しています...",
   "containerDetail.editDetails": "詳細を編集",
+  "containerDetail.editDetailsHelp": "このコンテナのすべての詳細をセクションごとにまとめています。変更は保存したときにのみ反映されます。",
+  "containerDetail.customValuesNotSaved": "コンテナは保存されましたが、カスタムフィールドは保存されませんでした: {error}",
   "containerDetail.estimatedValue": "推定価値",
   "containerDetail.estimatedValueCurrency": "通貨",
   "containerDetail.estimatedValueHelp": "ボックスセット全体の価格です。中の作品には個別の価格は設定されません。",

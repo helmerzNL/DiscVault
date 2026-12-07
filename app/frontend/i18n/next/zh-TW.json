@@ -991,6 +991,8 @@
   "containerDetail.deleted": "容器已刪除。",
   "containerDetail.deleting": "正在刪除容器...",
   "containerDetail.editDetails": "編輯詳細資料",
+  "containerDetail.editDetailsHelp": "此容器的所有詳細資料，依區段整理。只有按下儲存後，變更才會生效。",
+  "containerDetail.customValuesNotSaved": "容器已儲存，但其自訂欄位未能儲存：{error}",
   "containerDetail.estimatedValue": "估計價值",
   "containerDetail.estimatedValueCurrency": "貨幣",
   "containerDetail.estimatedValueHelp": "整套套裝的價格。套裝內的影片不單獨定價。",

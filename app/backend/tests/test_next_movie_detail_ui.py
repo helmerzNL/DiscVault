@@ -1212,8 +1212,8 @@ console.log(JSON.stringify([
         # The container's form sits inside the Overview panel, so opening it
         # from another tab has to bring that panel forward.
         self.assertIn(
-            'if (editing) activateDetailTab("containerDetail", '
-            '"containerDetailOverviewPanel");',
+            '        activateDetailTab("containerDetail", "containerDetailOverviewPanel");\n'
+            '        activateDetailTab("containerEditSections", "containerEditSectionRelease");',
             self.source,
         )
 

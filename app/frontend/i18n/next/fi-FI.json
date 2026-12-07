@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Säiliö poistettu.",
   "containerDetail.deleting": "Poistetaan säiliötä...",
   "containerDetail.editDetails": "Muokkaa tietoja",
+  "containerDetail.editDetailsHelp": "Tämän säiliön kaikki tiedot osioihin ryhmiteltynä. Muutokset tallennetaan vasta, kun painat Tallenna.",
+  "containerDetail.customValuesNotSaved": "Säiliö tallennettiin, mutta sen mukautettuja kenttiä ei tallennettu: {error}",
   "containerDetail.estimatedValue": "Arvioitu arvo",
   "containerDetail.estimatedValueCurrency": "Valuutta",
   "containerDetail.estimatedValueHelp": "Koko boksin hinta. Sen sisältämillä elokuvilla ei ole omaa hintaa.",

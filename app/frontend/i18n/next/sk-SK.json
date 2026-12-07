@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Kontajner odstránený.",
   "containerDetail.deleting": "Odstraňovanie kontajnera...",
   "containerDetail.editDetails": "Upraviť podrobnosti",
+  "containerDetail.editDetailsHelp": "Všetky údaje tohto kontajnera rozdelené do sekcií. Zmeny sa uložia až po kliknutí na Uložiť.",
+  "containerDetail.customValuesNotSaved": "Kontajner bol uložený, ale jeho vlastné polia nie: {error}",
   "containerDetail.estimatedValue": "Odhadovaná hodnota",
   "containerDetail.estimatedValueCurrency": "Mena",
   "containerDetail.estimatedValueHelp": "Cena celého boxu. Filmy v ňom nemajú vlastnú cenu.",

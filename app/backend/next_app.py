@@ -7108,6 +7108,10 @@ def lock_box_set_barcode(conn, barcode: str) -> None:
         )
 
 
+#: Private notes on a container; the same ceiling as the notes on a movie.
+CONTAINER_NOTES_LIMIT = 5000
+
+
 def container_payload(
     body: dict[str, Any],
     *,
@@ -7123,6 +7127,9 @@ def container_payload(
     description = clean_text(body.get("description")) if "description" in body else existing.get("description")
     if description and len(description) > 2000:
         raise NextApiError("Container description must be 2000 characters or fewer", 400)
+    notes = clean_text(body.get("notes")) if "notes" in body else existing.get("notes")
+    if notes and len(notes) > CONTAINER_NOTES_LIMIT:
+        raise NextApiError(f"Container notes must be {CONTAINER_NOTES_LIMIT} characters or fewer", 400)
     year = clean_text(body.get("year")) if "year" in body else existing.get("year")
     if year and len(year) > 40:
         raise NextApiError("Container year must be 40 characters or fewer", 400)
@@ -7152,6 +7159,7 @@ def container_payload(
     return {
         "title": title,
         "description": description,
+        "notes": notes,
         "year": year,
         "barcode": barcode,
         "badge_label": badge_label,
@@ -8721,6 +8729,7 @@ def single_container_sync_entity(conn, container_id) -> dict[str, Any] | None:
                 c.badge_label,
                 c.year,
                 c.description,
+                c.notes,
                 c.location_id,
                 c.estimated_value,
                 c.estimated_value_currency,
@@ -21786,6 +21795,7 @@ def container_entity(conn, container_id: UUID) -> dict[str, Any] | None:
                 badge_label,
                 year,
                 description,
+                notes,
                 primary_movie_id,
                 location_id,
                 owner_id,
@@ -23316,6 +23326,7 @@ def all_container_entities(conn, *, limit: int = 1000, actor: dict[str, Any] | N
                 c.badge_label,
                 c.year,
                 c.description,
+                c.notes,
                 c.location_id,
                 c.owner_id,
                 c.estimated_value,
@@ -25315,15 +25326,16 @@ def apply_container_upsert(
         cur.execute(
             """
             INSERT INTO containers (
-                id, public_id, container_type, title, barcode, badge_label, year, description, owner_id, client_id, estimated_value, estimated_value_currency, metadata, created_at, updated_at
+                id, public_id, container_type, title, barcode, badge_label, year, description, notes, owner_id, client_id, estimated_value, estimated_value_currency, metadata, created_at, updated_at
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
             ON CONFLICT (id) DO UPDATE SET
                 title=COALESCE(EXCLUDED.title, containers.title),
                 barcode=EXCLUDED.barcode,
                 badge_label=EXCLUDED.badge_label,
                 year=EXCLUDED.year,
                 description=EXCLUDED.description,
+                notes=EXCLUDED.notes,
                 client_id=COALESCE(containers.client_id, EXCLUDED.client_id),
                 estimated_value=COALESCE(EXCLUDED.estimated_value, containers.estimated_value),
                 estimated_value_currency=COALESCE(EXCLUDED.estimated_value_currency, containers.estimated_value_currency),
@@ -25339,6 +25351,7 @@ def apply_container_upsert(
                 fields["badge_label"],
                 fields["year"],
                 fields["description"],
+                fields["notes"],
                 actor_or_instance_owner_id(conn, actor),
                 persistent_client_id,
                 fields["estimated_value"],
@@ -30730,9 +30743,9 @@ def register_routes(flask_app: Flask) -> None:
                     cur.execute(
                         """
                         INSERT INTO containers (
-                            id, public_id, container_type, title, barcode, badge_label, year, description, location_id, owner_id, estimated_value, estimated_value_currency, metadata, created_at, updated_at
+                            id, public_id, container_type, title, barcode, badge_label, year, description, notes, location_id, owner_id, estimated_value, estimated_value_currency, metadata, created_at, updated_at
                         )
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
                         """,
                         (
                             container_uuid,
@@ -30743,6 +30756,7 @@ def register_routes(flask_app: Flask) -> None:
                             payload["badge_label"],
                             payload["year"],
                             payload["description"],
+                            payload["notes"],
                             payload["location_id"],
                             actor_or_instance_owner_id(conn, actor),
                             payload["estimated_value"],
@@ -31474,6 +31488,7 @@ def register_routes(flask_app: Flask) -> None:
                             badge_label=%s,
                             year=%s,
                             description=%s,
+                            notes=%s,
                             location_id=%s,
                             container_type=%s,
                             estimated_value=%s,
@@ -31488,6 +31503,7 @@ def register_routes(flask_app: Flask) -> None:
                             payload["badge_label"],
                             payload["year"],
                             payload["description"],
+                            payload["notes"],
                             payload["location_id"],
                             target_type,
                             # A container that is no longer a box set stops
@@ -32948,9 +32964,9 @@ def register_routes(flask_app: Flask) -> None:
                     cur.execute(
                         """
                         INSERT INTO containers (
-                            id, public_id, container_type, title, barcode, badge_label, year, description, location_id, owner_id, estimated_value, estimated_value_currency, metadata, created_at, updated_at
+                            id, public_id, container_type, title, barcode, badge_label, year, description, notes, location_id, owner_id, estimated_value, estimated_value_currency, metadata, created_at, updated_at
                         )
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
                         """,
                         (
                             container_uuid,
@@ -32961,6 +32977,7 @@ def register_routes(flask_app: Flask) -> None:
                             payload["badge_label"],
                             payload["year"],
                             payload["description"],
+                            payload["notes"],
                             payload["location_id"],
                             actor_or_instance_owner_id(conn, actor),
                             payload["estimated_value"],
@@ -33039,6 +33056,7 @@ def register_routes(flask_app: Flask) -> None:
                             badge_label=%s,
                             year=%s,
                             description=%s,
+                            notes=%s,
                             location_id=%s,
                             estimated_value=%s,
                             estimated_value_currency=%s,
@@ -33052,6 +33070,7 @@ def register_routes(flask_app: Flask) -> None:
                             payload["badge_label"],
                             payload["year"],
                             payload["description"],
+                            payload["notes"],
                             payload["location_id"],
                             payload["estimated_value"],
                             payload["estimated_value_currency"],

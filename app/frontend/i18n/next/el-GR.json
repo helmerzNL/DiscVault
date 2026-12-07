@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Ο περιέκτης διαγράφηκε.",
   "containerDetail.deleting": "Διαγραφή περιέκτη...",
   "containerDetail.editDetails": "Επεξεργασία λεπτομερειών",
+  "containerDetail.editDetailsHelp": "Όλα τα στοιχεία αυτού του κοντέινερ, ομαδοποιημένα σε ενότητες. Οι αλλαγές αποθηκεύονται μόνο όταν πατήσετε Αποθήκευση.",
+  "containerDetail.customValuesNotSaved": "Το κοντέινερ αποθηκεύτηκε, αλλά τα προσαρμοσμένα πεδία του όχι: {error}",
   "containerDetail.estimatedValue": "Εκτιμώμενη αξία",
   "containerDetail.estimatedValueCurrency": "Νόμισμα",
   "containerDetail.estimatedValueHelp": "Η τιμή ολόκληρου του σετ. Οι ταινίες μέσα σε αυτό δεν έχουν δική τους τιμή.",

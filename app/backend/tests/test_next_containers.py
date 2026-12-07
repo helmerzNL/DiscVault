@@ -142,6 +142,21 @@ class NextContainerPolicyTests(unittest.TestCase):
         self.assertIsNone(payload["badge_label"])
         self.assertEqual(payload["metadata"], {"sync_revision": 1})
 
+    def test_container_payload_keeps_clears_and_limits_notes(self):
+        existing = {"title": "Existing", "notes": "Kept", "metadata": {}}
+
+        # Absent key: the stored notes survive an unrelated edit, which is what
+        # an older app that never sends the key relies on.
+        self.assertEqual(container_payload({"title": "Same"}, existing=existing)["notes"], "Kept")
+        self.assertEqual(
+            container_payload({"title": "Same", "notes": "  New\nnotes  "}, existing=existing)["notes"],
+            "New\nnotes",
+        )
+        self.assertIsNone(container_payload({"title": "Same", "notes": ""}, existing=existing)["notes"])
+        self.assertEqual(container_payload({"title": "Same", "notes": "x" * 5000}, existing=existing)["notes"], "x" * 5000)
+        with self.assertRaises(NextApiError):
+            container_payload({"title": "Same", "notes": "x" * 5001}, existing=existing)
+
     def test_preview_media_urls_falls_back_to_container_metadata_artwork(self):
         row = {
             "id": "container-1",

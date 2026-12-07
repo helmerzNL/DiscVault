@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Konteiners izdzēsts.",
   "containerDetail.deleting": "Konteinera dzēšana...",
   "containerDetail.editDetails": "Rediģēt informāciju",
+  "containerDetail.editDetailsHelp": "Visa informācija par šo konteineru, sagrupēta sadaļās. Izmaiņas tiek saglabātas tikai pēc tam, kad nospiežat Saglabāt.",
+  "containerDetail.customValuesNotSaved": "Konteiners tika saglabāts, bet tā pielāgotie lauki netika saglabāti: {error}",
   "containerDetail.estimatedValue": "Aptuvenā vērtība",
   "containerDetail.estimatedValueCurrency": "Valūta",
   "containerDetail.estimatedValueHelp": "Visa komplekta cena. Tajā esošajām filmām nav savas cenas.",

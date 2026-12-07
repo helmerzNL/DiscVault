@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Container șters.",
   "containerDetail.deleting": "Se șterge containerul...",
   "containerDetail.editDetails": "Editează detaliile",
+  "containerDetail.editDetailsHelp": "Toate detaliile acestui container, grupate pe secțiuni. Modificările se salvează doar când apeși Salvează.",
+  "containerDetail.customValuesNotSaved": "Containerul a fost salvat, dar câmpurile sale personalizate nu: {error}",
   "containerDetail.estimatedValue": "Valoare estimată",
   "containerDetail.estimatedValueCurrency": "Monedă",
   "containerDetail.estimatedValueHelp": "Prețul întregului set. Filmele din el nu au preț propriu.",

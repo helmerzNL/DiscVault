@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Kontejner smazán.",
   "containerDetail.deleting": "Mazání kontejneru...",
   "containerDetail.editDetails": "Upravit podrobnosti",
+  "containerDetail.editDetailsHelp": "Všechny údaje tohoto kontejneru rozdělené do sekcí. Změny se uloží, až když kliknete na Uložit.",
+  "containerDetail.customValuesNotSaved": "Kontejner byl uložen, ale jeho vlastní pole ne: {error}",
   "containerDetail.estimatedValue": "Odhadovaná hodnota",
   "containerDetail.estimatedValueCurrency": "Měna",
   "containerDetail.estimatedValueHelp": "Cena celého boxu. Filmy v něm nemají vlastní cenu.",

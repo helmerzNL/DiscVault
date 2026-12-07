@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Container deleted.",
   "containerDetail.deleting": "Deleting container...",
   "containerDetail.editDetails": "Edit details",
+  "containerDetail.editDetailsHelp": "All details of this container, grouped into sections. Changes are only stored when you save.",
+  "containerDetail.customValuesNotSaved": "The container was saved, but its custom fields were not: {error}",
   "containerDetail.estimatedValue": "Estimated value",
   "containerDetail.estimatedValueCurrency": "Currency",
   "containerDetail.estimatedValueHelp": "The price of the box-set as a whole. Films inside it do not carry a price of their own.",
