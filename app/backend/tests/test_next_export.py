@@ -398,7 +398,7 @@ class ExportRequestParsingTests(unittest.TestCase):
             next_auth_current_user=lambda conn: None,
             # The export routes read the instance's custom-field definitions to
             # decide which `custom:` column keys are legal.
-            all_custom_field_entities=lambda conn: [],
+            all_custom_field_entities=lambda conn, *, target: [],
         )
         flask_app = Flask(__name__)
         next_export.register_next_export_routes(flask_app, connect=connect)

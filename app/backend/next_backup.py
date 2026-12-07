@@ -123,12 +123,8 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
         "movie_origin_countries",
         ("movie_id", "country_code", "sort_order", "created_at"),
     ),
-    # Both tables are mandatory here, unlike tags, locations, wishlist and loans
-    # which next_backup has never carried. Those are survivable because their
-    # data is derived or duplicated elsewhere. These are not: a definition and a
-    # value were typed by the user and exist in no other place -- not in TMDB,
-    # not in MovieVault, and not on a device, since clients are read-only for
-    # them (sync-contract 4e.3). A backup that omits them loses the only copy.
+    # Definitions and values are user data, not recoverable from metadata
+    # providers. New backups include them even though older v2 archives may omit them.
     TableSpec(
         "custom_field_definitions",
         ("id", "key", "name", "field_type", "options", "sort_order",

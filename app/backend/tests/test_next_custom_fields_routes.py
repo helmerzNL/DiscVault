@@ -178,6 +178,9 @@ class CustomFieldRouteTests(unittest.TestCase):
             f"/api/next/movies/{self._movie()}/custom-values", json={"values": {container_field["key"]: "wrong target"}},
         )
         self.assertEqual(result.status_code, 400)
+        columns = self.client.get("/api/next/collection/export/columns").get_json()["columns"]
+        self.assertIn(f"custom:{old['key']}", {column["key"] for column in columns})
+        self.assertNotIn(f"custom:{container_field['key']}", {column["key"] for column in columns})
 
     def test_sparse_container_values_are_readable_on_all_types_and_survive_conversion(self):
         note, boolean = self._container_field(), self._container_field("boolean")
