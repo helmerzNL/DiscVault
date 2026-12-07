@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Dodaj polje",
   "appAdmin.customFieldsEmpty": "Još nema definiranih polja.",
   "appAdmin.customFieldsExisting": "Vaša polja",
+  "appAdmin.customFieldSyncToApps": "Sinkroniziraj s aplikacijama",
+  "appAdmin.customFieldSyncOffConfirm": "Isključiti sinkronizaciju ovog polja s aplikacijama? Vrijednosti ostaju na poslužitelju, ali ih aplikacije više ne prikazuju, a promjene koje čekaju na uređaju bit će odbijene.",
   "appAdmin.customFieldsHelp": "Definirajte polja za filmove, spremnike ili oboje.",
   "appAdmin.roleKeyGenerated": "Generirani ključ uloge",
   "appAdmin.roleKeyGeneratedHelp": "Ključ se generira iz naziva uloge i ne može se promijeniti nakon izrade.",

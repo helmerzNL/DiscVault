@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "新增欄位",
   "appAdmin.customFieldsEmpty": "尚未定義欄位。",
   "appAdmin.customFieldsExisting": "你的欄位",
+  "appAdmin.customFieldSyncToApps": "同步到應用程式",
+  "appAdmin.customFieldSyncOffConfirm": "要關閉此欄位的應用程式同步嗎？值會保留在伺服器上，但應用程式將不再顯示這些值，裝置上等待同步的修改也會遭到拒絕。",
   "appAdmin.customFieldsHelp": "為影片、容器或兩者定義欄位。",
   "appAdmin.roleKeyGenerated": "產生的角色金鑰",
   "appAdmin.roleKeyGeneratedHelp": "此金鑰會根據角色名稱產生，建立後無法變更。",

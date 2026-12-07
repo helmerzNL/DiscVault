@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Alan ekle",
   "appAdmin.customFieldsEmpty": "Henüz alan tanımlanmadı.",
   "appAdmin.customFieldsExisting": "Alanların",
+  "appAdmin.customFieldSyncToApps": "Uygulamalarla eşitle",
+  "appAdmin.customFieldSyncOffConfirm": "Bu alanın uygulamalarla eşitlenmesi kapatılsın mı? Değerler sunucuda kalır ancak uygulamalarda artık görünmez ve cihazlarda bekleyen düzenlemeler reddedilir.",
   "appAdmin.customFieldsHelp": "Filmler, kapsayıcılar veya her ikisi için alanlar tanımla.",
   "appAdmin.roleKeyGenerated": "Oluşturulan rol anahtarı",
   "appAdmin.roleKeyGeneratedHelp": "Anahtar rol adından oluşturulur ve oluşturulduktan sonra değiştirilemez.",

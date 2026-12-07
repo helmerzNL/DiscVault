@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Προσθήκη πεδίου",
   "appAdmin.customFieldsEmpty": "Δεν έχουν οριστεί ακόμη πεδία.",
   "appAdmin.customFieldsExisting": "Τα πεδία σας",
+  "appAdmin.customFieldSyncToApps": "Συγχρονισμός με τις εφαρμογές",
+  "appAdmin.customFieldSyncOffConfirm": "Να απενεργοποιηθεί ο συγχρονισμός αυτού του πεδίου με τις εφαρμογές; Οι τιμές θα παραμείνουν στον διακομιστή, αλλά οι εφαρμογές δεν θα τις εμφανίζουν και οι αλλαγές σε εκκρεμότητα σε συσκευές θα απορρίπτονται.",
   "appAdmin.customFieldsHelp": "Ορίστε πεδία για ταινίες, κοντέινερ ή και τα δύο.",
   "appAdmin.roleKeyGenerated": "Κλειδί ρόλου που δημιουργήθηκε",
   "appAdmin.roleKeyGeneratedHelp": "Το κλειδί δημιουργείται από το όνομα του ρόλου και δεν μπορεί να αλλάξει μετά τη δημιουργία.",

@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Lisää kenttä",
   "appAdmin.customFieldsEmpty": "Kenttiä ei ole vielä määritetty.",
   "appAdmin.customFieldsExisting": "Kenttäsi",
+  "appAdmin.customFieldSyncToApps": "Synkronoi sovelluksiin",
+  "appAdmin.customFieldSyncOffConfirm": "Poistetaanko tämän kentän sovellussynkronointi käytöstä? Arvot säilyvät palvelimella, mutta sovellukset eivät enää näytä niitä, ja laitteilla odottavat muutokset hylätään.",
   "appAdmin.customFieldsHelp": "Määritä kenttiä elokuville, säilöille tai molemmille.",
   "appAdmin.roleKeyGenerated": "Luotu rooliavain",
   "appAdmin.roleKeyGeneratedHelp": "Avain luodaan roolin nimestä, eikä sitä voi muuttaa luomisen jälkeen.",

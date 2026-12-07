@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Tilføj et felt",
   "appAdmin.customFieldsEmpty": "Ingen felter defineret endnu.",
   "appAdmin.customFieldsExisting": "Dine felter",
+  "appAdmin.customFieldSyncToApps": "Synkroniser til apps",
+  "appAdmin.customFieldSyncOffConfirm": "Vil du slå appsynkronisering fra for dette felt? Værdierne bliver på serveren, men appsene holder op med at vise dem, og ændringer i kø på en enhed bliver afvist.",
   "appAdmin.customFieldsHelp": "Definér felter til film, beholdere eller begge dele.",
   "appAdmin.roleKeyGenerated": "Genereret rollenøgle",
   "appAdmin.roleKeyGeneratedHelp": "Nøglen genereres ud fra rollenavnet og kan ikke ændres efter oprettelsen.",

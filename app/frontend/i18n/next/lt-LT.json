@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Pridėti lauką",
   "appAdmin.customFieldsEmpty": "Laukų dar neapibrėžta.",
   "appAdmin.customFieldsExisting": "Jūsų laukai",
+  "appAdmin.customFieldSyncToApps": "Sinchronizuoti su programėlėmis",
+  "appAdmin.customFieldSyncOffConfirm": "Išjungti šio lauko sinchronizavimą su programėlėmis? Reikšmės liks serveryje, bet programėlės jų neberodys, o įrenginiuose laukiantys pakeitimai bus atmesti.",
   "appAdmin.customFieldsHelp": "Apibrėžkite laukus filmams, konteineriams arba abiem.",
   "appAdmin.roleKeyGenerated": "Sugeneruotas vaidmens raktas",
   "appAdmin.roleKeyGeneratedHelp": "Raktas generuojamas pagal vaidmens pavadinimą ir sukūrus jo keisti nebegalima.",

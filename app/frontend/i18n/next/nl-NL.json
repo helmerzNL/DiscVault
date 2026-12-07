@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Veld toevoegen",
   "appAdmin.customFieldsEmpty": "Nog geen velden bepaald.",
   "appAdmin.customFieldsExisting": "Je velden",
+  "appAdmin.customFieldSyncToApps": "Synchroniseren met apps",
+  "appAdmin.customFieldSyncOffConfirm": "Synchronisatie voor dit veld uitzetten? De waarden blijven op de server, maar de apps tonen ze niet meer. Wijzigingen die op een apparaat nog in de wachtrij staan, worden geweigerd.",
   "appAdmin.customFieldsHelp": "Definieer velden voor films, containers of allebei.",
   "appAdmin.roleKeyGenerated": "Gegenereerde rolsleutel",
   "appAdmin.roleKeyGeneratedHelp": "De sleutel wordt uit de rolnaam gemaakt en kan na het aanmaken niet meer worden gewijzigd.",

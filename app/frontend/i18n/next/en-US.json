@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Add a field",
   "appAdmin.customFieldsEmpty": "No fields defined yet.",
   "appAdmin.customFieldsExisting": "Your fields",
+  "appAdmin.customFieldSyncToApps": "Sync to apps",
+  "appAdmin.customFieldSyncOffConfirm": "Turn off app sync for this field? Its values stay on the server, but the apps stop showing them and any edits queued on a device are rejected.",
   "appAdmin.customFieldsHelp": "Define fields for movies, containers, or both.",
   "appAdmin.roleKeyGenerated": "Generated role key",
   "appAdmin.roleKeyGeneratedHelp": "The key is generated from the role name and cannot be changed after creation.",

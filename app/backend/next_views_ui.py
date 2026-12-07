@@ -20268,6 +20268,10 @@ def ui_preview_html(
                   <textarea id="appAdminCustomFieldOptions" rows="4" data-next-i18n-placeholder="appAdmin.customFieldOptionsPlaceholder" placeholder="One per line"></textarea>
                 </label>
                 <p class="import-source-meta" data-next-i18n="appAdmin.customFieldTypeFixedHelp">The type cannot be changed later: it decides how the value is stored, sorted and filtered.</p>
+                <label class="filter-toggle-row">
+                  <span data-next-i18n="appAdmin.customFieldSyncToApps">Sync to apps</span>
+                  <input id="appAdminCustomFieldSyncToApps" type="checkbox" role="switch" checked>
+                </label>
                 <div class="button-row">
                   <button type="submit" class="primary-button" data-next-i18n="appAdmin.customFieldsAdd">Add a field</button>
                 </div>
@@ -22204,6 +22208,10 @@ def ui_preview_html(
               ${archived ? `<span class="tag" data-next-i18n="appAdmin.customFieldArchived">Archived</span>` : ""}
             </div>
             <p class="import-source-meta"><code>${escapeHtml(field.key)}</code></p>
+            <label class="filter-toggle-row">
+              <span>${escapeHtml(tNext("appAdmin.customFieldSyncToApps", "Sync to apps"))}</span>
+              <input type="checkbox" role="switch" data-custom-field-sync="${escapeHtml(field.id)}"${field.syncToApps !== false ? " checked" : ""}>
+            </label>
             <div class="button-row compact">
               ${targetControl("movie", tNext("collection.movies", "Movies"))}
               ${targetControl("container", tNext("collection.containers", "Containers"))}
@@ -22244,16 +22252,36 @@ def ui_preview_html(
         if (await loadAppAdminCustomFields()) {
           setAppAdminCustomFieldsMessage(tNext(successKey, successFallback), "good");
         }
+        return true;
       } catch (error) {
         setAppAdminCustomFieldsMessage(error.message || String(error), "bad");
+        return false;
       }
+    }
+    function confirmCustomFieldSyncOff() {
+      return window.confirm(tNext("appAdmin.customFieldSyncOffConfirm", "Turn off app sync for this field? Its values stay on the server, but the apps stop showing them and any edits queued on a device are rejected."));
+    }
+    async function changeAppAdminCustomFieldSync(input) {
+      const syncToApps = input.checked;
+      if (!syncToApps && !confirmCustomFieldSyncOff()) {
+        input.checked = true;
+        return;
+      }
+      input.disabled = true;
+      const saved = await patchAppAdminCustomField(
+        input.dataset.customFieldSync, {syncToApps}, "preferences.saved", "Saved."
+      );
+      if (!saved) input.checked = !syncToApps;
+      input.disabled = false;
     }
     async function createAppAdminCustomField(event) {
       event.preventDefault();
       const name = document.getElementById("appAdminCustomFieldName")?.value || "";
       const fieldType = document.getElementById("appAdminCustomFieldType")?.value || "text";
       const appliesTo = Array.from(event.currentTarget.querySelectorAll('[name="appliesTo"]:checked'), (input) => input.value);
-      const body = {name, fieldType, appliesTo};
+      const syncToApps = document.getElementById("appAdminCustomFieldSyncToApps").checked;
+      if (!syncToApps && !confirmCustomFieldSyncOff()) return;
+      const body = {name, fieldType, appliesTo, syncToApps};
       if (fieldType === "select") {
         body.options = parseCustomFieldOptions(document.getElementById("appAdminCustomFieldOptions")?.value);
       }
@@ -54908,6 +54936,11 @@ def ui_preview_html(
       document.getElementById("appAdminCustomFieldForm")?.addEventListener("submit", createAppAdminCustomField);
       document.getElementById("appAdminCustomFieldType")?.addEventListener("change", syncAppAdminCustomFieldOptionsRow);
       document.getElementById("appAdminCustomFieldsList")?.addEventListener("change", async (event) => {
+        const syncInput = event.target.closest("[data-custom-field-sync]");
+        if (syncInput) {
+          await changeAppAdminCustomFieldSync(syncInput);
+          return;
+        }
         const input = event.target.closest("[data-custom-field-target]");
         if (!input?.checked) return;
         const row = input.closest("[data-custom-field-row]");

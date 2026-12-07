@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "添加字段",
   "appAdmin.customFieldsEmpty": "尚未定义字段。",
   "appAdmin.customFieldsExisting": "你的字段",
+  "appAdmin.customFieldSyncToApps": "同步到应用",
+  "appAdmin.customFieldSyncOffConfirm": "关闭此字段的应用同步？值将保留在服务器上，但应用将不再显示这些值，设备上等待同步的修改也会被拒绝。",
   "appAdmin.customFieldsHelp": "为影片、容器或两者定义字段。",
   "appAdmin.roleKeyGenerated": "生成的角色键",
   "appAdmin.roleKeyGeneratedHelp": "该键根据角色名称生成，创建后无法更改。",

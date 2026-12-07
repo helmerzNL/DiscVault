@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Mező hozzáadása",
   "appAdmin.customFieldsEmpty": "Még nincsenek mezők megadva.",
   "appAdmin.customFieldsExisting": "A mezőid",
+  "appAdmin.customFieldSyncToApps": "Szinkronizálás az alkalmazásokkal",
+  "appAdmin.customFieldSyncOffConfirm": "Kikapcsolod a mező szinkronizálását? Az értékek a szerveren maradnak, de az alkalmazások nem jelenítik meg őket, és az eszközökön várakozó módosítások elutasításra kerülnek.",
   "appAdmin.customFieldsHelp": "Határozz meg mezőket filmekhez, tárolókhoz vagy mindkettőhöz.",
   "appAdmin.roleKeyGenerated": "Létrehozott szerepkörkulcs",
   "appAdmin.roleKeyGeneratedHelp": "A kulcs a szerepkör nevéből jön létre, és létrehozás után nem módosítható.",

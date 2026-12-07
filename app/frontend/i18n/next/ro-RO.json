@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Adaugă un câmp",
   "appAdmin.customFieldsEmpty": "Încă nu există câmpuri definite.",
   "appAdmin.customFieldsExisting": "Câmpurile tale",
+  "appAdmin.customFieldSyncToApps": "Sincronizează cu aplicațiile",
+  "appAdmin.customFieldSyncOffConfirm": "Dezactivezi sincronizarea acestui câmp cu aplicațiile? Valorile rămân pe server, dar aplicațiile nu le mai afișează, iar modificările în așteptare pe dispozitive sunt respinse.",
   "appAdmin.customFieldsHelp": "Definește câmpuri pentru filme, containere sau ambele.",
   "appAdmin.roleKeyGenerated": "Cheie de rol generată",
   "appAdmin.roleKeyGeneratedHelp": "Cheia este generată din numele rolului și nu poate fi modificată după creare.",

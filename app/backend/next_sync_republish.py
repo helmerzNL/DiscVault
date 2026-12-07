@@ -59,6 +59,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from psycopg.types.json import Jsonb
+
 
 #: Job type the worker dispatches on, enqueued by migration 084.
 SYNC_CATALOG_REPUBLISH_JOB_TYPE = "sync.catalog_republish"
@@ -81,6 +83,7 @@ ENTITY_ORDER = (
     "movie_identifier",
     "container_membership",
     "movie_custom_values",
+    "container_custom_values",
 )
 
 #: How to enumerate the live rows of each kind. `movie_identifier` and
@@ -136,7 +139,62 @@ SOURCE_QUERIES = {
         ORDER BY m.id
         """,
     ),
+    "container_custom_values": (
+        "container_custom_field_values",
+        """
+        SELECT DISTINCT c.id
+        FROM containers c
+        JOIN container_custom_field_values v ON v.container_id = c.id
+        WHERE c.deleted_at IS NULL
+        ORDER BY c.id
+        """,
+    ),
 }
+
+
+CUSTOM_FIELD_VALUE_SOURCES = {
+    "movie_custom_values": (
+        "movie_custom_field_values",
+        """
+        SELECT m.id
+        FROM movie_custom_field_values v
+        JOIN movies m ON m.id = v.movie_id
+        WHERE v.field_id = %s AND m.deleted_at IS NULL
+        ORDER BY m.id
+        """,
+    ),
+    "container_custom_values": (
+        "container_custom_field_values",
+        """
+        SELECT c.id
+        FROM container_custom_field_values v
+        JOIN containers c ON c.id = v.container_id
+        WHERE v.field_id = %s AND c.deleted_at IS NULL
+        ORDER BY c.id
+        """,
+    ),
+}
+
+
+def queue_custom_field_republish(conn, field_id) -> None:
+    """Keep at most one pending sweep for this field; a running sweep may be stale."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO background_jobs (job_type, payload)
+            SELECT %s, %s
+            WHERE NOT EXISTS (
+                SELECT 1 FROM background_jobs
+                WHERE job_type = %s AND status = 'pending' AND payload->>'fieldId' = %s
+            )
+            """,
+            (
+                SYNC_CATALOG_REPUBLISH_JOB_TYPE,
+                Jsonb({"fieldId": str(field_id), "reason": "custom field app sync changed"}),
+                SYNC_CATALOG_REPUBLISH_JOB_TYPE,
+                str(field_id),
+            ),
+        )
 
 
 def emitters():
@@ -154,6 +212,7 @@ def emitters():
         try:
             from .next_app import (
                 emit_container_change,
+                emit_container_custom_values_change,
                 emit_container_membership_change,
                 emit_custom_field_change,
                 emit_movie_custom_values_change,
@@ -165,6 +224,7 @@ def emitters():
         except ImportError:
             from next_app import (  # type: ignore[no-redef]
                 emit_container_change,
+                emit_container_custom_values_change,
                 emit_container_membership_change,
                 emit_custom_field_change,
                 emit_movie_custom_values_change,
@@ -198,6 +258,9 @@ def emitters():
             "movie_custom_values": lambda conn, entity_id: emit_movie_custom_values_change(
                 conn, entity_id
             ),
+            "container_custom_values": lambda conn, entity_id: emit_container_custom_values_change(
+                conn, entity_id
+            )[0],
         },
         None,
     )
@@ -239,7 +302,7 @@ def parse_entities(raw: str | None) -> list[str]:
     return chosen
 
 
-def collect_targets(conn, entities: list[str]) -> dict[str, list]:
+def collect_targets(conn, entities: list[str], *, field_id: str | None = None) -> dict[str, list]:
     """Which ids each selected kind would republish.
 
     A kind whose table is absent reports an empty list rather than failing: the
@@ -251,12 +314,12 @@ def collect_targets(conn, entities: list[str]) -> dict[str, list]:
     for kind in ENTITY_ORDER:
         if kind not in entities:
             continue
-        table, query = SOURCE_QUERIES[kind]
+        table, query = (SOURCE_QUERIES if field_id is None else CUSTOM_FIELD_VALUE_SOURCES)[kind]
         if not table_exists(conn, table):
             targets[kind] = []
             continue
         with conn.cursor() as cur:
-            cur.execute(query)
+            cur.execute(query, () if field_id is None else (field_id,))
             targets[kind] = [row["id"] for row in cur.fetchall()]
     return targets
 
@@ -292,7 +355,9 @@ def republish(conn, targets: dict[str, list], emitter_map: dict) -> dict:
     return {"emitted": emitted, "skipped": skipped}
 
 
-def run_catalog_republish(conn, *, entities: list[str] | None = None) -> dict[str, Any]:
+def run_catalog_republish(
+    conn, *, entities: list[str] | None = None, field_id: str | None = None,
+) -> dict[str, Any]:
     """Do the whole job on an open connection, and describe what happened.
 
     Raises `RuntimeError` when the emitters are out of reach: there is no
@@ -307,8 +372,11 @@ def run_catalog_republish(conn, *, entities: list[str] | None = None) -> dict[st
             "Cannot reach the delta emitters, so there is nothing this run could "
             f"publish ({error}). Run it where the runtime secrets are set."
         )
-    selected = list(entities) if entities else list(ENTITY_ORDER)
-    targets = collect_targets(conn, selected)
+    selected = (
+        list(CUSTOM_FIELD_VALUE_SOURCES)
+        if field_id is not None else list(entities or ENTITY_ORDER)
+    )
+    targets = collect_targets(conn, selected, field_id=field_id)
     revision_before = current_revision(conn)
     result = republish(conn, targets, emitter_map)
     return {

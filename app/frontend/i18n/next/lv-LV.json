@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Pievienot lauku",
   "appAdmin.customFieldsEmpty": "Vēl nav definētu lauku.",
   "appAdmin.customFieldsExisting": "Jūsu lauki",
+  "appAdmin.customFieldSyncToApps": "Sinhronizēt ar lietotnēm",
+  "appAdmin.customFieldSyncOffConfirm": "Vai izslēgt šī lauka sinhronizēšanu ar lietotnēm? Vērtības paliks serverī, bet lietotnes tās vairs nerādīs, un ierīcēs rindā gaidošās izmaiņas tiks noraidītas.",
   "appAdmin.customFieldsHelp": "Definējiet laukus filmām, konteineriem vai abiem.",
   "appAdmin.roleKeyGenerated": "Ģenerētā lomas atslēga",
   "appAdmin.roleKeyGeneratedHelp": "Atslēga tiek ģenerēta no lomas nosaukuma, un pēc izveides to nevar mainīt.",

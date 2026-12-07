@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Feld hinzufügen",
   "appAdmin.customFieldsEmpty": "Noch keine Felder definiert.",
   "appAdmin.customFieldsExisting": "Deine Felder",
+  "appAdmin.customFieldSyncToApps": "Mit Apps synchronisieren",
+  "appAdmin.customFieldSyncOffConfirm": "App-Synchronisierung für dieses Feld ausschalten? Die Werte bleiben auf dem Server. Die Apps zeigen sie nicht mehr an, und noch nicht übertragene Änderungen auf Geräten werden abgelehnt.",
   "appAdmin.customFieldsHelp": "Definiere Felder für Filme, Container oder beides.",
   "appAdmin.roleKeyGenerated": "Generierter Rollenschlüssel",
   "appAdmin.roleKeyGeneratedHelp": "Der Schlüssel wird aus dem Rollennamen generiert und kann nach der Erstellung nicht mehr geändert werden.",

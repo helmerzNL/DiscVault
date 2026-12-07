@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Pridať pole",
   "appAdmin.customFieldsEmpty": "Zatiaľ nie sú definované žiadne polia.",
   "appAdmin.customFieldsExisting": "Vaše polia",
+  "appAdmin.customFieldSyncToApps": "Synchronizovať s aplikáciami",
+  "appAdmin.customFieldSyncOffConfirm": "Vypnúť synchronizáciu tohto poľa s aplikáciami? Hodnoty zostanú na serveri, ale aplikácie ich prestanú zobrazovať a zmeny čakajúce na zariadeniach budú odmietnuté.",
   "appAdmin.customFieldsHelp": "Definujte polia pre filmy, kontajnery alebo oboje.",
   "appAdmin.roleKeyGenerated": "Vygenerovaný kľúč roly",
   "appAdmin.roleKeyGeneratedHelp": "Kľúč sa generuje z názvu roly a po vytvorení ho nemožno zmeniť.",
