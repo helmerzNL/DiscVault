@@ -22271,7 +22271,11 @@ def container_aggregate_video_entities(movies: list[dict[str, Any]]) -> list[dic
 
 def container_aggregate_summary(movies: list[dict[str, Any]], assets: list[dict[str, Any]], videos: list[dict[str, Any]]) -> dict[str, Any]:
     years = sorted({int(str(movie.get("year"))) for movie in movies if str(movie.get("year") or "").isdigit()})
-    formats = sorted({clean_text(movie.get("format")) for movie in movies if clean_text(movie.get("format"))}, key=str.lower)
+    # Display spelling, as on a film ("4K_UHD" -> "4K UHD"), deduplicated after mapping.
+    formats = sorted(
+        {physical_format_label(movie.get("format")) for movie in movies if clean_text(movie.get("format"))},
+        key=str.lower,
+    )
     poster_count = len([asset for asset in assets if asset.get("kind") == "poster"])
     backdrop_count = len([asset for asset in assets if asset.get("kind") == "backdrop"])
     return {
