@@ -128,7 +128,7 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
     TableSpec(
         "custom_field_definitions",
         ("id", "key", "name", "field_type", "options", "sort_order",
-         "archived_at", "created_at", "updated_at", "applies_to"),
+         "archived_at", "created_at", "updated_at", "applies_to", "sync_to_apps"),
         frozenset({"options"}),
     ),
     TableSpec(
@@ -1335,10 +1335,10 @@ def adapt_value(spec: TableSpec, column: str, value: Any) -> Any:
     return value
 
 
-def build_upsert_query(spec: TableSpec):
+def build_upsert_query(spec: TableSpec, *, columns: tuple[str, ...] | None = None):
     from psycopg import sql
 
-    columns = list(spec.columns)
+    columns = spec.columns if columns is None else columns
     conflict = CONFLICT_KEYS.get(spec.name, ())
     insert = sql.SQL("INSERT INTO {table} ({columns}) VALUES ({placeholders})").format(
         table=sql.Identifier(spec.name),
@@ -1383,7 +1383,10 @@ def upsert_rows(
     from psycopg import errors as pg_errors
 
     query = build_upsert_query(spec)
-    columns = list(spec.columns)
+    legacy_columns = tuple(column for column in spec.columns if column != "sync_to_apps")
+    legacy_query = (
+        build_upsert_query(spec, columns=legacy_columns) if legacy_columns != spec.columns else None
+    )
     inserted = 0
     skipped = 0
     with conn.cursor() as cur:
@@ -1392,10 +1395,14 @@ def upsert_rows(
             if data is None:
                 skipped += 1
                 continue
+            # Older archives lack the preference. Let an insert use the schema
+            # default, but do not turn app sync back on when merging an old backup.
+            use_legacy = legacy_query is not None and "sync_to_apps" not in data
+            columns = legacy_columns if use_legacy else spec.columns
             params = [adapt_value(spec, column, data.get(column)) for column in columns]
             try:
                 with conn.transaction():
-                    cur.execute(query, params)
+                    cur.execute(legacy_query if use_legacy else query, params)
                 inserted += 1
             except pg_errors.IntegrityError:
                 skipped += 1

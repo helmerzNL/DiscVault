@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "項目を追加",
   "appAdmin.customFieldsEmpty": "まだ項目がありません。",
   "appAdmin.customFieldsExisting": "あなたの項目",
+  "appAdmin.customFieldSyncToApps": "アプリと同期",
+  "appAdmin.customFieldSyncOffConfirm": "この項目のアプリとの同期をオフにしますか？値はサーバーに残りますが、アプリには表示されなくなり、端末で送信待ちの変更は拒否されます。",
   "appAdmin.customFieldsHelp": "映画、コンテナ、またはその両方に使う項目を定義します。",
   "appAdmin.roleKeyGenerated": "生成されたロールキー",
   "appAdmin.roleKeyGeneratedHelp": "キーはロール名から生成され、作成後は変更できません。",

@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Додати поле",
   "appAdmin.customFieldsEmpty": "Поля ще не визначено.",
   "appAdmin.customFieldsExisting": "Ваші поля",
+  "appAdmin.customFieldSyncToApps": "Синхронізувати із застосунками",
+  "appAdmin.customFieldSyncOffConfirm": "Вимкнути синхронізацію цього поля із застосунками? Значення залишаться на сервері, але застосунки більше не показуватимуть їх, а зміни, що очікують на пристроях, буде відхилено.",
   "appAdmin.customFieldsHelp": "Визначайте поля для фільмів, контейнерів або для обох.",
   "appAdmin.roleKeyGenerated": "Згенерований ключ ролі",
   "appAdmin.roleKeyGeneratedHelp": "Ключ генерується з назви ролі, і його не можна змінити після створення.",

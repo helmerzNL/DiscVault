@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Lägg till fält",
   "appAdmin.customFieldsEmpty": "Inga fält definierade ännu.",
   "appAdmin.customFieldsExisting": "Dina fält",
+  "appAdmin.customFieldSyncToApps": "Synka till apparna",
+  "appAdmin.customFieldSyncOffConfirm": "Vill du stänga av appsynken för det här fältet? Värdena finns kvar på servern, men apparna slutar visa dem och ändringar som väntar på en enhet avvisas.",
   "appAdmin.customFieldsHelp": "Definiera fält för filmer, behållare eller båda.",
   "appAdmin.roleKeyGenerated": "Genererad rollnyckel",
   "appAdmin.roleKeyGeneratedHelp": "Nyckeln genereras från rollnamnet och kan inte ändras efter att rollen har skapats.",

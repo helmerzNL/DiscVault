@@ -179,7 +179,7 @@ class WireShapeTests(unittest.TestCase):
         self.assertEqual(entity["value"], "A3")
         self.assertEqual(entity["key"], "shelf")
 
-    def test_a_definition_publishes_its_archived_flag(self):
+    def test_a_definition_publishes_its_archived_and_sync_flags(self):
         entity = cf.field_definition_entity(
             {
                 "id": "11111111-1111-1111-1111-111111111111",
@@ -189,11 +189,13 @@ class WireShapeTests(unittest.TestCase):
                 "options": [],
                 "sort_order": 0,
                 "archived_at": None,
+                "sync_to_apps": False,
                 "created_at": None,
                 "updated_at": None,
             }
         )
         self.assertIn("archivedAt", entity)
+        self.assertIs(entity["syncToApps"], False)
         self.assertEqual(entity["fieldType"], "text")
 
     def test_definitions_publish_archive_flags_without_migrating_legacy_options(self):

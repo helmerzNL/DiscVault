@@ -161,6 +161,26 @@ def normalize_field_name(value: Any) -> str:
     return name[:NAME_LIMIT]
 
 
+def normalize_sync_to_apps(value: Any) -> bool:
+    if not isinstance(value, bool):
+        raise NextApiError("syncToApps must be a boolean", 400)
+    return value
+
+
+def local_only_custom_field_ids(conn) -> set[str]:
+    if not table_exists(conn, "custom_field_definitions"):
+        return set()
+    with conn.cursor() as cur:
+        cur.execute("SELECT id FROM custom_field_definitions WHERE NOT sync_to_apps")
+        return {str(row["id"]) for row in cur.fetchall()}
+
+
+def omit_local_custom_values(
+    values: list[dict[str, Any]], local_field_ids: set[str],
+) -> list[dict[str, Any]]:
+    return [value for value in values if value["fieldId"] not in local_field_ids]
+
+
 def normalize_field_value(
     value: Any, *, field: dict[str, Any], stored_select_value: str | None = None
 ) -> tuple[str, Any] | None:
@@ -254,7 +274,7 @@ def custom_field_definition_rows(conn, *, include_archived: bool = True) -> list
         cur.execute(
             f"""
             SELECT id, key, name, field_type, options, sort_order,
-                   archived_at, created_at, updated_at, applies_to
+                   archived_at, created_at, updated_at, applies_to, sync_to_apps
             FROM custom_field_definitions
             {where}
             ORDER BY sort_order, key
@@ -362,6 +382,7 @@ def field_definition_entity(row: dict[str, Any]) -> dict[str, Any]:
             {**option, "archived": option.get("archived") is True}
             for option in (row.get("options") or [])
         ],
+        "syncToApps": row["sync_to_apps"],
         "sortOrder": int(row.get("sort_order") or 0),
         "archivedAt": row.get("archived_at"),
         "createdAt": row.get("created_at"),

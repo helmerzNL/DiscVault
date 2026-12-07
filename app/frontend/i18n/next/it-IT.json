@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Aggiungi un campo",
   "appAdmin.customFieldsEmpty": "Nessun campo definito.",
   "appAdmin.customFieldsExisting": "I tuoi campi",
+  "appAdmin.customFieldSyncToApps": "Sincronizza con le app",
+  "appAdmin.customFieldSyncOffConfirm": "Disattivare la sincronizzazione di questo campo con le app? I valori restano sul server, ma le app non li mostrano più e le modifiche in sospeso sui dispositivi vengono rifiutate.",
   "appAdmin.customFieldsHelp": "Definisci campi per film, contenitori o entrambi.",
   "appAdmin.roleKeyGenerated": "Chiave del ruolo generata",
   "appAdmin.roleKeyGeneratedHelp": "La chiave viene generata dal nome del ruolo e non può essere modificata dopo la creazione.",

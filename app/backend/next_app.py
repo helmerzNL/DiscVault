@@ -139,14 +139,18 @@ try:
     from .next_custom_fields import field_definition_entity
     from .next_custom_fields import import_mapping_field_key
     from .next_custom_fields import custom_field_definition_rows
+    from .next_custom_fields import local_only_custom_field_ids
     from .next_custom_fields import normalize_field_key
     from .next_custom_fields import normalize_field_name
     from .next_custom_fields import normalize_field_targets
     from .next_custom_fields import normalize_field_type
     from .next_custom_fields import normalize_field_value
     from .next_custom_fields import normalize_options
+    from .next_custom_fields import normalize_sync_to_apps
+    from .next_custom_fields import omit_local_custom_values
     from .next_custom_fields import value_column_for_type
     from .next_custom_fields import value_entity
+    from .next_sync_republish import queue_custom_field_republish
     from .next_genres import GENRE_KEYS
     from .next_genres import GENRE_KEY_TO_LABEL
     from .next_genres import map_legacy_genre_text
@@ -476,14 +480,18 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_custom_fields import field_definition_entity
     from next_custom_fields import import_mapping_field_key
     from next_custom_fields import custom_field_definition_rows
+    from next_custom_fields import local_only_custom_field_ids
     from next_custom_fields import normalize_field_key
     from next_custom_fields import normalize_field_name
     from next_custom_fields import normalize_field_targets
     from next_custom_fields import normalize_field_type
     from next_custom_fields import normalize_field_value
     from next_custom_fields import normalize_options
+    from next_custom_fields import normalize_sync_to_apps
+    from next_custom_fields import omit_local_custom_values
     from next_custom_fields import value_column_for_type
     from next_custom_fields import value_entity
+    from next_sync_republish import queue_custom_field_republish
     from next_genres import GENRE_KEYS
     from next_genres import GENRE_KEY_TO_LABEL
     from next_genres import map_legacy_genre_text
@@ -5491,6 +5499,7 @@ def container_value_visibility(conn, actor) -> tuple[str, list[Any]]:
 
 def custom_values_by_entity(
     conn, ids: list[UUID | str], *, target: str, actor: dict[str, Any] | None = None,
+    synced_only: bool = False, for_sync_log: bool = False,
 ) -> dict[str, list[dict[str, Any]]]:
     table, id_column = CUSTOM_VALUE_STORAGE[target]
     if not ids or not table_exists(conn, table):
@@ -5499,7 +5508,9 @@ def custom_values_by_entity(
     visibility_where, visibility_params = "TRUE", []
     if target == "container":
         join = "JOIN containers c ON c.id = v.container_id AND c.deleted_at IS NULL"
-        visibility_where, visibility_params = container_value_visibility(conn, actor)
+        # The log has no caller; delta delivery applies the recipient's visibility.
+        if not for_sync_log:
+            visibility_where, visibility_params = container_value_visibility(conn, actor)
     with conn.cursor() as cur:
         cur.execute(
             f"""
@@ -5509,6 +5520,7 @@ def custom_values_by_entity(
             JOIN custom_field_definitions d ON d.id = v.field_id
             {join}
             WHERE v.{id_column} = ANY(%s::uuid[]) AND {visibility_where}
+            {"AND d.sync_to_apps" if synced_only or for_sync_log else ""}
             ORDER BY v.{id_column}, d.sort_order, d.key
             """,
             (ids, *visibility_params),
@@ -8768,7 +8780,7 @@ def custom_field_row(conn, field_id, *, for_update: bool = False) -> dict[str, A
         cur.execute(
             f"""
             SELECT id, key, name, field_type, options, sort_order,
-                   archived_at, created_at, updated_at, applies_to
+                   archived_at, created_at, updated_at, applies_to, sync_to_apps
             FROM custom_field_definitions
             WHERE id=%s
             {"FOR NO KEY UPDATE" if for_update else ""}
@@ -8883,7 +8895,7 @@ def emit_custom_field_change(conn, field_id, *, operation: str = "upsert") -> in
     return revision
 
 
-def movie_custom_values(conn, movie_id) -> list[dict[str, Any]]:
+def movie_custom_values(conn, movie_id, *, synced_only: bool = False) -> list[dict[str, Any]]:
     """One film's whole value set, in definition order."""
     if not table_exists(conn, "movie_custom_field_values"):
         return []
@@ -8895,6 +8907,7 @@ def movie_custom_values(conn, movie_id) -> list[dict[str, Any]]:
             FROM movie_custom_field_values v
             JOIN custom_field_definitions d ON d.id = v.field_id
             WHERE v.movie_id=%s
+            {"AND d.sync_to_apps" if synced_only else ""}
             ORDER BY d.sort_order, d.key
             """,
             (movie_id,),
@@ -8909,7 +8922,7 @@ def movie_custom_values_sync_entity(conn, movie_id) -> dict[str, Any]:
     the receiver replaces the set wholesale, so an empty set is how the last
     value on a film is removed. A None here would read as "no change".
     """
-    return {"movieId": str(movie_id), "values": movie_custom_values(conn, movie_id)}
+    return {"movieId": str(movie_id), "values": movie_custom_values(conn, movie_id, synced_only=True)}
 
 
 def movie_custom_values_page(
@@ -8917,7 +8930,7 @@ def movie_custom_values_page(
 ) -> tuple[list[dict[str, Any]], str | None]:
     """Page by live film UUID, never by individual values.
 
-    Films without values are omitted. A missing set means unknown until the
+    Films without synced values are omitted. A missing set means unknown until the
     collection has been read in full, not that the film has no values.
     """
     if not table_exists(conn, "movie_custom_field_values"):
@@ -8933,7 +8946,9 @@ def movie_custom_values_page(
                 WHERE m.deleted_at IS NULL
                   {after_where}
                   AND EXISTS (
-                      SELECT 1 FROM movie_custom_field_values v WHERE v.movie_id = m.id
+                      SELECT 1 FROM movie_custom_field_values v
+                      JOIN custom_field_definitions d ON d.id = v.field_id
+                      WHERE v.movie_id = m.id AND d.sync_to_apps
                   )
                 ORDER BY m.id
                 LIMIT %s
@@ -8943,6 +8958,7 @@ def movie_custom_values_page(
             FROM page_movies m
             JOIN movie_custom_field_values v ON v.movie_id = m.id
             JOIN custom_field_definitions d ON d.id = v.field_id
+            WHERE d.sync_to_apps
             ORDER BY v.movie_id, d.sort_order, d.key
             """,
             params,
@@ -8956,7 +8972,7 @@ def movie_custom_values_page(
 
 
 def count_movie_custom_value_sets(conn) -> int:
-    """Count the same live films with values as the bootstrap, without a cap."""
+    """Count the same live films with synced values as the bootstrap, without a cap."""
     if not table_exists(conn, "movie_custom_field_values"):
         return 0
     with conn.cursor() as cur:
@@ -8965,6 +8981,7 @@ def count_movie_custom_value_sets(conn) -> int:
             SELECT COUNT(DISTINCT v.movie_id) AS total
             FROM movie_custom_field_values v
             JOIN movies m ON m.id = v.movie_id AND m.deleted_at IS NULL
+            JOIN custom_field_definitions d ON d.id = v.field_id AND d.sync_to_apps
             """
         )
         return int(cur.fetchone()["total"])
@@ -8993,13 +9010,19 @@ def emit_movie_custom_values_change(conn, movie_id) -> int:
     return revision
 
 
-def container_custom_values(conn, container_id: UUID, *, actor) -> list[dict[str, Any]]:
-    return custom_values_by_entity(conn, [container_id], target="container", actor=actor).get(str(container_id), [])
+def container_custom_values(
+    conn, container_id: UUID, *, actor, synced_only: bool = False,
+) -> list[dict[str, Any]]:
+    return custom_values_by_entity(
+        conn, [container_id], target="container", actor=actor, synced_only=synced_only,
+    ).get(str(container_id), [])
 
 
-def emit_container_custom_values_change(conn, container_id: UUID, *, actor) -> tuple[int, list[dict[str, Any]]]:
-    values = container_custom_values(conn, container_id, actor=actor)
+def emit_container_custom_values_change(conn, container_id: UUID) -> tuple[int, list[dict[str, Any]]]:
     revision = next_revision(conn)
+    values = custom_values_by_entity(
+        conn, [container_id], target="container", for_sync_log=True,
+    ).get(str(container_id), [])
     sync_change(
         conn,
         revision=revision,
@@ -9012,7 +9035,7 @@ def emit_container_custom_values_change(conn, container_id: UUID, *, actor) -> t
 
 
 def container_custom_values_page(conn, *, actor, limit: int, after: UUID | None = None) -> tuple[list[dict[str, Any]], str | None]:
-    """Page by visible container UUID, including every value for each owner."""
+    """Page by visible container UUID, including every synced value for each owner."""
     if not table_exists(conn, "container_custom_field_values"):
         return [], None
     where, params = container_value_visibility(conn, actor)
@@ -9028,7 +9051,9 @@ def container_custom_values_page(conn, *, actor, limit: int, after: UUID | None 
                 WHERE c.deleted_at IS NULL AND ({where})
                   {after_where}
                   AND EXISTS (
-                      SELECT 1 FROM container_custom_field_values v WHERE v.container_id = c.id
+                      SELECT 1 FROM container_custom_field_values v
+                      JOIN custom_field_definitions d ON d.id = v.field_id
+                      WHERE v.container_id = c.id AND d.sync_to_apps
                   )
                 ORDER BY c.id
                 LIMIT %s
@@ -9038,6 +9063,7 @@ def container_custom_values_page(conn, *, actor, limit: int, after: UUID | None 
             FROM page_containers p
             JOIN container_custom_field_values v ON v.container_id = p.id
             JOIN custom_field_definitions d ON d.id = v.field_id
+            WHERE d.sync_to_apps
             ORDER BY v.container_id, d.sort_order, d.key
             """,
             (*params, limit + 1),
@@ -9060,6 +9086,7 @@ def count_container_custom_value_sets(conn, *, actor) -> int:
             SELECT COUNT(DISTINCT v.container_id) AS total
             FROM container_custom_field_values v
             JOIN containers c ON c.id = v.container_id
+            JOIN custom_field_definitions d ON d.id = v.field_id AND d.sync_to_apps
             WHERE c.deleted_at IS NULL AND ({where})
             """,
             params,
@@ -9083,6 +9110,28 @@ def visible_container_custom_value_changes(conn, changes: list[dict[str, Any]]) 
         row for row in changes
         if row["entity_type"] != "container_custom_values" or str(row["entity_id"]) in visible
     ]
+
+
+def project_custom_field_delta(conn, changes: list[dict[str, Any]]) -> None:
+    custom_changes = [
+        change for change in changes
+        if change["entity_type"] in {"custom_field", "movie_custom_values", "container_custom_values"}
+        and "entity" in change["payload"]
+    ]
+    if not custom_changes:
+        return
+    # Old payloads stay in the server log. Project them using today's policy
+    # without changing their revisions, order, or whole-set replacement meaning.
+    local_ids = local_only_custom_field_ids(conn)
+    for change in custom_changes:
+        entity = change["payload"]["entity"]
+        if change["entity_type"] == "custom_field":
+            if entity["id"] in local_ids:
+                entity["syncToApps"] = False
+            else:
+                entity.setdefault("syncToApps", True)
+        else:
+            entity["values"] = omit_local_custom_values(entity["values"], local_ids)
 
 
 def emit_location_change(conn, location_id, *, operation: str, entity: dict[str, Any] | None = None) -> int:
@@ -26025,6 +26074,7 @@ def _custom_value_mutation_field(conn, payload: dict[str, Any], *, target: str) 
         raise NextApiError(f"Unknown custom field: {field_ref}", 400)
     if not field_applies_to(field, target):
         raise NextApiError(f"Custom field does not apply to {target}: {field.get('key')}", 400)
+    require_synced_custom_field(field)
     return field
 
 
@@ -26064,7 +26114,8 @@ def apply_container_custom_value_mutation(
         target="container", fields=[field],
     )
     if changed:
-        revision, values = emit_container_custom_values_change(conn, container_id, actor=actor)
+        revision, values = emit_container_custom_values_change(conn, container_id)
+        require_synced_custom_field(custom_field_row(conn, field["id"]))
         audit_event(
             conn, event_type="custom_values.updated" if operation == "upsert" else "custom_values.cleared",
             category="collection", actor=actor, target_type="container", target_id=container_id,
@@ -26073,7 +26124,7 @@ def apply_container_custom_value_mutation(
         )
     else:
         revision = current_revision(conn)
-        values = container_custom_values(conn, container_id, actor=actor)
+        values = container_custom_values(conn, container_id, actor=actor, synced_only=True)
     return {
         "clientMutationId": mutation["clientMutationId"],
         "status": "applied",
@@ -26085,6 +26136,11 @@ def apply_container_custom_value_mutation(
         "changed": int(changed),
         "revision": revision,
     }
+
+
+def require_synced_custom_field(field: dict[str, Any] | None) -> None:
+    if field is None or not field["sync_to_apps"]:
+        raise NextApiError("field is not synced", 400)
 
 
 def apply_custom_value_upsert(
@@ -26106,6 +26162,9 @@ def apply_custom_value_upsert(
         conn, movie_uuid, {str(field.get("key")): payload.get("value")}, fields=[field]
     )
     revision = emit_movie_custom_values_change(conn, movie_uuid)
+    # The emission holds the revision lock shared with definition updates. Recheck
+    # before committing in case the switch changed while this write was in flight.
+    require_synced_custom_field(custom_field_row(conn, field["id"]))
     audit_event(
         conn,
         event_type="custom_values.updated",
@@ -26123,7 +26182,7 @@ def apply_custom_value_upsert(
         "operation": "upsert",
         "entityId": str(movie_uuid),
         "fieldId": str(field.get("id")),
-        "customValues": movie_custom_values(conn, movie_uuid),
+        "customValues": movie_custom_values(conn, movie_uuid, synced_only=True),
         "revision": revision or current_revision(conn),
     }
 
@@ -26147,6 +26206,7 @@ def apply_custom_value_delete(
     )
     revision = emit_movie_custom_values_change(conn, movie_uuid) if removed else current_revision(conn)
     if removed:
+        require_synced_custom_field(custom_field_row(conn, field["id"]))
         audit_event(
             conn,
             event_type="custom_values.cleared",
@@ -26165,7 +26225,7 @@ def apply_custom_value_delete(
         "entityId": str(movie_uuid),
         "fieldId": str(field.get("id")),
         "changed": 1 if removed else 0,
-        "customValues": movie_custom_values(conn, movie_uuid),
+        "customValues": movie_custom_values(conn, movie_uuid, synced_only=True),
         "revision": revision,
     }
 
@@ -40363,6 +40423,7 @@ def register_routes(flask_app: Flask) -> None:
         key = normalize_field_key(body.get("key"), name=name)
         options = normalize_options(body.get("options"), field_type=field_type)
         applies_to = normalize_field_targets(body.get("appliesTo", ["movie"]))
+        sync_to_apps = normalize_sync_to_apps(body.get("syncToApps", True))
         with connect() as conn:
             actor = require_next_permission(conn, "collection.edit_all")
             if not table_exists(conn, "custom_field_definitions"):
@@ -40401,12 +40462,13 @@ def register_routes(flask_app: Flask) -> None:
                 with conn.cursor() as cur:
                     cur.execute(
                         """
-                        INSERT INTO custom_field_definitions (key, name, field_type, options, applies_to, sort_order)
-                        VALUES (%s, %s, %s, %s, %s,
+                        INSERT INTO custom_field_definitions
+                            (key, name, field_type, options, applies_to, sync_to_apps, sort_order)
+                        VALUES (%s, %s, %s, %s, %s, %s,
                                 COALESCE((SELECT MAX(sort_order) + 1 FROM custom_field_definitions), 0))
                         RETURNING id
                         """,
-                        (key, name, field_type, Jsonb(options), applies_to),
+                        (key, name, field_type, Jsonb(options), applies_to, sync_to_apps),
                     )
                     field_id = cur.fetchone()["id"]
                 emit_custom_field_change(conn, field_id)
@@ -40478,6 +40540,10 @@ def register_routes(flask_app: Flask) -> None:
             if "archived" in body:
                 assignments.append("archived_at=%s")
                 values.append(datetime.utcnow() if archived else None)
+            sync_to_apps = normalize_sync_to_apps(body["syncToApps"]) if "syncToApps" in body else None
+            if sync_to_apps is not None:
+                assignments.append("sync_to_apps=%s")
+                values.append(sync_to_apps)
             if len(assignments) == 1:
                 raise NextApiError("Nothing to update", 400)
             values.append(field_uuid)
@@ -40488,6 +40554,8 @@ def register_routes(flask_app: Flask) -> None:
                         values,
                     )
                 emit_custom_field_change(conn, field_uuid)
+                if sync_to_apps is not None and sync_to_apps != existing["sync_to_apps"]:
+                    queue_custom_field_republish(conn, field_uuid)
                 audit_event(
                     conn,
                     event_type="custom_field.updated",
@@ -40557,22 +40625,20 @@ def register_routes(flask_app: Flask) -> None:
                 require_container_custom_value_editor(conn, actor, container_uuid)
                 changed = replace_custom_values(conn, container_uuid, values, target="container")
                 if changed:
-                    _, stored = emit_container_custom_values_change(conn, container_uuid, actor=actor)
+                    emit_container_custom_values_change(conn, container_uuid)
                     audit_event(
                         conn, event_type="custom_values.updated", category="collection", actor=actor,
                         target_type="container", target_id=container_uuid, summary="Updated container custom field values",
                         metadata={"fields": sorted(values)},
                     )
-                else:
-                    stored = container_custom_values(conn, container_uuid, actor=actor)
+                stored = container_custom_values(conn, container_uuid, actor=actor)
         return response({"status": "ok", "customValues": stored})
 
     @flask_app.put("/api/next/movies/<movie_id>/custom-values")
     def set_movie_custom_values(movie_id: str):
         """Set values on one film.
 
-        The PWA writes through this route. Native clients write one field at a
-        time through the sync mutations route (sync-contract §4e.3).
+        The PWA uses this route, which also accepts fields kept off app sync.
 
         The body is sparse -- only the fields being changed. Null or an empty
         string clears one.
@@ -40611,8 +40677,8 @@ def register_routes(flask_app: Flask) -> None:
                         summary="Updated custom field values",
                         metadata={"fields": sorted(str(key) for key in values)},
                     )
-            entity = movie_custom_values_sync_entity(conn, movie_uuid)
-        return response({"status": "ok", "customValues": entity.get("values", [])})
+            custom_values = movie_custom_values(conn, movie_uuid)
+        return response({"status": "ok", "customValues": custom_values})
 
     @flask_app.get("/api/next/admin/metadata/origin-backfill")
     def movie_origin_backfill_status():
@@ -42806,6 +42872,7 @@ def register_routes(flask_app: Flask) -> None:
                 )
                 changes = cur.fetchall()
             visible_changes = visible_container_custom_value_changes(conn, changes)
+            project_custom_field_delta(conn, visible_changes)
         # An empty page leaves the cursor exactly where it was. Advancing it to
         # `currentRevision` instead -- the old behaviour -- hands a client a
         # cursor covering changes it was never sent, and there is no second
@@ -42913,6 +42980,15 @@ def register_routes(flask_app: Flask) -> None:
                             "error": str(exc),
                         }
                     )
+            custom_results = [
+                result for result in results
+                if result.get("entityType") in {"movieCustomValue", "containerCustomValue"}
+            ]
+            if custom_results:
+                # Replays can hold a full set recorded before sync was disabled.
+                local_ids = local_only_custom_field_ids(conn)
+                for result in custom_results:
+                    result["customValues"] = omit_local_custom_values(result["customValues"], local_ids)
             revision = current_revision(conn)
         payload = {
             "status": "ok",

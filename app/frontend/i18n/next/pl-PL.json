@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Dodaj pole",
   "appAdmin.customFieldsEmpty": "Nie zdefiniowano jeszcze pól.",
   "appAdmin.customFieldsExisting": "Twoje pola",
+  "appAdmin.customFieldSyncToApps": "Synchronizuj z aplikacjami",
+  "appAdmin.customFieldSyncOffConfirm": "Wyłączyć synchronizację tego pola z aplikacjami? Wartości pozostaną na serwerze, ale aplikacje przestaną je wyświetlać, a zmiany oczekujące na urządzeniu zostaną odrzucone.",
   "appAdmin.customFieldsHelp": "Definiuj pola dla filmów, kontenerów lub obu kategorii.",
   "appAdmin.roleKeyGenerated": "Wygenerowany klucz roli",
   "appAdmin.roleKeyGeneratedHelp": "Klucz jest generowany na podstawie nazwy roli i nie można go zmienić po utworzeniu.",

@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Добавяне на поле",
   "appAdmin.customFieldsEmpty": "Все още няма определени полета.",
   "appAdmin.customFieldsExisting": "Вашите полета",
+  "appAdmin.customFieldSyncToApps": "Синхронизиране с приложенията",
+  "appAdmin.customFieldSyncOffConfirm": "Да се изключи ли синхронизирането на това поле с приложенията? Стойностите остават на сървъра, но приложенията спират да ги показват и отхвърлят промените, чакащи на устройство.",
   "appAdmin.customFieldsHelp": "Определете полета за филми, контейнери или и за двете.",
   "appAdmin.roleKeyGenerated": "Генериран ключ на ролята",
   "appAdmin.roleKeyGeneratedHelp": "Ключът се генерира от името на ролята и не може да се променя след създаването.",

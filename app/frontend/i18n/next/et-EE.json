@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Lisa väli",
   "appAdmin.customFieldsEmpty": "Välju pole veel määratud.",
   "appAdmin.customFieldsExisting": "Sinu väljad",
+  "appAdmin.customFieldSyncToApps": "Sünkrooni rakendustega",
+  "appAdmin.customFieldSyncOffConfirm": "Kas lülitada selle välja sünkroonimine välja? Väärtused jäävad serverisse, kuid rakendused ei kuva neid enam ja seadmetes ootel muudatused lükatakse tagasi.",
   "appAdmin.customFieldsHelp": "Määra väljad filmidele, konteineritele või mõlemale.",
   "appAdmin.roleKeyGenerated": "Loodud rollivõti",
   "appAdmin.roleKeyGeneratedHelp": "Võti luuakse rolli nime põhjal ja seda ei saa pärast loomist muuta.",

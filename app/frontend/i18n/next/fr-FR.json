@@ -32,6 +32,8 @@
   "appAdmin.customFieldsAdd": "Ajouter un champ",
   "appAdmin.customFieldsEmpty": "Aucun champ défini pour l'instant.",
   "appAdmin.customFieldsExisting": "Vos champs",
+  "appAdmin.customFieldSyncToApps": "Synchroniser avec les applications",
+  "appAdmin.customFieldSyncOffConfirm": "Désactiver la synchronisation de ce champ avec les applications ? Ses valeurs restent sur le serveur, mais les applications ne les affichent plus et les modifications en attente sur un appareil sont refusées.",
   "appAdmin.customFieldsHelp": "Définissez des champs pour les films, les conteneurs ou les deux.",
   "appAdmin.roleKeyGenerated": "Clé de rôle générée",
   "appAdmin.roleKeyGeneratedHelp": "La clé est générée à partir du nom du rôle et ne peut plus être modifiée après la création.",
