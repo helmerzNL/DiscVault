@@ -25906,12 +25906,9 @@ def apply_custom_value_delete(
     if not isinstance(payload, dict):
         raise NextApiError("movieCustomValue delete payload must be an object", 400)
     movie_uuid, field = _custom_value_mutation_target(conn, payload)
-    with conn.cursor() as cur:
-        cur.execute(
-            "DELETE FROM movie_custom_field_values WHERE movie_id=%s AND field_id=%s RETURNING movie_id",
-            (movie_uuid, field.get("id")),
-        )
-        removed = cur.fetchone() is not None
+    removed = replace_movie_custom_values(
+        conn, movie_uuid, {str(field.get("key")): None}, fields=[field]
+    )
     revision = emit_movie_custom_values_change(conn, movie_uuid) if removed else current_revision(conn)
     if removed:
         audit_event(
@@ -40260,9 +40257,8 @@ def register_routes(flask_app: Flask) -> None:
     def set_movie_custom_values(movie_id: str):
         """Set values on one film.
 
-        Its own route rather than a branch of the sync mutations path, for the
-        reason §4e.3 gives: values travel down only, so there is nothing for a
-        client to push here. The PWA writes through this; iOS and Android read.
+        The PWA writes through this route. Native clients write one field at a
+        time through the sync mutations route (sync-contract §4e.3).
 
         The body is sparse -- only the fields being changed. Null or an empty
         string clears one.
