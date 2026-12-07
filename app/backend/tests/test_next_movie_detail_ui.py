@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -1244,6 +1245,82 @@ console.log(JSON.stringify([
             self.assertIn(needle, self.source)
         movies_tab = self.source.index('id="containerEditTabContent"')
         self.assertLess(movies_tab, self.source.index('id="containerEditTabRelease"'))
+
+    def test_series_detail_menu_mirrors_the_film_and_container_pages(self):
+        # Left-aligned section tabs like the film page: Discs / Release /
+        # Collectors / Technical, one Media card under whichever is open.
+        self.assertNotIn('class="detail-submenu series-detail-submenu"', self.source)
+        for gone in ("seriesDetailSeasonsPanel", "seriesDetailOverviewPanel", "seriesDetailMetadataPanel"):
+            self.assertNotIn(f'id="{gone}"', self.source)
+        self.assertIn('class="detail-submenu movie-detail-section-tabs series-view-only"', self.source)
+        tabs = re.findall(r'data-detail-tab="seriesDetail" data-detail-panel="(\w+)"', self.source)
+        self.assertEqual(
+            tabs,
+            [
+                "seriesDetailDiscsPanel",
+                "seriesDetailReleasePanel",
+                "seriesDetailCollectorsPanel",
+                "seriesDetailTechnicalPanel",
+            ],
+        )
+        for panel in ("Discs", "Release", "Collectors", "Technical"):
+            self.assertIn(
+                f'class="detail-subpanel {"" if panel == "Discs" else "hidden "}series-detail-panel '
+                f'series-view-only" data-detail-panel-group="seriesDetail" id="seriesDetail{panel}Panel"',
+                self.source,
+            )
+        for panel in ("Posters", "Backdrops", "Videos", "Images"):
+            self.assertIn(f'data-detail-panel-group="seriesMedia" id="seriesDetail{panel}Panel"', self.source)
+        # Reuses the film page's keys: no series-specific copy of them.
+        for key in ("movieDetail.release", "movieDetail.collectors", "movieDetail.technical", "movieDetail.media"):
+            self.assertIn(f'data-next-i18n="{key}"', self.source[self.source.index('id="seriesDetailPage"'):])
+        # Seasons live with the discs, on the members tab.
+        page = self.source[self.source.index('id="seriesDetailPage"'):self.source.index('id="personDetailPage"')]
+        discs = page[page.index('id="seriesDetailDiscsPanel"'):page.index('id="seriesDetailReleasePanel"')]
+        for marker in ('id="seriesDetailDiscs"', 'id="seriesDetailSeasons"', 'id="seriesSeasonPicker"'):
+            self.assertIn(marker, discs)
+        # The media card sits outside every panel, after the last tab panel.
+        self.assertLess(
+            page.index('id="seriesDetailTechnicalPanel"'),
+            page.index('class="detail-card full container-media-card series-view-only"'),
+        )
+        # Edit mode: the card opens in place of the read-only tabs and panels.
+        self.assertIn(".series-detail-page.series-editing .series-view-only {", self.source)
+        self.assertLess(page.index('id="seriesEditCard"'), page.index('id="seriesDetailDiscsPanel"'))
+        self.assertNotIn('activateDetailTab("seriesDetail", "seriesDetailOverviewPanel")', self.source)
+
+    def test_series_detail_markup_is_balanced(self):
+        from html.parser import HTMLParser
+
+        page = self.source[self.source.index('<section class="movie-detail-page series-detail-page'):]
+        page = page[: page.index('<section class="movie-detail-page person-detail-page')]
+        void = {"input", "img", "br", "hr", "meta", "link", "path"}
+
+        class Balance(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.stack = []
+                self.errors = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag not in void:
+                    self.stack.append(tag)
+
+            def handle_startendtag(self, tag, attrs):
+                pass
+
+            def handle_endtag(self, tag):
+                if tag in void:
+                    return
+                if not self.stack or self.stack[-1] != tag:
+                    self.errors.append((tag, self.getpos()))
+                else:
+                    self.stack.pop()
+
+        parser = Balance()
+        parser.feed(page)
+        self.assertEqual(parser.errors, [])
+        self.assertEqual(parser.stack, [])
 
     def test_hint_and_ghost_button_classes_are_actually_styled(self):
         # Both shipped in the markup with no rule at all: hints rendered at

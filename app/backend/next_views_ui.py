@@ -9690,6 +9690,9 @@ def ui_preview_html(
     .container-detail-page.container-editing .container-view-only {
       display: none !important;
     }
+    .series-detail-page.series-editing .series-view-only {
+      display: none !important;
+    }
     .container-detail-page .movie-detail-section-tabs {
       grid-column: 1 / -1;
       justify-self: start;
@@ -18137,17 +18140,48 @@ def ui_preview_html(
         </section>
         <div class="detail-message movie-detail-status" id="seriesDetailMessage"></div>
         <section class="movie-detail-body">
-          <nav class="detail-submenu series-detail-submenu" aria-label="Series sections" data-next-i18n-aria="seriesDetail.sections">
+          <nav class="detail-submenu movie-detail-section-tabs series-view-only" role="tablist" aria-label="Series sections" data-next-i18n-aria="seriesDetail.sections">
             <button type="button" class="active" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailDiscsPanel" data-next-i18n="seriesDetail.discs">Discs</button>
-            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailSeasonsPanel" data-next-i18n="movieDetail.seasons">Seasons</button>
-            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailOverviewPanel" data-next-i18n="containerDetail.overview">Overview</button>
-            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailPostersPanel" data-next-i18n="movieDetail.posters">Posters</button>
-            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailBackdropsPanel" data-next-i18n="movieDetail.backdrops">Backdrops</button>
-            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailVideosPanel" data-next-i18n="movieDetail.videos">Videos</button>
-            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailImagesPanel" data-next-i18n="ownImages.tab">Images</button>
-            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailMetadataPanel" data-next-i18n="containerDetail.metadata">Metadata</button>
+            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailReleasePanel" data-next-i18n="movieDetail.release">Release</button>
+            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailCollectorsPanel" data-next-i18n="movieDetail.collectors">Collectors</button>
+            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailTechnicalPanel" data-next-i18n="movieDetail.technical">Technical</button>
           </nav>
-          <div class="detail-subpanel series-detail-panel" data-detail-panel-group="seriesDetail" id="seriesDetailDiscsPanel">
+          <div class="detail-card full series-edit-card" id="seriesEditCard" hidden>
+            <div class="detail-card-head movie-edit-head">
+              <h3 data-next-i18n="seriesDetail.editSeries">Edit series</h3>
+            </div>
+            <form id="seriesEditForm" class="movie-edit-grid" autocomplete="off">
+              <label for="seriesEditTitle">
+                <span data-next-i18n="seriesDetail.fieldTitle">Title</span>
+                <input id="seriesEditTitle" name="title" maxlength="160" required>
+              </label>
+              <label for="seriesEditSortTitle">
+                <span data-next-i18n="seriesDetail.fieldSortTitle">Sort title</span>
+                <input id="seriesEditSortTitle" name="sortTitle" maxlength="160">
+              </label>
+              <label for="seriesEditOriginalTitle">
+                <span data-next-i18n="seriesDetail.fieldOriginalTitle">Original title</span>
+                <input id="seriesEditOriginalTitle" name="originalTitle" maxlength="160">
+              </label>
+              <label for="seriesEditStartYear">
+                <span data-next-i18n="seriesDetail.fieldStartYear">First year</span>
+                <input id="seriesEditStartYear" name="startYear" maxlength="20">
+              </label>
+              <label for="seriesEditEndYear">
+                <span data-next-i18n="seriesDetail.fieldEndYear">Last year</span>
+                <input id="seriesEditEndYear" name="endYear" maxlength="20">
+              </label>
+              <label for="seriesEditOverview" class="wide">
+                <span data-next-i18n="movieDetail.overview">Overview</span>
+                <textarea id="seriesEditOverview" name="overview" maxlength="4000"></textarea>
+              </label>
+              <div class="button-row compact wide">
+                <button type="submit" class="primary-button" data-next-i18n="common.save">Save</button>
+                <button type="button" class="secondary-button" id="seriesEditCancelButton" data-next-i18n="common.cancel">Cancel</button>
+              </div>
+            </form>
+          </div>
+          <div class="detail-subpanel series-detail-panel series-view-only" data-detail-panel-group="seriesDetail" id="seriesDetailDiscsPanel">
             <div class="detail-card full container-content-card">
               <div class="detail-card-head">
                 <div>
@@ -18162,8 +18196,6 @@ def ui_preview_html(
               </div>
               <div class="container-member-grid" id="seriesDetailDiscs"></div>
             </div>
-          </div>
-          <div class="detail-subpanel hidden series-detail-panel" data-detail-panel-group="seriesDetail" id="seriesDetailSeasonsPanel">
             <div class="detail-card full">
               <div class="detail-card-head">
                 <div>
@@ -18179,105 +18211,32 @@ def ui_preview_html(
               <div id="seriesSeasonPicker"></div>
             </div>
           </div>
-          <div class="detail-subpanel hidden series-detail-panel" data-detail-panel-group="seriesDetail" id="seriesDetailOverviewPanel">
-            <div class="container-overview-grid">
-              <div class="detail-card">
-                <h3 data-next-i18n="movieDetail.overview">Overview</h3>
-                <p class="movie-detail-overview" id="seriesDetailOverviewText"></p>
-              </div>
-              <div class="detail-card full" id="seriesEditCard" hidden>
-                <h3 data-next-i18n="seriesDetail.editSeries">Edit series</h3>
-                <form id="seriesEditForm" class="movie-edit-grid" autocomplete="off">
-                  <label for="seriesEditTitle">
-                    <span data-next-i18n="seriesDetail.fieldTitle">Title</span>
-                    <input id="seriesEditTitle" name="title" maxlength="160" required>
-                  </label>
-                  <label for="seriesEditSortTitle">
-                    <span data-next-i18n="seriesDetail.fieldSortTitle">Sort title</span>
-                    <input id="seriesEditSortTitle" name="sortTitle" maxlength="160">
-                  </label>
-                  <label for="seriesEditOriginalTitle">
-                    <span data-next-i18n="seriesDetail.fieldOriginalTitle">Original title</span>
-                    <input id="seriesEditOriginalTitle" name="originalTitle" maxlength="160">
-                  </label>
-                  <label for="seriesEditStartYear">
-                    <span data-next-i18n="seriesDetail.fieldStartYear">First year</span>
-                    <input id="seriesEditStartYear" name="startYear" maxlength="20">
-                  </label>
-                  <label for="seriesEditEndYear">
-                    <span data-next-i18n="seriesDetail.fieldEndYear">Last year</span>
-                    <input id="seriesEditEndYear" name="endYear" maxlength="20">
-                  </label>
-                  <label for="seriesEditOverview" class="wide">
-                    <span data-next-i18n="movieDetail.overview">Overview</span>
-                    <textarea id="seriesEditOverview" name="overview" maxlength="4000"></textarea>
-                  </label>
-                  <div class="button-row compact wide">
-                    <button type="submit" class="primary-button" data-next-i18n="common.save">Save</button>
-                    <button type="button" class="secondary-button" id="seriesEditCancelButton" data-next-i18n="common.cancel">Cancel</button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          </div>
-          <div class="detail-subpanel hidden series-detail-panel" data-detail-panel-group="seriesDetail" id="seriesDetailPostersPanel">
+          <div class="detail-subpanel hidden series-detail-panel series-view-only" data-detail-panel-group="seriesDetail" id="seriesDetailReleasePanel">
             <div class="detail-card full">
-              <h3 data-next-i18n="movieDetail.posters">Posters</h3>
-              <div class="art-option-grid" id="seriesDetailPosterArtwork"></div>
-              <div class="art-upload-row" data-art-upload-row>
-                <input type="file" id="seriesPosterUploadInput" accept="image/*">
-                <!--
-                  No lock toggle here, unlike movies and containers. A lock exists
-                  to stop an automatic source overwriting a chosen image, and
-                  nothing fetches series artwork yet -- so the button would guard
-                  against nothing while implying it guards against something.
-                -->
-                <button type="button" class="secondary-button" data-upload-artwork="series" data-kind="poster" data-input="seriesPosterUploadInput" data-next-i18n="movieDetail.uploadPoster">Upload poster</button>
-              </div>
+              <h3 data-next-i18n="movieDetail.release">Release</h3>
+              <div class="detail-fields" id="seriesDetailReleaseFields"></div>
             </div>
-          </div>
-          <div class="detail-subpanel hidden series-detail-panel" data-detail-panel-group="seriesDetail" id="seriesDetailBackdropsPanel">
             <div class="detail-card full">
-              <h3 data-next-i18n="movieDetail.backdrops">Backdrops</h3>
-              <div class="art-option-grid backdrops" id="seriesDetailBackdropArtwork"></div>
-              <div class="art-upload-row" data-art-upload-row>
-                <input type="file" id="seriesBackdropUploadInput" accept="image/*">
-                <!--
-                  No lock toggle here, unlike movies and containers. A lock exists
-                  to stop an automatic source overwriting a chosen image, and
-                  nothing fetches series artwork yet -- so the button would guard
-                  against nothing while implying it guards against something.
-                -->
-                <button type="button" class="secondary-button" data-upload-artwork="series" data-kind="backdrop" data-input="seriesBackdropUploadInput" data-next-i18n="movieDetail.uploadBackdrop">Upload backdrop</button>
-              </div>
+              <h3 data-next-i18n="movieDetail.overview">Overview</h3>
+              <p class="movie-detail-overview" id="seriesDetailOverviewText"></p>
             </div>
           </div>
-          <div class="detail-subpanel hidden series-detail-panel" data-detail-panel-group="seriesDetail" id="seriesDetailVideosPanel">
+          <div class="detail-subpanel hidden series-detail-panel series-view-only" data-detail-panel-group="seriesDetail" id="seriesDetailCollectorsPanel">
             <div class="detail-card full">
-              <h3 data-next-i18n="movieDetail.videos">Videos</h3>
-              <p class="import-source-meta" data-next-i18n="seriesDetail.videosHelp">A series carries no videos of its own; these come from the discs filed under it.</p>
-              <div class="detail-grid" id="seriesDetailVideos"></div>
+              <h3 data-next-i18n="movieDetail.collectors">Collectors</h3>
+              <div class="detail-fields" id="seriesDetailCollectorsFields"></div>
             </div>
           </div>
-          <div class="detail-subpanel hidden series-detail-panel" data-detail-panel-group="seriesDetail" id="seriesDetailImagesPanel" data-own-images-entity="series">
+          <div class="detail-subpanel hidden series-detail-panel series-view-only" data-detail-panel-group="seriesDetail" id="seriesDetailTechnicalPanel">
             <div class="detail-card full">
-              <h3 data-next-i18n="ownImages.tab">Images</h3>
-              <p class="own-images-intro" data-next-i18n="ownImages.introSeries">Your own photographs of this series — the season boxes, the spines, the discs. They sync to your other devices.</p>
-              <div class="artwork-manager-status hidden" data-own-images-status></div>
-              <div class="art-option-grid own-image-grid" id="seriesOwnImagesGrid" data-own-images-grid></div>
-              <button type="button" class="responsive-more-button hidden" id="seriesOwnImagesMore" data-next-i18n="common.more">More</button>
-              <div class="art-upload-row own-image-upload-row" data-art-upload-row>
-                <input type="file" accept="image/*" multiple data-own-images-input>
-                <input type="file" accept="image/*" capture="environment" class="hidden" data-own-images-camera tabindex="-1" aria-hidden="true">
-                <select data-own-images-label aria-label="Image label" data-next-i18n-aria="ownImages.label"></select>
-                <button type="button" class="secondary-button hidden" data-own-images-capture data-next-i18n="ownImages.capture">Take photo</button>
-                <button type="button" class="secondary-button" data-own-images-upload data-next-i18n="ownImages.upload">Add images</button>
-                <span class="own-images-count" data-own-images-count></span>
-              </div>
+              <h3 data-next-i18n="movieDetail.technical">Technical</h3>
+              <div class="detail-fields" id="seriesDetailTechnicalFields"></div>
             </div>
-          </div>
-          <div class="detail-subpanel hidden series-detail-panel" data-detail-panel-group="seriesDetail" id="seriesDetailMetadataPanel">
-            <div class="detail-card">
+            <div class="detail-card full">
+              <h3 data-next-i18n="seriesDetail.discs">Discs</h3>
+              <div class="detail-fields" id="seriesDetailDiscTechnical"></div>
+            </div>
+            <div class="detail-card full">
               <h3 data-next-i18n="containerDetail.identifiers">Identifiers</h3>
               <div class="detail-grid" id="seriesDetailIdentifiers"></div>
               <p class="import-source-meta" data-next-i18n="seriesDetail.identityHelp">Without an identifier no source can be asked about this series, so it stays without a synopsis or artwork.</p>
@@ -18287,9 +18246,68 @@ def ui_preview_html(
               </div>
               <div id="seriesIdentityCandidates"></div>
             </div>
-            <div class="detail-card">
-              <h3 data-next-i18n="containerDetail.metadata">Metadata</h3>
-              <div class="detail-fields" id="seriesDetailMetadataDetails"></div>
+          </div>
+          <div class="detail-card full container-media-card series-view-only">
+            <div class="detail-card-head">
+              <h3 data-next-i18n="movieDetail.media">Media</h3>
+              <div class="detail-submenu" role="tablist" aria-label="Media" data-next-i18n-aria="movieDetail.media">
+                <button type="button" class="active" data-detail-tab="seriesMedia" data-detail-panel="seriesDetailPostersPanel" data-next-i18n="movieDetail.posters">Posters</button>
+                <button type="button" data-detail-tab="seriesMedia" data-detail-panel="seriesDetailBackdropsPanel" data-next-i18n="movieDetail.backdrops">Backdrops</button>
+                <button type="button" data-detail-tab="seriesMedia" data-detail-panel="seriesDetailVideosPanel" data-next-i18n="movieDetail.videos">Videos</button>
+                <button type="button" data-detail-tab="seriesMedia" data-detail-panel="seriesDetailImagesPanel" data-next-i18n="ownImages.tab">Images</button>
+              </div>
+            </div>
+            <div class="detail-subpanel" data-detail-panel-group="seriesMedia" id="seriesDetailPostersPanel">
+              <div>
+                <div class="art-option-grid" id="seriesDetailPosterArtwork"></div>
+                <div class="art-upload-row" data-art-upload-row>
+                  <input type="file" id="seriesPosterUploadInput" accept="image/*">
+                  <!--
+                    No lock toggle here, unlike movies and containers. A lock exists
+                    to stop an automatic source overwriting a chosen image, and
+                    nothing fetches series artwork yet -- so the button would guard
+                    against nothing while implying it guards against something.
+                  -->
+                  <button type="button" class="secondary-button" data-upload-artwork="series" data-kind="poster" data-input="seriesPosterUploadInput" data-next-i18n="movieDetail.uploadPoster">Upload poster</button>
+                </div>
+              </div>
+            </div>
+            <div class="detail-subpanel hidden" data-detail-panel-group="seriesMedia" id="seriesDetailBackdropsPanel">
+              <div>
+                <div class="art-option-grid backdrops" id="seriesDetailBackdropArtwork"></div>
+                <div class="art-upload-row" data-art-upload-row>
+                  <input type="file" id="seriesBackdropUploadInput" accept="image/*">
+                  <!--
+                    No lock toggle here, unlike movies and containers. A lock exists
+                    to stop an automatic source overwriting a chosen image, and
+                    nothing fetches series artwork yet -- so the button would guard
+                    against nothing while implying it guards against something.
+                  -->
+                  <button type="button" class="secondary-button" data-upload-artwork="series" data-kind="backdrop" data-input="seriesBackdropUploadInput" data-next-i18n="movieDetail.uploadBackdrop">Upload backdrop</button>
+                </div>
+              </div>
+            </div>
+            <div class="detail-subpanel hidden" data-detail-panel-group="seriesMedia" id="seriesDetailVideosPanel">
+              <div>
+                <p class="import-source-meta" data-next-i18n="seriesDetail.videosHelp">A series carries no videos of its own; these come from the discs filed under it.</p>
+                <div class="detail-grid" id="seriesDetailVideos"></div>
+              </div>
+            </div>
+            <div class="detail-subpanel hidden" data-detail-panel-group="seriesMedia" id="seriesDetailImagesPanel" data-own-images-entity="series">
+              <div>
+                <p class="own-images-intro" data-next-i18n="ownImages.introSeries">Your own photographs of this series — the season boxes, the spines, the discs. They sync to your other devices.</p>
+                <div class="artwork-manager-status hidden" data-own-images-status></div>
+                <div class="art-option-grid own-image-grid" id="seriesOwnImagesGrid" data-own-images-grid></div>
+                <button type="button" class="responsive-more-button hidden" id="seriesOwnImagesMore" data-next-i18n="common.more">More</button>
+                <div class="art-upload-row own-image-upload-row" data-art-upload-row>
+                  <input type="file" accept="image/*" multiple data-own-images-input>
+                  <input type="file" accept="image/*" capture="environment" class="hidden" data-own-images-camera tabindex="-1" aria-hidden="true">
+                  <select data-own-images-label aria-label="Image label" data-next-i18n-aria="ownImages.label"></select>
+                  <button type="button" class="secondary-button hidden" data-own-images-capture data-next-i18n="ownImages.capture">Take photo</button>
+                  <button type="button" class="secondary-button" data-own-images-upload data-next-i18n="ownImages.upload">Add images</button>
+                  <span class="own-images-count" data-own-images-count></span>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -37346,14 +37364,45 @@ def ui_preview_html(
       if (identityInput && !identityInput.value) identityInput.value = series.title || "";
       renderSeriesIdentityCandidates();
       const summary = detail.aggregateSummary || {};
-      document.getElementById("seriesDetailMetadataDetails").innerHTML = detailFieldRows([
-        [tNext("seriesDetail.discCount", "Discs"), discs.length],
+      // Release: what the series is. Only fields the series row carries; a
+      // series has no barcode, type or storage location of its own, so none is
+      // shown rather than an empty or invented one.
+      document.getElementById("seriesDetailReleaseFields").innerHTML = detailFieldRows([
+        [tNext("seriesDetail.fieldTitle", "Title"), series.title],
+        [tNext("seriesDetail.fieldOriginalTitle", "Original title"), series.originalTitle],
+        [tNext("seriesDetail.fieldSortTitle", "Sort title"), series.sortTitle],
+        [tNext("seriesDetail.fieldStartYear", "First year"), series.startYear],
+        [tNext("seriesDetail.fieldEndYear", "Last year"), series.endYear],
         [tNext("movieDetail.seasons", "Seasons"), seasonCount],
-        [tNext("containerDetail.aggregateYearRange", "Year range"), summary.yearRange],
+        [tNext("seriesDetail.discCount", "Discs"), discs.length],
+      ]);
+      // Collectors: what of the series is on a disc in the collection, derived
+      // from the season coverage the payload already carries.
+      const ownedSeasonNumbers = seriesSeasonOwnedNumbers(detail);
+      const ownedSeasonCount = (series.seasons || []).filter(
+        (season) => ownedSeasonNumbers.has(Number.parseInt(season.seasonNumber, 10))
+      ).length;
+      document.getElementById("seriesDetailCollectorsFields").innerHTML = detailFieldRows([
+        [tNext("seriesDetail.seasonOwned", "In your collection"), seasonCount ? ownedSeasonCount : ""],
+        [tNext("seriesDetail.seasonMissing", "Not on a disc yet"), seasonCount ? seasonCount - ownedSeasonCount : ""],
+      ]);
+      // Technical: facts about the discs behind the series.
+      document.getElementById("seriesDetailTechnicalFields").innerHTML = detailFieldRows([
         [tNext("containerDetail.aggregateFormats", "Formats"), summary.formats],
+        [tNext("containerDetail.aggregateYearRange", "Year range"), summary.yearRange],
         [tNext("containerDetail.aggregateArtwork", "Artwork"), summary.artwork],
         [tNext("containerDetail.aggregateVideos", "Videos"), summary.videoCount],
       ]);
+      document.getElementById("seriesDetailDiscTechnical").innerHTML = detailFieldRows(
+        discs.map((disc) => [
+          disc.title || disc.original_title || "",
+          [
+            physicalFormatLabel(disc.format),
+            disc.edition,
+            seriesDiscSeasonLabel(detail, disc.id),
+          ].filter(Boolean).join(" · ")
+        ])
+      );
       fillSeriesEditForm(series);
       syncSeriesContributeButton();
       activateDetailTab("seriesDetail", document.getElementById(activePanelId) ? activePanelId : "seriesDetailDiscsPanel");
@@ -37387,7 +37436,10 @@ def ui_preview_html(
       document.getElementById("seriesDetailDiscs").innerHTML = "";
       document.getElementById("seriesDetailSeasons").innerHTML = "";
       document.getElementById("seriesDetailIdentifiers").innerHTML = "";
-      document.getElementById("seriesDetailMetadataDetails").innerHTML = "";
+      document.getElementById("seriesDetailReleaseFields").innerHTML = "";
+      document.getElementById("seriesDetailCollectorsFields").innerHTML = "";
+      document.getElementById("seriesDetailTechnicalFields").innerHTML = "";
+      document.getElementById("seriesDetailDiscTechnical").innerHTML = "";
       document.getElementById("seriesDetailPosterArtwork").innerHTML = "";
       document.getElementById("seriesDetailBackdropArtwork").innerHTML = "";
       document.getElementById("seriesDetailVideos").innerHTML = "";
@@ -55742,9 +55794,8 @@ def ui_preview_html(
         const card = document.getElementById("seriesEditCard");
         const show = Boolean(card?.hidden);
         setSeriesEditPanelVisible(show);
-        // The form lives on the Overview tab. Revealing it while another tab is
-        // open would leave the button looking broken -- it did nothing visible.
-        if (show) activateDetailTab("seriesDetail", "seriesDetailOverviewPanel");
+        // No tab to open: while the form shows, CSS hides the read-only tabs and
+        // panels (`series-view-only`), so Edit works from whichever tab is open.
       });
       document.getElementById("seriesEditCancelTopButton")?.addEventListener("click", () => {
         setSeriesEditPanelVisible(false);

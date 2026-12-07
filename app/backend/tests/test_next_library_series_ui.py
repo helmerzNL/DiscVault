@@ -378,9 +378,14 @@ class SeriesLibraryGroupingTests(unittest.TestCase):
         panels = self.source.count('data-detail-panel-group="seriesDetail"')
         self.assertGreater(tabs, 0)
         self.assertEqual(tabs, panels)
-        targets = set(re.findall(r'data-detail-panel="(seriesDetail\w+)"', self.source))
-        ids = set(re.findall(r'data-detail-panel-group="seriesDetail" id="(seriesDetail\w+)"', self.source))
-        self.assertEqual(targets, ids)
+        # The Media card carries its own tab group (`seriesMedia`), as the
+        # container page's does, so each group is checked on its own.
+        for group in ("seriesDetail", "seriesMedia"):
+            with self.subTest(group=group):
+                targets = set(re.findall(rf'data-detail-tab="{group}" data-detail-panel="(\w+)"', self.source))
+                ids = set(re.findall(rf'data-detail-panel-group="{group}" id="(\w+)"', self.source))
+                self.assertTrue(targets)
+                self.assertEqual(targets, ids)
         self.assertIn('activateDetailTab("seriesDetail", document.getElementById(activePanelId)', self.source)
 
     def test_a_three_way_view_control_is_normalised_three_ways(self):
