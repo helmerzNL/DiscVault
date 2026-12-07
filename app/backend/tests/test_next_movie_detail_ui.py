@@ -1209,40 +1209,41 @@ console.log(JSON.stringify([
         self.assertIn(
             ".series-detail-page.series-editing #seriesMetadataRefreshButton,", self.source
         )
-        # The container's form sits inside the Overview panel, so opening it
-        # from another tab has to bring that panel forward.
+        # Editing hides the read-only tabs and panels, so Edit works from any tab
+        # and the form opens on its Movies section.
         self.assertIn(
-            '        activateDetailTab("containerDetail", "containerDetailOverviewPanel");\n'
-            '        activateDetailTab("containerEditSections", "containerEditSectionRelease");',
+            ".container-detail-page.container-editing .container-view-only {", self.source
+        )
+        self.assertIn(
+            '      if (editing) activateDetailTab("containerEditSections", "containerEditSectionContent");',
             self.source,
         )
 
     def test_container_detail_menu_mirrors_the_film_page(self):
-        # Top menu: Movies / Overview / Metadata. Artwork, videos and own images
-        # sit in a Media card under the metadata, like the film page's Media block.
-        for gone in ("containerEditSummary", "containerAddContentPanel"):
+        # Left-aligned section tabs like the film page: Movies / Release /
+        # Collectors / Technical, with one Media card under whichever is open.
+        for gone in ("containerEditSummary", "containerAddContentPanel", "containerDetailMetadataPanel"):
             self.assertNotIn(f'id="{gone}"', self.source)
+        self.assertIn('class="detail-submenu movie-detail-section-tabs container-view-only"', self.source)
+        for panel in ("Films", "Overview", "Collectors", "Technical"):
+            self.assertIn(f'id="containerDetail{panel}Panel"', self.source)
         for panel in ("Posters", "Backdrops", "Videos", "Images"):
-            self.assertNotIn(
-                f'data-detail-tab="containerDetail" data-detail-panel="containerDetail{panel}Panel"',
-                self.source,
-            )
             self.assertIn(
                 f'data-detail-panel-group="containerMedia" id="containerDetail{panel}Panel"',
                 self.source,
             )
-        # Editing: the read-only cards step aside, and the film list plus the
-        # add forms live in a section of the edit screen.
-        self.assertIn(
-            ".container-detail-page.container-editing .container-overview-grid {", self.source
-        )
+        self.assertIn('id="containerMemberOwnImages"', self.source)
+        # Edit screen: Movies first, add-content tucked into a <details>.
         for needle in (
             'id="containerEditSectionContent"',
             'id="containerEditMovies"',
+            'class="container-add-details"',
             'id="containerAddMovieForm"',
             'id="containerAddItemForm"',
         ):
             self.assertIn(needle, self.source)
+        movies_tab = self.source.index('id="containerEditTabContent"')
+        self.assertLess(movies_tab, self.source.index('id="containerEditTabRelease"'))
 
     def test_hint_and_ghost_button_classes_are_actually_styled(self):
         # Both shipped in the markup with no rule at all: hints rendered at

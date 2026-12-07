@@ -21845,6 +21845,7 @@ def container_member_movie_entities(conn, container_id: UUID, actor: dict[str, A
                 m.year,
                 m.release_date,
                 m.format,
+                m.disc_count,
                 m.media_type,
                 m.edition,
                 m.edition_type,
@@ -22109,6 +22110,7 @@ def container_aggregate_movie_entities(
                     m.year,
                     m.release_date,
                     m.format,
+                    m.disc_count,
                     m.media_type,
                     m.edition,
                     m.edition_type,
@@ -22999,6 +23001,33 @@ def container_metadata_debug_entity(conn, container_id: UUID | str) -> dict[str,
     }
 
 
+AGGREGATE_OWN_IMAGE_LIMIT = 200
+
+
+def container_aggregate_own_image_entities(conn, movies: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The user's own photographs of the member films, for the container's Media block.
+
+    Read-only: they are managed on the film itself. Each row names its film so the
+    page can group them the way it groups posters and videos.
+    """
+    images: list[dict[str, Any]] = []
+    for movie in movies:
+        movie_id = movie.get("id")
+        if not movie_id:
+            continue
+        for image in entity_scan_entities(conn, "movie", movie_id):
+            row = dict(image)
+            row["sourceMovieId"] = str(movie_id)
+            row["sourceMovieTitle"] = movie.get("title") or movie.get("original_title") or ""
+            row["sourceMovieReleaseDate"] = movie.get("release_date") or ""
+            row["sourceMovieYear"] = movie.get("year") or ""
+            row["sourceMovieSortTitle"] = movie.get("sort_title") or movie.get("title") or ""
+            images.append(row)
+            if len(images) >= AGGREGATE_OWN_IMAGE_LIMIT:
+                return images
+    return images
+
+
 def container_detail_entity(conn, container_id: UUID, actor: dict[str, Any] | None = None) -> dict[str, Any] | None:
     container = container_entity(conn, container_id)
     if not container:
@@ -23015,6 +23044,7 @@ def container_detail_entity(conn, container_id: UUID, actor: dict[str, Any] | No
     aggregate_movies = container_aggregate_movie_entities(conn, container_id, actor=actor)
     aggregate_assets = container_aggregate_media_asset_entities(conn, aggregate_movies)
     aggregate_videos = container_aggregate_video_entities(aggregate_movies)
+    aggregate_own_images = container_aggregate_own_image_entities(conn, aggregate_movies)
     metadata_debug = None
     try:
         metadata_debug = container_metadata_debug_entity(conn, container_id)
@@ -23031,6 +23061,7 @@ def container_detail_entity(conn, container_id: UUID, actor: dict[str, Any] | No
         "aggregateMovies": aggregate_movies,
         "aggregateMediaAssets": aggregate_assets,
         "aggregateVideos": aggregate_videos,
+        "aggregateOwnImages": aggregate_own_images,
         "aggregateSummary": container_aggregate_summary(aggregate_movies, aggregate_assets, aggregate_videos),
         "metadataDebug": metadata_debug,
         "actions": {
