@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Додати варіант",
+  "appAdmin.customFieldOptionArchiveConfirm": "Архівувати цей варіант? Кількість фільмів, які його використовують: {count}. Наявні значення буде збережено.",
+  "appAdmin.customFieldOptionLabelPrompt": "Назва варіанта",
+  "appAdmin.customFieldOptionsUpdated": "Варіанти оновлено.",
   "appAdmin.createCustomRoleWizardHelp": "Введіть відомості про роль. DiscVault згенерує технічний ключ і відкриє майстер дозволів.",
   "appAdmin.customFieldArchive": "Заархівувати",
   "appAdmin.customFieldArchiveConfirm": "Заархівувати це поле? Поле вводу зникне; уже заповнене залишиться.",

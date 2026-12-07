@@ -8734,16 +8734,17 @@ def custom_field_rows(conn, *, include_archived: bool = True) -> list[dict[str, 
     return custom_field_definition_rows(conn, include_archived=include_archived)
 
 
-def custom_field_row(conn, field_id) -> dict[str, Any] | None:
+def custom_field_row(conn, field_id, *, for_update: bool = False) -> dict[str, Any] | None:
     if not table_exists(conn, "custom_field_definitions"):
         return None
     with conn.cursor() as cur:
         cur.execute(
-            """
+            f"""
             SELECT id, key, name, field_type, options, sort_order,
                    archived_at, created_at, updated_at
             FROM custom_field_definitions
             WHERE id=%s
+            {"FOR NO KEY UPDATE" if for_update else ""}
             """,
             (field_id,),
         )
@@ -8795,8 +8796,16 @@ def replace_movie_custom_values(conn, movie_id, values: Any, *, fields: list[dic
             # Archived means "no new input", not "invisible". Refusing by name is
             # kinder than accepting a write nobody will ever see again.
             raise NextApiError(f"Custom field is archived: {field.get('key')}", 400)
-        resolved = normalize_field_value(raw_value, field=field)
         with conn.cursor() as cur:
+            stored_select_value = None
+            if field.get("field_type") == "select" and raw_value is not None and str(raw_value).strip():
+                cur.execute(
+                    "SELECT value_text FROM movie_custom_field_values WHERE movie_id=%s AND field_id=%s",
+                    (movie_id, field.get("id")),
+                )
+                row = cur.fetchone()
+                stored_select_value = row["value_text"] if row else None
+            resolved = normalize_field_value(raw_value, field=field, stored_select_value=stored_select_value)
             if resolved is None:
                 cur.execute(
                     "DELETE FROM movie_custom_field_values WHERE movie_id=%s AND field_id=%s RETURNING movie_id",
@@ -8805,6 +8814,8 @@ def replace_movie_custom_values(conn, movie_id, values: Any, *, fields: list[dic
                 changed = cur.fetchone() is not None or changed
                 continue
             column, value = resolved
+            if value == stored_select_value:
+                continue
             others = [name for name in VALUE_COLUMNS if name != column]
             cur.execute(
                 f"""
@@ -40195,7 +40206,7 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("Custom field body must be an object", 400)
         with connect() as conn:
             actor = require_next_permission(conn, "collection.edit_all")
-            existing = custom_field_row(conn, field_uuid)
+            existing = custom_field_row(conn, field_uuid, for_update=True)
             if existing is None:
                 raise NextApiError("Custom field not found", 404)
             assignments: list[str] = ["updated_at=now()"]
@@ -40203,9 +40214,21 @@ def register_routes(flask_app: Flask) -> None:
             if "name" in body:
                 assignments.append("name=%s")
                 values.append(normalize_field_name(body.get("name")))
-            if "options" in body:
-                assignments.append("options=%s")
-                values.append(Jsonb(normalize_options(body.get("options"), field_type=existing["field_type"])))
+            archived = (
+                parse_bool_value(body.get("archived"), default=False)
+                if "archived" in body else existing["archived_at"] is not None
+            )
+            if "options" in body or ("archived" in body and not archived):
+                existing_options = existing["options"] or []
+                options = normalize_options(
+                    body.get("options", existing_options),
+                    field_type=existing["field_type"],
+                    existing=existing_options,
+                    field_archived=archived,
+                )
+                if "options" in body:
+                    assignments.append("options=%s")
+                    values.append(Jsonb(options))
             if "sortOrder" in body or "sort_order" in body:
                 try:
                     order = int(body.get("sortOrder", body.get("sort_order")) or 0)
@@ -40214,7 +40237,6 @@ def register_routes(flask_app: Flask) -> None:
                 assignments.append("sort_order=%s")
                 values.append(order)
             if "archived" in body:
-                archived = parse_bool_value(body.get("archived"), default=False)
                 assignments.append("archived_at=%s")
                 values.append(datetime.utcnow() if archived else None)
             if len(assignments) == 1:
@@ -40242,19 +40264,37 @@ def register_routes(flask_app: Flask) -> None:
 
     @flask_app.get("/api/next/admin/custom-fields/<field_id>/usage")
     def custom_field_usage(field_id: str):
-        """How many films carry a value. What the archive confirmation shows."""
+        """Total film usage and counts for each defined choice, including zero."""
         field_uuid = parse_uuid(field_id, "fieldId")
         with connect() as conn:
             require_next_permission(conn, "collection.edit_all")
+            field = custom_field_row(conn, field_uuid)
+            option_counts = {
+                option["key"]: 0 for option in ((field or {}).get("options") or [])
+            }
+            movies = 0
             if not table_exists(conn, "movie_custom_field_values"):
-                return response({"status": "ok", "movies": 0})
+                return response({"status": "ok", "movies": movies, "options": option_counts})
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT COUNT(*)::int AS movies FROM movie_custom_field_values WHERE field_id=%s",
+                    """
+                    SELECT value_text, GROUPING(value_text) AS is_total, COUNT(*)::int AS movies
+                    FROM movie_custom_field_values
+                    WHERE field_id=%s
+                    GROUP BY GROUPING SETS ((), (value_text))
+                    """ if (field or {}).get("field_type") == "select" else
+                    """
+                    SELECT NULL AS value_text, 1 AS is_total, COUNT(*)::int AS movies
+                    FROM movie_custom_field_values WHERE field_id=%s
+                    """,
                     (field_uuid,),
                 )
-                row = cur.fetchone()
-        return response({"status": "ok", "movies": int((row or {}).get("movies") or 0)})
+                for row in cur.fetchall():
+                    if row["is_total"]:
+                        movies = row["movies"]
+                    elif row["value_text"] in option_counts:
+                        option_counts[row["value_text"]] = row["movies"]
+        return response({"status": "ok", "movies": movies, "options": option_counts})
 
     @flask_app.put("/api/next/movies/<movie_id>/custom-values")
     def set_movie_custom_values(movie_id: str):

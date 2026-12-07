@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "選択肢を追加",
+  "appAdmin.customFieldOptionArchiveConfirm": "この選択肢をアーカイブしますか？使用している映画：{count}本。既存の値は保持されます。",
+  "appAdmin.customFieldOptionLabelPrompt": "選択肢のラベル",
+  "appAdmin.customFieldOptionsUpdated": "選択肢を更新しました。",
   "appAdmin.createCustomRoleWizardHelp": "ロールの詳細を入力してください。DiscVault が技術キーを生成し、権限ウィザードを開きます。",
   "appAdmin.customFieldArchive": "アーカイブ",
   "appAdmin.customFieldArchiveConfirm": "この項目をアーカイブしますか？入力欄は消えますが、入力済みの値は残ります。",

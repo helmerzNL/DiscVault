@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Tilføj valgmulighed",
+  "appAdmin.customFieldOptionArchiveConfirm": "Vil du arkivere denne valgmulighed? Film, der bruger den: {count}. Eksisterende værdier bevares.",
+  "appAdmin.customFieldOptionLabelPrompt": "Navn på valgmulighed",
+  "appAdmin.customFieldOptionsUpdated": "Valgmulighederne er opdateret.",
   "appAdmin.createCustomRoleWizardHelp": "Indtast rolleoplysningerne. DiscVault genererer den tekniske nøgle og åbner tilladelsesguiden.",
   "appAdmin.customFieldArchive": "Arkivér",
   "appAdmin.customFieldArchiveConfirm": "Arkivér dette felt? Indtastningen forsvinder; det allerede udfyldte bliver.",
