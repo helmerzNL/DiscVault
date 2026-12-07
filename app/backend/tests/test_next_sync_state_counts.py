@@ -69,41 +69,46 @@ class SyncStateCountsRouteTests(unittest.TestCase):
                 next_app,
                 "sync_library_counts",
                 return_value={"movies": 3, "containers": 2},
-            ) as counts,
+            ) as library_counts,
+            patch.object(next_app, "count_movie_custom_value_sets", return_value=1) as value_count,
         ):
             connect.return_value.__enter__.return_value = object()
             response = client.get(f"/api/next/sync/state{query}")
-        return response, counts
+        return response, library_counts, value_count
 
     def test_the_plain_call_carries_no_counts_and_never_counts(self):
-        response, counts = self._get()
+        response, library_counts, value_count = self._get()
 
         self.assertEqual(response.status_code, 200)
         self.assertNotIn("counts", response.get_json())
-        counts.assert_not_called()
+        library_counts.assert_not_called()
+        value_count.assert_not_called()
 
-    def test_the_counts_parameter_adds_both_numbers(self):
+    def test_the_counts_parameter_adds_all_three_numbers(self):
         for spelling in ("1", "true", "TRUE"):
             with self.subTest(counts=spelling):
-                response, counts = self._get(f"?counts={spelling}")
+                response, library_counts, value_count = self._get(f"?counts={spelling}")
 
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(
-                    response.get_json()["counts"], {"movies": 3, "containers": 2}
+                    response.get_json()["counts"],
+                    {"movies": 3, "containers": 2, "movieCustomValues": 1},
                 )
-                counts.assert_called_once()
+                library_counts.assert_called_once()
+                value_count.assert_called_once()
 
     def test_anything_else_is_not_a_request_for_counts(self):
         for spelling in ("0", "false", "", "yes"):
             with self.subTest(counts=spelling):
-                response, counts = self._get(f"?counts={spelling}")
+                response, library_counts, value_count = self._get(f"?counts={spelling}")
 
                 self.assertNotIn("counts", response.get_json())
-                counts.assert_not_called()
+                library_counts.assert_not_called()
+                value_count.assert_not_called()
 
     def test_the_rest_of_the_response_is_untouched_by_the_parameter(self):
-        plain, _ = self._get()
-        with_counts, _ = self._get("?counts=1")
+        plain, *_ = self._get()
+        with_counts, *_ = self._get("?counts=1")
 
         expected = plain.get_json()
         actual = with_counts.get_json()

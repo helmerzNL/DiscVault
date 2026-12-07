@@ -8875,33 +8875,62 @@ def movie_custom_values_sync_entity(conn, movie_id) -> dict[str, Any]:
     return {"movieId": str(movie_id), "values": movie_custom_values(conn, movie_id)}
 
 
-def all_movie_custom_values_entities(conn, *, limit: int = 1000) -> list[dict[str, Any]]:
-    """The bootstrap array: only films that actually carry a value.
+def movie_custom_values_page(
+    conn, *, limit: int, after: UUID | None = None
+) -> tuple[list[dict[str, Any]], str | None]:
+    """Page by live film UUID, never by individual values.
 
-    A film with no custom values needs no entry -- the absence of an entry and an
-    entry with an empty set say the same thing to a receiver that replaces
-    wholesale, and sending one row per film in the library would dwarf the
-    payload it rides in.
+    Films without values are omitted. A missing set means unknown until the
+    collection has been read in full, not that the film has no values.
     """
     if not table_exists(conn, "movie_custom_field_values"):
-        return []
+        return [], None
+    after_where = "AND m.id > %s" if after is not None else ""
+    params = (after, limit + 1) if after is not None else (limit + 1,)
     with conn.cursor() as cur:
         cur.execute(
             f"""
+            WITH page_movies AS (
+                SELECT m.id
+                FROM movies m
+                WHERE m.deleted_at IS NULL
+                  {after_where}
+                  AND EXISTS (
+                      SELECT 1 FROM movie_custom_field_values v WHERE v.movie_id = m.id
+                  )
+                ORDER BY m.id
+                LIMIT %s
+            )
             SELECT v.movie_id, v.field_id, d.key, d.field_type, v.updated_at,
                    {', '.join('v.' + column for column in VALUE_COLUMNS)}
-            FROM movie_custom_field_values v
+            FROM page_movies m
+            JOIN movie_custom_field_values v ON v.movie_id = m.id
             JOIN custom_field_definitions d ON d.id = v.field_id
-            JOIN movies m ON m.id = v.movie_id AND m.deleted_at IS NULL
             ORDER BY v.movie_id, d.sort_order, d.key
-            """
+            """,
+            params,
         )
         rows = cur.fetchall()
     by_movie: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
-        by_movie.setdefault(str(row.get("movie_id")), []).append(value_entity(dict(row)))
+        by_movie.setdefault(str(row["movie_id"]), []).append(value_entity(dict(row)))
     entities = [{"movieId": movie_id, "values": values} for movie_id, values in by_movie.items()]
-    return entities[:limit]
+    return entities[:limit], entities[limit - 1]["movieId"] if len(entities) > limit else None
+
+
+def count_movie_custom_value_sets(conn) -> int:
+    """Count the same live films with values as the bootstrap, without a cap."""
+    if not table_exists(conn, "movie_custom_field_values"):
+        return 0
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT COUNT(DISTINCT v.movie_id) AS total
+            FROM movie_custom_field_values v
+            JOIN movies m ON m.id = v.movie_id AND m.deleted_at IS NULL
+            """
+        )
+        return int(cur.fetchone()["total"])
 
 
 def emit_movie_custom_values_change(conn, movie_id) -> int:
@@ -42074,13 +42103,17 @@ def register_routes(flask_app: Flask) -> None:
     def sync_state():
         # Opt-in. This is the cheapest route the server has -- it authenticates
         # and reads one integer -- and nothing that merely asks "where is the
-        # stream" should pay for two COUNT(*)s. Same auth as the plain call: the
+        # stream" should pay for collection counts. Same auth as the plain call: the
         # global before_request gate, no public path.
         include_counts = str(request.args.get("counts") or "").strip().lower() in {"1", "true"}
         with connect() as conn:
             revision = current_revision(conn)
             stream_id = sync_stream_id(conn)
-            counts = sync_library_counts(conn) if include_counts else None
+            counts = (
+                {**sync_library_counts(conn), "movieCustomValues": count_movie_custom_value_sets(conn)}
+                if include_counts
+                else None
+            )
         return response(
             {
                 "status": "ok",
@@ -42317,6 +42350,9 @@ def register_routes(flask_app: Flask) -> None:
                 all_entity_scan_entities(conn, limit=membership_limit + 1),
                 membership_limit,
             )
+            movie_custom_values, movie_custom_values_next_after = movie_custom_values_page(
+                conn, limit=limit
+            )
             payload = {
                 "movies": movies,
                 "containers": containers,
@@ -42346,7 +42382,7 @@ def register_routes(flask_app: Flask) -> None:
                 # for an archived field still needs its name and type to render
                 # it (§4e.5). Values are one entry per film that has any.
                 "customFields": all_custom_field_entities(conn),
-                "movieCustomValues": all_movie_custom_values_entities(conn, limit=limit),
+                "movieCustomValues": movie_custom_values,
                 "metadataPlugins": metadata_plugin_entities(conn),
                 "settings": non_secret_settings(conn),
             }
@@ -42357,8 +42393,7 @@ def register_routes(flask_app: Flask) -> None:
         #
         # `complete` is the field worth reading. `collections` names each capped
         # list, what it was capped at, and whether that cap bit -- so a client
-        # that finds `complete: false` knows which list to distrust and can
-        # raise `limit` (up to 5000) to get further.
+        # that finds `complete: false` knows which list to distrust.
         collections = {
             "movies": {"limit": limit, "truncated": movies_truncated},
             "containers": {"limit": limit, "truncated": containers_truncated},
@@ -42366,6 +42401,11 @@ def register_routes(flask_app: Flask) -> None:
             "movieIdentifiers": {"limit": identifier_limit, "truncated": identifiers_truncated},
             "moviePeople": {"limit": credit_limit, "truncated": credits_truncated},
             "ownImages": {"limit": membership_limit, "truncated": own_images_truncated},
+            "movieCustomValues": {
+                "limit": limit,
+                "truncated": movie_custom_values_next_after is not None,
+                "nextAfter": movie_custom_values_next_after,
+            },
         }
         return response(
             {
@@ -42379,6 +42419,24 @@ def register_routes(flask_app: Flask) -> None:
                 "complete": not any(entry["truncated"] for entry in collections.values()),
                 "collections": collections,
                 "payload": payload,
+            }
+        )
+
+    @flask_app.get("/api/next/sync/bootstrap/movie-custom-values")
+    def sync_bootstrap_movie_custom_values():
+        limit = parse_int_arg("limit", 1000, minimum=1, maximum=5000)
+        after = parse_uuid(request.args.get("after"), "after")
+        with connect() as conn:
+            stream_id = sync_stream_id(conn)
+            values, next_after = movie_custom_values_page(conn, limit=limit, after=after)
+        return response(
+            {
+                "status": "ok",
+                "streamId": stream_id,
+                "movieCustomValues": values,
+                "limit": limit,
+                "nextAfter": next_after,
+                "done": next_after is None,
             }
         )
 

@@ -27,6 +27,7 @@ import os
 import sys
 import unittest
 import uuid
+from unittest.mock import patch
 
 
 repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -127,6 +128,7 @@ class BootstrapCompletenessTests(unittest.TestCase):
                 # by picture -- the list is short per entity and the cap counts
                 # entities -- but capped all the same, so it is named here.
                 "ownImages",
+                "movieCustomValues",
             },
         )
         for name, entry in collections.items():
@@ -158,6 +160,105 @@ class BootstrapCompletenessTests(unittest.TestCase):
         # capped list one longer than it asked for.
         payload = self._bootstrap(limit=2)
         self.assertEqual(len(payload["payload"]["movies"]), 2)
+
+    def test_movie_custom_value_pages_continue_by_uuid_without_splitting_sets(self):
+        before = self.client.get("/api/next/sync/state?counts=1").get_json()["counts"]
+        field_ids = [uuid.uuid4(), uuid.uuid4()]
+        self.addCleanup(self._cleanup_fields, field_ids)
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT id FROM movies WHERE title LIKE %s ORDER BY id",
+                (f"{self.tag}%",),
+            )
+            first, tombstone, second, _ = [row["id"] for row in cur.fetchall()]
+            cur.execute("UPDATE movies SET deleted_at = now() WHERE id = %s", (tombstone,))
+            cur.execute("UPDATE movies SET sort_title = 'zzz bootstrap probe' WHERE id = %s", (first,))
+            for index, field_id in enumerate(field_ids):
+                cur.execute(
+                    """
+                    INSERT INTO custom_field_definitions (id, key, name, field_type, sort_order, archived_at)
+                    VALUES (%s, %s, %s, 'text', %s, CASE WHEN %s THEN now() END)
+                    """,
+                    (field_id, f"bootstrap_{field_id.hex}", self.tag, index, index == 1),
+                )
+                cur.executemany(
+                    "INSERT INTO movie_custom_field_values (movie_id, field_id, value_text) VALUES (%s, %s, %s)",
+                    [(movie_id, field_id, f"value-{index}") for movie_id in (first, tombstone, second)],
+                )
+
+        bootstrap = self._bootstrap(limit=1)
+        self.assertFalse(bootstrap["complete"])
+        self.assertEqual(
+            bootstrap["collections"]["movieCustomValues"],
+            {"limit": 1, "truncated": True, "nextAfter": str(first)},
+        )
+        initial = bootstrap["payload"]["movieCustomValues"]
+        self.assertNotEqual(bootstrap["payload"]["movies"][0]["id"], str(first))
+
+        def assert_set(page, movie_id):
+            self.assertEqual(len(page), 1)
+            self.assertEqual(page[0]["movieId"], str(movie_id))
+            self.assertEqual(
+                [(value["fieldId"], value["value"]) for value in page[0]["values"]],
+                [(str(field_id), f"value-{index}") for index, field_id in enumerate(field_ids)],
+            )
+
+        assert_set(initial, first)
+        restarted = self._movie_custom_values_page(limit=1)
+        self.assertEqual(restarted["movieCustomValues"], initial)
+        self.assertFalse(restarted["done"])
+        self.assertEqual(restarted["nextAfter"], str(first))
+        last = self._movie_custom_values_page(after=restarted["nextAfter"], limit=1)
+        self.assertEqual(last["streamId"], bootstrap["streamId"])
+        self.assertTrue(last["done"])
+        self.assertIsNone(last["nextAfter"])
+        assert_set(last["movieCustomValues"], second)
+
+        empty = self._movie_custom_values_page(after=second, limit=5001)
+        self.assertEqual(empty["limit"], 5000)
+        self.assertEqual(empty["movieCustomValues"], [])
+        self.assertTrue(empty["done"])
+        self.assertIsNone(empty["nextAfter"])
+
+        complete = self._bootstrap(limit=5000)
+        self.assertTrue(complete["complete"])
+        self.assertEqual(
+            complete["collections"]["movieCustomValues"],
+            {"limit": 5000, "truncated": False, "nextAfter": None},
+        )
+        all_sets = initial + last["movieCustomValues"]
+        self.assertEqual(complete["payload"]["movieCustomValues"], all_sets)
+        counts = self.client.get("/api/next/sync/state?counts=1").get_json()["counts"]
+        self.assertEqual(counts["movieCustomValues"], before["movieCustomValues"] + len(all_sets))
+
+    def _cleanup_fields(self, field_ids):
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM movie_custom_field_values WHERE field_id = ANY(%s)", (field_ids,))
+            cur.execute("DELETE FROM custom_field_definitions WHERE id = ANY(%s)", (field_ids,))
+
+    def _movie_custom_values_page(self, **params):
+        response = self.client.get("/api/next/sync/bootstrap/movie-custom-values", query_string=params)
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        return response.get_json()
+
+
+@unittest.skipIf(next_app is None, "Flask/psycopg dependencies are not installed")
+class MovieCustomValuesPageRouteTests(unittest.TestCase):
+    PATH = "/api/next/sync/bootstrap/movie-custom-values"
+
+    def test_anonymous_caller_is_refused_when_auth_is_enabled(self):
+        with (
+            patch.object(next_app, "connect"),
+            patch.object(next_app, "next_auth_effective_enabled", return_value=True),
+            patch.object(next_app, "next_auth_current_user", return_value=None),
+        ):
+            response = next_app.app.test_client().get(self.PATH)
+        self.assertEqual(response.status_code, 401)
+
+    def test_malformed_cursor_is_rejected(self):
+        with patch.object(next_app, "table_exists", return_value=False):
+            response = next_app.app.test_client().get(self.PATH, query_string={"after": "not-a-uuid"})
+        self.assertEqual(response.status_code, 400)
 
 
 if __name__ == "__main__":  # pragma: no cover
