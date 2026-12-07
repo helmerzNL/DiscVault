@@ -9687,8 +9687,51 @@ def ui_preview_html(
       gap: 6px;
       margin-top: 7px;
     }
-    .container-detail-page.container-editing .container-overview-grid {
-      display: none;
+    .container-detail-page.container-editing .container-view-only {
+      display: none !important;
+    }
+    .container-detail-page .movie-detail-section-tabs {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+    .container-edit-body {
+      display: grid;
+      grid-template-columns: minmax(190px, 230px) minmax(0, 1fr);
+      gap: 14px 18px;
+      align-items: start;
+    }
+    .container-edit-body > .profile-form.movie-edit-layout {
+      display: contents;
+    }
+    .container-edit-body .detail-submenu.movie-edit-nav {
+      grid-area: 1 / 1;
+    }
+    .container-edit-body .movie-edit-sections,
+    .container-edit-body #containerEditSectionContent {
+      grid-area: 1 / 2;
+      min-width: 0;
+    }
+    .container-edit-body .movie-edit-actions {
+      grid-area: 2 / 1 / 3 / 3;
+    }
+    .container-add-details {
+      margin-top: 12px;
+    }
+    .container-add-details > summary {
+      cursor: pointer;
+      font-weight: 760;
+      padding: 8px 0;
+    }
+    @media (max-width: 720px) {
+      .container-edit-body {
+        grid-template-columns: 1fr;
+      }
+      .container-edit-body .detail-submenu.movie-edit-nav,
+      .container-edit-body .movie-edit-sections,
+      .container-edit-body #containerEditSectionContent,
+      .container-edit-body .movie-edit-actions {
+        grid-area: auto;
+      }
     }
     .container-detail-page.container-editing .container-member-row-actions {
       display: flex;
@@ -17776,40 +17819,30 @@ def ui_preview_html(
         <div class="contribute-status contribute-status-standing hidden" id="containerContributeStatus"></div>
         <div class="detail-message movie-detail-status" id="containerDetailMessage"></div>
         <section class="movie-detail-body">
-          <nav class="detail-submenu container-detail-submenu" aria-label="Container sections" data-next-i18n-aria="containerDetail.sections">
+          <nav class="detail-submenu movie-detail-section-tabs container-view-only" role="tablist" aria-label="Container sections" data-next-i18n-aria="containerDetail.sections">
             <button type="button" class="active" data-detail-tab="containerDetail" data-detail-panel="containerDetailFilmsPanel" data-next-i18n="containerDetail.memberMovies">Movies</button>
-            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailOverviewPanel" data-next-i18n="containerDetail.overview">Overview</button>
-            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailMetadataPanel" data-next-i18n="containerDetail.metadata">Metadata</button>
+            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailOverviewPanel" data-next-i18n="movieDetail.release">Release</button>
+            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailCollectorsPanel" data-next-i18n="movieDetail.collectors">Collectors</button>
+            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailTechnicalPanel" data-next-i18n="movieDetail.technical">Technical</button>
           </nav>
-          <div class="detail-subpanel hidden container-detail-panel" data-detail-panel-group="containerDetail" id="containerDetailOverviewPanel">
-            <div class="container-overview-grid">
-              <div class="detail-card">
-                <h3 data-next-i18n="containerDetail.overview">Overview</h3>
-                <div class="detail-fields" id="containerDetailOverviewFields"></div>
-                <div id="containerDetailCustomFields"></div>
-              </div>
-              <div class="detail-card">
-                <h3 data-next-i18n="containerDetail.metadata">Metadata</h3>
-                <div class="detail-fields" id="containerDetailMetadata"></div>
-              </div>
-            </div>
-            <div class="detail-card full hidden" id="containerEditPanel">
+            <div class="detail-card full hidden container-edit-card" id="containerEditPanel">
               <div class="detail-card-head movie-edit-head">
                 <div>
                   <h3 data-next-i18n="containerDetail.editDetails">Edit details</h3>
                   <p data-next-i18n="containerDetail.editDetailsHelp">All details of this container, grouped into sections. Changes are only stored when you save.</p>
                 </div>
               </div>
+              <div class="container-edit-body">
               <form class="profile-form movie-edit-layout" id="containerEditForm">
                 <nav class="detail-submenu movie-edit-nav" role="tablist" aria-label="Edit details" data-next-i18n-aria="containerDetail.editDetails">
-                  <button type="button" class="active" id="containerEditTabRelease" role="tab" aria-controls="containerEditSectionRelease" aria-selected="true" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionRelease" aria-label="Release" title="Release" data-next-i18n-aria="movieDetail.release" data-next-i18n-title="movieDetail.release">""" + nav_icon("edit_release") + """<span class="profile-tab-label" data-next-i18n="movieDetail.release">Release</span></button>
+                  <button type="button" class="active" id="containerEditTabContent" role="tab" aria-controls="containerEditSectionContent" aria-selected="true" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionContent" aria-label="Movies" title="Movies" data-next-i18n-aria="containerDetail.memberMovies" data-next-i18n-title="containerDetail.memberMovies">""" + nav_icon("library") + """<span class="profile-tab-label" data-next-i18n="containerDetail.memberMovies">Movies</span></button>
+                  <button type="button" id="containerEditTabRelease" role="tab" aria-controls="containerEditSectionRelease" aria-selected="false" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionRelease" aria-label="Release" title="Release" data-next-i18n-aria="movieDetail.release" data-next-i18n-title="movieDetail.release">""" + nav_icon("edit_release") + """<span class="profile-tab-label" data-next-i18n="movieDetail.release">Release</span></button>
                   <button type="button" id="containerEditTabCollectors" role="tab" aria-controls="containerEditSectionCollectors" aria-selected="false" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionCollectors" aria-label="Collectors" title="Collectors" data-next-i18n-aria="movieDetail.collectors" data-next-i18n-title="movieDetail.collectors">""" + nav_icon("edit_collectors") + """<span class="profile-tab-label" data-next-i18n="movieDetail.collectors">Collectors</span></button>
                   <button type="button" id="containerEditTabText" role="tab" aria-controls="containerEditSectionText" aria-selected="false" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionText" aria-label="Overview &amp; notes" title="Overview &amp; notes" data-next-i18n-aria="movieDetail.editSectionText" data-next-i18n-title="movieDetail.editSectionText">""" + nav_icon("edit_notes") + """<span class="profile-tab-label" data-next-i18n="movieDetail.editSectionText">Overview &amp; notes</span></button>
                   <button type="button" class="hidden" id="containerEditTabCustom" role="tab" aria-controls="containerEditSectionCustom" aria-selected="false" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionCustom" aria-label="Custom fields" title="Custom fields" data-next-i18n-aria="movieDetail.customFields" data-next-i18n-title="movieDetail.customFields">""" + nav_icon("edit_technical") + """<span class="profile-tab-label" data-next-i18n="movieDetail.customFields">Custom fields</span></button>
-                  <button type="button" id="containerEditTabContent" role="tab" aria-controls="containerEditSectionContent" aria-selected="false" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionContent" aria-label="Movies" title="Movies" data-next-i18n-aria="containerDetail.memberMovies" data-next-i18n-title="containerDetail.memberMovies">""" + nav_icon("library") + """<span class="profile-tab-label" data-next-i18n="containerDetail.memberMovies">Movies</span></button>
                 </nav>
                 <div class="movie-edit-sections">
-                  <div class="detail-subsection" id="containerEditSectionRelease" role="tabpanel" aria-labelledby="containerEditTabRelease" data-detail-panel-group="containerEditSections">
+                  <div class="detail-subsection hidden" id="containerEditSectionRelease" role="tabpanel" aria-labelledby="containerEditTabRelease" data-detail-panel-group="containerEditSections">
                     <h4 class="detail-subsection-title" data-next-i18n="movieDetail.release">Release</h4>
                     <div class="movie-edit-grid">
                       <label for="containerEditTitle">
@@ -17879,7 +17912,7 @@ def ui_preview_html(
                   <button type="submit" class="primary-button" id="containerEditSaveButton" data-next-i18n="common.save">Save</button>
                 </div>
               </form>
-              <div class="detail-subsection hidden" id="containerEditSectionContent" role="tabpanel" aria-labelledby="containerEditTabContent" data-detail-panel-group="containerEditSections">
+              <div class="detail-subsection" id="containerEditSectionContent" role="tabpanel" aria-labelledby="containerEditTabContent" data-detail-panel-group="containerEditSections">
                 <div class="detail-card-head">
                   <div>
                     <h3 data-next-i18n="containerDetail.memberMovies">Movies</h3>
@@ -17894,7 +17927,8 @@ def ui_preview_html(
                   </div>
                 </div>
                 <div class="container-member-grid" id="containerEditItems"></div>
-                <h3 data-next-i18n="containerDetail.addContent">Add content</h3>
+                <details class="container-add-details">
+                <summary data-next-i18n="containerDetail.addContent">Add content</summary>
                 <div class="container-add-panels">
                   <form class="profile-form" id="containerAddMovieForm">
                     <label for="containerAddMovieSelect">
@@ -17943,9 +17977,47 @@ def ui_preview_html(
                     </div>
                   </form>
                 </div>
+                </details>
+              </div>
               </div>
             </div>
-          <div class="detail-subpanel container-detail-panel" data-detail-panel-group="containerDetail" id="containerDetailFilmsPanel">
+          <div class="detail-subpanel hidden container-detail-panel container-view-only" data-detail-panel-group="containerDetail" id="containerDetailOverviewPanel">
+            <div class="detail-card full">
+              <h3 data-next-i18n="movieDetail.release">Release</h3>
+              <div class="detail-fields" id="containerDetailOverviewFields"></div>
+            </div>
+          </div>
+          <div class="detail-subpanel hidden container-detail-panel container-view-only" data-detail-panel-group="containerDetail" id="containerDetailCollectorsPanel">
+            <div class="detail-card full">
+              <h3 data-next-i18n="movieDetail.collectors">Collectors</h3>
+              <div class="detail-fields" id="containerDetailCollectorsFields"></div>
+              <div id="containerDetailCustomFields"></div>
+            </div>
+          </div>
+          <div class="detail-subpanel hidden container-detail-panel container-view-only" data-detail-panel-group="containerDetail" id="containerDetailTechnicalPanel">
+            <div class="detail-card full">
+              <h3 data-next-i18n="movieDetail.technical">Technical</h3>
+              <div class="detail-fields" id="containerDetailTechnicalFields"></div>
+            </div>
+            <div class="detail-card full">
+              <h3 data-next-i18n="containerDetail.memberMovies">Movies</h3>
+              <div class="detail-fields" id="containerDetailMemberTechnical"></div>
+            </div>
+            <div class="detail-card full">
+              <h3 data-next-i18n="containerDetail.identifiers">Identifiers</h3>
+              <div class="detail-grid" id="containerDetailIdentifiers"></div>
+            </div>
+            <div class="detail-card full debug-card hidden" id="containerDetailDebugCard">
+              <details class="debug-card-details">
+                <summary class="detail-card-head debug-card-summary">
+                  <h3 data-next-i18n="containerDetail.debugSources">Debug info: metadata sources</h3>
+                  <span class="tag blue" data-next-i18n="appAdmin.debugMode">Debug</span>
+                </summary>
+                <div class="debug-sources" id="containerDetailDebugSources"></div>
+              </details>
+            </div>
+          </div>
+          <div class="detail-subpanel container-detail-panel container-view-only" data-detail-panel-group="containerDetail" id="containerDetailFilmsPanel">
             <div class="detail-card full container-content-card">
               <div class="detail-card-head">
                 <div>
@@ -17975,16 +18047,7 @@ def ui_preview_html(
               <div class="container-member-grid" id="containerDetailItems"></div>
             </div>
           </div>
-          <div class="detail-subpanel hidden container-detail-panel" data-detail-panel-group="containerDetail" id="containerDetailMetadataPanel">
-            <div class="detail-card">
-              <h3 data-next-i18n="containerDetail.identifiers">Identifiers</h3>
-              <div class="detail-grid" id="containerDetailIdentifiers"></div>
-            </div>
-            <div class="detail-card">
-              <h3 data-next-i18n="containerDetail.metadata">Metadata</h3>
-              <div class="detail-fields" id="containerDetailMetadataDetails"></div>
-            </div>
-            <div class="detail-card full container-media-card">
+            <div class="detail-card full container-media-card container-view-only">
               <div class="detail-card-head">
                 <h3 data-next-i18n="movieDetail.media">Media</h3>
                 <div class="detail-submenu" role="tablist" aria-label="Media" data-next-i18n-aria="movieDetail.media">
@@ -18033,19 +18096,10 @@ def ui_preview_html(
                   <button type="button" class="secondary-button" data-own-images-upload data-next-i18n="ownImages.upload">Add images</button>
                   <span class="own-images-count" data-own-images-count></span>
                 </div>
+                <div id="containerMemberOwnImages"></div>
               </div>
             </div>
             </div>
-            <div class="detail-card full debug-card hidden" id="containerDetailDebugCard">
-              <details class="debug-card-details">
-                <summary class="detail-card-head debug-card-summary">
-                  <h3 data-next-i18n="containerDetail.debugSources">Debug info: metadata sources</h3>
-                  <span class="tag blue" data-next-i18n="appAdmin.debugMode">Debug</span>
-                </summary>
-                <div class="debug-sources" id="containerDetailDebugSources"></div>
-              </details>
-            </div>
-          </div>
         </section>
       </section>
       <section class="movie-detail-page series-detail-page hidden" id="seriesDetailPage" aria-labelledby="seriesDetailTitle">
@@ -31805,6 +31859,27 @@ def ui_preview_html(
       });
       return sortContainerMediaGroups([...groups.values()]);
     }
+    function renderContainerMemberOwnImages(detail) {
+      const node = document.getElementById("containerMemberOwnImages");
+      if (!node) return;
+      const images = detail.aggregateOwnImages || [];
+      if (!images.length) {
+        node.innerHTML = "";
+        return;
+      }
+      const groups = containerMovieGroupsForItems(images, detail, {ownItemIds: new Set()});
+      node.innerHTML = `<div class="container-media-groups">${groups.map((group) => `
+        <section class="container-media-group">
+          <div class="container-media-group-head">
+            <strong title="${escapeHtml(group.title)}">${escapeHtml(group.title)}</strong>
+            <span>${escapeHtml(group.items.length)}</span>
+          </div>
+          <div class="art-option-grid">
+            ${group.items.map((asset) => containerArtworkOptionCardHtml(asset, "poster", {aggregate: true, canDelete: false, metadata: {}})).join("")}
+          </div>
+        </section>
+      `).join("")}</div>`;
+    }
     function containerArtworkOptionCardHtml(asset, kind, options = {}) {
       const metadata = options.metadata || {};
       const className = kind === "backdrop" ? "art-option backdrop" : "art-option";
@@ -36259,16 +36334,11 @@ def ui_preview_html(
       const editing = !!(show && canEditContainers);
       panel.classList.toggle("hidden", !editing);
       if (page) page.classList.toggle("container-editing", editing);
-      // The form lives inside the Overview panel: pressing Edit from the Movies
-      // tab used to open a panel the reader could not see, which reads as the
-      // button doing nothing at all.
-      if (editing) {
-        activateDetailTab("containerDetail", "containerDetailOverviewPanel");
-        activateDetailTab("containerEditSections", "containerEditSectionRelease");
-      }
+      // While editing, CSS hides the read-only tabs and panels, so Edit works
+      // from any tab; the form opens on its Movies section.
+      if (editing) activateDetailTab("containerEditSections", "containerEditSectionContent");
       setDetailEditToggleState(editButton, "containerEditToggleLabel", "containerEditToggleIcon", editing);
       if (cancelButton) cancelButton.classList.toggle("hidden", !editing);
-      if (editing) document.getElementById("containerEditTitle")?.focus();
     }
     function handleContainerEditAction() {
       const panel = document.getElementById("containerEditPanel");
@@ -36523,22 +36593,47 @@ def ui_preview_html(
           <span>${escapeHtml(label)}</span>
         </span>
       `).join("");
+      const aggregateMoviesList = detail.aggregateMovies || [];
+      const totalDiscs = aggregateMoviesList.reduce((sum, movie) => sum + (Number(movie.disc_count) > 0 ? Number(movie.disc_count) : 0), 0);
       document.getElementById("containerDetailOverviewFields").innerHTML = detailFieldRows([
+        [tNext("containerDetail.fieldTitle", "Title"), title],
         [tNext("containerDetail.fieldType", "Type"), typeLabel],
         [tNext("containerDetail.fieldYear", "Year"), container.year || summary.yearRange],
-        [tNext("locations.assign", "Storage location"), containerLocationHtml ? {text: containerLocationLabel, html: containerLocationHtml} : containerLocationLabel],
-        [tNext("movieDetail.fieldNotes", "Notes"), container.notes],
+        [tNext("containerDetail.fieldBarcode", "Barcode"), container.barcode],
+        [tNext("containerDetail.fieldBadge", "Badge label"), container.badge_label],
+        [tNext("movieDetail.discs", "Discs"), totalDiscs || ""],
         [tNext("containerDetail.aggregateFormats", "Formats"), summary.formats],
         [tNext("containerDetail.aggregateMovieCount", "Movies in scope"), summary.movieCount || directMovieCount],
-        [tNext("containerDetail.items", "items"), collectionItemCount || directMovieCount],
-        [tNext("containerDetail.aggregateArtwork", "Artwork"), summary.artwork],
-        [tNext("containerDetail.aggregateVideos", "Videos"), summary.videoCount],
+        [tNext("containerDetail.items", "items"), collectionItemCount]
+      ]);
+      document.getElementById("containerDetailCollectorsFields").innerHTML = detailFieldRows([
+        [tNext("locations.assign", "Storage location"), containerLocationHtml ? {text: containerLocationLabel, html: containerLocationHtml} : containerLocationLabel],
         // Only a box-set carries a price of its own; a vault or a collection is
         // worth the sum of what it holds.
         ...(container.container_type === "box_set"
           ? [[tNext("containerDetail.estimatedValue", "Estimated value"), formatEstimatedValue(container.estimated_value, container.estimated_value_currency)]]
-          : [])
+          : []),
+        [tNext("movieDetail.fieldNotes", "Notes"), container.notes]
       ]);
+      bindContainerDetailLinks("containerDetailCollectorsFields");
+      document.getElementById("containerDetailTechnicalFields").innerHTML = detailFieldRows([
+        [tNext("movieDetail.discs", "Discs"), totalDiscs || ""],
+        [tNext("containerDetail.aggregateFormats", "Formats"), summary.formats],
+        [tNext("containerDetail.aggregateYearRange", "Year range"), summary.yearRange],
+        [tNext("containerDetail.aggregateMovieCount", "Movies in scope"), summary.movieCount || directMovieCount],
+        [tNext("containerDetail.aggregateArtwork", "Artwork"), summary.artwork],
+        [tNext("containerDetail.aggregateVideos", "Videos"), summary.videoCount]
+      ]);
+      document.getElementById("containerDetailMemberTechnical").innerHTML = detailFieldRows(
+        aggregateMoviesList.map((movie) => [
+          movie.title || movie.original_title || "",
+          [
+            movie.format,
+            movie.edition,
+            Number(movie.disc_count) > 0 ? `${movie.disc_count} ${tNext("movieDetail.discs", "Discs").toLowerCase()}` : ""
+          ].filter(Boolean).join(" · ")
+        ])
+      );
       bindContainerDetailLinks("containerDetailOverviewFields");
       renderContainerCustomFields(detail);
       fillContainerEditForm(detail);
@@ -36555,12 +36650,12 @@ def ui_preview_html(
       itemsNode.innerHTML = renderContainerCollectionEntries(collectionItems, aggregateMovieById, canEditContainerLinks) || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noItems", "No collection items linked yet."))}</div>`;
       const editMoviesNode = document.getElementById("containerEditMovies");
       if (editMoviesNode) {
-        setContainerMemberGridMode(editMoviesNode, containerMoviesViewMode);
+        setContainerMemberGridMode(editMoviesNode, "list");
         editMoviesNode.innerHTML = moviesNode.innerHTML;
       }
       const editItemsNode = document.getElementById("containerEditItems");
       if (editItemsNode) {
-        setContainerMemberGridMode(editItemsNode, containerItemsViewMode);
+        setContainerMemberGridMode(editItemsNode, "list");
         editItemsNode.innerHTML = itemsNode.innerHTML;
         const hasItems = collectionItems.length > 0;
         editItemsNode.classList.toggle("hidden", !hasItems);
@@ -36571,19 +36666,6 @@ def ui_preview_html(
         item.identifier
       ));
       document.getElementById("containerDetailIdentifiers").innerHTML = identifiers.join("") || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noIdentifiers", "No identifiers yet."))}</div>`;
-      document.getElementById("containerDetailMetadata").innerHTML = detailFieldRows([
-        // The container's own barcode - the packaging's, not a member disc's. A
-        // scanned box-set is identified by it, so it belongs among the facts the
-        // page lists rather than only in the header chips. Empty for a vault or
-        // collection, and an empty value drops the row.
-        [tNext("containerDetail.fieldBarcode", "Barcode"), container.barcode],
-        [tNext("containerDetail.aggregateMovieCount", "Movies in scope"), summary.movieCount || memberMovies.length],
-        [tNext("containerDetail.aggregateYearRange", "Year range"), summary.yearRange],
-        [tNext("containerDetail.aggregateFormats", "Formats"), summary.formats],
-        [tNext("containerDetail.aggregateArtwork", "Artwork"), summary.artwork],
-        [tNext("containerDetail.aggregateVideos", "Videos"), summary.videoCount]
-      ]);
-      document.getElementById("containerDetailMetadataDetails").innerHTML = document.getElementById("containerDetailMetadata").innerHTML;
       const containerDebugCard = document.getElementById("containerDetailDebugCard");
       const containerDebugSources = document.getElementById("containerDetailDebugSources");
       if (containerDebugCard) containerDebugCard.classList.toggle("hidden", !appDebugMode);
@@ -36591,6 +36673,7 @@ def ui_preview_html(
       document.getElementById("containerDetailPosterArtwork").innerHTML = containerArtworkOptionsHtml(detail, "poster", "movieDetail.noPosters");
       document.getElementById("containerDetailBackdropArtwork").innerHTML = containerArtworkOptionsHtml(detail, "backdrop", "movieDetail.noBackdrops");
       renderOwnImages("container", detail);
+      renderContainerMemberOwnImages(detail);
       reflectArtworkLockButtons(detail, "container");
       document.getElementById("containerDetailVideos").innerHTML = containerVideoGroupsHtml(detail);
       activateDetailTab("containerDetail", document.getElementById(activePanelId) ? activePanelId : "containerDetailFilmsPanel");
@@ -37654,8 +37737,9 @@ def ui_preview_html(
       if (editItemsReset) editItemsReset.innerHTML = "";
       document.getElementById("containerDetailItems").innerHTML = "";
       document.getElementById("containerDetailIdentifiers").innerHTML = "";
-      document.getElementById("containerDetailMetadata").innerHTML = "";
-      document.getElementById("containerDetailMetadataDetails").innerHTML = "";
+      document.getElementById("containerDetailCollectorsFields").innerHTML = "";
+      document.getElementById("containerDetailTechnicalFields").innerHTML = "";
+      document.getElementById("containerDetailMemberTechnical").innerHTML = "";
       document.getElementById("containerDetailDebugCard")?.querySelector(".debug-card-details")?.removeAttribute("open");
       document.getElementById("containerDetailPosterArtwork").innerHTML = "";
       document.getElementById("containerDetailBackdropArtwork").innerHTML = "";
