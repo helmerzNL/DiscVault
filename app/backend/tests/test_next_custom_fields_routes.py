@@ -34,7 +34,7 @@ import unittest
 import uuid
 import zipfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -225,6 +225,39 @@ class CustomFieldRouteTests(unittest.TestCase):
         with self.connect() as conn:
             # Barcode imports use the unscoped detail builder; it must not read values.
             self.assertNotIn("custom_values", next_app.container_detail_entity(conn, ids["box_set"])["container"])
+
+    def test_library_snapshot_includes_local_container_values_without_exposing_unscoped_reads(self):
+        field = self._container_field("number", syncToApps=False)
+        matching, unset = self._container("box_set"), self._container("vault")
+        result = self._set_container_values(matching, {field["key"]: 12})
+        self.assertEqual(result.status_code, 200, result.get_data(as_text=True))
+        with patch.multiple(
+            next_app,
+            next_auth_effective_enabled=Mock(return_value=True),
+            next_auth_current_user=Mock(return_value={"id": self.actor["id"]}),
+            next_user_primary_role=Mock(return_value=self.actor["role"]),
+            next_user_permission_keys=Mock(return_value=self.actor["permissions"]),
+        ):
+            response = self.client.get("/api/next/app/snapshot")
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        snapshot = response.get_json()["snapshot"]
+        with self.connect() as conn:
+            unscoped = next_app.collection_dashboard_snapshot(conn)
+
+        rows = {row["id"]: row for row in snapshot["containers"]}
+        self.assertEqual(rows[str(matching)]["custom_values"], result.get_json()["customValues"])
+        self.assertEqual(rows[str(unset)]["custom_values"], [])
+        definition = next(row for row in snapshot["customFields"] if row["key"] == field["key"])
+        self.assertEqual(definition["appliesTo"], ["container"])
+        self.assertIs(definition["syncToApps"], False)
+        public_row = next(row for row in unscoped["containers"] if str(row["id"]) == str(matching))
+        self.assertNotIn("custom_values", public_row)
+        with patch.object(next_app, "next_auth_effective_enabled", return_value=False):
+            response = self.client.get("/api/next/app/snapshot")
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        anonymous_snapshot = response.get_json()["snapshot"]
+        self.assertIsNone(anonymous_snapshot["user"])
+        self.assertEqual(anonymous_snapshot["containers"], snapshot["containers"])
 
     def test_an_archived_choice_stays_on_its_container_but_cannot_be_newly_assigned(self):
         field = self._container_field("select", options=[{"key": "a", "label": "A"}, {"key": "b", "label": "B"}])

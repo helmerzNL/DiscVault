@@ -226,7 +226,7 @@ class DetailPageTests(unittest.TestCase):
 
     def test_it_reads_the_values_off_the_movie_and_the_definitions_off_the_snapshot(self):
         block = self.renderer
-        self.assertIn("movieCustomValueMap(detail?.movie)", block)
+        self.assertIn("customValueMap(detail?.movie)", block)
         self.assertIn("customFieldDefinitions()", block)
         # No second fetch: both halves are already in memory when the page draws.
         self.assertNotIn("authApiJson", block)

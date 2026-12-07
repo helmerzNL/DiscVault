@@ -6469,13 +6469,16 @@ def collection_dashboard_snapshot(conn, user: dict[str, Any] | None = None) -> d
     movies = collection_movie_preview_entities(conn, limit=COLLECTION_MOVIE_PAGE_SIZE, actor=user)
     movies = attach_library_movie_enrichments(conn, movies, user)
     movies_total = collection_movie_total_count(conn, actor=user)
+    containers = collection_container_preview_entities(conn, actor=user)
+    if actor_effective_has_any_permission(user, CONTAINER_VALUE_VIEW_PERMISSIONS):
+        attach_custom_values(conn, containers, target="container", actor=user)
     return {
         "counts": counts,
         "movies": movies,
         "moviesTotal": movies_total,
         "moviesPageSize": COLLECTION_MOVIE_PAGE_SIZE,
         "moviesHasMore": len(movies) < movies_total,
-        "containers": collection_container_preview_entities(conn, actor=user),
+        "containers": containers,
         "containerMembership": collection_container_membership_entities(conn, actor=user),
         "series": collection_series_preview_entities(conn, actor=user),
         "seriesSeasonCoverage": collection_series_membership_entities(conn, actor=user),
@@ -28445,8 +28448,9 @@ def register_routes(flask_app: Flask) -> None:
     @flask_app.get("/api/next/app/snapshot")
     def app_snapshot():
         with connect() as conn:
-            user = next_auth_current_user(conn) if next_auth_effective_enabled(conn, table_exists) else None
-            if next_auth_effective_enabled(conn, table_exists) and not user:
+            auth_enabled = next_auth_effective_enabled(conn, table_exists)
+            user = next_auth_current_user(conn) if auth_enabled else None
+            if auth_enabled and not user:
                 return response({"status": "ok", "snapshot": empty_collection_dashboard_snapshot()})
             if user:
                 user["role"] = next_user_primary_role(conn, user["id"])
@@ -28455,6 +28459,9 @@ def register_routes(flask_app: Flask) -> None:
             # notice this request created.
             notice = installation_count_notice_for(conn, user)
             snapshot = collection_dashboard_snapshot(conn, user)
+            if not auth_enabled:
+                actor = require_any_next_permission(conn, CONTAINER_VALUE_VIEW_PERMISSIONS)
+                attach_custom_values(conn, snapshot["containers"], target="container", actor=actor)
             snapshot["installationCountNotice"] = notice
             return response({"status": "ok", "snapshot": snapshot})
 
@@ -41847,6 +41854,7 @@ def register_routes(flask_app: Flask) -> None:
             user = next_auth_current_user(conn) if next_auth_effective_enabled(conn, table_exists) else None
             if user:
                 user["role"] = next_user_primary_role(conn, user["id"])
+                user["permissions"] = sorted(next_user_permission_keys(conn, user["id"]))
                 snapshot = collection_dashboard_snapshot(conn, user)
             else:
                 snapshot = empty_collection_dashboard_snapshot()
@@ -41864,6 +41872,7 @@ def register_routes(flask_app: Flask) -> None:
                 user = next_auth_current_user(conn) if next_auth_effective_enabled(conn, table_exists) else None
                 if user:
                     user["role"] = next_user_primary_role(conn, user["id"])
+                    user["permissions"] = sorted(next_user_permission_keys(conn, user["id"]))
                 snapshot = collection_dashboard_snapshot(conn, user)
         return html_response(ui_preview_html(snapshot))
 
