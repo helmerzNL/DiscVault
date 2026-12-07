@@ -19,13 +19,16 @@ const names = [
   'readAdvancedSearchControls', 'readCustomFilterControls', 'persistAdvancedSearch',
   'saveSmartFilter', 'applySmartFilter', 'resetAdvancedSearch',
   'movieMatchesAdvancedSearch', 'containerMatchesAdvancedSearch',
-  'movieMatchesCustomFilters', 'movieCustomValueMap', 'customValueMatches', 'syncTagFilterControl',
+  'containerMatchesAdvancedItemType', 'containerMatchesAdvancedArtwork', 'advancedSearchNeedsMemberMovie',
+  'customFieldDefinitions', 'customFilterFieldKeys', 'entityMatchesCustomFilters',
+  'customValueMap', 'customValueMatches', 'syncTagFilterControl',
 ];
 for (const name of ['normalizeTagSelection', 'readTagFilterControls', 'movieMatchesTagFilter']) {
   if (source.includes(`function ${name}(`)) names.push(name);
 }
 const setup = `
 const CUSTOM_FILTER_OPS = ['is', 'contains', 'gte', 'lte', 'set', 'unset'];
+const state = {customFields:[{key:'rip',fieldType:'boolean',appliesTo:['movie']}]};
 let advancedSearch = advancedSearchDefaults(), smartFilters = [], activeSmartFilterId = '';
 let members = [], customRows = {}, libraryTags = [], movies = [], selectedTags = [];
 let libraryTagsLoaded = true;
