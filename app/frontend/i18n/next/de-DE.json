@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Container gelöscht.",
   "containerDetail.deleting": "Container wird gelöscht...",
   "containerDetail.editDetails": "Details bearbeiten",
+  "containerDetail.editDetailsHelp": "Alle Angaben zu diesem Container, in Abschnitte gegliedert. Änderungen werden erst beim Speichern übernommen.",
+  "containerDetail.customValuesNotSaved": "Der Container wurde gespeichert, seine benutzerdefinierten Felder jedoch nicht: {error}",
   "containerDetail.estimatedValue": "Geschätzter Wert",
   "containerDetail.estimatedValueCurrency": "Währung",
   "containerDetail.estimatedValueHelp": "Der Preis des Box-Sets als Ganzes. Filme darin haben keinen eigenen Preis.",

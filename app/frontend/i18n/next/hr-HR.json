@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Spremnik izbrisan.",
   "containerDetail.deleting": "Brisanje spremnika...",
   "containerDetail.editDetails": "Uredi pojedinosti",
+  "containerDetail.editDetailsHelp": "Svi podaci o ovom spremniku, grupirani u odjeljke. Promjene se spremaju tek kada kliknete Spremi.",
+  "containerDetail.customValuesNotSaved": "Spremnik je spremljen, ali njegova prilagođena polja nisu: {error}",
   "containerDetail.estimatedValue": "Procijenjena vrijednost",
   "containerDetail.estimatedValueCurrency": "Valuta",
   "containerDetail.estimatedValueHelp": "Cijena cijelog kompleta. Filmovi u njemu nemaju vlastitu cijenu.",

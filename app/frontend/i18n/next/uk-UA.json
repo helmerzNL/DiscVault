@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Контейнер видалено.",
   "containerDetail.deleting": "Видалення контейнера...",
   "containerDetail.editDetails": "Редагувати відомості",
+  "containerDetail.editDetailsHelp": "Усі дані цього контейнера, згруповані за розділами. Зміни зберігаються лише після натискання «Зберегти».",
+  "containerDetail.customValuesNotSaved": "Контейнер збережено, але його власні поля не збережено: {error}",
   "containerDetail.estimatedValue": "Оцінена вартість",
   "containerDetail.estimatedValueCurrency": "Валюта",
   "containerDetail.estimatedValueHelp": "Ціна всього бокс-сету. Фільми в ньому не мають власної ціни.",

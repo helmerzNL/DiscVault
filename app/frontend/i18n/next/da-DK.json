@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Container slettet.",
   "containerDetail.deleting": "Sletter container...",
   "containerDetail.editDetails": "Rediger detaljer",
+  "containerDetail.editDetailsHelp": "Alle oplysninger om denne beholder, grupperet i sektioner. Ændringer gemmes først, når du trykker på Gem.",
+  "containerDetail.customValuesNotSaved": "Beholderen blev gemt, men dens brugerdefinerede felter blev ikke: {error}",
   "containerDetail.estimatedValue": "Anslået værdi",
   "containerDetail.estimatedValueCurrency": "Valuta",
   "containerDetail.estimatedValueHelp": "Prisen for bokssættet som helhed. Film i sættet har ikke deres egen pris.",

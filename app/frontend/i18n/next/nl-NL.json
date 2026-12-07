@@ -989,6 +989,8 @@
   "containerDetail.deleted": "Container verwijderd.",
   "containerDetail.deleting": "Container verwijderen...",
   "containerDetail.editDetails": "Details bewerken",
+  "containerDetail.editDetailsHelp": "Alle gegevens van deze container, gegroepeerd in secties. Wijzigingen worden pas bewaard wanneer je opslaat.",
+  "containerDetail.customValuesNotSaved": "De container is opgeslagen, maar de eigen velden niet: {error}",
   "containerDetail.estimatedValue": "Geschatte waarde",
   "containerDetail.estimatedValueCurrency": "Valuta",
   "containerDetail.estimatedValueHelp": "De prijs van de box-set als geheel. Films erin hebben geen eigen prijs.",

@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Vsebnik izbrisan.",
   "containerDetail.deleting": "Brisanje vsebnika...",
   "containerDetail.editDetails": "Uredi podrobnosti",
+  "containerDetail.editDetailsHelp": "Vsi podatki o tem vsebniku, razvrščeni v razdelke. Spremembe se shranijo šele, ko kliknete Shrani.",
+  "containerDetail.customValuesNotSaved": "Vsebnik je bil shranjen, njegova polja po meri pa ne: {error}",
   "containerDetail.estimatedValue": "Ocenjena vrednost",
   "containerDetail.estimatedValueCurrency": "Valuta",
   "containerDetail.estimatedValueHelp": "Cena celotnega kompleta. Filmi v njem nimajo svoje cene.",

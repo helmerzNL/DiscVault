@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Beholder slettet.",
   "containerDetail.deleting": "Sletter beholder...",
   "containerDetail.editDetails": "Rediger detaljer",
+  "containerDetail.editDetailsHelp": "Alle detaljer om denne beholderen, gruppert i seksjoner. Endringer lagres først når du trykker Lagre.",
+  "containerDetail.customValuesNotSaved": "Beholderen ble lagret, men de egendefinerte feltene ble ikke lagret: {error}",
   "containerDetail.estimatedValue": "Anslått verdi",
   "containerDetail.estimatedValueCurrency": "Valuta",
   "containerDetail.estimatedValueHelp": "Prisen for boksesettet som helhet. Filmer i settet har ikke sin egen pris.",

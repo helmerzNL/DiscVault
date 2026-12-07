@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Contenitore eliminato.",
   "containerDetail.deleting": "Eliminazione contenitore...",
   "containerDetail.editDetails": "Modifica dettagli",
+  "containerDetail.editDetailsHelp": "Tutti i dettagli di questo contenitore, raggruppati in sezioni. Le modifiche vengono salvate solo quando premi Salva.",
+  "containerDetail.customValuesNotSaved": "Il contenitore è stato salvato, ma i suoi campi personalizzati no: {error}",
   "containerDetail.estimatedValue": "Valore stimato",
   "containerDetail.estimatedValueCurrency": "Valuta",
   "containerDetail.estimatedValueHelp": "Il prezzo del cofanetto nel suo insieme. I film contenuti non hanno un prezzo proprio.",

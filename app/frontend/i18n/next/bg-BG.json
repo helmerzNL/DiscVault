@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Контейнерът е изтрит.",
   "containerDetail.deleting": "Изтриване на контейнера...",
   "containerDetail.editDetails": "Редактирай подробности",
+  "containerDetail.editDetailsHelp": "Всички данни за този контейнер, групирани в раздели. Промените се запазват само когато натиснете „Запази“.",
+  "containerDetail.customValuesNotSaved": "Контейнерът беше запазен, но персонализираните му полета не бяха: {error}",
   "containerDetail.estimatedValue": "Прогнозна стойност",
   "containerDetail.estimatedValueCurrency": "Валута",
   "containerDetail.estimatedValueHelp": "Цената на целия бокс сет. Филмите в него нямат собствена цена.",

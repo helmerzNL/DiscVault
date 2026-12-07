@@ -991,6 +991,8 @@
   "containerDetail.deleted": "Contentor eliminado.",
   "containerDetail.deleting": "A eliminar contentor...",
   "containerDetail.editDetails": "Editar detalhes",
+  "containerDetail.editDetailsHelp": "Todos os detalhes deste contentor, agrupados em secções. As alterações só são guardadas quando clica em Guardar.",
+  "containerDetail.customValuesNotSaved": "O contentor foi guardado, mas os seus campos personalizados não: {error}",
   "containerDetail.estimatedValue": "Valor estimado",
   "containerDetail.estimatedValueCurrency": "Moeda",
   "containerDetail.estimatedValueHelp": "O preço da caixa completa. Os filmes que contém não têm preço próprio.",
