@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Lisää vaihtoehto",
+  "appAdmin.customFieldOptionArchiveConfirm": "Arkistoidaanko tämä vaihtoehto? Sitä käyttävät elokuvat: {count}. Aiemmat arvot säilyvät.",
+  "appAdmin.customFieldOptionLabelPrompt": "Vaihtoehdon nimi",
+  "appAdmin.customFieldOptionsUpdated": "Vaihtoehdot päivitetty.",
   "appAdmin.createCustomRoleWizardHelp": "Anna roolin tiedot. DiscVault luo teknisen avaimen ja avaa käyttöoikeuksien ohjatun määrityksen.",
   "appAdmin.customFieldArchive": "Arkistoi",
   "appAdmin.customFieldArchiveConfirm": "Arkistoidaanko tämä kenttä? Syöttökenttä katoaa; jo täytetty säilyy.",

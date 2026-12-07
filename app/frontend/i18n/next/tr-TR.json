@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Seçenek ekle",
+  "appAdmin.customFieldOptionArchiveConfirm": "Bu seçenek arşivlensin mi? Kullanan film sayısı: {count}. Mevcut değerler korunacak.",
+  "appAdmin.customFieldOptionLabelPrompt": "Seçenek etiketi",
+  "appAdmin.customFieldOptionsUpdated": "Seçenekler güncellendi.",
   "appAdmin.createCustomRoleWizardHelp": "Rol ayrıntılarını girin. DiscVault teknik anahtarı oluşturur ve izin sihirbazını açar.",
   "appAdmin.customFieldArchive": "Arşivle",
   "appAdmin.customFieldArchiveConfirm": "Bu alan arşivlensin mi? Giriş kaybolur; zaten doldurulmuş olanlar kalır.",

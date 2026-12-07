@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Add choice",
+  "appAdmin.customFieldOptionArchiveConfirm": "Archive this choice? Films using it: {count}. Existing values will stay.",
+  "appAdmin.customFieldOptionLabelPrompt": "Choice label",
+  "appAdmin.customFieldOptionsUpdated": "Choices updated.",
   "appAdmin.createCustomRoleWizardHelp": "Enter the role details. DiscVault generates the technical key and opens the permission wizard.",
   "appAdmin.customFieldArchive": "Archive",
   "appAdmin.customFieldArchiveConfirm": "Archive this field? The input disappears; anything already filled in stays.",

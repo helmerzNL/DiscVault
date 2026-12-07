@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Lehetőség hozzáadása",
+  "appAdmin.customFieldOptionArchiveConfirm": "Archiválja ezt a lehetőséget? Az ezt használó filmek száma: {count}. A meglévő értékek megmaradnak.",
+  "appAdmin.customFieldOptionLabelPrompt": "A lehetőség neve",
+  "appAdmin.customFieldOptionsUpdated": "A lehetőségek frissültek.",
   "appAdmin.createCustomRoleWizardHelp": "Adja meg a szerepkör adatait. A DiscVault létrehozza a technikai kulcsot, és megnyitja az engedélyvarázslót.",
   "appAdmin.customFieldArchive": "Archiválás",
   "appAdmin.customFieldArchiveConfirm": "Archiválja ezt a mezőt? A beviteli mező eltűnik; a már kitöltött adatok megmaradnak.",

@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "添加选项",
+  "appAdmin.customFieldOptionArchiveConfirm": "要归档此选项吗？使用此选项的影片：{count} 部。现有值将保留。",
+  "appAdmin.customFieldOptionLabelPrompt": "选项名称",
+  "appAdmin.customFieldOptionsUpdated": "选项已更新。",
   "appAdmin.createCustomRoleWizardHelp": "输入角色详细信息。DiscVault 将生成技术键并打开权限向导。",
   "appAdmin.customFieldArchive": "归档",
   "appAdmin.customFieldArchiveConfirm": "归档此字段？输入项将消失，已填写的内容会保留。",

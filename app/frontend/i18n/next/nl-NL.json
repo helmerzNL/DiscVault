@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Keuze toevoegen",
+  "appAdmin.customFieldOptionArchiveConfirm": "Deze keuze archiveren? Films die deze keuze gebruiken: {count}. Bestaande waarden blijven behouden.",
+  "appAdmin.customFieldOptionLabelPrompt": "Naam van de keuze",
+  "appAdmin.customFieldOptionsUpdated": "Keuzes bijgewerkt.",
   "appAdmin.createCustomRoleWizardHelp": "Vul de rolgegevens in. DiscVault maakt de technische sleutel en opent daarna de rechtenwizard.",
   "appAdmin.customFieldArchive": "Archiveren",
   "appAdmin.customFieldArchiveConfirm": "Dit veld archiveren? Het invoerveld verdwijnt; wat al is ingevuld blijft staan.",

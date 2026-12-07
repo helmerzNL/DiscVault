@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Adaugă opțiune",
+  "appAdmin.customFieldOptionArchiveConfirm": "Arhivezi această opțiune? Filme care o folosesc: {count}. Valorile existente vor fi păstrate.",
+  "appAdmin.customFieldOptionLabelPrompt": "Eticheta opțiunii",
+  "appAdmin.customFieldOptionsUpdated": "Opțiunile au fost actualizate.",
   "appAdmin.createCustomRoleWizardHelp": "Introduceți detaliile rolului. DiscVault generează cheia tehnică și deschide expertul pentru permisiuni.",
   "appAdmin.customFieldArchive": "Arhivează",
   "appAdmin.customFieldArchiveConfirm": "Arhivezi acest câmp? Câmpul de introducere dispare; ce e deja completat rămâne.",
