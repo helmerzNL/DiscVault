@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, TypedDict
 
 try:  # pragma: no cover - exercised indirectly by both layouts
     from .next_common import NextApiError
@@ -63,6 +63,12 @@ NAME_LIMIT = 80
 MAX_SELECT_OPTIONS = 100
 
 
+class SelectOption(TypedDict):
+    key: str
+    label: str
+    archived: bool
+
+
 def normalize_field_type(value: Any) -> str:
     """Return a supported field type, or raise."""
     field_type = str(value or "").strip().lower()
@@ -104,18 +110,19 @@ def normalize_field_key(value: Any, *, name: str = "") -> str:
     return raw
 
 
-def normalize_options(value: Any, *, field_type: str) -> list[dict[str, str]]:
-    """Validate a select field's options.
-
-    Returns `[]` for every other type rather than raising: a field that stops
-    being a select keeps its rows valid, and options nobody reads are harmless
-    where a hard error mid-edit is not.
-    """
+def normalize_options(
+    value: Any,
+    *,
+    field_type: str,
+    existing: list[dict[str, Any]] | None = None,
+    field_archived: bool = False,
+) -> list[SelectOption]:
+    """Validate select choices and preserve all previously defined keys."""
     if normalize_field_type(field_type) != "select":
         return []
     if not isinstance(value, (list, tuple)):
         raise NextApiError("options must be an array for a select field", 400)
-    options: list[dict[str, str]] = []
+    options: list[SelectOption] = []
     seen: set[str] = set()
     for item in value:
         if isinstance(item, str):
@@ -124,14 +131,25 @@ def normalize_options(value: Any, *, field_type: str) -> list[dict[str, str]]:
             raise NextApiError("each option must be an object with key and label", 400)
         key = normalize_field_key(item.get("key"), name=str(item.get("label") or ""))
         if key in seen:
+            if existing is not None:
+                raise NextApiError(f"duplicate option key: {key}", 400)
             continue
         seen.add(key)
-        label = str(item.get("label") or key).strip()[:NAME_LIMIT]
-        options.append({"key": key, "label": label})
+        label = str(item.get("label") or key).strip()[:NAME_LIMIT] or key
+        archived = item.get("archived", False)
+        if not isinstance(archived, bool):
+            raise NextApiError(f"option {key}: archived must be a boolean", 400)
+        options.append({"key": key, "label": label, "archived": archived})
+    for option in existing or []:
+        key = option["key"]
+        if key not in seen:
+            raise NextApiError(f"option removed: {key}; archive it instead", 400)
     if not options:
         raise NextApiError("a select field needs at least one option", 400)
     if len(options) > MAX_SELECT_OPTIONS:
         raise NextApiError(f"a select field takes at most {MAX_SELECT_OPTIONS} options", 400)
+    if not field_archived and all(option["archived"] for option in options):
+        raise NextApiError("a live select field needs at least one unarchived option", 400)
     return options
 
 
@@ -143,7 +161,9 @@ def normalize_field_name(value: Any) -> str:
     return name[:NAME_LIMIT]
 
 
-def normalize_field_value(value: Any, *, field: dict[str, Any]) -> tuple[str, Any] | None:
+def normalize_field_value(
+    value: Any, *, field: dict[str, Any], stored_select_value: str | None = None
+) -> tuple[str, Any] | None:
     """Return `(column, value)` for one field's value, or None to clear it.
 
     None means "no value", and it is returned for an empty string as well as for
@@ -194,16 +214,20 @@ def normalize_field_value(value: Any, *, field: dict[str, Any]) -> tuple[str, An
 
     if field_type == "select":
         chosen = str(value).strip()
-        allowed = {
-            str(option.get("key"))
+        if chosen == stored_select_value:
+            return column, chosen
+        options = {
+            str(option.get("key")): option
             for option in (field.get("options") or [])
             if isinstance(option, dict)
         }
-        if chosen not in allowed:
+        if chosen not in options:
             raise NextApiError(
-                f"{field.get('key')}: value must be one of {', '.join(sorted(allowed)) or '(no options)'}",
+                f"{field.get('key')}: value must be one of {', '.join(sorted(options)) or '(no options)'}",
                 400,
             )
+        if options[chosen].get("archived", False):
+            raise NextApiError(f"{field.get('key')}: option is archived: {chosen}", 400)
         return column, chosen
 
     text = str(value).strip()
@@ -334,7 +358,10 @@ def field_definition_entity(row: dict[str, Any]) -> dict[str, Any]:
         "name": row.get("name"),
         "fieldType": row.get("field_type"),
         "appliesTo": row.get("applies_to", ["movie"]),
-        "options": row.get("options") or [],
+        "options": [
+            {**option, "archived": option.get("archived") is True}
+            for option in (row.get("options") or [])
+        ],
         "sortOrder": int(row.get("sort_order") or 0),
         "archivedAt": row.get("archived_at"),
         "createdAt": row.get("created_at"),

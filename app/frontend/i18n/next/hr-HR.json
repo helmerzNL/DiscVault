@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Dodaj opciju",
+  "appAdmin.customFieldOptionArchiveConfirm": "Arhivirati ovu opciju? Broj filmova koji je koriste: {count}. Postojeće vrijednosti ostat će sačuvane.",
+  "appAdmin.customFieldOptionLabelPrompt": "Naziv opcije",
+  "appAdmin.customFieldOptionsUpdated": "Opcije su ažurirane.",
   "appAdmin.createCustomRoleWizardHelp": "Unesite pojedinosti uloge. DiscVault generira tehnički ključ i otvara čarobnjak za dopuštenja.",
   "appAdmin.customFieldArchive": "Arhiviraj",
   "appAdmin.customFieldArchiveConfirm": "Arhivirati ovo polje? Unos nestaje; već ispunjeno ostaje.",

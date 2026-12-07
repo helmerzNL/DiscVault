@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "新增選項",
+  "appAdmin.customFieldOptionArchiveConfirm": "要封存此選項嗎？使用此選項的電影：{count} 部。現有值將保留。",
+  "appAdmin.customFieldOptionLabelPrompt": "選項名稱",
+  "appAdmin.customFieldOptionsUpdated": "選項已更新。",
   "appAdmin.createCustomRoleWizardHelp": "輸入角色詳細資料。DiscVault 將產生技術金鑰並開啟權限精靈。",
   "appAdmin.customFieldArchive": "封存",
   "appAdmin.customFieldArchiveConfirm": "封存此欄位？輸入項將消失，已填寫的內容會保留。",

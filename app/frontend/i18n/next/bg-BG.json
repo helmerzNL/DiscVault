@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Добавяне на опция",
+  "appAdmin.customFieldOptionArchiveConfirm": "Да се архивира ли тази опция? Филми, които я използват: {count}. Съществуващите стойности ще се запазят.",
+  "appAdmin.customFieldOptionLabelPrompt": "Етикет на опцията",
+  "appAdmin.customFieldOptionsUpdated": "Опциите са обновени.",
   "appAdmin.createCustomRoleWizardHelp": "Въведете данните за ролята. DiscVault генерира техническия ключ и отваря съветника за разрешения.",
   "appAdmin.customFieldArchive": "Архивирай",
   "appAdmin.customFieldArchiveConfirm": "Да се архивира ли това поле? Въвеждането изчезва; вече попълненото остава.",

@@ -22164,14 +22164,21 @@ def ui_preview_html(
         .filter(Boolean)
         .map((label) => ({key: "", label}));
     }
+    function customFieldOptionLabel(option) {
+      const label = option.label || option.key;
+      return option.archived ? `${label} (${tNext("appAdmin.customFieldArchived", "Archived")})` : label;
+    }
     async function loadAppAdminCustomFields() {
       if (!hasPermission("collection.edit_all")) return;
       try {
         const payload = await authApiJson("/api/next/custom-fields");
         appAdminCustomFields = Array.isArray(payload.fields) ? payload.fields : [];
+        state.customFields = appAdminCustomFields;
         renderAppAdminCustomFields();
+        return true;
       } catch (error) {
         setAppAdminCustomFieldsMessage(error.message || String(error), "bad");
+        return false;
       }
     }
     function renderAppAdminCustomFields() {
@@ -22196,7 +22203,7 @@ def ui_preview_html(
               <span class="tag">${escapeHtml(customFieldTypeLabel(field.fieldType))}</span>
               ${archived ? `<span class="tag" data-next-i18n="appAdmin.customFieldArchived">Archived</span>` : ""}
             </div>
-            <p class="import-source-meta"><code>${escapeHtml(field.key)}</code>${options.length ? " &middot; " + escapeHtml(options.map((option) => option.label).join(", ")) : ""}</p>
+            <p class="import-source-meta"><code>${escapeHtml(field.key)}</code></p>
             <div class="button-row compact">
               ${targetControl("movie", tNext("collection.movies", "Movies"))}
               ${targetControl("container", tNext("collection.containers", "Containers"))}
@@ -22207,6 +22214,23 @@ def ui_preview_html(
               <button type="button" class="secondary-button" data-custom-field-move="${escapeHtml(field.id)}" data-direction="down"${index === appAdminCustomFields.length - 1 ? " disabled" : ""} aria-label="${escapeHtml(tNext("appAdmin.customFieldMoveDown", "Move down"))}">&darr;</button>
               <button type="button" class="secondary-button${archived ? "" : " danger"}" data-custom-field-archive="${escapeHtml(field.id)}" data-archived="${archived ? "true" : "false"}">${escapeHtml(archived ? tNext("appAdmin.customFieldRestore", "Restore") : tNext("appAdmin.customFieldArchive", "Archive"))}</button>
             </div>
+            ${field.fieldType === "select" ? `
+              <div class="profile-field">
+                <span>${escapeHtml(tNext("appAdmin.customFieldOptions", "Choices"))}</span>
+                ${options.map((option) => {
+                  const label = escapeHtml(customFieldOptionLabel(option));
+                  const rename = escapeHtml(tNext("appAdmin.customFieldRename", "Rename"));
+                  const toggle = escapeHtml(option.archived ? tNext("appAdmin.customFieldRestore", "Restore") : tNext("appAdmin.customFieldArchive", "Archive"));
+                  return `<div class="button-row compact">
+                    <span>${label}</span>
+                    <button type="button" class="secondary-button" data-custom-field-option-action="rename" data-option-key="${escapeHtml(option.key)}" aria-label="${rename}: ${label}">${rename}</button>
+                    <button type="button" class="secondary-button${option.archived ? "" : " danger"}" data-custom-field-option-action="toggle" data-option-key="${escapeHtml(option.key)}" aria-label="${toggle}: ${label}">${toggle}</button>
+                  </div>`;
+                }).join("")}
+                <div class="button-row compact">
+                  <button type="button" class="secondary-button" data-custom-field-option-action="add">${escapeHtml(tNext("appAdmin.customFieldOptionAdd", "Add choice"))}</button>
+                </div>
+              </div>` : ""}
           </div>`;
       }).join("");
     }
@@ -22217,8 +22241,9 @@ def ui_preview_html(
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify(body)
         });
-        await loadAppAdminCustomFields();
-        setAppAdminCustomFieldsMessage(tNext(successKey, successFallback), "good");
+        if (await loadAppAdminCustomFields()) {
+          setAppAdminCustomFieldsMessage(tNext(successKey, successFallback), "good");
+        }
       } catch (error) {
         setAppAdminCustomFieldsMessage(error.message || String(error), "bad");
       }
@@ -22268,9 +22293,10 @@ def ui_preview_html(
         } catch (error) {
           usage = 0;
         }
-        const question = usage && !containerUsage
+        const question = (usage
           ? tNext("appAdmin.customFieldArchiveConfirmUsed", "{count} films have a value for this field. Archiving hides the input; the values stay.").replace("{count}", String(usage))
-          : tNext("appAdmin.customFieldArchiveConfirm", "Archive this field? The input disappears; anything already filled in stays.");
+          : tNext("appAdmin.customFieldArchiveConfirm", "Archive this field? The input disappears; anything already filled in stays."))
+          + (containerUsage ? `\n${tNext("collection.containers", "Containers")}: ${containerUsage}` : "");
         if (!window.confirm(question)) return;
       }
       await patchAppAdminCustomField(
@@ -22289,6 +22315,42 @@ def ui_preview_html(
       // Only the label moves. The key is what stored values and saved filters
       // name, so it stays put -- which is the whole reason the two are separate.
       await patchAppAdminCustomField(fieldId, {name}, "appAdmin.customFieldRenamed", "Field renamed.");
+    }
+    async function editAppAdminCustomFieldOption(button) {
+      const fieldId = button.closest("[data-custom-field-row]")?.dataset.customFieldRow;
+      const field = appAdminCustomFields.find((item) => String(item.id) === fieldId);
+      if (!field) return;
+      const options = field.options;
+      const option = options.find((item) => item.key === button.dataset.optionKey);
+      const action = button.dataset.customFieldOptionAction;
+      let updated;
+      if (action === "add" || action === "rename") {
+        if (action === "rename" && !option) return;
+        const label = window.prompt(tNext("appAdmin.customFieldOptionLabelPrompt", "Choice label"), option?.label || "")?.trim();
+        if (!label) return;
+        updated = option
+          ? options.map((item) => item === option ? {...item, label} : item)
+          : [...options, {label}];
+      } else if (action === "toggle" && option) {
+        if (!option.archived) {
+          try {
+            const usage = await authApiJson(`/api/next/admin/custom-fields/${encodeURIComponent(fieldId)}/usage`);
+            const question = tNext("appAdmin.customFieldOptionArchiveConfirm", "Archive this choice? Films using it: {count}. Existing values will stay.")
+              .replace("{count}", String(usage.options[option.key]))
+              + (field.appliesTo?.includes("container")
+                ? `\n${tNext("collection.containers", "Containers")}: ${usage.containerOptions?.[option.key] || 0}`
+                : "");
+            if (!window.confirm(question)) return;
+          } catch (error) {
+            setAppAdminCustomFieldsMessage(error.message || String(error), "bad");
+            return;
+          }
+        }
+        updated = options.map((item) => item === option ? {...item, archived: !item.archived} : item);
+      } else {
+        return;
+      }
+      await patchAppAdminCustomField(fieldId, {options: updated}, "appAdmin.customFieldOptionsUpdated", "Choices updated.");
     }
     async function moveAppAdminCustomField(fieldId, direction) {
       const index = appAdminCustomFields.findIndex((item) => String(item.id) === String(fieldId));
@@ -28628,7 +28690,7 @@ def ui_preview_html(
         const options = Array.isArray(field.options) ? field.options : [];
         const known = options.some((option) => String(option.key) === String(value));
         const extra = !known && value ? `<option value="${escapeHtml(String(value))}" selected>${escapeHtml(String(value))}</option>` : "";
-        return `<select data-custom-filter-value="${key}">${extra}${options.map((option) => `<option value="${escapeHtml(option.key)}"${String(option.key) === String(value) ? " selected" : ""}>${escapeHtml(option.label || option.key)}</option>`).join("")}</select>`;
+        return `<select data-custom-filter-value="${key}">${extra}${options.map((option) => `<option value="${escapeHtml(option.key)}"${String(option.key) === String(value) ? " selected" : ""}>${escapeHtml(customFieldOptionLabel(option))}</option>`).join("")}</select>`;
       }
       const inputType = field.fieldType === "number" ? "number" : field.fieldType === "date" ? "date" : "search";
       const step = field.fieldType === "number" ? ' step="any"' : "";
@@ -33552,7 +33614,8 @@ def ui_preview_html(
             </select></label>`;
         }
         if (field.fieldType === "select") {
-          const options = Array.isArray(field.options) ? field.options : [];
+          const options = (Array.isArray(field.options) ? field.options : [])
+            .filter((option) => !option.archived || String(option.key) === String(value));
           // A stored value whose option was removed is injected back, so an
           // unrelated save cannot silently rewrite it -- the trackSelectHtml
           // rule, one feature over.
@@ -33562,7 +33625,7 @@ def ui_preview_html(
             <select id="${id}" data-custom-field-input="${escapeHtml(field.key)}" data-custom-field-type="select">
               <option value="">${escapeHtml(tNext("common.notSet", "Not set"))}</option>
               ${extra}
-              ${options.map((option) => `<option value="${escapeHtml(option.key)}"${String(option.key) === String(value) ? " selected" : ""}>${escapeHtml(option.label || option.key)}</option>`).join("")}
+              ${options.map((option) => `<option value="${escapeHtml(option.key)}"${String(option.key) === String(value) ? " selected" : ""}>${escapeHtml(customFieldOptionLabel(option))}</option>`).join("")}
             </select></label>`;
         }
         const inputType = field.fieldType === "number" ? "number" : field.fieldType === "date" ? "date" : "text";
@@ -54855,6 +54918,8 @@ def ui_preview_html(
       // Delegated against the static container: a re-render replaces the rows
       // without orphaning a listener or stacking a second one.
       document.getElementById("appAdminCustomFieldsList")?.addEventListener("click", (event) => {
+        const optionButton = event.target.closest("[data-custom-field-option-action]");
+        if (optionButton) { editAppAdminCustomFieldOption(optionButton); return; }
         const archiveButton = event.target.closest("[data-custom-field-archive]");
         if (archiveButton) {
           archiveAppAdminCustomField(

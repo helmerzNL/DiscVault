@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Pridėti parinktį",
+  "appAdmin.customFieldOptionArchiveConfirm": "Archyvuoti šią parinktį? Ją naudojančių filmų skaičius: {count}. Esamos reikšmės bus išsaugotos.",
+  "appAdmin.customFieldOptionLabelPrompt": "Parinkties pavadinimas",
+  "appAdmin.customFieldOptionsUpdated": "Parinktys atnaujintos.",
   "appAdmin.createCustomRoleWizardHelp": "Įveskite vaidmens informaciją. DiscVault sugeneruos techninį raktą ir atvers leidimų vediklį.",
   "appAdmin.customFieldArchive": "Archyvuoti",
   "appAdmin.customFieldArchiveConfirm": "Archyvuoti šį lauką? Įvestis dings; jau užpildyta liks.",

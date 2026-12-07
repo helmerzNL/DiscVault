@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Lisa valik",
+  "appAdmin.customFieldOptionArchiveConfirm": "Kas arhiivida see valik? Seda kasutavaid filme: {count}. Olemasolevad väärtused säilivad.",
+  "appAdmin.customFieldOptionLabelPrompt": "Valiku nimetus",
+  "appAdmin.customFieldOptionsUpdated": "Valikud on uuendatud.",
   "appAdmin.createCustomRoleWizardHelp": "Sisestage rolli andmed. DiscVault loob tehnilise võtme ja avab õiguste viisardi.",
   "appAdmin.customFieldArchive": "Arhiveeri",
   "appAdmin.customFieldArchiveConfirm": "Kas arhiveerida see väli? Sisestus kaob; juba täidetu jääb alles.",

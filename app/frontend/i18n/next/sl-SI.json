@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Dodaj možnost",
+  "appAdmin.customFieldOptionArchiveConfirm": "Arhivirati to možnost? Število filmov, ki jo uporabljajo: {count}. Obstoječe vrednosti bodo ostale.",
+  "appAdmin.customFieldOptionLabelPrompt": "Oznaka možnosti",
+  "appAdmin.customFieldOptionsUpdated": "Možnosti so posodobljene.",
   "appAdmin.createCustomRoleWizardHelp": "Vnesite podrobnosti vloge. DiscVault ustvari tehnični ključ in odpre čarovnika za dovoljenja.",
   "appAdmin.customFieldArchive": "Arhiviraj",
   "appAdmin.customFieldArchiveConfirm": "Arhiviram to polje? Vnos izgine; že izpolnjeno ostane.",

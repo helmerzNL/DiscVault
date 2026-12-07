@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Pievienot opciju",
+  "appAdmin.customFieldOptionArchiveConfirm": "Arhivēt šo opciju? Filmu skaits, kas to izmanto: {count}. Esošās vērtības tiks saglabātas.",
+  "appAdmin.customFieldOptionLabelPrompt": "Opcijas nosaukums",
+  "appAdmin.customFieldOptionsUpdated": "Opcijas atjauninātas.",
   "appAdmin.createCustomRoleWizardHelp": "Ievadiet lomas informāciju. DiscVault ģenerēs tehnisko atslēgu un atvērs atļauju vedni.",
   "appAdmin.customFieldArchive": "Arhivēt",
   "appAdmin.customFieldArchiveConfirm": "Arhivēt šo lauku? Ievade pazūd; jau aizpildītais paliek.",

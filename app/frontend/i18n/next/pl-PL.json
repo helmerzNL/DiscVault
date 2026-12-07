@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Dodaj opcję",
+  "appAdmin.customFieldOptionArchiveConfirm": "Zarchiwizować tę opcję? Liczba filmów, które jej używają: {count}. Istniejące wartości zostaną zachowane.",
+  "appAdmin.customFieldOptionLabelPrompt": "Etykieta opcji",
+  "appAdmin.customFieldOptionsUpdated": "Opcje zostały zaktualizowane.",
   "appAdmin.createCustomRoleWizardHelp": "Wprowadź szczegóły roli. DiscVault wygeneruje klucz techniczny i otworzy kreator uprawnień.",
   "appAdmin.customFieldArchive": "Archiwizuj",
   "appAdmin.customFieldArchiveConfirm": "Zarchiwizować to pole? Pole wprowadzania zniknie; to, co już wpisano, zostaje.",

@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Adicionar opção",
+  "appAdmin.customFieldOptionArchiveConfirm": "Arquivar esta opção? Filmes que a usam: {count}. Os valores existentes serão mantidos.",
+  "appAdmin.customFieldOptionLabelPrompt": "Etiqueta da opção",
+  "appAdmin.customFieldOptionsUpdated": "Opções atualizadas.",
   "appAdmin.createCustomRoleWizardHelp": "Introduza os detalhes da função. O DiscVault gera a chave técnica e abre o assistente de permissões.",
   "appAdmin.customFieldArchive": "Arquivar",
   "appAdmin.customFieldArchiveConfirm": "Arquivar este campo? A entrada desaparece; o que já foi preenchido fica.",

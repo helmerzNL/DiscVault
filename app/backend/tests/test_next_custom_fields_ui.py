@@ -64,6 +64,7 @@ class AdminTabTests(unittest.TestCase):
             "data-custom-field-archive",
             "data-custom-field-rename",
             "data-custom-field-move",
+            "data-custom-field-option-action",
         ):
             with self.subTest(attribute=attribute):
                 self.assertIn(f'{attribute}="', self.source)
@@ -125,6 +126,18 @@ class EditFormTests(unittest.TestCase):
         start = self.source.index("function renderMovieEditCustomFields")
         block = self.source[start : start + 3200]
         self.assertIn("filter((field) => !field.archivedAt)", block)
+
+    def test_archived_options_are_only_filtered_out_for_editing(self):
+        edit = self.source.split("function renderMovieEditCustomFields", 1)[1].split(
+            "function collectMovieEditCustomValues", 1
+        )[0]
+        filters = self.source.split("function customFilterValueInputHtml", 1)[1].split(
+            "function renderCustomFilterControls", 1
+        )[0]
+        self.assertIn(".filter((option) => !option.archived || String(option.key) === String(value))", edit)
+        self.assertNotIn(".filter(", filters)
+        for block in (edit, filters):
+            self.assertIn("customFieldOptionLabel(option)", block)
 
     def test_an_emptied_input_clears_rather_than_storing_a_blank(self):
         start = self.source.index("function collectEditCustomValues")

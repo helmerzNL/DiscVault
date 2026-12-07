@@ -8761,7 +8761,7 @@ def custom_field_rows(conn, *, include_archived: bool = True) -> list[dict[str, 
     return custom_field_definition_rows(conn, include_archived=include_archived)
 
 
-def custom_field_row(conn, field_id, *, lock: bool = False) -> dict[str, Any] | None:
+def custom_field_row(conn, field_id, *, for_update: bool = False) -> dict[str, Any] | None:
     if not table_exists(conn, "custom_field_definitions"):
         return None
     with conn.cursor() as cur:
@@ -8770,7 +8770,8 @@ def custom_field_row(conn, field_id, *, lock: bool = False) -> dict[str, Any] | 
             SELECT id, key, name, field_type, options, sort_order,
                    archived_at, created_at, updated_at, applies_to
             FROM custom_field_definitions
-            WHERE id=%s {"FOR UPDATE" if lock else ""}
+            WHERE id=%s
+            {"FOR NO KEY UPDATE" if for_update else ""}
             """,
             (field_id,),
         )
@@ -8821,8 +8822,16 @@ def replace_custom_values(conn, entity_id, values: Any, *, target: str, fields: 
             # Archived means "no new input", not "invisible". Refusing by name is
             # kinder than accepting a write nobody will ever see again.
             raise NextApiError(f"Custom field is archived: {field.get('key')}", 400)
-        resolved = normalize_field_value(raw_value, field=field)
         with conn.cursor() as cur:
+            stored_select_value = None
+            if field.get("field_type") == "select" and raw_value is not None and str(raw_value).strip():
+                cur.execute(
+                    f"SELECT value_text FROM {table} WHERE {id_column}=%s AND field_id=%s",
+                    (entity_id, field.get("id")),
+                )
+                row = cur.fetchone()
+                stored_select_value = row["value_text"] if row else None
+            resolved = normalize_field_value(raw_value, field=field, stored_select_value=stored_select_value)
             if resolved is None:
                 cur.execute(
                     f"DELETE FROM {table} WHERE {id_column}=%s AND field_id=%s RETURNING {id_column}",
@@ -8831,6 +8840,8 @@ def replace_custom_values(conn, entity_id, values: Any, *, target: str, fields: 
                 changed = cur.fetchone() is not None or changed
                 continue
             column, value = resolved
+            if value == stored_select_value:
+                continue
             others = [name for name in VALUE_COLUMNS if name != column]
             cur.execute(
                 f"""
@@ -26045,10 +26056,11 @@ def apply_container_custom_value_mutation(
     field = _custom_value_mutation_field(conn, payload, target="container")
     if field.get("archived_at"):
         raise NextApiError(f"Custom field is archived: {field['key']}", 400)
-    if operation == "upsert" and normalize_field_value(payload.get("value"), field=field) is None:
+    raw_value = payload.get("value")
+    if operation == "upsert" and (raw_value is None or (isinstance(raw_value, str) and not raw_value.strip())):
         raise NextApiError(f"{field['key']}: value is required; use delete to clear it", 400)
     changed = replace_custom_values(
-        conn, container_id, {field["key"]: payload.get("value") if operation == "upsert" else None},
+        conn, container_id, {field["key"]: raw_value if operation == "upsert" else None},
         target="container", fields=[field],
     )
     if changed:
@@ -40427,7 +40439,7 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("Custom field body must be an object", 400)
         with connect() as conn:
             actor = require_next_permission(conn, "collection.edit_all")
-            existing = custom_field_row(conn, field_uuid, lock=True)
+            existing = custom_field_row(conn, field_uuid, for_update=True)
             if existing is None:
                 raise NextApiError("Custom field not found", 404)
             assignments: list[str] = ["updated_at=now()"]
@@ -40435,15 +40447,27 @@ def register_routes(flask_app: Flask) -> None:
             if "name" in body:
                 assignments.append("name=%s")
                 values.append(normalize_field_name(body.get("name")))
-            if "options" in body:
-                assignments.append("options=%s")
-                values.append(Jsonb(normalize_options(body.get("options"), field_type=existing["field_type"])))
             if "appliesTo" in body:
                 applies_to = normalize_field_targets(body["appliesTo"])
                 if not set(existing["applies_to"]).issubset(applies_to):
                     raise NextApiError("Custom field targets can be added but not removed", 400)
                 assignments.append("applies_to=%s")
                 values.append(applies_to)
+            archived = (
+                parse_bool_value(body.get("archived"), default=False)
+                if "archived" in body else existing["archived_at"] is not None
+            )
+            if "options" in body or ("archived" in body and not archived):
+                existing_options = existing["options"] or []
+                options = normalize_options(
+                    body.get("options", existing_options),
+                    field_type=existing["field_type"],
+                    existing=existing_options,
+                    field_archived=archived,
+                )
+                if "options" in body:
+                    assignments.append("options=%s")
+                    values.append(Jsonb(options))
             if "sortOrder" in body or "sort_order" in body:
                 try:
                     order = int(body.get("sortOrder", body.get("sort_order")) or 0)
@@ -40452,7 +40476,6 @@ def register_routes(flask_app: Flask) -> None:
                 assignments.append("sort_order=%s")
                 values.append(order)
             if "archived" in body:
-                archived = parse_bool_value(body.get("archived"), default=False)
                 assignments.append("archived_at=%s")
                 values.append(datetime.utcnow() if archived else None)
             if len(assignments) == 1:
@@ -40480,18 +40503,43 @@ def register_routes(flask_app: Flask) -> None:
 
     @flask_app.get("/api/next/admin/custom-fields/<field_id>/usage")
     def custom_field_usage(field_id: str):
-        """How many films and containers carry a value."""
+        """Total usage and counts for each defined choice, including zero."""
         field_uuid = parse_uuid(field_id, "fieldId")
         with connect() as conn:
-            require_next_permission(conn, "collection.edit_all")
-            counts = {}
+            actor = require_next_permission(conn, "collection.edit_all")
+            field = custom_field_row(conn, field_uuid) or {}
+            is_select = field.get("field_type") == "select"
+            option_counts = {option["key"]: 0 for option in (field.get("options") or [])}
+            counts: dict[str, Any] = {"movies": 0, "containers": 0, "options": option_counts,
+                                     "containerOptions": dict(option_counts)}
             with conn.cursor() as cur:
-                for target, (table, _) in CUSTOM_VALUE_STORAGE.items():
-                    count = 0
-                    if table_exists(conn, table):
-                        cur.execute(f"SELECT COUNT(*)::int AS count FROM {table} WHERE field_id=%s", (field_uuid,))
-                        count = cur.fetchone()["count"]
-                    counts[f"{target}s"] = count
+                for target, (table, id_column) in CUSTOM_VALUE_STORAGE.items():
+                    if not table_exists(conn, table):
+                        continue
+                    join, where, params = "", "TRUE", []
+                    if target == "container":
+                        join = f"JOIN containers c ON c.id = v.{id_column} AND c.deleted_at IS NULL"
+                        where, params = container_value_visibility(conn, actor)
+                    cur.execute(
+                        f"""
+                        SELECT v.value_text, GROUPING(v.value_text) AS is_total, COUNT(*)::int AS count
+                        FROM {table} v {join}
+                        WHERE v.field_id=%s AND ({where})
+                        GROUP BY GROUPING SETS ((), (v.value_text))
+                        """ if is_select else
+                        f"""
+                        SELECT NULL AS value_text, 1 AS is_total, COUNT(*)::int AS count
+                        FROM {table} v {join}
+                        WHERE v.field_id=%s AND ({where})
+                        """,
+                        (field_uuid, *params),
+                    )
+                    options = counts["containerOptions" if target == "container" else "options"]
+                    for row in cur.fetchall():
+                        if row["is_total"]:
+                            counts[f"{target}s"] = row["count"]
+                        elif row["value_text"] in options:
+                            options[row["value_text"]] = row["count"]
         return response({"status": "ok", **counts})
 
     @flask_app.put("/api/next/containers/<container_id>/custom-values")

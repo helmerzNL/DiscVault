@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Pridať možnosť",
+  "appAdmin.customFieldOptionArchiveConfirm": "Archivovať túto možnosť? Počet filmov, ktoré ju používajú: {count}. Existujúce hodnoty sa zachovajú.",
+  "appAdmin.customFieldOptionLabelPrompt": "Názov možnosti",
+  "appAdmin.customFieldOptionsUpdated": "Možnosti boli aktualizované.",
   "appAdmin.createCustomRoleWizardHelp": "Zadajte údaje roly. DiscVault vygeneruje technický kľúč a otvorí sprievodcu oprávneniami.",
   "appAdmin.customFieldArchive": "Archivovať",
   "appAdmin.customFieldArchiveConfirm": "Archivovať toto pole? Zadávanie zmizne; čo je už vyplnené, zostane.",

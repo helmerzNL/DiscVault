@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Lägg till alternativ",
+  "appAdmin.customFieldOptionArchiveConfirm": "Arkivera det här alternativet? Filmer som använder det: {count}. Befintliga värden behålls.",
+  "appAdmin.customFieldOptionLabelPrompt": "Alternativets namn",
+  "appAdmin.customFieldOptionsUpdated": "Alternativen har uppdaterats.",
   "appAdmin.createCustomRoleWizardHelp": "Ange rollinformationen. DiscVault genererar den tekniska nyckeln och öppnar behörighetsguiden.",
   "appAdmin.customFieldArchive": "Arkivera",
   "appAdmin.customFieldArchiveConfirm": "Arkivera fältet? Inmatningen försvinner; det som redan fyllts i finns kvar.",

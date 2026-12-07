@@ -123,7 +123,7 @@ class CustomFieldRouteTests(unittest.TestCase):
             conn.commit()
         return movie_id
 
-    def _field(self, field_type="text", name=None):
+    def _field(self, field_type="text", name=None, **definition):
         """A field whose name is unique to the calling test.
 
         The key is a slug of the name, and one test here archives its field.
@@ -133,7 +133,7 @@ class CustomFieldRouteTests(unittest.TestCase):
         """
         response = self.client.post(
             "/api/next/admin/custom-fields",
-            json={"name": name or f"{PREFIX} {uuid.uuid4().hex[:8]}", "fieldType": field_type},
+            json={"name": name or f"{PREFIX} {uuid.uuid4().hex[:8]}", "fieldType": field_type, **definition},
         )
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         return response.get_json()["field"]
@@ -148,11 +148,12 @@ class CustomFieldRouteTests(unittest.TestCase):
             )
         return container_id
 
-    def _container_field(self, field_type="text"):
+    def _container_field(self, field_type="text", **kwargs):
         response = self.client.post("/api/next/admin/custom-fields", json={
             "name": f"{PREFIX} {uuid.uuid4().hex[:8]}",
             "fieldType": field_type,
             "appliesTo": ["container"],
+            **kwargs,
         })
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         return response.get_json()["field"]
@@ -206,6 +207,22 @@ class CustomFieldRouteTests(unittest.TestCase):
         with self.connect() as conn:
             # Barcode imports use the unscoped detail builder; it must not read values.
             self.assertNotIn("custom_values", next_app.container_detail_entity(conn, ids["box_set"])["container"])
+
+    def test_an_archived_choice_stays_on_its_container_but_cannot_be_newly_assigned(self):
+        field = self._container_field("select", options=[{"key": "a", "label": "A"}, {"key": "b", "label": "B"}])
+        first, second = self._container(), self._container()
+        self.assertEqual(self._set_container_values(first, {field["key"]: "a"}).status_code, 200)
+        field_route = f"/api/next/admin/custom-fields/{field['id']}"
+        options = [{**option, "archived": option["key"] == "a"} for option in field["options"]]
+        self.assertEqual(self.client.patch(field_route, json={"options": options}).status_code, 200)
+        unchanged = self._set_container_values(first, {field["key"]: "a"})
+        self.assertEqual(unchanged.get_json()["customValues"][0]["value"], "a")
+        rejected = self._set_container_values(second, {field["key"]: "a"})
+        self.assertEqual(rejected.status_code, 400)
+        self.assertIn("archived", rejected.get_json()["error"])
+        usage = self.client.get(f"{field_route}/usage").get_json()
+        self.assertEqual(usage["containerOptions"], {"a": 1, "b": 0})
+        self.assertEqual(usage["options"], {"a": 0, "b": 0})
 
     def test_sync_uses_whole_sets_and_hides_unseen_container_values(self):
         first, second = sorted([self._container(), self._container()])
@@ -443,6 +460,75 @@ class CustomFieldRouteTests(unittest.TestCase):
         response = self.client.get(f"/api/next/admin/custom-fields/{field['id']}/usage")
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         self.assertEqual(response.get_json()["movies"], 1)
+
+    def test_option_keys_are_permanent_and_usage_counts_include_archived_choices(self):
+        field = self._field("select", options=["pending", "done"])
+        field_url = f"/api/next/admin/custom-fields/{field['id']}"
+        movie_url = f"/api/next/movies/{self._movie()}/custom-values"
+        self.assertEqual(self.client.put(movie_url, json={"values": {field["key"]: "done"}}).status_code, 200)
+
+        for options, missing in ((["pending"], "done"), (["done"], "pending")):
+            with self.subTest(missing=missing):
+                rejected = self.client.patch(field_url, json={"options": options})
+                self.assertEqual(rejected.status_code, 400, rejected.get_data(as_text=True))
+                self.assertIn(f"option removed: {missing}; archive it instead", rejected.get_data(as_text=True))
+
+        options = [
+            {"key": "pending", "label": "Pending"},
+            {"key": "done", "label": "Completed", "archived": True},
+            {"key": "review", "label": "In review"},
+        ]
+        archive = self.client.patch(field_url, json={"options": options})
+        self.assertEqual(archive.status_code, 200, archive.get_data(as_text=True))
+        self.assertEqual(archive.get_json()["field"]["options"][1], options[1])
+        usage = self.client.get(f"{field_url}/usage").get_json()
+        self.assertEqual(usage["movies"], 1)
+        self.assertEqual(usage["options"], {"pending": 0, "done": 1, "review": 0})
+
+        retained = self.client.put(movie_url, json={"values": {field["key"]: "done"}})
+        self.assertEqual(retained.status_code, 200, retained.get_data(as_text=True))
+        self.assertEqual(retained.get_json()["customValues"][0]["value"], "done")
+        new_movie_url = f"/api/next/movies/{self._movie()}/custom-values"
+        rejected = self.client.put(new_movie_url, json={"values": {field["key"]: "done"}})
+        self.assertEqual(rejected.status_code, 400, rejected.get_data(as_text=True))
+        self.assertIn("option is archived: done", rejected.get_data(as_text=True))
+        options[1]["archived"] = False
+        self.assertEqual(self.client.patch(field_url, json={"options": options}).status_code, 200)
+        self.assertEqual(self.client.put(new_movie_url, json={"values": {field["key"]: "done"}}).status_code, 200)
+
+    def test_a_select_field_needs_a_live_option_when_created_or_restored(self):
+        options = [{"key": "done", "archived": True}]
+        rejected_create = self.client.post(
+            "/api/next/admin/custom-fields",
+            json={"name": f"{PREFIX} all archived", "fieldType": "select", "options": options},
+        )
+        self.assertEqual(rejected_create.status_code, 400, rejected_create.get_data(as_text=True))
+        field = self._field("select", options=["done"])
+        field_url = f"/api/next/admin/custom-fields/{field['id']}"
+        self.assertEqual(self.client.patch(field_url, json={"options": options}).status_code, 400)
+        self.assertEqual(
+            self.client.patch(field_url, json={"options": options, "archived": True}).status_code, 200
+        )
+        self.assertEqual(self.client.patch(field_url, json={"archived": False}).status_code, 400)
+        options[0]["archived"] = False
+        self.assertEqual(
+            self.client.patch(field_url, json={"options": options, "archived": False}).status_code, 200
+        )
+
+    def test_a_legacy_unknown_value_can_be_kept_but_not_assigned_to_another_film(self):
+        field = self._field("select", options=["pending"])
+        movie_id = self._movie()
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO movie_custom_field_values (movie_id, field_id, value_text) VALUES (%s, %s, %s)",
+                (movie_id, field["id"], "removed"),
+            )
+        body = {"values": {field["key"]: "removed"}}
+        retained = self.client.put(f"/api/next/movies/{movie_id}/custom-values", json=body)
+        self.assertEqual(retained.status_code, 200, retained.get_data(as_text=True))
+        self.assertEqual(retained.get_json()["customValues"][0]["value"], "removed")
+        rejected = self.client.put(f"/api/next/movies/{self._movie()}/custom-values", json=body)
+        self.assertEqual(rejected.status_code, 400, rejected.get_data(as_text=True))
 
     def test_rating_a_film_stores_the_score(self):
         movie_id = self._movie()

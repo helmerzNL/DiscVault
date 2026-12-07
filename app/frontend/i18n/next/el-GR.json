@@ -1,4 +1,8 @@
 {
+  "appAdmin.customFieldOptionAdd": "Προσθήκη επιλογής",
+  "appAdmin.customFieldOptionArchiveConfirm": "Να αρχειοθετηθεί αυτή η επιλογή; Ταινίες που τη χρησιμοποιούν: {count}. Οι υπάρχουσες τιμές θα διατηρηθούν.",
+  "appAdmin.customFieldOptionLabelPrompt": "Ετικέτα επιλογής",
+  "appAdmin.customFieldOptionsUpdated": "Οι επιλογές ενημερώθηκαν.",
   "appAdmin.createCustomRoleWizardHelp": "Εισαγάγετε τα στοιχεία του ρόλου. Το DiscVault δημιουργεί το τεχνικό κλειδί και ανοίγει τον οδηγό δικαιωμάτων.",
   "appAdmin.customFieldArchive": "Αρχειοθέτηση",
   "appAdmin.customFieldArchiveConfirm": "Αρχειοθέτηση αυτού του πεδίου; Η εισαγωγή εξαφανίζεται· ό,τι έχει ήδη συμπληρωθεί παραμένει.",
