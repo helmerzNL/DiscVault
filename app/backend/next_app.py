@@ -24355,12 +24355,20 @@ def apply_movie_upsert(
                 barcode=fields["barcode"],
                 incoming_media_type=fields["media_type"],
             )
-            if tomb is not None and is_new_token_readd(persistent_client_id, tomb):
+            if (
+                tomb is not None
+                and not supersede_tombstone
+                and is_new_token_readd(persistent_client_id, tomb)
+            ):
                 # §7, second rule: a new token that matches a tombstone only via
                 # the barcode is a deliberate re-add -> a NEW live row. The
                 # tombstone stays for the other devices. Nothing here consults a
                 # client timestamp: the iOS movie payload carries no `updated_at`
                 # or `created_at`, and the rule does not need one.
+                #
+                # Not inside a §5f wizard session that honours `supersedeTombstone`:
+                # there the flag is the user's explicit decision to lift this very
+                # tombstone, and the branch below does exactly that.
                 release_tombstoned_barcode(conn, fields["barcode"])
                 tomb = None
                 entity_id, healed_barcode = resolve_new_movie_identity(
