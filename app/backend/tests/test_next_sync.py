@@ -1593,13 +1593,21 @@ class NextTombstoneResponseContractTests(unittest.TestCase):
         self.assertEqual(result["recordClientId"], "record-client-1")
         store_mapping.assert_called_once()
 
-    def test_new_device_token_matching_by_barcode_returns_canonical_tombstone(self):
+    def test_barcode_match_on_a_tombstone_without_a_stored_token_falls_to_the_doubt_rule(self):
+        """Sync-contract §7, third rule. A tombstone with no `client_id` (a legacy
+        row) gives the server no token to compare, so the second rule ("new token
+        => new live row") cannot be evaluated and the timestamp tiebreak decides:
+        the payload's `updated_at` is older than the deletion, so delete wins.
+
+        The new-token case itself is a real-row question and is pinned in
+        `test_next_sync_tombstone_resurrection_postgres`.
+        """
         entity_id = uuid.uuid4()
         deleted_at = datetime(2026, 7, 24, 18, 0, tzinfo=timezone.utc)
         tombstone = {
             "id": entity_id,
             "deleted_at": deleted_at,
-            "client_id": "canonical-record-client",
+            "client_id": None,
             "matched_by": "barcode",
         }
         with (
@@ -1617,7 +1625,7 @@ class NextTombstoneResponseContractTests(unittest.TestCase):
                 return_value={
                     "id": entity_id,
                     "deleted_at": deleted_at,
-                    "client_id": "canonical-record-client",
+                    "client_id": None,
                 },
             ),
             patch.object(next_app, "store_client_entity_mapping") as store_mapping,
@@ -1636,7 +1644,7 @@ class NextTombstoneResponseContractTests(unittest.TestCase):
             entity_id=entity_id,
             matched_by="barcode",
         )
-        self.assertEqual(result["recordClientId"], "canonical-record-client")
+        self.assertEqual(result["recordClientId"], "new-record-client")
         self.assertEqual(
             store_mapping.call_args.kwargs["client_id"],
             "new-device-token",
