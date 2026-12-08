@@ -821,6 +821,28 @@ class NextPluginRuntimeTests(unittest.TestCase):
         self.assertEqual(headers["Authorization"], 'MediaBrowser Token="jf-token"')
         self.assertEqual(headers["X-Emby-Token"], "jf-token")
 
+    def test_jellyfin_requests_do_not_collapse_box_sets(self):
+        # With "Group movies into collections" on, Jellyfin folds films that
+        # belong to a collection into their box set unless told not to, and
+        # those films then never reach DiscVault.
+        calls = []
+
+        def fake_get(url, params=None, headers=None, timeout=None):
+            calls.append((url, params))
+            return FakeResponse({"Items": []})
+
+        fake_requests = types.SimpleNamespace(get=Mock(side_effect=fake_get), HTTPError=FakeHTTPError)
+        context = {"settings": {"baseUrl": "https://jellyfin.local", "userId": "user-1"}, "secrets": {"token": "jf-token"}}
+        with patch.dict(sys.modules, {"requests": fake_requests}):
+            jellyfin_plugin = importlib.import_module("app.backend.next_plugins.jellyfin.plugin")
+            jellyfin_plugin.sync_library({}, context)
+            jellyfin_plugin.sync_personal_lists({}, context)
+
+        item_calls = [(url, params) for url, params in calls if url.endswith("/Items")]
+        self.assertEqual([url for url, _params in item_calls], ["https://jellyfin.local/Items", "https://jellyfin.local/Users/user-1/Items"])
+        for _url, params in item_calls:
+            self.assertEqual(params["CollapseBoxSetItems"], "false")
+
     def test_jellyfin_sync_library_reports_rejected_key_clearly(self):
         fake_requests = types.SimpleNamespace(
             get=Mock(return_value=FakeResponse({}, 401)), HTTPError=FakeHTTPError
