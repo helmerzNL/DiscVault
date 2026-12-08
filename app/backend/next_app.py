@@ -23909,6 +23909,51 @@ def find_tombstoned_movie_by_identity(
     return None
 
 
+def is_new_token_readd(
+    persistent_client_id: str | None, tombstone: dict[str, Any]
+) -> bool:
+    """True when a create matched a tombstone only by barcode and carries a
+    *different* token than the tombstone's own (sync-contract §7, second rule).
+
+    That is "the user deliberately adds the film again": the same barcode on a
+    new token. It is not the stale-replay case the doubt rule exists for, because
+    a stale device replaying an old create carries the *old* token -- and that one
+    is caught by the clientId tier of `find_tombstoned_movie_by_identity` before
+    the barcode tier is ever consulted.
+
+    Both tokens must be known. Without a token on the request, or without one on
+    the tombstone (a legacy row), there is nothing to compare, so the call stays
+    with the doubt rule and nothing about it changes here.
+    """
+    if tombstone.get("matched_by") != "barcode":
+        return False
+    incoming = clean_text(persistent_client_id)
+    stored = clean_text(tombstone.get("client_id"))
+    if not incoming or not stored:
+        return False
+    return str(incoming).lower() != str(stored).lower()
+
+
+def release_tombstoned_barcode(conn, barcode: str | None) -> None:
+    """Free ``barcode`` from the tombstones holding it so a new live row can own it.
+
+    `movies.barcode` is UNIQUE across live and tombstoned rows alike. A re-add on
+    a new token must end up a live row *with* the barcode that was scanned; left
+    in place, the tombstone's copy makes `resolve_new_movie_identity` heal the new
+    row's barcode to NULL. The tombstone itself stays: still deleted, same id, same
+    token, so a stale replay of the old create is still answered by the clientId
+    tier. Only live-row-excluded, exact-text matches are touched, and no revision
+    is emitted -- nothing about the deletion changed.
+    """
+    if not barcode:
+        return
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE movies SET barcode=NULL WHERE barcode=%s AND deleted_at IS NOT NULL",
+            (barcode,),
+        )
+
+
 def tombstoned_movie_upsert_result(
     conn,
     *,
@@ -24310,7 +24355,36 @@ def apply_movie_upsert(
                 barcode=fields["barcode"],
                 incoming_media_type=fields["media_type"],
             )
-            if tomb is not None:
+            if (
+                tomb is not None
+                and not supersede_tombstone
+                and is_new_token_readd(persistent_client_id, tomb)
+            ):
+                # §7, second rule: a new token that matches a tombstone only via
+                # the barcode is a deliberate re-add -> a NEW live row. The
+                # tombstone stays for the other devices. Nothing here consults a
+                # client timestamp: the iOS movie payload carries no `updated_at`
+                # or `created_at`, and the rule does not need one.
+                #
+                # Not inside a §5f wizard session that honours `supersedeTombstone`:
+                # there the flag is the user's explicit decision to lift this very
+                # tombstone, and the branch below does exactly that.
+                release_tombstoned_barcode(conn, fields["barcode"])
+                tomb = None
+                entity_id, healed_barcode = resolve_new_movie_identity(
+                    entity_id=provided_entity_id,
+                    client_entity_id=client_entity_id,
+                    barcode=fields["barcode"],
+                    batch_ctx=batch_ctx,
+                    lookup_mapping=lambda: client_entity_mapping(
+                        conn,
+                        client_id=client_id,
+                        entity_type="movie",
+                        client_entity_id=client_entity_id,
+                    ),
+                    barcode_owner_lookup=lambda code: movie_id_for_barcode(conn, code),
+                )
+            elif tomb is not None:
                 matched_by = tomb["matched_by"]
                 client_ts = parse_client_timestamp(payload.get("updated_at"))
                 deleted_at = tomb.get("deleted_at")

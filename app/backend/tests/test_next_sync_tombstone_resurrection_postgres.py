@@ -287,5 +287,109 @@ class TombstoneResurrectionOnWritePostgresTests(_MoviesHarness):
         self.assertIsNone(self._deleted_at(movie_id))
 
 
+@unittest.skipUnless(DATABASE_URL and psycopg is not None, "PostgreSQL test database is not configured")
+class NewTokenCreateOnTombstonePostgresTests(_MoviesHarness):
+    """sync-contract §7, second rule: a create with a NEW token that matches a
+    tombstone only through barcode/tmdb is a deliberate re-add and becomes a new
+    live row; the tombstone stays for other devices.
+
+    Reported from a real device: a freshly scanned film (`entityId` absent, new
+    `client_id`) was answered `applied` with the tombstone's id and the deleted
+    signal, so the app deleted the film it had just added. The payload carries no
+    `updated_at`, which is exactly the shape that used to read as "stale".
+    """
+
+    TOKEN_OLD = "11111111-1111-4111-8111-111111111111"
+    TOKEN_NEW = "22222222-2222-4222-8222-222222222222"
+
+    def _create(self, payload, *, token):
+        body = {"title": f"{PREFIX} re-add", "client_id": token, **payload}
+        return next_app.apply_movie_upsert(
+            self.conn,
+            client_id="device-a",
+            idem_key=f"idem-{uuid.uuid4()}",
+            mutation={
+                "clientMutationId": str(uuid.uuid4()),
+                "clientEntityId": f"local-{uuid.uuid4()}",
+                "payload": body,
+            },
+            batch_ctx=next_app.SyncBatchContext(),
+        )
+
+    def _row(self, movie_id):
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT deleted_at, barcode, client_id FROM movies WHERE id=%s",
+                (movie_id,),
+            )
+            return cur.fetchone()
+
+    def _tombstone(self, **kw):
+        return self._insert_movie(
+            title="tombstone",
+            deleted_at=datetime.now(timezone.utc) - timedelta(hours=1),
+            client_id=self.TOKEN_OLD,
+            **kw,
+        )
+
+    def test_new_token_on_a_barcode_tombstone_is_a_new_live_row(self):
+        tomb = self._tombstone(barcode=EAN)
+
+        result = self._create({"barcode": EAN}, token=self.TOKEN_NEW)
+
+        self.assertNotIn("deleted", result)
+        self.assertNotIn("tombstoned", result)
+        self.assertNotEqual(str(result["entityId"]), str(tomb))
+        self.assertTrue(result["created"])
+        live = self._row(result["entityId"])
+        self.assertIsNone(live["deleted_at"])
+        self.assertEqual(str(live["client_id"]), self.TOKEN_NEW)
+        self.assertEqual(
+            live["barcode"], EAN, "the re-added film must keep the barcode it was scanned with"
+        )
+        # The tombstone stays a tombstone, for the other devices.
+        self.assertIsNotNone(self._row(tomb)["deleted_at"])
+
+    def test_same_token_on_a_tombstone_still_returns_the_deleted_signal(self):
+        tomb = self._tombstone(barcode=EAN)
+
+        result = self._create({"barcode": EAN}, token=self.TOKEN_OLD)
+
+        self.assertIs(result.get("deleted"), True)
+        self.assertIs(result.get("tombstoned"), True)
+        self.assertEqual(str(result["entityId"]), str(tomb))
+        self.assertIsNotNone(self._row(tomb)["deleted_at"])
+
+    def test_tmdb_format_edition_tombstone_with_a_new_token_is_a_new_live_row(self):
+        tomb = self._tombstone()
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE movies SET format=%s, edition=%s WHERE id=%s",
+                ("BLURAY", "Steelbook", tomb),
+            )
+            cur.execute(
+                """
+                INSERT INTO movie_identifiers
+                    (movie_id, provider_id, identifier_type, identifier)
+                VALUES (%s, 'tmdb', 'movie_id', '37686')
+                """,
+                (tomb,),
+            )
+
+        result = self._create(
+            {
+                "format": "BLURAY",
+                "edition": "Steelbook",
+                "metadata": {"tmdb_id": "37686"},
+            },
+            token=self.TOKEN_NEW,
+        )
+
+        self.assertNotIn("deleted", result)
+        self.assertNotEqual(str(result["entityId"]), str(tomb))
+        self.assertIsNone(self._row(result["entityId"])["deleted_at"])
+        self.assertIsNotNone(self._row(tomb)["deleted_at"])
+
+
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()
