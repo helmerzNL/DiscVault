@@ -434,7 +434,7 @@ class TestVersionGuardCLI(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn(f"{root_sha[:12]}...{head_sha[:12]}", result.stderr)
             self.assertIn("git fetch origin main && git rebase origin/main", result.stderr)
-            self.assertNotIn("origin/release/v27-beta", result.stderr)
+            self.assertNotIn("origin/beta", result.stderr)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 `app/VERSION` used to be bumped inside every pull request. That is only valid
 against the base as it stood when the bump was written, and GitHub does not
 re-run a check when the base moves -- so three pull requests merging within 26
-seconds all bumped to the same value, two guards went red on `release/v27-beta`,
+seconds all bumped to the same value, two guards went red on `beta`,
 and no image was published for beta's head (#573, after #473/#474 and
 #516/#517).
 
@@ -101,7 +101,7 @@ class DockerPublishWiringTests(unittest.TestCase):
         bump commits, and a second bump there would make the two branches diverge
         on the one file promotions conflict on."""
         self.assertIn(
-            "if: \"github.event_name == 'push' && github.ref == 'refs/heads/release/v27-beta'",
+            "if: \"github.event_name == 'push' && github.ref == 'refs/heads/beta'",
             self.source,
         )
 
@@ -131,12 +131,12 @@ class DockerPublishWiringTests(unittest.TestCase):
         self.assertIn("group: beta-version-bump", self.source)
         self.assertIn("cancel-in-progress: false", self.source)
         bump = self.source[self.source.index("  version-bump:"):self.source.index("  build-and-push:")]
-        self.assertIn("git push origin release/v27-beta", bump)
+        self.assertIn("git push origin beta", bump)
         self.assertNotIn("--force", bump.replace("--force --no-stage", ""))
-        self.assertNotIn("+release/v27-beta", bump)
+        self.assertNotIn("+beta", bump)
         # Restarting from the new tip, not rebasing: one line in one file cannot
         # conflict when it is recomputed against the base it will land on.
-        self.assertIn("git checkout --quiet -B release/v27-beta origin/release/v27-beta", bump)
+        self.assertIn("git checkout --quiet -B beta origin/beta", bump)
 
     def test_the_bump_commit_cannot_retrigger_the_workflow(self):
         """A push made with GITHUB_TOKEN does not start a new run -- that is the
@@ -160,7 +160,7 @@ class DockerPublishWiringTests(unittest.TestCase):
         """It asks whether the push bumped. On beta nothing does any more, so
         leaving it enabled would fail every merge by construction."""
         self.assertIn(
-            "if: \"(github.ref != 'refs/heads/release/v27-beta' || github.event_name != 'push')",
+            "if: \"(github.ref != 'refs/heads/beta' || github.event_name != 'push')",
             self.source,
         )
 
@@ -202,7 +202,7 @@ class VersionGuardWorkflowTests(unittest.TestCase):
         """A promotion carries beta's bump commits. If one is ever lost, main would
         publish `:stable` under a version another image already holds."""
         self.assertIn(
-            "if: github.event_name != 'pull_request' && github.ref != 'refs/heads/release/v27-beta'",
+            "if: github.event_name != 'pull_request' && github.ref != 'refs/heads/beta'",
             self.source,
         )
         self.assertIn("--aggregate", self.source)

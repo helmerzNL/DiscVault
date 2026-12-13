@@ -183,12 +183,12 @@ class GithubFetchTests(unittest.TestCase):
 
     def test_branch_version_reads_text(self):
         with mock.patch.object(next_app.http_requests, "get", return_value=_fake_response(200, text="26.2.45\n")):
-            result = next_app.github_branch_version("release/v27-beta")
+            result = next_app.github_branch_version("beta")
         self.assertEqual(result["version"], "26.2.45")
 
     def test_branch_version_handles_non_200(self):
         with mock.patch.object(next_app.http_requests, "get", return_value=_fake_response(500, text="")):
-            self.assertIsNone(next_app.github_branch_version("release/v27-beta"))
+            self.assertIsNone(next_app.github_branch_version("beta"))
 
 
 if __name__ == "__main__":

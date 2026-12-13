@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-      - release/v27-beta
+      - beta
     tags:
       - "v27.*.*"
     paths:
@@ -33,7 +33,7 @@ jobs:
     # Double-quoted because the expression contains "chore: bump app/VERSION": a colon
     # followed by a space makes an unquoted YAML scalar parse as a nested mapping, and
     # GitHub then reports the whole file as unloadable rather than failing a job.
-    if: "(github.ref != 'refs/heads/release/v27-beta' || github.event_name != 'push') && !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore: bump app/VERSION'))"
+    if: "(github.ref != 'refs/heads/beta' || github.event_name != 'push') && !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore: bump app/VERSION'))"
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -74,7 +74,7 @@ jobs:
   # handled where it belongs: an explicit condition on the jobs of this workflow, which
   # cannot leak into the checks of an unrelated pull request.
   version-bump:
-    if: "github.event_name == 'push' && github.ref == 'refs/heads/release/v27-beta' && !startsWith(github.event.head_commit.message, 'chore: bump app/VERSION')"
+    if: "github.event_name == 'push' && github.ref == 'refs/heads/beta' && !startsWith(github.event.head_commit.message, 'chore: bump app/VERSION')"
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -90,7 +90,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          ref: release/v27-beta
+          ref: beta
           fetch-depth: 0
 
       - name: Bump app/VERSION on beta
@@ -105,8 +105,8 @@ jobs:
           # Restarting from the tip is also simpler than rebasing: the only change is one
           # line in one file, so recomputing it against the new base cannot conflict.
           for attempt in 1 2 3 4 5; do
-            git fetch --quiet --no-tags origin release/v27-beta
-            git checkout --quiet -B release/v27-beta origin/release/v27-beta
+            git fetch --quiet --no-tags origin beta
+            git checkout --quiet -B beta origin/beta
 
             python app/scripts/bump_version.py --force --no-stage --base-ref ""
             version="$(tr -d '[:space:]' < app/VERSION)"
@@ -114,7 +114,7 @@ jobs:
             git add app/VERSION
             git commit --quiet -m "chore: bump app/VERSION to ${version}"
 
-            if git push origin release/v27-beta; then
+            if git push origin beta; then
               echo "version=${version}" >> "$GITHUB_OUTPUT"
               echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
               echo "Bumped app/VERSION to ${version} on attempt ${attempt}."
@@ -125,7 +125,7 @@ jobs:
             sleep $((attempt * 4))
           done
 
-          echo "Could not push the version bump to release/v27-beta after 5 attempts." >&2
+          echo "Could not push the version bump to beta after 5 attempts." >&2
           exit 1
 
   build-and-push:
@@ -211,7 +211,7 @@ jobs:
 
       # Resolve tags:
       #   main                -> :latest, :v27, :stable   (+ :v26 alias)
-      #   release/v27-beta    -> :beta                    (+ :v26-beta alias)
+      #   beta    -> :beta                    (+ :v26-beta alias)
       #   tag v27.x.x         -> :v27.x.x, :v27, :stable  (release snapshot of main)
       #   manual run          -> :dev, :dev-<sha>         (throwaway escape hatch)
       #
@@ -239,12 +239,12 @@ jobs:
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=raw,value=dev-${{ github.sha }},enable=${{ github.event_name == 'workflow_dispatch' && github.ref_type != 'tag' }}
             type=raw,value=dev,enable=${{ github.event_name == 'workflow_dispatch' && github.ref_type != 'tag' }}
-            type=raw,value=beta,enable=${{ github.ref == 'refs/heads/release/v27-beta' }}
+            type=raw,value=beta,enable=${{ github.ref == 'refs/heads/beta' }}
             type=raw,value=v27,enable=${{ github.ref == 'refs/heads/main' }}
             type=raw,value=v27,enable=${{ github.ref_type == 'tag' }}
             # Transition aliases: installs pinned to the v26 line keep receiving builds
             # instead of silently freezing. Drop these once nobody pulls :v26 / :v26-beta.
-            type=raw,value=v26-beta,enable=${{ github.ref == 'refs/heads/release/v27-beta' }}
+            type=raw,value=v26-beta,enable=${{ github.ref == 'refs/heads/beta' }}
             type=raw,value=v26,enable=${{ github.ref == 'refs/heads/main' }}
           labels: |
             # The action derives `revision` from the push event, which on beta is

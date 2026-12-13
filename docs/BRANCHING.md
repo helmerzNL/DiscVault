@@ -5,7 +5,7 @@ development happens in the beta branch; features then flow in a controlled
 manner — per feature — through to production.
 
 ```
-feature-branch  ──PR──▶  release/v27-beta   (integration/test)   image :beta
+feature-branch  ──PR──▶  beta   (integration/test)   image :beta
    (from main)    │
                   └──PR──▶  main             (production)         image :latest + :v27 + :stable
                            └─ release.yml ──▶ tag v27.x.x         image :v27.x.x (+ :v27, :stable)
@@ -16,7 +16,7 @@ feature-branch  ──PR──▶  release/v27-beta   (integration/test)   image
 | Image | Source | Docker tags |
 |---|---|---|
 | **Production** | branch `main` | `:latest`, `:v27`, `:stable` |
-| **Development** | branch `release/v27-beta` | `:beta` |
+| **Development** | branch `beta` | `:beta` |
 | **Release snapshot** | git tag `v27.x.x` on a `main` commit | `:v27.x.x`, `:v27`, `:stable` |
 | **Manual escape** | workflow_dispatch (Actions) | `:dev`, `:dev-<sha>` |
 
@@ -37,7 +37,7 @@ cut GitHub Releases:
 | Channel | Source branch | Image |
 |---|---|---|
 | `stable` | `main` | `:stable` |
-| `beta` | `release/v27-beta` | `:beta` |
+| `beta` | `beta` | `:beta` |
 | `auto` | heuristic (chooses stable or beta) | — |
 
 The old `v26` channel is discontinued; a saved `v26` preference is automatically
@@ -46,11 +46,11 @@ treated as `stable` (`main` == the old v26 line).
 ## Daily workflow (per feature)
 
 1. Branch a feature branch **from `main`**.
-2. Open a PR to **`release/v27-beta`**. CI builds the `:beta`
+2. Open a PR to **`beta`**. CI builds the `:beta`
    image for integration testing.
 3. Complete translations for all supported locales (no missing i18n keys and no newly introduced
    hardcoded UI text) **before** the PR is merged.
-4. Merge the PR into `release/v27-beta` once it is green and reviewed.
+4. Merge the PR into `beta` once it is green and reviewed.
 
 Because each feature branch is branched from `main`, you can later **individually**
 promote it without pulling in the rest of beta.
