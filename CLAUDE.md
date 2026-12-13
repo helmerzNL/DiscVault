@@ -34,7 +34,7 @@ when a canonical line reappears here.
   asks for the platform's own worktree tool rather than a hand-run
   `git worktree add`. In Claude Code that is `EnterWorktree` / `/worktree`. It
   bases a new worktree on the repository's *default* branch, which here is `main`
-  — the wrong base. Create the branch off `origin/release/v26-beta` yourself under
+  — the wrong base. Create the branch off `origin/beta` yourself under
   the ignored `app/.local/worktrees/`, then enter it by path.
 
 - **Skills and MCP servers.** This repository declares none of its own: there is

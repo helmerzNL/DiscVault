@@ -245,7 +245,7 @@ def main() -> int:
         default=False,
         help=(
             "Invert the check: fail when app/VERSION was modified at all. Used on pull "
-            "requests, where the bump is applied by CI on release/v26-beta after the "
+            "requests, where the bump is applied by CI on beta after the "
             "merge. A hand-written bump in a PR reintroduces exactly the collision the "
             "CI bump exists to remove, so it is refused rather than tolerated."
         ),
@@ -265,12 +265,12 @@ def main() -> int:
             print("DiscVault version guard failed.", file=sys.stderr)
             print(
                 f"{VERSION_FILE} must not be changed in a pull request: CI bumps it on "
-                f"{args.base_ref or 'release/v26-beta'} after the merge.",
+                f"{args.base_ref or 'beta'} after the merge.",
                 file=sys.stderr,
             )
             print("", file=sys.stderr)
             print("To fix:", file=sys.stderr)
-            print(f"  git checkout origin/{args.base_ref or 'release/v26-beta'} -- {VERSION_FILE}", file=sys.stderr)
+            print(f"  git checkout origin/{args.base_ref or 'beta'} -- {VERSION_FILE}", file=sys.stderr)
             print("  git commit --amend --no-edit   # or add it as a new commit", file=sys.stderr)
             return 1
         print("DiscVault version guard ok.")
@@ -309,7 +309,7 @@ def main() -> int:
             label = commit if commit == "WORKTREE" or "..." in commit else commit[:12]
             print(f"- {label}: {reason}", file=sys.stderr)
         print("", file=sys.stderr)
-        target_branch = args.base_ref or "release/v26-beta"
+        target_branch = args.base_ref or "beta"
         print("To fix:", file=sys.stderr)
         print(f"  1. Update/rebase from {target_branch} so app/VERSION reflects the real base:", file=sys.stderr)
         print(f"     git fetch origin {target_branch} && git rebase origin/{target_branch}", file=sys.stderr)

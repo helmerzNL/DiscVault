@@ -4,7 +4,7 @@ name: Release (tag main)
 # truth, requires reviewed notes at docs/releases/v<VERSION>.md, creates the
 # matching `v<VERSION>` git tag on the current main commit and publishes a GitHub
 # Release. The tag push then triggers docker-publish.yml, which builds the release
-# snapshot (:v26.x.x, :v26, :stable) from that exact commit.
+# snapshot (:v27.x.x, :v27, :stable) from that exact commit.
 #
 # Run this manually from the GitHub UI (Actions -> Release (tag main) -> Run
 # workflow) with the branch set to `main`, after a beta -> main promotion has
@@ -95,7 +95,7 @@ jobs:
             --latest
 
       # The tag push above does NOT start docker-publish.yml, even though that workflow
-      # lists `tags: v26.*.*` as a trigger. A push made with GITHUB_TOKEN deliberately
+      # lists `tags: v27.*.*` as a trigger. A push made with GITHUB_TOKEN deliberately
       # creates no workflow run -- the same property docker-publish.yml relies on to stop
       # its own bump commit from looping. Here it is not wanted: it means no release ever
       # cut by this workflow produced a version-pinned image. v26.9.2, v26.9.20 and
@@ -113,4 +113,4 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           gh workflow run docker-publish.yml --ref "${TAG}"
-          echo "Dispatched docker-publish.yml on ${TAG}; it publishes ${TAG}, :v26 and :stable."
+          echo "Dispatched docker-publish.yml on ${TAG}; it publishes ${TAG}, :v27 and :stable."

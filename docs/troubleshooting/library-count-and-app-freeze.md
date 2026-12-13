@@ -66,8 +66,8 @@ docker pull ghcr.io/helmerznl/discvault:beta
 Notes:
 
 - The beta image is `ghcr.io/helmerznl/discvault:beta`. The in-app update check
-  reports the same image as `:v26-beta`. **Both names are the same build** — the
-  strings differing is not a fault.
+  reports the same image, `:beta` (older builds named it `:v26-beta`, which is still
+  published as an alias for the same build).
 - Admins can confirm what is available under **Profile** → **About** →
   *Check for update*, with the update channel set to **beta**. That setting only
   controls which channel is *checked*; it does not change the image you run. To

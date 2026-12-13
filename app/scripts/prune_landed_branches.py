@@ -23,7 +23,7 @@ that direction costs a branch that lingers; being wrong in the other costs code.
 
 Three guards apply on top, and each one **fails closed** — a branch it cannot clear is kept:
 
-* permanent branches (``main``, ``release/v26-beta``, ``legacy``) are never candidates;
+* permanent branches (``main``, ``beta``, ``legacy``) are never candidates;
 * a branch with an **open pull request** is never deleted;
 * a branch touched more recently than ``--min-age-days`` is never deleted, because session
   branches are reused across several PRs and an active one must survive.
@@ -45,7 +45,7 @@ from datetime import datetime, timezone
 
 
 VERSION_FILE = "app/VERSION"
-PERMANENT_BRANCHES = ("main", "release/v26-beta", "legacy")
+PERMANENT_BRANCHES = ("main", "beta", "legacy")
 API_ROOT = "https://api.github.com"
 
 MERGED = "merged"
@@ -212,8 +212,8 @@ def main() -> int:
     parser.add_argument("--remote", default="origin")
     parser.add_argument(
         "--base",
-        default="release/v26-beta",
-        help="branch every candidate is measured against (default: release/v26-beta)",
+        default="beta",
+        help="branch every candidate is measured against (default: beta)",
     )
     parser.add_argument(
         "--min-age-days",
