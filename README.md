@@ -17,8 +17,8 @@ server and use it in the browser, or keep your collection on your iPhone, iPad o
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-app-41BDF5?logo=homeassistant&logoColor=white)](#home-assistant)
 [![Languages](https://img.shields.io/badge/languages-29-lightgrey)](#features)
 
-[![Last commit](https://img.shields.io/github/last-commit/helmerzNL/DiscVault/release%2Fv26-beta)](https://github.com/helmerzNL/DiscVault/commits/release/v26-beta)
-[![Commit activity](https://img.shields.io/github/commit-activity/m/helmerzNL/DiscVault/release%2Fv26-beta)](https://github.com/helmerzNL/DiscVault/graphs/commit-activity)
+[![Last commit](https://img.shields.io/github/last-commit/helmerzNL/DiscVault/beta)](https://github.com/helmerzNL/DiscVault/commits/beta)
+[![Commit activity](https://img.shields.io/github/commit-activity/m/helmerzNL/DiscVault/beta)](https://github.com/helmerzNL/DiscVault/graphs/commit-activity)
 [![License](https://img.shields.io/github/license/helmerzNL/DiscVault)](LICENSE)
 [![Forks](https://img.shields.io/github/forks/helmerzNL/DiscVault?style=social)](https://github.com/helmerzNL/DiscVault/forks)
 [![Stars](https://img.shields.io/github/stars/helmerzNL/DiscVault?style=social)](https://github.com/helmerzNL/DiscVault/stargazers)
@@ -135,8 +135,8 @@ Compose file and environment template from the beta branch:
 
 ```bash
 install -d -m 0700 /opt/discvault-next && cd /opt/discvault-next
-curl -fLO https://raw.githubusercontent.com/helmerzNL/DiscVault/release/v26-beta/app/deploy/next/docker-compose.yml
-curl -fL -o .env https://raw.githubusercontent.com/helmerzNL/DiscVault/release/v26-beta/app/deploy/next/.env.example
+curl -fLO https://raw.githubusercontent.com/helmerzNL/DiscVault/beta/app/deploy/next/docker-compose.yml
+curl -fL -o .env https://raw.githubusercontent.com/helmerzNL/DiscVault/beta/app/deploy/next/.env.example
 # edit .env: DISCVAULT_NEXT_IMAGE=ghcr.io/helmerznl/discvault:beta (never the template's :dev),
 # POSTGRES_PASSWORD, JWT_SECRET (openssl rand -base64 48), DISCVAULT_DATA_DIR and
 # DISCVAULT_NEXT_POSTGRES_DATA (absolute host folders), RP_ID and RP_ORIGINS
@@ -296,11 +296,11 @@ runtime. The iPhone, iPad and Android apps are separate apps, and the marketing 
 
 | | Stable | Beta |
 |---|---|---|
-| Branch | `main` | `release/v26-beta` |
-| Image | `ghcr.io/helmerznl/discvault:latest` (also `:stable`, `:v26`, and `:v26.X.Y` per release) | `ghcr.io/helmerznl/discvault:beta` (also `:v26-beta`) |
-| GitHub release | `v26.X.Y` | none: every merge builds a new image |
+| Branch | `main` | `beta` |
+| Image | `ghcr.io/helmerznl/discvault:latest` (also `:stable`, `:v27`, and `:v27.X.Y` per release) | `ghcr.io/helmerznl/discvault:beta` |
+| GitHub release | `v27.X.Y` | none: every merge builds a new image |
 
-Every change lands in `release/v26-beta` first, and reaches `main` through a deliberate
+Every change lands in `beta` first, and reaches `main` through a deliberate
 promotion. To try the beta, use the `:beta` image with its own data folders, and create a backup
 before moving an existing library between stable and beta. Image references are lowercase: GitHub
 shows the repository as `helmerzNL/DiscVault`, but Docker pulls `ghcr.io/helmerznl/discvault`.
@@ -308,7 +308,7 @@ The branch and image model in full: [`docs/BRANCHING.md`](docs/BRANCHING.md).
 
 ## Contributing
 
-Contributions are welcome. Pull requests go to the `release/v26-beta` branch, never to `main`. The
+Contributions are welcome. Pull requests go to the `beta` branch, never to `main`. The
 working conventions for people and AI assistants alike are in [`AGENTS.md`](AGENTS.md). For bugs
 and ideas, open an [issue](https://github.com/helmerzNL/DiscVault/issues/new/choose); for questions,
 use [Discussions](https://github.com/helmerzNL/DiscVault/discussions).

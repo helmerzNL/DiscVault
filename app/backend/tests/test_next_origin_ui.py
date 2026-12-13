@@ -90,8 +90,8 @@ class AdvancedSearchWiringTests(unittest.TestCase):
     def test_a_container_delegates_the_origin_filters_to_its_members(self):
         # Without this a box set of French films disappears under a France
         # filter, because a container has no origin of its own.
-        start = self.source.index("function containerMatchesAdvancedSearch")
-        block = self.source[start : start + 2500]
+        start = self.source.index("function advancedSearchNeedsMemberMovie")
+        block = self.source[start : self.source.index("\n    function ", start + 1)]
         self.assertIn('filters.originCountry !== "any"', block)
         self.assertIn('filters.originalLanguage !== "any"', block)
 

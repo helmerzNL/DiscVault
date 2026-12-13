@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
   pull_request:
     branches:
-      - release/v26-beta
+      - beta
   push:
     branches:
       - main
-      - release/v26-beta
+      - beta
     paths:
       # One pattern rather than a file list. The enumerated version missed 31
       # of 43 backend modules -- including next_views_ui.py, which is the whole
@@ -601,6 +601,9 @@ jobs:
       - name: Test the import transaction boundary
         run: python -m unittest tests.test_next_import_transaction_boundary
 
+      - name: Test photo recognition integration
+        run: python -m unittest tests.test_next_photo_recognition
+
       # A series pressing picked from MovieVault's candidate list is added as a
       # series in its season, through the real import route (#826).
       - name: Test a picked series pressing imports as a series
@@ -623,6 +626,22 @@ jobs:
       # returning subtly wrong data.
       - name: Test bootstrap completeness reporting
         run: python -m unittest tests.test_next_bootstrap_completeness
+
+      # How big the library is, answered without a bootstrap that stops at 5000.
+      # The cases that matter are the two that keep the answer honest -- the
+      # count is the bootstrap's own population (live rows, whole instance), and
+      # the plain /sync/state stays the cheap one-integer route -- plus that the
+      # path never joins the public list, which nothing else would notice.
+      - name: Test the sync state library counts
+        run: python -m unittest tests.test_next_sync_state_counts
+
+      # The People list answered 500 to its own default request: the page sends
+      # no `q` until something is typed, and a missing `q` was the one input the
+      # lister could not take. Every searched request worked, and nothing ran
+      # the route, so only the first page load could find it. Below the
+      # migrations because it executes the route against the `people` table.
+      - name: Test the People list with and without a search term
+        run: python -m unittest tests.test_next_people_list_route
 
       # The same rule one level deeper, and the one the user's own
       # pg_stat_activity sample specified: five backends idle in transaction for
@@ -668,6 +687,12 @@ jobs:
 
       - name: Test MovieVault v2 PostgreSQL synchronization
         run: python -m unittest tests.test_next_movievault_v2_postgres
+
+      - name: Test MovieVault poster precedence and manual-primary alternatives
+        run: >-
+          python -m unittest
+          tests.test_next_movievault_poster_precedence
+          tests.test_next_movievault_poster_postgres
 
       # Below the migrations, unlike the pure-function conversions near the top:
       # these read through the real readers, so they need the tables to exist.
@@ -946,6 +971,31 @@ jobs:
       - name: Test tombstone resurrection on a sync upsert
         run: python -m unittest tests.test_next_sync_tombstone_resurrection_postgres
 
+      # The container half of the same guard. A container upsert that reached a
+      # tombstone either failed with a unique violation (same token, new request:
+      # `uq_containers_client_id` ignores `deleted_at`) or rewrote the deleted row
+      # and announced it as a change (entityId / clientEntityId mapping). Both
+      # need real rows: the first is a database error, the second is what the
+      # stream carries afterwards.
+      - name: Test the container tombstone guard on a sync upsert
+        run: python -m unittest tests.test_next_sync_container_tombstone_postgres
+
+      # The server half of the link wizard (sync-contract §5f): the permission,
+      # the safety snapshot, the one destructive step, and the flag that lets a
+      # leading phone bring back what the server had tombstoned. They share a
+      # support module and need real rows and a real backup directory, because
+      # what matters is what exists afterwards: a snapshot row only for an archive
+      # the engine accepted, exactly the right rows tombstoned and nothing else,
+      # and a tombstone lifted only inside a session. The permission module's
+      # first half runs without a database; its migration half needs one.
+      - name: Test the link wizard's server routes
+        run: >-
+          python -m unittest
+          tests.test_next_sync_library_replace_permission
+          tests.test_next_sync_snapshot_postgres
+          tests.test_next_sync_retain_postgres
+          tests.test_next_sync_supersede_postgres
+
       # Who changed a film. The interesting half is the half a real database
       # settles: that a synced push actually leaves an audit row behind, and
       # that the two sources -- the audit and the per-field provenance -- merge
@@ -1022,6 +1072,14 @@ jobs:
           python -m unittest
           tests.test_next_containers
           tests.test_next_container_reorder
+
+      # A deleted box-set keeps its barcode as a tombstone, and the "another
+      # box-set already uses this barcode" check used to count it: with one
+      # box-set on screen, every edit of it failed on save. Needs a real
+      # database -- what is under test is which rows the query sees -- so it
+      # sits below the migrations, and skips without a DATABASE_URL.
+      - name: Test that a deleted box-set does not hold its barcode
+        run: python -m unittest tests.test_next_container_barcode_tombstone_postgres
 
       # The bulk membership routes the library's Select mode posts to. They had
       # no route-level test at all, which is how #720 shipped: adding a

@@ -848,9 +848,12 @@ def process_sync_catalog_republish(payload: dict[str, Any], worker_id: str) -> d
     entities = payload.get("entities")
     if entities is not None and not isinstance(entities, list):
         raise RuntimeError("entities must be a list of entity kinds when provided")
+    field_id = payload.get("fieldId")
+    if field_id is not None:
+        field_id = str(UUID(field_id))
     with connect() as conn:
         summary = run_catalog_republish(
-            conn, entities=[str(kind) for kind in entities] if entities else None
+            conn, entities=[str(kind) for kind in entities] if entities else None, field_id=field_id
         )
     return {
         "workerId": worker_id,

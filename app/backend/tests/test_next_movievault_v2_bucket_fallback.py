@@ -241,12 +241,15 @@ class BucketFallbackPluginTests(unittest.TestCase):
             resolver={
                 "status": "canonical_hit",
                 "film": {"title": "Heat", "year": 1995},
-                "release": {"format": "blu_ray"},
+                "release": {"format": "blu_ray", "discCount": 2, "barcodes": [{"scope": "package", "value": BARCODE}]},
             },
         )
         result = self.plugin.search_barcode({"barcode": BARCODE}, context)
         self.assertEqual(result["status"], "hit")
         self.assertEqual(result["title"], "Heat")
+        self.assertTrue(result["items"][0]["canonicalRelease"])
+        self.assertEqual(result["items"][0]["discCount"], 2)
+        self.assertEqual(result["items"][0]["releaseBarcodes"], [BARCODE])
         self.assertEqual(result["matchSource"], "resolver_fallback")
         self.assertEqual(
             result["resolverFallback"],
@@ -268,6 +271,7 @@ class BucketFallbackPluginTests(unittest.TestCase):
         result = self.plugin.search_barcode({"barcode": BARCODE}, context)
         self.assertEqual(result["status"], "hit")
         self.assertEqual(result["matchSource"], "resolver_fallback")
+        self.assertNotIn("canonicalRelease", result["items"][0])
         self.assertEqual(result["verificationStatus"], "unreviewed_external")
 
     def test_resolver_is_never_asked_after_a_local_hit(self):

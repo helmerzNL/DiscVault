@@ -5,7 +5,7 @@ on:
   push:
     branches:
       - main
-      - release/v26-beta
+      - beta
   pull_request:
 
 jobs:
@@ -86,7 +86,7 @@ jobs:
       # which carry beta's bump commits with them. So the original progression check
       # stands there, and a promotion that somehow lost the bump still fails.
       - name: Check app version bump
-        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/release/v26-beta'
+        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/beta'
         run: |
           if [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
             python app/scripts/check_version_bumped.py --base "${{ github.event.before }}" --head "${{ github.sha }}" --aggregate

@@ -167,7 +167,7 @@ class NextLibraryListUiTests(unittest.TestCase):
             "(collectorsModeEnabled() && preferences.merge_editions_as_title === true);",
             self.source,
         )
-        self.assertIn("if (!containerGroupingEnabled()) return [];", self.source)
+        self.assertIn("if (!direct && !containerGroupingEnabled()) return [];", self.source)
 
     def test_member_group_owner_can_rename_and_safely_delete_group(self):
         self.assertIn('data-member-group-rename="${id}"', self.source)

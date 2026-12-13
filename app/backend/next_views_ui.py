@@ -6298,6 +6298,86 @@ def ui_preview_html(
       display: grid;
       gap: 16px;
     }
+    .photo-ai-scan {
+      position: relative;
+      width: min(100%, 22rem);
+      margin-block: 0.75rem;
+      overflow: hidden;
+      border-radius: 0.75rem;
+      background: #151821;
+    }
+    .photo-ai-scan img { display: block; width: 100%; max-height: 15rem; object-fit: contain; }
+    .photo-ai-scan::after {
+      content: "";
+      position: absolute;
+      inset: 5% 0 auto;
+      height: 3px;
+      background: #82eaff;
+      box-shadow: 0 0 14px 4px #1594be;
+      animation: photo-ai-scan 1.8s ease-in-out infinite alternate;
+      pointer-events: none;
+    }
+    @keyframes photo-ai-scan { to { top: 94%; } }
+    @media (prefers-reduced-motion: reduce) {
+      .photo-ai-scan::after { animation: none; top: 50%; }
+    }
+    html:has(#photoAiReview[open]),
+    body:has(#photoAiReview[open]) {
+      overflow: hidden;
+    }
+    #photoAiReview {
+      width: min(52rem, calc(100% - 2rem));
+      max-height: calc(100% - 2rem);
+      max-height: calc(100dvh - 2rem);
+      overflow: auto;
+      overscroll-behavior: none;
+      color: var(--text);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 0.75rem;
+    }
+    #photoAiReview::backdrop { background: rgb(0 0 0 / 65%); }
+    #photoAiReview :is(h3, h4, p) { margin: 0; }
+    #photoAiReview [data-photo-panel][hidden] { display: none; }
+    #photoAiReview fieldset { min-width: 0; }
+    #photoAiReview .photo-review-card {
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--bg-solid) 60%, transparent);
+    }
+    #photoAiReview .app-admin-role-wizard-actions {
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+      justify-content: flex-end;
+      padding-block: 10px 0;
+      border-top: 1px solid var(--line);
+      background: var(--panel);
+    }
+    #photoAiReview .app-admin-role-wizard-step { cursor: pointer; }
+    #photoAiReview .photo-review-summary { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    #photoAiReview .photo-review-choice {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    #photoAiReview .photo-review-choice:has(:checked) {
+      border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+      background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+    }
+    #photoAiReview .photo-review-choice:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+    #photoAiReview .photo-review-choice + .photo-review-choice { margin-top: 6px; }
+    #photoAiReview .photo-review-choice .wishlist-search-poster { flex: 0 0 46px; }
+    #photoAiReview .photo-review-choice .wishlist-search-body { overflow-wrap: anywhere; }
+    #photoAiReview .photo-review-choice .tag { justify-self: start; }
+    #photoAiReview input:is([type="radio"], [type="checkbox"]) { width: auto; }
+    #photoAiReview .movie-edit-disc-head > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    #photoAiReview #photoAiDiscAdd { justify-self: start; }
     .import-method-panel {
       display: grid;
       gap: 14px;
@@ -7265,6 +7345,21 @@ def ui_preview_html(
     }
     .button-row.compact {
       flex-wrap: nowrap;
+    }
+    .photo-ai-settings {
+      display: grid;
+      gap: 12px;
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+    .photo-ai-settings form, .photo-ai-settings label {
+      display: grid;
+      gap: 8px;
+    }
+    .photo-ai-settings .import-dashboard-card-actions {
+      justify-content: flex-start;
     }
     .barcode-scanner-viewport {
       position: relative;
@@ -9591,6 +9686,55 @@ def ui_preview_html(
       flex-wrap: wrap;
       gap: 6px;
       margin-top: 7px;
+    }
+    .container-detail-page.container-editing .container-view-only {
+      display: none !important;
+    }
+    .series-detail-page.series-editing .series-view-only {
+      display: none !important;
+    }
+    .container-detail-page .movie-detail-section-tabs {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+    .container-edit-body {
+      display: grid;
+      grid-template-columns: minmax(190px, 230px) minmax(0, 1fr);
+      gap: 14px 18px;
+      align-items: start;
+    }
+    .container-edit-body > .profile-form.movie-edit-layout {
+      display: contents;
+    }
+    .container-edit-body .detail-submenu.movie-edit-nav {
+      grid-area: 1 / 1;
+    }
+    .container-edit-body .movie-edit-sections,
+    .container-edit-body #containerEditSectionContent {
+      grid-area: 1 / 2;
+      min-width: 0;
+    }
+    .container-edit-body .movie-edit-actions {
+      grid-area: 2 / 1 / 3 / 3;
+    }
+    .container-add-details {
+      margin-top: 12px;
+    }
+    .container-add-details > summary {
+      cursor: pointer;
+      font-weight: 760;
+      padding: 8px 0;
+    }
+    @media (max-width: 720px) {
+      .container-edit-body {
+        grid-template-columns: 1fr;
+      }
+      .container-edit-body .detail-submenu.movie-edit-nav,
+      .container-edit-body .movie-edit-sections,
+      .container-edit-body #containerEditSectionContent,
+      .container-edit-body .movie-edit-actions {
+        grid-area: auto;
+      }
     }
     .container-detail-page.container-editing .container-member-row-actions {
       display: flex;
@@ -16542,6 +16686,7 @@ def ui_preview_html(
             </header>
             <nav class="detail-submenu profile-dashboard-tabs import-section-tabs import-method-tabs" role="tablist" aria-label="Import method" data-next-i18n-aria="importCenter.methods">
               <button type="button" class="active" id="importMethodTabCamera" role="tab" aria-selected="true" aria-controls="importMethodPanelCamera" tabindex="0" data-import-method="camera">""" + nav_icon("devices") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.methodCamera">Camera</span></button>
+              <button type="button" id="importMethodTabPhoto" role="tab" aria-selected="false" aria-controls="importMethodPanelPhoto" tabindex="-1" data-import-method="photo">""" + nav_icon("devices") + """<span class="profile-dashboard-tab-label" data-next-i18n="photoAi.tab">Photo recognition</span></button>
               <button type="button" id="importMethodTabSingle" role="tab" aria-selected="false" aria-controls="importMethodPanelSingle" tabindex="-1" data-import-method="single">""" + nav_icon("discover") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.methodSingle">Single search</span></button>
               <button type="button" id="importMethodTabBatch" role="tab" aria-selected="false" aria-controls="importMethodPanelBatch" tabindex="-1" data-import-method="batch">""" + nav_icon("lists") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.methodBatch">Batch</span></button>
               <button type="button" id="importMethodTabBoxset" role="tab" aria-selected="false" aria-controls="importMethodPanelBoxset" tabindex="-1" data-import-method="boxset">""" + nav_icon("groups") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.methodBoxSet">Box-set builder</span></button>
@@ -16568,7 +16713,43 @@ def ui_preview_html(
                 <div class="login-message" id="importScannerMessage"></div>
               </section>
             </div>
+            <div class="import-method-panel hidden" id="importMethodPanelPhoto" role="tabpanel" aria-labelledby="importMethodTabPhoto" aria-hidden="true" data-import-method-panel="photo">
+              <section class="profile-dashboard-card primary import-dashboard-card">
+                <h4 data-next-i18n="photoAi.tab">Photo recognition</h4>
+                <p data-next-i18n="photoAi.help">Photograph the back of the case. Supported: JPEG, PNG or WebP, up to 5 MiB and 32 megapixels.</p>
+                <form id="photoAiForm">
+                  <div class="import-dashboard-card-actions">
+                    <button type="button" class="secondary-button" id="photoAiCameraButton" data-next-i18n="ownImages.capture">Take photo</button>
+                    <button type="button" class="secondary-button" id="photoAiFileButton" data-next-i18n="photoAi.choose">Choose photo</button>
+                    <button type="submit" class="primary-button" id="photoAiSubmit" disabled data-next-i18n="photoAi.recognize">Recognize</button>
+                  </div>
+                  <input id="photoAiCamera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden>
+                  <input id="photoAiFile" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+                  <p id="photoAiFilename"></p>
+                  <p id="photoAiDisclosure"></p>
+                </form>
+                <div id="photoAiScan" class="photo-ai-scan" hidden><img id="photoAiScanImage" alt=""></div>
+                <div class="login-message" id="photoAiMessage" role="status"></div>
+                <div id="photoAiEvidence" aria-live="polite"></div>
+                <div class="button-row compact">
+                  <button type="button" class="secondary-button hidden" id="photoAiBarcodeSearch"></button>
+                  <button type="button" class="secondary-button hidden" id="photoAiSearch"></button>
+                </div>
+              </section>
+            </div>
             <div class="import-method-panel hidden" id="importMethodPanelSingle" role="tabpanel" aria-labelledby="importMethodTabSingle" aria-hidden="true" data-import-method-panel="single">
+              <dialog id="photoAiReview" aria-labelledby="photoAiReviewTitle">
+                <form id="photoAiReviewForm" class="profile-form movie-edit-form app-admin-role-wizard" novalidate>
+                  <h3 id="photoAiReviewTitle" data-next-i18n="photoAi.review">Review photo import</h3>
+                  <div id="photoAiReviewContent"></div>
+                  <p id="photoAiReviewStatus" class="login-message" role="status"></p>
+                  <div class="app-admin-role-wizard-actions">
+                    <button type="button" class="secondary-button" id="photoAiReviewCancel" data-next-i18n="common.cancel">Cancel</button>
+                    <button type="button" hidden class="secondary-button" id="photoAiReviewBack" data-next-i18n="appAdmin.roleWizardBack">Back</button>
+                    <button type="submit" class="primary-button" id="photoAiReviewConfirm"></button>
+                  </div>
+                </form>
+              </dialog>
               <section class="profile-dashboard-card primary import-dashboard-card">
                 <div class="profile-dashboard-card-head">
                   <div class="profile-dashboard-card-title">
@@ -16606,6 +16787,7 @@ def ui_preview_html(
                   </label>
                   <button type="submit" class="secondary-button" id="importBarcodePreviewButton" data-next-i18n="importCenter.previewBarcode">Search</button>
                 </form>
+                <button type="button" class="primary-button hidden" id="photoAiResume" data-next-i18n="photoAi.review">Review photo import</button>
               </section>
             </div>
             <div class="import-method-panel hidden" id="importMethodPanelBatch" role="tabpanel" aria-labelledby="importMethodTabBatch" aria-hidden="true" data-import-method-panel="batch">
@@ -17640,138 +17822,205 @@ def ui_preview_html(
         <div class="contribute-status contribute-status-standing hidden" id="containerContributeStatus"></div>
         <div class="detail-message movie-detail-status" id="containerDetailMessage"></div>
         <section class="movie-detail-body">
-          <nav class="detail-submenu container-detail-submenu" aria-label="Container sections" data-next-i18n-aria="containerDetail.sections">
+          <nav class="detail-submenu movie-detail-section-tabs container-view-only" role="tablist" aria-label="Container sections" data-next-i18n-aria="containerDetail.sections">
             <button type="button" class="active" data-detail-tab="containerDetail" data-detail-panel="containerDetailFilmsPanel" data-next-i18n="containerDetail.memberMovies">Movies</button>
-            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailOverviewPanel" data-next-i18n="containerDetail.overview">Overview</button>
-            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailPostersPanel" data-next-i18n="movieDetail.posters">Posters</button>
-            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailBackdropsPanel" data-next-i18n="movieDetail.backdrops">Backdrops</button>
-            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailVideosPanel" data-next-i18n="movieDetail.videos">Videos</button>
-            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailImagesPanel" data-next-i18n="ownImages.tab">Images</button>
-            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailMetadataPanel" data-next-i18n="containerDetail.metadata">Metadata</button>
+            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailOverviewPanel" data-next-i18n="movieDetail.release">Release</button>
+            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailCollectorsPanel" data-next-i18n="movieDetail.collectors">Collectors</button>
+            <button type="button" data-detail-tab="containerDetail" data-detail-panel="containerDetailTechnicalPanel" data-next-i18n="movieDetail.technical">Technical</button>
           </nav>
-          <div class="detail-subpanel hidden container-detail-panel" data-detail-panel-group="containerDetail" id="containerDetailOverviewPanel">
-            <div class="container-overview-grid">
-              <div class="detail-card">
-                <h3 data-next-i18n="containerDetail.overview">Overview</h3>
-                <div class="detail-fields" id="containerDetailOverviewFields"></div>
+            <div class="detail-card full hidden container-edit-card" id="containerEditPanel">
+              <div class="detail-card-head movie-edit-head">
+                <div>
+                  <h3 data-next-i18n="containerDetail.editDetails">Edit details</h3>
+                  <p data-next-i18n="containerDetail.editDetailsHelp">All details of this container, grouped into sections. Changes are only stored when you save.</p>
+                </div>
               </div>
-              <div class="detail-card">
-                <h3 data-next-i18n="containerDetail.metadata">Metadata</h3>
-                <div class="detail-fields" id="containerDetailMetadata"></div>
-              </div>
-            </div>
-            <div class="container-edit-summary" id="containerEditSummary"></div>
-            <div class="detail-card full hidden" id="containerEditPanel">
-              <div class="detail-card-head">
-                <h3 data-next-i18n="containerDetail.editDetails">Edit details</h3>
-              </div>
-              <form class="profile-form" id="containerEditForm">
-                <div class="detail-subsection">
-                  <h4 class="detail-subsection-title" data-next-i18n="movieDetail.release">Release</h4>
-                  <div class="movie-edit-grid">
-                    <label for="containerEditTitle">
-                      <span data-next-i18n="containerDetail.fieldTitle">Title</span>
-                      <input id="containerEditTitle" name="title" maxlength="240" autocomplete="off">
-                    </label>
-                    <label for="containerEditType">
-                      <span data-next-i18n="containerDetail.fieldType">Type</span>
-                      <select id="containerEditType" name="container_type">
-                        <option value="box_set" data-next-i18n="containerDetail.type.box_set">Box-set</option>
-                        <option value="collection" data-next-i18n="containerDetail.type.collection">Collection</option>
-                        <option value="vault" data-next-i18n="containerDetail.type.vault">Vault</option>
-                      </select>
-                    </label>
-                    <label for="containerEditYear">
-                      <span data-next-i18n="containerDetail.fieldYear">Year</span>
-                      <input id="containerEditYear" name="year" maxlength="40" autocomplete="off">
-                    </label>
-                    <label for="containerEditBarcode">
-                      <span data-next-i18n="containerDetail.fieldBarcode">Barcode</span>
-                      <input id="containerEditBarcode" name="barcode" maxlength="160" autocomplete="off">
-                    </label>
-                    <label for="containerEditBadge">
-                      <span data-next-i18n="containerDetail.fieldBadge">Badge</span>
-                      <input id="containerEditBadge" name="badge_label" maxlength="80" autocomplete="off">
-                    </label>
-                    <label for="containerEditDescription" class="wide">
-                      <span data-next-i18n="containerDetail.fieldDescription">Description</span>
-                      <textarea id="containerEditDescription" name="description" maxlength="2000"></textarea>
-                    </label>
+              <div class="container-edit-body">
+              <form class="profile-form movie-edit-layout" id="containerEditForm">
+                <nav class="detail-submenu movie-edit-nav" role="tablist" aria-label="Edit details" data-next-i18n-aria="containerDetail.editDetails">
+                  <button type="button" class="active" id="containerEditTabContent" role="tab" aria-controls="containerEditSectionContent" aria-selected="true" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionContent" aria-label="Movies" title="Movies" data-next-i18n-aria="containerDetail.memberMovies" data-next-i18n-title="containerDetail.memberMovies">""" + nav_icon("library") + """<span class="profile-tab-label" data-next-i18n="containerDetail.memberMovies">Movies</span></button>
+                  <button type="button" id="containerEditTabRelease" role="tab" aria-controls="containerEditSectionRelease" aria-selected="false" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionRelease" aria-label="Release" title="Release" data-next-i18n-aria="movieDetail.release" data-next-i18n-title="movieDetail.release">""" + nav_icon("edit_release") + """<span class="profile-tab-label" data-next-i18n="movieDetail.release">Release</span></button>
+                  <button type="button" id="containerEditTabCollectors" role="tab" aria-controls="containerEditSectionCollectors" aria-selected="false" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionCollectors" aria-label="Collectors" title="Collectors" data-next-i18n-aria="movieDetail.collectors" data-next-i18n-title="movieDetail.collectors">""" + nav_icon("edit_collectors") + """<span class="profile-tab-label" data-next-i18n="movieDetail.collectors">Collectors</span></button>
+                  <button type="button" id="containerEditTabText" role="tab" aria-controls="containerEditSectionText" aria-selected="false" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionText" aria-label="Overview &amp; notes" title="Overview &amp; notes" data-next-i18n-aria="movieDetail.editSectionText" data-next-i18n-title="movieDetail.editSectionText">""" + nav_icon("edit_notes") + """<span class="profile-tab-label" data-next-i18n="movieDetail.editSectionText">Overview &amp; notes</span></button>
+                  <button type="button" class="hidden" id="containerEditTabCustom" role="tab" aria-controls="containerEditSectionCustom" aria-selected="false" data-detail-tab="containerEditSections" data-detail-panel="containerEditSectionCustom" aria-label="Custom fields" title="Custom fields" data-next-i18n-aria="movieDetail.customFields" data-next-i18n-title="movieDetail.customFields">""" + nav_icon("edit_technical") + """<span class="profile-tab-label" data-next-i18n="movieDetail.customFields">Custom fields</span></button>
+                </nav>
+                <div class="movie-edit-sections">
+                  <div class="detail-subsection hidden" id="containerEditSectionRelease" role="tabpanel" aria-labelledby="containerEditTabRelease" data-detail-panel-group="containerEditSections">
+                    <h4 class="detail-subsection-title" data-next-i18n="movieDetail.release">Release</h4>
+                    <div class="movie-edit-grid">
+                      <label for="containerEditTitle">
+                        <span data-next-i18n="containerDetail.fieldTitle">Title</span>
+                        <input id="containerEditTitle" name="title" maxlength="240" autocomplete="off" required>
+                      </label>
+                      <label for="containerEditType">
+                        <span data-next-i18n="containerDetail.fieldType">Type</span>
+                        <select id="containerEditType" name="container_type">
+                          <option value="box_set" data-next-i18n="containerDetail.type.box_set">Box-set</option>
+                          <option value="collection" data-next-i18n="containerDetail.type.collection">Collection</option>
+                          <option value="vault" data-next-i18n="containerDetail.type.vault">Vault</option>
+                        </select>
+                      </label>
+                      <label for="containerEditYear">
+                        <span data-next-i18n="containerDetail.fieldYear">Year</span>
+                        <input id="containerEditYear" name="year" maxlength="40" autocomplete="off">
+                      </label>
+                      <label for="containerEditBarcode">
+                        <span data-next-i18n="containerDetail.fieldBarcode">Barcode</span>
+                        <input id="containerEditBarcode" name="barcode" maxlength="160" autocomplete="off">
+                      </label>
+                      <label for="containerEditBadge">
+                        <span data-next-i18n="containerDetail.fieldBadge">Badge</span>
+                        <input id="containerEditBadge" name="badge_label" maxlength="80" autocomplete="off">
+                      </label>
+                    </div>
+                  </div>
+                  <div class="detail-subsection hidden" id="containerEditSectionCollectors" role="tabpanel" aria-labelledby="containerEditTabCollectors" data-detail-panel-group="containerEditSections">
+                    <h4 class="detail-subsection-title" data-next-i18n="movieDetail.collectors">Collectors</h4>
+                    <div class="movie-edit-grid">
+                      <label for="containerEditLocationSelect">
+                        <span data-next-i18n="locations.assign">Storage location</span>
+                        <select id="containerEditLocationSelect" name="locationId"></select>
+                      </label>
+                      <label for="containerEditEstimatedValue" class="container-value-field hidden" id="containerEditEstimatedValueField">
+                        <span data-next-i18n="containerDetail.estimatedValue">Estimated value</span>
+                        <input id="containerEditEstimatedValue" name="estimated_value" inputmode="decimal" maxlength="12" autocomplete="off">
+                        <small class="field-hint" data-next-i18n="containerDetail.estimatedValueHelp">The price of the box-set as a whole. Films inside it do not carry a price of their own.</small>
+                      </label>
+                      <label for="containerEditEstimatedValueCurrency" class="container-value-field hidden" id="containerEditEstimatedValueCurrencyField">
+                        <span data-next-i18n="containerDetail.estimatedValueCurrency">Currency</span>
+                        <select id="containerEditEstimatedValueCurrency" name="estimated_value_currency"></select>
+                      </label>
+                    </div>
+                  </div>
+                  <div class="detail-subsection hidden" id="containerEditSectionText" role="tabpanel" aria-labelledby="containerEditTabText" data-detail-panel-group="containerEditSections">
+                    <h4 class="detail-subsection-title" data-next-i18n="movieDetail.editSectionText">Overview &amp; notes</h4>
+                    <div class="movie-edit-grid">
+                      <label for="containerEditDescription" class="wide">
+                        <span data-next-i18n="containerDetail.fieldDescription">Description</span>
+                        <textarea id="containerEditDescription" name="description" maxlength="2000"></textarea>
+                      </label>
+                      <label for="containerEditNotes" class="wide">
+                        <span data-next-i18n="movieDetail.fieldNotes">Notes</span>
+                        <textarea id="containerEditNotes" name="notes" maxlength="5000"></textarea>
+                      </label>
+                    </div>
+                  </div>
+                  <div class="detail-subsection hidden" id="containerEditSectionCustom" role="tabpanel" aria-labelledby="containerEditTabCustom" data-detail-panel-group="containerEditSections">
+                    <h4 class="detail-subsection-title" data-next-i18n="movieDetail.customFields">Custom fields</h4>
+                    <div class="movie-edit-grid" id="containerEditCustomFields"></div>
                   </div>
                 </div>
-                <div class="detail-subsection">
-                  <h4 class="detail-subsection-title" data-next-i18n="movieDetail.collectors">Collectors</h4>
-                  <div class="movie-edit-grid">
-                    <label for="containerEditLocationSelect">
-                      <span data-next-i18n="locations.assign">Storage location</span>
-                      <select id="containerEditLocationSelect" name="locationId"></select>
-                    </label>
-                    <label for="containerEditEstimatedValue" class="container-value-field hidden" id="containerEditEstimatedValueField">
-                      <span data-next-i18n="containerDetail.estimatedValue">Estimated value</span>
-                      <input id="containerEditEstimatedValue" name="estimated_value" inputmode="decimal" maxlength="12" autocomplete="off">
-                      <small class="field-hint" data-next-i18n="containerDetail.estimatedValueHelp">The price of the box-set as a whole. Films inside it do not carry a price of their own.</small>
-                    </label>
-                    <label for="containerEditEstimatedValueCurrency" class="container-value-field hidden" id="containerEditEstimatedValueCurrencyField">
-                      <span data-next-i18n="containerDetail.estimatedValueCurrency">Currency</span>
-                      <select id="containerEditEstimatedValueCurrency" name="estimated_value_currency"></select>
-                    </label>
-                  </div>
+                <div class="movie-edit-actions">
+                  <button type="button" class="secondary-button" id="containerEditCancelButton" data-next-i18n="common.cancel">Cancel</button>
+                  <button type="submit" class="primary-button" id="containerEditSaveButton" data-next-i18n="common.save">Save</button>
                 </div>
               </form>
-            </div>
-            <div class="detail-card full hidden" id="containerAddContentPanel">
-              <h3 data-next-i18n="containerDetail.addContent">Add content</h3>
-              <div class="container-add-panels">
-                <form class="profile-form" id="containerAddMovieForm">
-                  <label for="containerAddMovieSelect">
-                    <span data-next-i18n="containerDetail.addMovie">Add movie</span>
-                    <select id="containerAddMovieSelect"></select>
-                  </label>
-                  <div class="profile-form-actions">
-                    <button type="submit" class="secondary-button" data-next-i18n="containerDetail.addMovieButton">Add movie</button>
+              <div class="detail-subsection" id="containerEditSectionContent" role="tabpanel" aria-labelledby="containerEditTabContent" data-detail-panel-group="containerEditSections">
+                <div class="detail-card-head">
+                  <div>
+                    <h3 data-next-i18n="containerDetail.memberMovies">Movies</h3>
+                    <p data-next-i18n="containerDetail.memberMoviesHelp">Films linked directly to this container.</p>
                   </div>
-                </form>
-                <form class="profile-form hidden" id="containerScanAddForm">
-                  <label for="containerScanAddBarcode">
-                    <span data-next-i18n="containerDetail.scanToAdd">Scan / search to add</span>
-                    <input id="containerScanAddBarcode" autocomplete="off" inputmode="numeric" data-next-i18n-placeholder="importCenter.barcodePlaceholder" placeholder="EAN / UPC">
-                  </label>
-                  <div class="import-source-meta import-scan-preview" id="containerScanAddPreview" hidden></div>
-                  <label for="containerScanAddTitle">
-                    <span data-next-i18n="containerDetail.scanToAddTitle">Title (fallback)</span>
-                    <input id="containerScanAddTitle" autocomplete="off" data-next-i18n-placeholder="importCenter.titlePlaceholder" placeholder="Film or series title">
-                  </label>
-                  <label for="containerScanAddYear">
-                    <span data-next-i18n="importCenter.manualYear">Year</span>
-                    <input id="containerScanAddYear" autocomplete="off" inputmode="numeric" maxlength="40" data-next-i18n-placeholder="importCenter.yearPlaceholder" placeholder="2026">
-                  </label>
-                  <p class="import-source-meta" data-next-i18n="containerDetail.scanToAddHelp">Scan or type a member barcode to import the movie and link it here.</p>
-                  <div class="profile-form-actions">
-                    <button type="submit" class="secondary-button" data-next-i18n="containerDetail.scanToAddButton">Scan / add</button>
+                </div>
+                <div class="container-member-grid" id="containerEditMovies"></div>
+                <div class="detail-card-head" id="containerEditItemsHead">
+                  <div>
+                    <h3 data-next-i18n="containerDetail.collectionItems">Collection items</h3>
+                    <p data-next-i18n="containerDetail.collectionItemsHelp">Movies, vaults and box sets grouped in this collection.</p>
                   </div>
-                </form>
-                <form class="profile-form" id="containerAddItemForm">
-                  <label for="containerAddItemType">
-                    <span data-next-i18n="containerDetail.addCollectionItem">Add collection item</span>
-                    <select id="containerAddItemType">
-                      <option value="movie" data-next-i18n="containerDetail.type.movie">Movie</option>
-                      <option value="box_set" data-next-i18n="containerDetail.type.box_set">Box-set</option>
-                      <option value="vault" data-next-i18n="containerDetail.type.vault">Vault</option>
-                      <option value="collection" data-next-i18n="containerDetail.type.collection">Collection</option>
-                    </select>
-                  </label>
-                  <label for="containerAddItemSelect">
-                    <span data-next-i18n="containerDetail.item">Item</span>
-                    <select id="containerAddItemSelect"></select>
-                  </label>
-                  <div class="profile-form-actions">
-                    <button type="submit" class="secondary-button" data-next-i18n="containerDetail.addItemButton">Add item</button>
-                  </div>
-                </form>
+                </div>
+                <div class="container-member-grid" id="containerEditItems"></div>
+                <details class="container-add-details">
+                <summary data-next-i18n="containerDetail.addContent">Add content</summary>
+                <div class="container-add-panels">
+                  <form class="profile-form" id="containerAddMovieForm">
+                    <label for="containerAddMovieSelect">
+                      <span data-next-i18n="containerDetail.addMovie">Add movie</span>
+                      <select id="containerAddMovieSelect"></select>
+                    </label>
+                    <div class="profile-form-actions">
+                      <button type="submit" class="secondary-button" data-next-i18n="containerDetail.addMovieButton">Add movie</button>
+                    </div>
+                  </form>
+                  <form class="profile-form hidden" id="containerScanAddForm">
+                    <label for="containerScanAddBarcode">
+                      <span data-next-i18n="containerDetail.scanToAdd">Scan / search to add</span>
+                      <input id="containerScanAddBarcode" autocomplete="off" inputmode="numeric" data-next-i18n-placeholder="importCenter.barcodePlaceholder" placeholder="EAN / UPC">
+                    </label>
+                    <div class="import-source-meta import-scan-preview" id="containerScanAddPreview" hidden></div>
+                    <label for="containerScanAddTitle">
+                      <span data-next-i18n="containerDetail.scanToAddTitle">Title (fallback)</span>
+                      <input id="containerScanAddTitle" autocomplete="off" data-next-i18n-placeholder="importCenter.titlePlaceholder" placeholder="Film or series title">
+                    </label>
+                    <label for="containerScanAddYear">
+                      <span data-next-i18n="importCenter.manualYear">Year</span>
+                      <input id="containerScanAddYear" autocomplete="off" inputmode="numeric" maxlength="40" data-next-i18n-placeholder="importCenter.yearPlaceholder" placeholder="2026">
+                    </label>
+                    <p class="import-source-meta" data-next-i18n="containerDetail.scanToAddHelp">Scan or type a member barcode to import the movie and link it here.</p>
+                    <div class="profile-form-actions">
+                      <button type="submit" class="secondary-button" data-next-i18n="containerDetail.scanToAddButton">Scan / add</button>
+                    </div>
+                  </form>
+                  <form class="profile-form" id="containerAddItemForm">
+                    <label for="containerAddItemType">
+                      <span data-next-i18n="containerDetail.addCollectionItem">Add collection item</span>
+                      <select id="containerAddItemType">
+                        <option value="movie" data-next-i18n="containerDetail.type.movie">Movie</option>
+                        <option value="box_set" data-next-i18n="containerDetail.type.box_set">Box-set</option>
+                        <option value="vault" data-next-i18n="containerDetail.type.vault">Vault</option>
+                        <option value="collection" data-next-i18n="containerDetail.type.collection">Collection</option>
+                      </select>
+                    </label>
+                    <label for="containerAddItemSelect">
+                      <span data-next-i18n="containerDetail.item">Item</span>
+                      <select id="containerAddItemSelect"></select>
+                    </label>
+                    <div class="profile-form-actions">
+                      <button type="submit" class="secondary-button" data-next-i18n="containerDetail.addItemButton">Add item</button>
+                    </div>
+                  </form>
+                </div>
+                </details>
+              </div>
               </div>
             </div>
+          <div class="detail-subpanel hidden container-detail-panel container-view-only" data-detail-panel-group="containerDetail" id="containerDetailOverviewPanel">
+            <div class="detail-card full">
+              <h3 data-next-i18n="movieDetail.release">Release</h3>
+              <div class="detail-fields" id="containerDetailOverviewFields"></div>
+            </div>
           </div>
-          <div class="detail-subpanel container-detail-panel" data-detail-panel-group="containerDetail" id="containerDetailFilmsPanel">
+          <div class="detail-subpanel hidden container-detail-panel container-view-only" data-detail-panel-group="containerDetail" id="containerDetailCollectorsPanel">
+            <div class="detail-card full">
+              <h3 data-next-i18n="movieDetail.collectors">Collectors</h3>
+              <div class="detail-fields" id="containerDetailCollectorsFields"></div>
+              <div id="containerDetailCustomFields"></div>
+            </div>
+          </div>
+          <div class="detail-subpanel hidden container-detail-panel container-view-only" data-detail-panel-group="containerDetail" id="containerDetailTechnicalPanel">
+            <div class="detail-card full">
+              <h3 data-next-i18n="movieDetail.technical">Technical</h3>
+              <div class="detail-fields" id="containerDetailTechnicalFields"></div>
+            </div>
+            <div class="detail-card full">
+              <h3 data-next-i18n="containerDetail.memberMovies">Movies</h3>
+              <div class="detail-fields" id="containerDetailMemberTechnical"></div>
+            </div>
+            <div class="detail-card full">
+              <h3 data-next-i18n="containerDetail.identifiers">Identifiers</h3>
+              <div class="detail-grid" id="containerDetailIdentifiers"></div>
+            </div>
+            <div class="detail-card full debug-card hidden" id="containerDetailDebugCard">
+              <details class="debug-card-details">
+                <summary class="detail-card-head debug-card-summary">
+                  <h3 data-next-i18n="containerDetail.debugSources">Debug info: metadata sources</h3>
+                  <span class="tag blue" data-next-i18n="appAdmin.debugMode">Debug</span>
+                </summary>
+                <div class="debug-sources" id="containerDetailDebugSources"></div>
+              </details>
+            </div>
+          </div>
+          <div class="detail-subpanel container-detail-panel container-view-only" data-detail-panel-group="containerDetail" id="containerDetailFilmsPanel">
             <div class="detail-card full container-content-card">
               <div class="detail-card-head">
                 <div>
@@ -17801,70 +18050,59 @@ def ui_preview_html(
               <div class="container-member-grid" id="containerDetailItems"></div>
             </div>
           </div>
-          <div class="detail-subpanel hidden container-detail-panel" data-detail-panel-group="containerDetail" id="containerDetailPostersPanel">
-            <div class="detail-card full">
-              <h3 data-next-i18n="movieDetail.posters">Posters</h3>
-              <div class="art-option-grid" id="containerDetailPosterArtwork"></div>
-              <div class="art-upload-row" data-art-upload-row>
-                <input type="file" id="containerPosterUploadInput" accept="image/*">
-                <button type="button" class="secondary-button" data-upload-artwork="container" data-kind="poster" data-input="containerPosterUploadInput" data-next-i18n="movieDetail.uploadPoster">Upload poster</button>
-                <button type="button" class="secondary-button artwork-lock-toggle" id="containerPosterLockToggle" data-artwork-lock="container" data-kind="poster" aria-pressed="false">Lock poster</button>
+            <div class="detail-card full container-media-card container-view-only">
+              <div class="detail-card-head">
+                <h3 data-next-i18n="movieDetail.media">Media</h3>
+                <div class="detail-submenu" role="tablist" aria-label="Media" data-next-i18n-aria="movieDetail.media">
+                  <button type="button" class="active" data-detail-tab="containerMedia" data-detail-panel="containerDetailPostersPanel" data-next-i18n="movieDetail.posters">Posters</button>
+                  <button type="button" data-detail-tab="containerMedia" data-detail-panel="containerDetailBackdropsPanel" data-next-i18n="movieDetail.backdrops">Backdrops</button>
+                  <button type="button" data-detail-tab="containerMedia" data-detail-panel="containerDetailVideosPanel" data-next-i18n="movieDetail.videos">Videos</button>
+                  <button type="button" data-detail-tab="containerMedia" data-detail-panel="containerDetailImagesPanel" data-next-i18n="ownImages.tab">Images</button>
+                </div>
+              </div>
+            <div class="detail-subpanel" data-detail-panel-group="containerMedia" id="containerDetailPostersPanel">
+              <div>
+                <div class="art-option-grid" id="containerDetailPosterArtwork"></div>
+                <div class="art-upload-row" data-art-upload-row>
+                  <input type="file" id="containerPosterUploadInput" accept="image/*">
+                  <button type="button" class="secondary-button" data-upload-artwork="container" data-kind="poster" data-input="containerPosterUploadInput" data-next-i18n="movieDetail.uploadPoster">Upload poster</button>
+                  <button type="button" class="secondary-button artwork-lock-toggle" id="containerPosterLockToggle" data-artwork-lock="container" data-kind="poster" aria-pressed="false">Lock poster</button>
+                </div>
               </div>
             </div>
-          </div>
-          <div class="detail-subpanel hidden container-detail-panel" data-detail-panel-group="containerDetail" id="containerDetailBackdropsPanel">
-            <div class="detail-card full">
-              <h3 data-next-i18n="movieDetail.backdrops">Backdrops</h3>
-              <div class="art-option-grid backdrops" id="containerDetailBackdropArtwork"></div>
-              <div class="art-upload-row" data-art-upload-row>
-                <input type="file" id="containerBackdropUploadInput" accept="image/*">
-                <button type="button" class="secondary-button" data-upload-artwork="container" data-kind="backdrop" data-input="containerBackdropUploadInput" data-next-i18n="movieDetail.uploadBackdrop">Upload backdrop</button>
-                <button type="button" class="secondary-button artwork-lock-toggle" id="containerBackdropLockToggle" data-artwork-lock="container" data-kind="backdrop" aria-pressed="false">Lock backdrop</button>
+            <div class="detail-subpanel hidden" data-detail-panel-group="containerMedia" id="containerDetailBackdropsPanel">
+              <div>
+                <div class="art-option-grid backdrops" id="containerDetailBackdropArtwork"></div>
+                <div class="art-upload-row" data-art-upload-row>
+                  <input type="file" id="containerBackdropUploadInput" accept="image/*">
+                  <button type="button" class="secondary-button" data-upload-artwork="container" data-kind="backdrop" data-input="containerBackdropUploadInput" data-next-i18n="movieDetail.uploadBackdrop">Upload backdrop</button>
+                  <button type="button" class="secondary-button artwork-lock-toggle" id="containerBackdropLockToggle" data-artwork-lock="container" data-kind="backdrop" aria-pressed="false">Lock backdrop</button>
+                </div>
               </div>
             </div>
-          </div>
-          <div class="detail-subpanel hidden container-detail-panel" data-detail-panel-group="containerDetail" id="containerDetailVideosPanel">
-            <div class="detail-card full">
-              <h3 data-next-i18n="movieDetail.videos">Videos</h3>
-              <div class="detail-grid" id="containerDetailVideos"></div>
-            </div>
-          </div>
-          <div class="detail-subpanel hidden container-detail-panel" data-detail-panel-group="containerDetail" id="containerDetailImagesPanel" data-own-images-entity="container">
-            <div class="detail-card full">
-              <h3 data-next-i18n="ownImages.tab">Images</h3>
-              <p class="own-images-intro" data-next-i18n="ownImages.introContainer">Your own photographs of this set — the box, the spine, the booklet. They sync to your other devices.</p>
-              <div class="artwork-manager-status hidden" data-own-images-status></div>
-              <div class="art-option-grid own-image-grid" id="containerOwnImagesGrid" data-own-images-grid></div>
-              <button type="button" class="responsive-more-button hidden" id="containerOwnImagesMore" data-next-i18n="common.more">More</button>
-              <div class="art-upload-row own-image-upload-row" data-art-upload-row>
-                <input type="file" accept="image/*" multiple data-own-images-input>
-                <input type="file" accept="image/*" capture="environment" class="hidden" data-own-images-camera tabindex="-1" aria-hidden="true">
-                <select data-own-images-label aria-label="Image label" data-next-i18n-aria="ownImages.label"></select>
-                <button type="button" class="secondary-button hidden" data-own-images-capture data-next-i18n="ownImages.capture">Take photo</button>
-                <button type="button" class="secondary-button" data-own-images-upload data-next-i18n="ownImages.upload">Add images</button>
-                <span class="own-images-count" data-own-images-count></span>
+            <div class="detail-subpanel hidden" data-detail-panel-group="containerMedia" id="containerDetailVideosPanel">
+              <div>
+                <div class="detail-grid" id="containerDetailVideos"></div>
               </div>
             </div>
-          </div>
-          <div class="detail-subpanel hidden container-detail-panel" data-detail-panel-group="containerDetail" id="containerDetailMetadataPanel">
-            <div class="detail-card">
-              <h3 data-next-i18n="containerDetail.identifiers">Identifiers</h3>
-              <div class="detail-grid" id="containerDetailIdentifiers"></div>
+            <div class="detail-subpanel hidden" data-detail-panel-group="containerMedia" id="containerDetailImagesPanel" data-own-images-entity="container">
+              <div>
+                <p class="own-images-intro" data-next-i18n="ownImages.introContainer">Your own photographs of this set — the box, the spine, the booklet. They sync to your other devices.</p>
+                <div class="artwork-manager-status hidden" data-own-images-status></div>
+                <div class="art-option-grid own-image-grid" id="containerOwnImagesGrid" data-own-images-grid></div>
+                <button type="button" class="responsive-more-button hidden" id="containerOwnImagesMore" data-next-i18n="common.more">More</button>
+                <div class="art-upload-row own-image-upload-row" data-art-upload-row>
+                  <input type="file" accept="image/*" multiple data-own-images-input>
+                  <input type="file" accept="image/*" capture="environment" class="hidden" data-own-images-camera tabindex="-1" aria-hidden="true">
+                  <select data-own-images-label aria-label="Image label" data-next-i18n-aria="ownImages.label"></select>
+                  <button type="button" class="secondary-button hidden" data-own-images-capture data-next-i18n="ownImages.capture">Take photo</button>
+                  <button type="button" class="secondary-button" data-own-images-upload data-next-i18n="ownImages.upload">Add images</button>
+                  <span class="own-images-count" data-own-images-count></span>
+                </div>
+                <div id="containerMemberOwnImages"></div>
+              </div>
             </div>
-            <div class="detail-card">
-              <h3 data-next-i18n="containerDetail.metadata">Metadata</h3>
-              <div class="detail-fields" id="containerDetailMetadataDetails"></div>
             </div>
-            <div class="detail-card full debug-card hidden" id="containerDetailDebugCard">
-              <details class="debug-card-details">
-                <summary class="detail-card-head debug-card-summary">
-                  <h3 data-next-i18n="containerDetail.debugSources">Debug info: metadata sources</h3>
-                  <span class="tag blue" data-next-i18n="appAdmin.debugMode">Debug</span>
-                </summary>
-                <div class="debug-sources" id="containerDetailDebugSources"></div>
-              </details>
-            </div>
-          </div>
         </section>
       </section>
       <section class="movie-detail-page series-detail-page hidden" id="seriesDetailPage" aria-labelledby="seriesDetailTitle">
@@ -17902,17 +18140,48 @@ def ui_preview_html(
         </section>
         <div class="detail-message movie-detail-status" id="seriesDetailMessage"></div>
         <section class="movie-detail-body">
-          <nav class="detail-submenu series-detail-submenu" aria-label="Series sections" data-next-i18n-aria="seriesDetail.sections">
+          <nav class="detail-submenu movie-detail-section-tabs series-view-only" role="tablist" aria-label="Series sections" data-next-i18n-aria="seriesDetail.sections">
             <button type="button" class="active" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailDiscsPanel" data-next-i18n="seriesDetail.discs">Discs</button>
-            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailSeasonsPanel" data-next-i18n="movieDetail.seasons">Seasons</button>
-            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailOverviewPanel" data-next-i18n="containerDetail.overview">Overview</button>
-            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailPostersPanel" data-next-i18n="movieDetail.posters">Posters</button>
-            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailBackdropsPanel" data-next-i18n="movieDetail.backdrops">Backdrops</button>
-            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailVideosPanel" data-next-i18n="movieDetail.videos">Videos</button>
-            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailImagesPanel" data-next-i18n="ownImages.tab">Images</button>
-            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailMetadataPanel" data-next-i18n="containerDetail.metadata">Metadata</button>
+            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailReleasePanel" data-next-i18n="movieDetail.release">Release</button>
+            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailCollectorsPanel" data-next-i18n="movieDetail.collectors">Collectors</button>
+            <button type="button" data-detail-tab="seriesDetail" data-detail-panel="seriesDetailTechnicalPanel" data-next-i18n="movieDetail.technical">Technical</button>
           </nav>
-          <div class="detail-subpanel series-detail-panel" data-detail-panel-group="seriesDetail" id="seriesDetailDiscsPanel">
+          <div class="detail-card full series-edit-card" id="seriesEditCard" hidden>
+            <div class="detail-card-head movie-edit-head">
+              <h3 data-next-i18n="seriesDetail.editSeries">Edit series</h3>
+            </div>
+            <form id="seriesEditForm" class="movie-edit-grid" autocomplete="off">
+              <label for="seriesEditTitle">
+                <span data-next-i18n="seriesDetail.fieldTitle">Title</span>
+                <input id="seriesEditTitle" name="title" maxlength="160" required>
+              </label>
+              <label for="seriesEditSortTitle">
+                <span data-next-i18n="seriesDetail.fieldSortTitle">Sort title</span>
+                <input id="seriesEditSortTitle" name="sortTitle" maxlength="160">
+              </label>
+              <label for="seriesEditOriginalTitle">
+                <span data-next-i18n="seriesDetail.fieldOriginalTitle">Original title</span>
+                <input id="seriesEditOriginalTitle" name="originalTitle" maxlength="160">
+              </label>
+              <label for="seriesEditStartYear">
+                <span data-next-i18n="seriesDetail.fieldStartYear">First year</span>
+                <input id="seriesEditStartYear" name="startYear" maxlength="20">
+              </label>
+              <label for="seriesEditEndYear">
+                <span data-next-i18n="seriesDetail.fieldEndYear">Last year</span>
+                <input id="seriesEditEndYear" name="endYear" maxlength="20">
+              </label>
+              <label for="seriesEditOverview" class="wide">
+                <span data-next-i18n="movieDetail.overview">Overview</span>
+                <textarea id="seriesEditOverview" name="overview" maxlength="4000"></textarea>
+              </label>
+              <div class="button-row compact wide">
+                <button type="submit" class="primary-button" data-next-i18n="common.save">Save</button>
+                <button type="button" class="secondary-button" id="seriesEditCancelButton" data-next-i18n="common.cancel">Cancel</button>
+              </div>
+            </form>
+          </div>
+          <div class="detail-subpanel series-detail-panel series-view-only" data-detail-panel-group="seriesDetail" id="seriesDetailDiscsPanel">
             <div class="detail-card full container-content-card">
               <div class="detail-card-head">
                 <div>
@@ -17927,8 +18196,6 @@ def ui_preview_html(
               </div>
               <div class="container-member-grid" id="seriesDetailDiscs"></div>
             </div>
-          </div>
-          <div class="detail-subpanel hidden series-detail-panel" data-detail-panel-group="seriesDetail" id="seriesDetailSeasonsPanel">
             <div class="detail-card full">
               <div class="detail-card-head">
                 <div>
@@ -17944,105 +18211,32 @@ def ui_preview_html(
               <div id="seriesSeasonPicker"></div>
             </div>
           </div>
-          <div class="detail-subpanel hidden series-detail-panel" data-detail-panel-group="seriesDetail" id="seriesDetailOverviewPanel">
-            <div class="container-overview-grid">
-              <div class="detail-card">
-                <h3 data-next-i18n="movieDetail.overview">Overview</h3>
-                <p class="movie-detail-overview" id="seriesDetailOverviewText"></p>
-              </div>
-              <div class="detail-card full" id="seriesEditCard" hidden>
-                <h3 data-next-i18n="seriesDetail.editSeries">Edit series</h3>
-                <form id="seriesEditForm" class="movie-edit-grid" autocomplete="off">
-                  <label for="seriesEditTitle">
-                    <span data-next-i18n="seriesDetail.fieldTitle">Title</span>
-                    <input id="seriesEditTitle" name="title" maxlength="160" required>
-                  </label>
-                  <label for="seriesEditSortTitle">
-                    <span data-next-i18n="seriesDetail.fieldSortTitle">Sort title</span>
-                    <input id="seriesEditSortTitle" name="sortTitle" maxlength="160">
-                  </label>
-                  <label for="seriesEditOriginalTitle">
-                    <span data-next-i18n="seriesDetail.fieldOriginalTitle">Original title</span>
-                    <input id="seriesEditOriginalTitle" name="originalTitle" maxlength="160">
-                  </label>
-                  <label for="seriesEditStartYear">
-                    <span data-next-i18n="seriesDetail.fieldStartYear">First year</span>
-                    <input id="seriesEditStartYear" name="startYear" maxlength="20">
-                  </label>
-                  <label for="seriesEditEndYear">
-                    <span data-next-i18n="seriesDetail.fieldEndYear">Last year</span>
-                    <input id="seriesEditEndYear" name="endYear" maxlength="20">
-                  </label>
-                  <label for="seriesEditOverview" class="wide">
-                    <span data-next-i18n="movieDetail.overview">Overview</span>
-                    <textarea id="seriesEditOverview" name="overview" maxlength="4000"></textarea>
-                  </label>
-                  <div class="button-row compact wide">
-                    <button type="submit" class="primary-button" data-next-i18n="common.save">Save</button>
-                    <button type="button" class="secondary-button" id="seriesEditCancelButton" data-next-i18n="common.cancel">Cancel</button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          </div>
-          <div class="detail-subpanel hidden series-detail-panel" data-detail-panel-group="seriesDetail" id="seriesDetailPostersPanel">
+          <div class="detail-subpanel hidden series-detail-panel series-view-only" data-detail-panel-group="seriesDetail" id="seriesDetailReleasePanel">
             <div class="detail-card full">
-              <h3 data-next-i18n="movieDetail.posters">Posters</h3>
-              <div class="art-option-grid" id="seriesDetailPosterArtwork"></div>
-              <div class="art-upload-row" data-art-upload-row>
-                <input type="file" id="seriesPosterUploadInput" accept="image/*">
-                <!--
-                  No lock toggle here, unlike movies and containers. A lock exists
-                  to stop an automatic source overwriting a chosen image, and
-                  nothing fetches series artwork yet -- so the button would guard
-                  against nothing while implying it guards against something.
-                -->
-                <button type="button" class="secondary-button" data-upload-artwork="series" data-kind="poster" data-input="seriesPosterUploadInput" data-next-i18n="movieDetail.uploadPoster">Upload poster</button>
-              </div>
+              <h3 data-next-i18n="movieDetail.release">Release</h3>
+              <div class="detail-fields" id="seriesDetailReleaseFields"></div>
             </div>
-          </div>
-          <div class="detail-subpanel hidden series-detail-panel" data-detail-panel-group="seriesDetail" id="seriesDetailBackdropsPanel">
             <div class="detail-card full">
-              <h3 data-next-i18n="movieDetail.backdrops">Backdrops</h3>
-              <div class="art-option-grid backdrops" id="seriesDetailBackdropArtwork"></div>
-              <div class="art-upload-row" data-art-upload-row>
-                <input type="file" id="seriesBackdropUploadInput" accept="image/*">
-                <!--
-                  No lock toggle here, unlike movies and containers. A lock exists
-                  to stop an automatic source overwriting a chosen image, and
-                  nothing fetches series artwork yet -- so the button would guard
-                  against nothing while implying it guards against something.
-                -->
-                <button type="button" class="secondary-button" data-upload-artwork="series" data-kind="backdrop" data-input="seriesBackdropUploadInput" data-next-i18n="movieDetail.uploadBackdrop">Upload backdrop</button>
-              </div>
+              <h3 data-next-i18n="movieDetail.overview">Overview</h3>
+              <p class="movie-detail-overview" id="seriesDetailOverviewText"></p>
             </div>
           </div>
-          <div class="detail-subpanel hidden series-detail-panel" data-detail-panel-group="seriesDetail" id="seriesDetailVideosPanel">
+          <div class="detail-subpanel hidden series-detail-panel series-view-only" data-detail-panel-group="seriesDetail" id="seriesDetailCollectorsPanel">
             <div class="detail-card full">
-              <h3 data-next-i18n="movieDetail.videos">Videos</h3>
-              <p class="import-source-meta" data-next-i18n="seriesDetail.videosHelp">A series carries no videos of its own; these come from the discs filed under it.</p>
-              <div class="detail-grid" id="seriesDetailVideos"></div>
+              <h3 data-next-i18n="movieDetail.collectors">Collectors</h3>
+              <div class="detail-fields" id="seriesDetailCollectorsFields"></div>
             </div>
           </div>
-          <div class="detail-subpanel hidden series-detail-panel" data-detail-panel-group="seriesDetail" id="seriesDetailImagesPanel" data-own-images-entity="series">
+          <div class="detail-subpanel hidden series-detail-panel series-view-only" data-detail-panel-group="seriesDetail" id="seriesDetailTechnicalPanel">
             <div class="detail-card full">
-              <h3 data-next-i18n="ownImages.tab">Images</h3>
-              <p class="own-images-intro" data-next-i18n="ownImages.introSeries">Your own photographs of this series — the season boxes, the spines, the discs. They sync to your other devices.</p>
-              <div class="artwork-manager-status hidden" data-own-images-status></div>
-              <div class="art-option-grid own-image-grid" id="seriesOwnImagesGrid" data-own-images-grid></div>
-              <button type="button" class="responsive-more-button hidden" id="seriesOwnImagesMore" data-next-i18n="common.more">More</button>
-              <div class="art-upload-row own-image-upload-row" data-art-upload-row>
-                <input type="file" accept="image/*" multiple data-own-images-input>
-                <input type="file" accept="image/*" capture="environment" class="hidden" data-own-images-camera tabindex="-1" aria-hidden="true">
-                <select data-own-images-label aria-label="Image label" data-next-i18n-aria="ownImages.label"></select>
-                <button type="button" class="secondary-button hidden" data-own-images-capture data-next-i18n="ownImages.capture">Take photo</button>
-                <button type="button" class="secondary-button" data-own-images-upload data-next-i18n="ownImages.upload">Add images</button>
-                <span class="own-images-count" data-own-images-count></span>
-              </div>
+              <h3 data-next-i18n="movieDetail.technical">Technical</h3>
+              <div class="detail-fields" id="seriesDetailTechnicalFields"></div>
             </div>
-          </div>
-          <div class="detail-subpanel hidden series-detail-panel" data-detail-panel-group="seriesDetail" id="seriesDetailMetadataPanel">
-            <div class="detail-card">
+            <div class="detail-card full">
+              <h3 data-next-i18n="seriesDetail.discs">Discs</h3>
+              <div class="detail-fields" id="seriesDetailDiscTechnical"></div>
+            </div>
+            <div class="detail-card full">
               <h3 data-next-i18n="containerDetail.identifiers">Identifiers</h3>
               <div class="detail-grid" id="seriesDetailIdentifiers"></div>
               <p class="import-source-meta" data-next-i18n="seriesDetail.identityHelp">Without an identifier no source can be asked about this series, so it stays without a synopsis or artwork.</p>
@@ -18052,9 +18246,68 @@ def ui_preview_html(
               </div>
               <div id="seriesIdentityCandidates"></div>
             </div>
-            <div class="detail-card">
-              <h3 data-next-i18n="containerDetail.metadata">Metadata</h3>
-              <div class="detail-fields" id="seriesDetailMetadataDetails"></div>
+          </div>
+          <div class="detail-card full container-media-card series-view-only">
+            <div class="detail-card-head">
+              <h3 data-next-i18n="movieDetail.media">Media</h3>
+              <div class="detail-submenu" role="tablist" aria-label="Media" data-next-i18n-aria="movieDetail.media">
+                <button type="button" class="active" data-detail-tab="seriesMedia" data-detail-panel="seriesDetailPostersPanel" data-next-i18n="movieDetail.posters">Posters</button>
+                <button type="button" data-detail-tab="seriesMedia" data-detail-panel="seriesDetailBackdropsPanel" data-next-i18n="movieDetail.backdrops">Backdrops</button>
+                <button type="button" data-detail-tab="seriesMedia" data-detail-panel="seriesDetailVideosPanel" data-next-i18n="movieDetail.videos">Videos</button>
+                <button type="button" data-detail-tab="seriesMedia" data-detail-panel="seriesDetailImagesPanel" data-next-i18n="ownImages.tab">Images</button>
+              </div>
+            </div>
+            <div class="detail-subpanel" data-detail-panel-group="seriesMedia" id="seriesDetailPostersPanel">
+              <div>
+                <div class="art-option-grid" id="seriesDetailPosterArtwork"></div>
+                <div class="art-upload-row" data-art-upload-row>
+                  <input type="file" id="seriesPosterUploadInput" accept="image/*">
+                  <!--
+                    No lock toggle here, unlike movies and containers. A lock exists
+                    to stop an automatic source overwriting a chosen image, and
+                    nothing fetches series artwork yet -- so the button would guard
+                    against nothing while implying it guards against something.
+                  -->
+                  <button type="button" class="secondary-button" data-upload-artwork="series" data-kind="poster" data-input="seriesPosterUploadInput" data-next-i18n="movieDetail.uploadPoster">Upload poster</button>
+                </div>
+              </div>
+            </div>
+            <div class="detail-subpanel hidden" data-detail-panel-group="seriesMedia" id="seriesDetailBackdropsPanel">
+              <div>
+                <div class="art-option-grid backdrops" id="seriesDetailBackdropArtwork"></div>
+                <div class="art-upload-row" data-art-upload-row>
+                  <input type="file" id="seriesBackdropUploadInput" accept="image/*">
+                  <!--
+                    No lock toggle here, unlike movies and containers. A lock exists
+                    to stop an automatic source overwriting a chosen image, and
+                    nothing fetches series artwork yet -- so the button would guard
+                    against nothing while implying it guards against something.
+                  -->
+                  <button type="button" class="secondary-button" data-upload-artwork="series" data-kind="backdrop" data-input="seriesBackdropUploadInput" data-next-i18n="movieDetail.uploadBackdrop">Upload backdrop</button>
+                </div>
+              </div>
+            </div>
+            <div class="detail-subpanel hidden" data-detail-panel-group="seriesMedia" id="seriesDetailVideosPanel">
+              <div>
+                <p class="import-source-meta" data-next-i18n="seriesDetail.videosHelp">A series carries no videos of its own; these come from the discs filed under it.</p>
+                <div class="detail-grid" id="seriesDetailVideos"></div>
+              </div>
+            </div>
+            <div class="detail-subpanel hidden" data-detail-panel-group="seriesMedia" id="seriesDetailImagesPanel" data-own-images-entity="series">
+              <div>
+                <p class="own-images-intro" data-next-i18n="ownImages.introSeries">Your own photographs of this series — the season boxes, the spines, the discs. They sync to your other devices.</p>
+                <div class="artwork-manager-status hidden" data-own-images-status></div>
+                <div class="art-option-grid own-image-grid" id="seriesOwnImagesGrid" data-own-images-grid></div>
+                <button type="button" class="responsive-more-button hidden" id="seriesOwnImagesMore" data-next-i18n="common.more">More</button>
+                <div class="art-upload-row own-image-upload-row" data-art-upload-row>
+                  <input type="file" accept="image/*" multiple data-own-images-input>
+                  <input type="file" accept="image/*" capture="environment" class="hidden" data-own-images-camera tabindex="-1" aria-hidden="true">
+                  <select data-own-images-label aria-label="Image label" data-next-i18n-aria="ownImages.label"></select>
+                  <button type="button" class="secondary-button hidden" data-own-images-capture data-next-i18n="ownImages.capture">Take photo</button>
+                  <button type="button" class="secondary-button" data-own-images-upload data-next-i18n="ownImages.upload">Add images</button>
+                  <span class="own-images-count" data-own-images-count></span>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -19010,6 +19263,7 @@ def ui_preview_html(
             """ + admin_tab("roles", "appAdmin.tabRoles", "Roles", "account") + """
             """ + admin_tab("operations", "appAdmin.tabOperations", "Operations", "preferences") + """
             """ + admin_tab("plugins", "appAdmin.tabPlugins", "Plugins", "structure") + """
+            """ + admin_tab("photo_ai", "photoAi.admin", "AI integrations", "preferences") + """
             """ + admin_tab("digital", "appAdmin.tabDigital", "Digital", "devices") + """
             """ + admin_tab("metadata", "appAdmin.tabMetadata", "Metadata", "library_preferences") + """
             """ + admin_tab("custom_fields", "appAdmin.tabCustomFields", "Custom fields", "edit_notes") + """
@@ -19680,6 +19934,45 @@ def ui_preview_html(
             </div>
           </section>
         </section>
+        <section class="app-admin-panel" id="appAdminPanelPhotoAi" role="tabpanel" aria-labelledby="appAdminTabPhotoAi" aria-hidden="true" tabindex="0" data-app-admin-panel="photo_ai">
+          <div class="profile-dashboard">
+            <section class="profile-dashboard-card">
+              <h4 data-next-i18n="photoAi.models">Vision models</h4>
+              <p data-next-i18n="photoAi.modelHelp">Enter a model ID that supports image input. Leave the default unset to disable recognition.</p>
+              <fieldset class="photo-ai-settings" id="photoAiModels" disabled>
+                <label><span data-next-i18n="photoAi.defaultModel">Default model</span><select id="photoAiDefaultModel"></select></label>
+                <form id="photoAiModelForm">
+                  <label><span data-next-i18n="photoAi.models">Vision models</span><select id="photoAiModelSelect"></select></label>
+                  <label><span data-next-i18n="appAdmin.provider">Provider</span><select id="photoAiProvider"></select></label>
+                  <label><span data-next-i18n="photoAi.modelId">Model ID</span><input id="photoAiModelId" required maxlength="160" spellcheck="false"></label>
+                  <label><span data-next-i18n="photoAi.key">API key</span><input id="photoAiKey" type="password" maxlength="1024" autocomplete="new-password" spellcheck="false"></label>
+                  <p id="photoAiKeyStatus"></p>
+                  <div class="import-dashboard-card-actions">
+                    <button type="submit" class="primary-button" data-next-i18n="common.save">Save</button>
+                    <button type="button" class="secondary-button" id="photoAiDeleteModel" data-next-i18n="common.delete">Delete</button>
+                  </div>
+                </form>
+              </fieldset>
+            </section>
+            <section class="profile-dashboard-card">
+              <h4 data-next-i18n="photoAi.prompts">Recognition prompts</h4>
+              <fieldset class="photo-ai-settings" id="photoAiPrompts" disabled>
+                <label><span data-next-i18n="photoAi.activePrompt">Active prompt</span><select id="photoAiActivePrompt"></select></label>
+                <form id="photoAiPromptForm">
+                  <label><span data-next-i18n="photoAi.prompts">Recognition prompts</span><select id="photoAiPromptSelect"></select></label>
+                  <label><span data-next-i18n="locations.name">Name</span><input id="photoAiPromptName" required maxlength="80"></label>
+                  <label><span data-next-i18n="photoAi.prompt">Prompt</span><textarea rows="7" id="photoAiPromptText" required maxlength="6000"></textarea></label>
+                  <div class="import-dashboard-card-actions">
+                    <button type="submit" class="primary-button" data-next-i18n="common.save">Save</button>
+                    <button type="button" class="secondary-button" id="photoAiDeletePrompt" data-next-i18n="common.delete">Delete</button>
+                  </div>
+                </form>
+                <details><summary data-next-i18n="photoAi.builtIn">Built-in example prompt</summary><p id="photoAiExamplePrompt" lang="en"></p></details>
+              </fieldset>
+            </section>
+            <div class="login-message" id="photoAiAdminMessage" role="status"></div>
+          </div>
+        </section>
         <section class="app-admin-panel" id="appAdminPanelMetadata" role="tabpanel" aria-labelledby="appAdminTabMetadata" aria-hidden="true" tabindex="0" data-app-admin-panel="metadata">
           <section class="profile-grid">
             <section class="profile-dashboard-card primary full">
@@ -20055,7 +20348,7 @@ def ui_preview_html(
                   <span class="profile-dashboard-card-icon">""" + nav_icon("edit_notes") + """</span>
                   <div>
                     <h3 data-next-i18n="appAdmin.tabCustomFields">Custom fields</h3>
-                    <p data-next-i18n="appAdmin.customFieldsHelp">Fields you define yourself. They appear on every film, sync to the apps, and can be filtered and exported.</p>
+                    <p data-next-i18n="appAdmin.customFieldsHelp">Define fields for movies, containers, or both.</p>
                   </div>
                 </div>
               </div>
@@ -20078,11 +20371,19 @@ def ui_preview_html(
                     <option value="select" data-next-i18n="appAdmin.customFieldTypeSelect">Choice list</option>
                   </select>
                 </label>
+                <div class="button-row">
+                  <label><input type="checkbox" name="appliesTo" value="movie" checked> <span data-next-i18n="collection.movies">Movies</span></label>
+                  <label><input type="checkbox" name="appliesTo" value="container"> <span data-next-i18n="collection.containers">Containers</span></label>
+                </div>
                 <label class="profile-field hidden" id="appAdminCustomFieldOptionsRow">
                   <span data-next-i18n="appAdmin.customFieldOptions">Choices</span>
                   <textarea id="appAdminCustomFieldOptions" rows="4" data-next-i18n-placeholder="appAdmin.customFieldOptionsPlaceholder" placeholder="One per line"></textarea>
                 </label>
                 <p class="import-source-meta" data-next-i18n="appAdmin.customFieldTypeFixedHelp">The type cannot be changed later: it decides how the value is stored, sorted and filtered.</p>
+                <label class="filter-toggle-row">
+                  <span data-next-i18n="appAdmin.customFieldSyncToApps">Sync to apps</span>
+                  <input id="appAdminCustomFieldSyncToApps" type="checkbox" role="switch" checked>
+                </label>
                 <div class="button-row">
                   <button type="submit" class="primary-button" data-next-i18n="appAdmin.customFieldsAdd">Add a field</button>
                 </div>
@@ -21979,14 +22280,21 @@ def ui_preview_html(
         .filter(Boolean)
         .map((label) => ({key: "", label}));
     }
+    function customFieldOptionLabel(option) {
+      const label = option.label || option.key;
+      return option.archived ? `${label} (${tNext("appAdmin.customFieldArchived", "Archived")})` : label;
+    }
     async function loadAppAdminCustomFields() {
       if (!hasPermission("collection.edit_all")) return;
       try {
         const payload = await authApiJson("/api/next/custom-fields");
         appAdminCustomFields = Array.isArray(payload.fields) ? payload.fields : [];
+        state.customFields = appAdminCustomFields;
         renderAppAdminCustomFields();
+        return true;
       } catch (error) {
         setAppAdminCustomFieldsMessage(error.message || String(error), "bad");
+        return false;
       }
     }
     function renderAppAdminCustomFields() {
@@ -21999,6 +22307,11 @@ def ui_preview_html(
       list.innerHTML = appAdminCustomFields.map((field, index) => {
         const archived = Boolean(field.archivedAt);
         const options = Array.isArray(field.options) ? field.options : [];
+        const targets = field.appliesTo || ["movie"];
+        const targetControl = (target, label) => {
+          const isAssigned = targets.includes(target);
+          return `<label><input type="checkbox" data-custom-field-target="${target}"${isAssigned ? " checked disabled" : ""}> ${escapeHtml(label)}</label>`;
+        };
         return `
           <div class="bulk-target${archived ? " danger" : ""}" data-custom-field-row="${escapeHtml(field.id)}">
             <div class="detail-card-head compact">
@@ -22006,13 +22319,38 @@ def ui_preview_html(
               <span class="tag">${escapeHtml(customFieldTypeLabel(field.fieldType))}</span>
               ${archived ? `<span class="tag" data-next-i18n="appAdmin.customFieldArchived">Archived</span>` : ""}
             </div>
-            <p class="import-source-meta"><code>${escapeHtml(field.key)}</code>${options.length ? " &middot; " + escapeHtml(options.map((option) => option.label).join(", ")) : ""}</p>
+            <p class="import-source-meta"><code>${escapeHtml(field.key)}</code></p>
+            <label class="filter-toggle-row">
+              <span>${escapeHtml(tNext("appAdmin.customFieldSyncToApps", "Sync to apps"))}</span>
+              <input type="checkbox" role="switch" data-custom-field-sync="${escapeHtml(field.id)}"${field.syncToApps !== false ? " checked" : ""}>
+            </label>
+            <div class="button-row compact">
+              ${targetControl("movie", tNext("collection.movies", "Movies"))}
+              ${targetControl("container", tNext("collection.containers", "Containers"))}
+            </div>
             <div class="button-row compact">
               <button type="button" class="secondary-button" data-custom-field-rename="${escapeHtml(field.id)}" data-next-i18n="appAdmin.customFieldRename">Rename</button>
               <button type="button" class="secondary-button" data-custom-field-move="${escapeHtml(field.id)}" data-direction="up"${index === 0 ? " disabled" : ""} aria-label="${escapeHtml(tNext("appAdmin.customFieldMoveUp", "Move up"))}">&uarr;</button>
               <button type="button" class="secondary-button" data-custom-field-move="${escapeHtml(field.id)}" data-direction="down"${index === appAdminCustomFields.length - 1 ? " disabled" : ""} aria-label="${escapeHtml(tNext("appAdmin.customFieldMoveDown", "Move down"))}">&darr;</button>
               <button type="button" class="secondary-button${archived ? "" : " danger"}" data-custom-field-archive="${escapeHtml(field.id)}" data-archived="${archived ? "true" : "false"}">${escapeHtml(archived ? tNext("appAdmin.customFieldRestore", "Restore") : tNext("appAdmin.customFieldArchive", "Archive"))}</button>
             </div>
+            ${field.fieldType === "select" ? `
+              <div class="profile-field">
+                <span>${escapeHtml(tNext("appAdmin.customFieldOptions", "Choices"))}</span>
+                ${options.map((option) => {
+                  const label = escapeHtml(customFieldOptionLabel(option));
+                  const rename = escapeHtml(tNext("appAdmin.customFieldRename", "Rename"));
+                  const toggle = escapeHtml(option.archived ? tNext("appAdmin.customFieldRestore", "Restore") : tNext("appAdmin.customFieldArchive", "Archive"));
+                  return `<div class="button-row compact">
+                    <span>${label}</span>
+                    <button type="button" class="secondary-button" data-custom-field-option-action="rename" data-option-key="${escapeHtml(option.key)}" aria-label="${rename}: ${label}">${rename}</button>
+                    <button type="button" class="secondary-button${option.archived ? "" : " danger"}" data-custom-field-option-action="toggle" data-option-key="${escapeHtml(option.key)}" aria-label="${toggle}: ${label}">${toggle}</button>
+                  </div>`;
+                }).join("")}
+                <div class="button-row compact">
+                  <button type="button" class="secondary-button" data-custom-field-option-action="add">${escapeHtml(tNext("appAdmin.customFieldOptionAdd", "Add choice"))}</button>
+                </div>
+              </div>` : ""}
           </div>`;
       }).join("");
     }
@@ -22023,17 +22361,39 @@ def ui_preview_html(
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify(body)
         });
-        await loadAppAdminCustomFields();
-        setAppAdminCustomFieldsMessage(tNext(successKey, successFallback), "good");
+        if (await loadAppAdminCustomFields()) {
+          setAppAdminCustomFieldsMessage(tNext(successKey, successFallback), "good");
+        }
+        return true;
       } catch (error) {
         setAppAdminCustomFieldsMessage(error.message || String(error), "bad");
+        return false;
       }
+    }
+    function confirmCustomFieldSyncOff() {
+      return window.confirm(tNext("appAdmin.customFieldSyncOffConfirm", "Turn off app sync for this field? Its values stay on the server, but the apps stop showing them and any edits queued on a device are rejected."));
+    }
+    async function changeAppAdminCustomFieldSync(input) {
+      const syncToApps = input.checked;
+      if (!syncToApps && !confirmCustomFieldSyncOff()) {
+        input.checked = true;
+        return;
+      }
+      input.disabled = true;
+      const saved = await patchAppAdminCustomField(
+        input.dataset.customFieldSync, {syncToApps}, "preferences.saved", "Saved."
+      );
+      if (!saved) input.checked = !syncToApps;
+      input.disabled = false;
     }
     async function createAppAdminCustomField(event) {
       event.preventDefault();
       const name = document.getElementById("appAdminCustomFieldName")?.value || "";
       const fieldType = document.getElementById("appAdminCustomFieldType")?.value || "text";
-      const body = {name, fieldType};
+      const appliesTo = Array.from(event.currentTarget.querySelectorAll('[name="appliesTo"]:checked'), (input) => input.value);
+      const syncToApps = document.getElementById("appAdminCustomFieldSyncToApps").checked;
+      if (!syncToApps && !confirmCustomFieldSyncOff()) return;
+      const body = {name, fieldType, appliesTo, syncToApps};
       if (fieldType === "select") {
         body.options = parseCustomFieldOptions(document.getElementById("appAdminCustomFieldOptions")?.value);
       }
@@ -22065,15 +22425,18 @@ def ui_preview_html(
         // values survive archiving, and saying so is what stops this reading as
         // a delete.
         let usage = 0;
+        let containerUsage = 0;
         try {
           const payload = await authApiJson(`/api/next/admin/custom-fields/${encodeURIComponent(fieldId)}/usage`);
           usage = Number(payload.movies || 0);
+          containerUsage = Number(payload.containers || 0);
         } catch (error) {
           usage = 0;
         }
-        const question = usage
+        const question = (usage
           ? tNext("appAdmin.customFieldArchiveConfirmUsed", "{count} films have a value for this field. Archiving hides the input; the values stay.").replace("{count}", String(usage))
-          : tNext("appAdmin.customFieldArchiveConfirm", "Archive this field? The input disappears; anything already filled in stays.");
+          : tNext("appAdmin.customFieldArchiveConfirm", "Archive this field? The input disappears; anything already filled in stays."))
+          + (containerUsage ? `\n${tNext("collection.containers", "Containers")}: ${containerUsage}` : "");
         if (!window.confirm(question)) return;
       }
       await patchAppAdminCustomField(
@@ -22092,6 +22455,42 @@ def ui_preview_html(
       // Only the label moves. The key is what stored values and saved filters
       // name, so it stays put -- which is the whole reason the two are separate.
       await patchAppAdminCustomField(fieldId, {name}, "appAdmin.customFieldRenamed", "Field renamed.");
+    }
+    async function editAppAdminCustomFieldOption(button) {
+      const fieldId = button.closest("[data-custom-field-row]")?.dataset.customFieldRow;
+      const field = appAdminCustomFields.find((item) => String(item.id) === fieldId);
+      if (!field) return;
+      const options = field.options;
+      const option = options.find((item) => item.key === button.dataset.optionKey);
+      const action = button.dataset.customFieldOptionAction;
+      let updated;
+      if (action === "add" || action === "rename") {
+        if (action === "rename" && !option) return;
+        const label = window.prompt(tNext("appAdmin.customFieldOptionLabelPrompt", "Choice label"), option?.label || "")?.trim();
+        if (!label) return;
+        updated = option
+          ? options.map((item) => item === option ? {...item, label} : item)
+          : [...options, {label}];
+      } else if (action === "toggle" && option) {
+        if (!option.archived) {
+          try {
+            const usage = await authApiJson(`/api/next/admin/custom-fields/${encodeURIComponent(fieldId)}/usage`);
+            const question = tNext("appAdmin.customFieldOptionArchiveConfirm", "Archive this choice? Films using it: {count}. Existing values will stay.")
+              .replace("{count}", String(usage.options[option.key]))
+              + (field.appliesTo?.includes("container")
+                ? `\n${tNext("collection.containers", "Containers")}: ${usage.containerOptions?.[option.key] || 0}`
+                : "");
+            if (!window.confirm(question)) return;
+          } catch (error) {
+            setAppAdminCustomFieldsMessage(error.message || String(error), "bad");
+            return;
+          }
+        }
+        updated = options.map((item) => item === option ? {...item, archived: !item.archived} : item);
+      } else {
+        return;
+      }
+      await patchAppAdminCustomField(fieldId, {options: updated}, "appAdmin.customFieldOptionsUpdated", "Choices updated.");
     }
     async function moveAppAdminCustomField(fieldId, direction) {
       const index = appAdminCustomFields.findIndex((item) => String(item.id) === String(fieldId));
@@ -22155,13 +22554,14 @@ def ui_preview_html(
       return (permissions || []).some((permission) => selected.has(permission));
     }
     function canUseAdminTab(tab) {
+      if (tab === "photo_ai") return isNativeAdminUser();
       const permissions = (APP_PERMISSION_GROUPS.adminTabs || {})[tab] || [];
       if (!hasActualAnyPermission(permissions)) return false;
       if (["access", "users"].includes(tab)) return isNativeAdminUser();
       return true;
     }
     function allowedAppAdminTabs() {
-      return ["access", "users", "roles", "operations", "plugins", "digital", "metadata", "custom_fields", "backup", "scheduled_tasks", "audit"].filter(canUseAdminTab);
+      return ["access", "users", "roles", "operations", "plugins", "photo_ai", "digital", "metadata", "custom_fields", "backup", "scheduled_tasks", "audit"].filter(canUseAdminTab);
     }
     function canUseAppAdmin() {
       return allowedAppAdminTabs().length > 0;
@@ -22422,6 +22822,8 @@ def ui_preview_html(
       if (appAdmin.activeTab === "operations") setAppAdminOperationsTab(appAdmin.activeOperationsTab);
       if (appAdmin.activeTab === "digital") setAppAdminDigitalTab(appAdmin.activeDigitalTab);
       if (appAdmin.activeTab === "metadata") setAppAdminMetadataTab(appAdmin.activeMetadataTab);
+      if (appAdmin.activeTab === "photo_ai") loadPhotoAiSettings();
+      else if (photoAiNode("Key")) photoAiNode("Key").value = "";
       if (appAdmin.activeTab === "backup") setAppAdminBackupTab(appAdmin.activeBackupTab);
       if (appAdmin.activeTab === "custom_fields") loadAppAdminCustomFields();
       if (appAdmin.activeTab === "scheduled_tasks") refreshAppAdminSchedule();
@@ -27561,6 +27963,22 @@ def ui_preview_html(
       }
     }
     async function logoutApp() {
+      resetPhotoAiImport();
+      closePhotoReview();
+      importLookupPreviewGeneration += 1;
+      if (photoLookupStarted || photoLookupEvidence.has(importCenter.barcodeLookup)) {
+        photoLookupStarted = false;
+        importCenter.barcodeLookup = null;
+        importCenter.selectedBoxSetProposalKey = "";
+        importCenter.selectedBoxSetProposalSnapshot = null;
+        importCenter.boxSetMemberEdits = {};
+        for (const id of ["importBarcodeInput", "importTitleInput", "importYearInput"]) {
+          document.getElementById(id).value = "";
+        }
+        resetReleaseFallback();
+        renderBarcodeLookup();
+      }
+      if (photoAiNode("Key")) photoAiNode("Key").value = "";
       localStorage.removeItem("dv_next_token");
       await fetch("/api/next/auth/logout", {method: "POST", headers: authHeaders()}).catch(() => {});
       await refreshAppFlow();
@@ -28412,7 +28830,7 @@ def ui_preview_html(
         const options = Array.isArray(field.options) ? field.options : [];
         const known = options.some((option) => String(option.key) === String(value));
         const extra = !known && value ? `<option value="${escapeHtml(String(value))}" selected>${escapeHtml(String(value))}</option>` : "";
-        return `<select data-custom-filter-value="${key}">${extra}${options.map((option) => `<option value="${escapeHtml(option.key)}"${String(option.key) === String(value) ? " selected" : ""}>${escapeHtml(option.label || option.key)}</option>`).join("")}</select>`;
+        return `<select data-custom-filter-value="${key}">${extra}${options.map((option) => `<option value="${escapeHtml(option.key)}"${String(option.key) === String(value) ? " selected" : ""}>${escapeHtml(customFieldOptionLabel(option))}</option>`).join("")}</select>`;
       }
       const inputType = field.fieldType === "number" ? "number" : field.fieldType === "date" ? "date" : "search";
       const step = field.fieldType === "number" ? ' step="any"' : "";
@@ -28422,7 +28840,7 @@ def ui_preview_html(
       const container = document.getElementById("advancedCustomFilters");
       const group = document.getElementById("advancedCustomFilterGroup");
       if (!container) return;
-      const definitions = customFieldDefinitions().filter((field) => !field.archivedAt);
+      const definitions = customFieldDefinitions(null).filter((field) => !field.archivedAt);
       if (group) group.classList.toggle("hidden", !definitions.length);
       if (!definitions.length) { container.innerHTML = ""; return; }
       const stored = normalizeAdvancedSearch(advancedSearch).custom || {};
@@ -28431,8 +28849,15 @@ def ui_preview_html(
         const operators = customFilterOperatorsFor(field.fieldType);
         const activeOp = operators.some((item) => item.op === constraint.op) ? constraint.op : "any";
         const valueHidden = activeOp === "any" || activeOp === "set" || activeOp === "unset";
+        const targets = (field.appliesTo || []).includes("container")
+          ? [
+              ...(field.appliesTo.includes("movie") ? [tNext("collection.movies", "Movies")] : []),
+              tNext("collection.containers", "Containers")
+            ]
+          : [];
+        const label = `${field.name || field.key}${targets.length ? ` (${targets.join(" / ")})` : ""}`;
         return `<label class="advanced-search-field">
-          <span>${escapeHtml(field.name || field.key)}</span>
+          <span>${escapeHtml(label)}</span>
           <div class="custom-filter-row">
             <select data-custom-filter-op="${escapeHtml(field.key)}">
               <option value="any"${activeOp === "any" ? " selected" : ""}>${escapeHtml(tNext("common.any", "Any"))}</option>
@@ -29172,9 +29597,9 @@ def ui_preview_html(
     function movieOriginLanguageValue(movie) {
       return normalizeOriginLanguageValue(movie?.original_language);
     }
-    function movieCustomValueMap(movie) {
+    function customValueMap(entity) {
       const values = new Map();
-      (movie?.custom_values || []).forEach((item) => values.set(String(item.key), item));
+      (entity?.custom_values || []).forEach((item) => values.set(String(item.key), item));
       return values;
     }
     // One comparison per operator, typed by what the value actually is. A number
@@ -29211,14 +29636,17 @@ def ui_preview_html(
       if (entry.type === "number") return Number(actual) === Number(wanted);
       return String(actual) === String(wanted);
     }
-    function movieMatchesCustomFilters(movie, custom) {
+    function customFilterFieldKeys(target, custom) {
+      if (!Object.keys(custom || {}).length) return new Set();
+      return new Set(customFieldDefinitions(target)
+        .filter((field) => Object.hasOwn(custom, field.key))
+        .map((field) => field.key));
+    }
+    function entityMatchesCustomFilters(entity, custom, fieldKeys) {
       const constraints = Object.entries(custom || {});
       if (!constraints.length) return true;
-      const values = movieCustomValueMap(movie);
-      // Every constraint must hold. A film that has no value at all for a
-      // constrained field fails, except under `unset`, which is what asks for
-      // exactly those films.
-      return constraints.every(([key, constraint]) => customValueMatches(values.get(key), constraint));
+      const values = customValueMap(entity);
+      return constraints.every(([key, constraint]) => fieldKeys.has(key) && customValueMatches(values.get(key), constraint));
     }
     function movieMatchesTagFilter(movie, filters) {
       const selected = normalizeTagSelection(Array.isArray(filters.tags) ? filters.tags : filters.tag);
@@ -29228,7 +29656,7 @@ def ui_preview_html(
         ? selected.every((id) => assigned.has(id))
         : selected.some((id) => assigned.has(id));
     }
-    function movieMatchesAdvancedSearch(movie, filters = effectiveAdvancedSearchFilters()) {
+    function movieMatchesAdvancedSearch(movie, filters = effectiveAdvancedSearchFilters(), customKeys) {
       const year = movieYearNumber(movie);
       const yearFrom = Number.parseInt(filters.yearFrom || "0", 10) || 0;
       const yearTo = Number.parseInt(filters.yearTo || "0", 10) || 0;
@@ -29278,7 +29706,8 @@ def ui_preview_html(
       if (filters.personal === "unrated" && movie?.personal_rating) return false;
       if (filters.originCountry !== "any" && !movieOriginCountryValues(movie).includes(filters.originCountry)) return false;
       if (filters.originalLanguage !== "any" && movieOriginLanguageValue(movie) !== filters.originalLanguage) return false;
-      if (!movieMatchesCustomFilters(movie, filters.custom)) return false;
+      if (Object.keys(filters.custom || {}).length &&
+          !entityMatchesCustomFilters(movie, filters.custom, customKeys ?? customFilterFieldKeys("movie", filters.custom))) return false;
       if (filters.location !== "any") {
         const movieLoc = String((movie && (movie.location_id || (movie.location && movie.location.id))) || "");
         if (!movieLoc || !locationSubtreeIds(filters.location).has(movieLoc)) return false;
@@ -29307,15 +29736,16 @@ def ui_preview_html(
         movie.search_credits,
         movieGenreSearchText(movie)
       ].filter(Boolean).join(" ")).join(" ");
-      const haystack = [
+      return [containerOwnSearchText(container), memberText.toLowerCase()].filter(Boolean).join(" ").includes(query);
+    }
+    function containerOwnSearchText(container) {
+      return [
         container.title,
         container.container_type,
         container.badge_label,
         container.year,
-        container.barcode,
-        memberText
+        container.barcode
       ].filter(Boolean).join(" ").toLowerCase();
-      return haystack.includes(query);
     }
     function containerPosterValue(container) {
       return container?.poster_url || container?.metadata?.poster_url || container?.metadata?.poster || container?.poster || "";
@@ -29394,29 +29824,56 @@ def ui_preview_html(
     function containerBackdropValue(container) {
       return container?.backdrop_url || container?.metadata?.backdrop_url || container?.metadata?.backdrop || container?.backdrop || "";
     }
-    function containerMatchesAdvancedSearch(container, filters = effectiveAdvancedSearchFilters()) {
-      if (!containerGroupingEnabled()) return false;
+    function containerMatchesAdvancedItemType(container, filters) {
       const type = String(container?.container_type || "");
-      if (filters.itemType === "movie") return false;
-      if (["box_set", "collection", "vault"].includes(filters.itemType) && type !== filters.itemType) return false;
-      const members = containerMemberMovies(container?.id);
-      if (filters.yearFrom || filters.yearTo || ["with", "without"].includes(filters.scoreAvailability) || scoreBoundNumber(filters.scoreFrom) !== null || scoreBoundNumber(filters.scoreTo) !== null || voteFloorNumber(filters.minVotes) !== null || filters.crew || ["plex", "jellyfin", "digital", "none"].includes(filters.digital) || ["watchlist", "watched", "unlisted", "onloan", "tagged", "rated", "unrated"].includes(filters.personal) || normalizeTagSelection(Array.isArray(filters.tags) ? filters.tags : filters.tag).length || filters.originCountry !== "any" || filters.originalLanguage !== "any" || Object.keys(filters.custom || {}).length) {
-        if (!members.some((movie) => movieMatchesAdvancedSearch(movie, filters))) return false;
-      }
+      return filters.itemType !== "movie" &&
+        (!["box_set", "collection", "vault"].includes(filters.itemType) || type === filters.itemType);
+    }
+    function containerMatchesAdvancedArtwork(container, filters) {
       if (filters.artwork === "missingPoster" && containerPosterValue(container)) return false;
       if (filters.artwork === "missingBackdrop" && containerBackdropValue(container)) return false;
       if (filters.artwork === "completeArtwork" && (!containerPosterValue(container) || !containerBackdropValue(container))) return false;
+      return true;
+    }
+    function advancedSearchNeedsMemberMovie(filters) {
+      return Boolean(filters.yearFrom || filters.yearTo || ["with", "without"].includes(filters.scoreAvailability) || scoreBoundNumber(filters.scoreFrom) !== null || scoreBoundNumber(filters.scoreTo) !== null || voteFloorNumber(filters.minVotes) !== null || filters.crew || ["plex", "jellyfin", "digital", "none"].includes(filters.digital) || ["watchlist", "watched", "unlisted", "onloan", "tagged", "rated", "unrated"].includes(filters.personal) || normalizeTagSelection(Array.isArray(filters.tags) ? filters.tags : filters.tag).length || filters.originCountry !== "any" || filters.originalLanguage !== "any");
+    }
+    function entityLocationId(entity) {
+      return String(entity?.location_id || entity?.location?.id || "");
+    }
+    function containerMatchesAdvancedSearch(container, filters = effectiveAdvancedSearchFilters(), movieCustomKeys) {
+      if (!containerGroupingEnabled() || !containerMatchesAdvancedItemType(container, filters)) return false;
+      const members = containerMemberMovies(container?.id);
+      if (advancedSearchNeedsMemberMovie(filters) || Object.keys(filters.custom || {}).length) {
+        if (!members.some((movie) => movieMatchesAdvancedSearch(movie, filters, movieCustomKeys))) return false;
+      }
+      if (!containerMatchesAdvancedArtwork(container, filters)) return false;
       if (filters.location !== "any") {
         const subtree = locationSubtreeIds(filters.location);
-        const ownLoc = String((container && (container.location_id || (container.location && container.location.id))) || "");
-        const ownMatch = Boolean(ownLoc && subtree.has(ownLoc));
-        const memberMatch = members.some((movie) => {
-          const ml = String((movie && (movie.location_id || (movie.location && movie.location.id))) || "");
-          return ml && subtree.has(ml);
-        });
-        if (!ownMatch && !memberMatch) return false;
+        if (!subtree.has(entityLocationId(container)) && !members.some((movie) => subtree.has(entityLocationId(movie)))) return false;
       }
       return true;
+    }
+    function containerMatchesOwnCustomSearch(container, filters, customKeys) {
+      // Missing values are meaningful only when the snapshot actually exposed
+      // the container's custom fields to this viewer.
+      if (!Array.isArray(container.custom_values) ||
+          !entityMatchesCustomFilters(container, filters.custom, customKeys) ||
+          !containerMatchesAdvancedItemType(container, filters) ||
+          !containerMatchesAdvancedArtwork(container, filters)) return false;
+      const members = containerMemberMovies(container.id);
+      const group = effectiveCollectionGroupFilter();
+      const ownGroup = !group || (group === "__ungrouped" && !members.length);
+      const ownSearch = containerOwnSearchText(container).includes(activeSearchQuery());
+      const ownLocation = filters.location === "any" || locationSubtreeIds(filters.location).has(entityLocationId(container));
+      if (ownGroup && ownSearch && ownLocation && !advancedSearchNeedsMemberMovie(filters) &&
+          !collectionFormatFilters?.size && (!collectionTypeFilter || collectionTypeFilter === "all") &&
+          !collectionGenreFilter && !collectionLocationFilter && !hideWatchlist && !hideWatched) return true;
+      // The residual movie-side constraints must describe one visible member,
+      // not a different member for each filter. Custom clauses stay on the container.
+      const memberFilters = {...filters, custom: {}, artwork: "any", location: ownLocation ? "any" : filters.location};
+      return members.some((movie) => movieMatchesLibraryFilters(movie) &&
+        (ownSearch || movieMatchesSearch(movie)) && movieMatchesAdvancedSearch(movie, memberFilters));
     }
     function movieFormatIsFourKBlurayCombo(value) {
       const lower = String(value || "").toLowerCase();
@@ -29542,19 +29999,23 @@ def ui_preview_html(
         return mode === "title_desc" ? -diff : diff;
       });
     }
-    function visibleContainerItems(eligibleMovieIds, visibleMovieIds, filters = effectiveAdvancedSearchFilters()) {
-      if (!containerGroupingEnabled()) return [];
+    function visibleContainerItems(eligibleMovieIds, visibleMovieIds, filters, movieCustomKeys, containerCustomKeys) {
+      const direct = containerCustomKeys.size > 0;
+      if (!direct && !containerGroupingEnabled()) return [];
       const visibleItems = (containers || [])
-        .filter((container) => containerMatchesGroup(container) && containerMatchesSearch(container) && containerMatchesFormat(container) && containerMatchesType(container) && containerMatchesAdvancedSearch(container, filters))
+        .filter((container) => direct
+          ? containerMatchesOwnCustomSearch(container, filters, containerCustomKeys)
+          : containerMatchesGroup(container) && containerMatchesSearch(container) && containerMatchesFormat(container) && containerMatchesType(container) && containerMatchesAdvancedSearch(container, filters, movieCustomKeys))
         .map((container) => {
-          const allowedIds = containerMatchesSearch(container) ? eligibleMovieIds : visibleMovieIds;
+          const allowedIds = direct ? visibleMovieIds : eligibleMovieIds;
           const visibleMovies = containerMemberMovies(container.id)
             .filter((movie) => allowedIds.has(String(movie.id || "")));
           return {kind: "container", container, visibleMovies, title: container.title || ""};
-        })
-        .filter((item) => item.visibleMovies.length > 0);
-      const visibleContainerIds = new Set(visibleItems.map((item) => String(item.container?.id || "")).filter(Boolean));
-      return visibleItems.filter((item) => !containerIsNestedChild(item.container?.id, visibleContainerIds));
+        });
+      if (direct) return visibleItems;
+      const populatedItems = visibleItems.filter((item) => item.visibleMovies.length > 0);
+      const visibleContainerIds = new Set(populatedItems.map((item) => String(item.container?.id || "")).filter(Boolean));
+      return populatedItems.filter((item) => !containerIsNestedChild(item.container?.id, visibleContainerIds));
     }
     function visibleSeriesItems(eligibleMovieIds, visibleMovieIds) {
       if (!seriesList.length) return [];
@@ -29567,28 +30028,33 @@ def ui_preview_html(
         })
         .filter((item) => item.visibleMovies.length > 0);
     }
-    function libraryDisplayItems(filters = effectiveAdvancedSearchFilters()) {
-      const eligibleMovies = (movies || []).filter((movie) => (
-        movieMatchesGroup(movie)
+    function movieMatchesLibraryFilters(movie) {
+      return movieMatchesGroup(movie)
         && movieMatchesFormat(movie)
         && movieMatchesType(movie)
         && movieMatchesGenre(movie)
         && movieMatchesLocation(movie)
-        && movieMatchesBehaviorExclusions(movie)
-        && movieMatchesAdvancedSearch(movie, filters)
+        && movieMatchesBehaviorExclusions(movie);
+    }
+    function libraryDisplayItems(filters = effectiveAdvancedSearchFilters()) {
+      const movieCustomKeys = customFilterFieldKeys("movie", filters.custom);
+      const containerCustomKeys = customFilterFieldKeys("container", filters.custom);
+      const eligibleMovies = (movies || []).filter((movie) => (
+        movieMatchesLibraryFilters(movie)
+        && movieMatchesAdvancedSearch(movie, filters, movieCustomKeys)
         && !["container", "box_set", "collection", "vault"].includes(filters.itemType)
       ));
       const visibleMovies = eligibleMovies.filter((movie) => movieMatchesSearch(movie));
       const eligibleMovieIds = new Set(eligibleMovies.map((movie) => String(movie.id || "")));
       const visibleMovieIds = new Set(visibleMovies.map((movie) => String(movie.id || "")));
-      if (collectionItemFilter === "containers") {
-        return sortLibraryItems(visibleContainerItems(eligibleMovieIds, visibleMovieIds, filters));
-      }
-      if (!mergeEditionsAsTitleEnabled()) {
-        return sortLibraryItems(visibleMovies.map((movie) => ({kind: "movie", movie, title: movie.title || ""})));
+      const mergeEditions = mergeEditionsAsTitleEnabled();
+      const containerItems = collectionItemFilter === "containers" || mergeEditions || containerCustomKeys.size
+        ? visibleContainerItems(eligibleMovieIds, visibleMovieIds, filters, movieCustomKeys, containerCustomKeys) : [];
+      if (collectionItemFilter === "containers") return sortLibraryItems(containerItems);
+      if (!mergeEditions) {
+        return sortLibraryItems([...containerItems, ...visibleMovies.map((movie) => ({kind: "movie", movie, title: movie.title || ""}))]);
       }
       const representedMovieIds = new Set();
-      const containerItems = visibleContainerItems(eligibleMovieIds, visibleMovieIds, filters);
       // A collection claims its discs first. It is the outermost grouping there
       // is -- the one container type a user files other containers into -- and
       // `containerIsNestedChild` already hides a box set that sits inside one.
@@ -29625,7 +30091,7 @@ def ui_preview_html(
           ...item,
           visibleMovies: item.visibleMovies.filter((movie) => !representedMovieIds.has(String(movie.id || ""))),
         }))
-        .filter((item) => item.visibleMovies.length > 0);
+        .filter((item) => containerCustomKeys.size || item.visibleMovies.length > 0);
       boxSetItems.forEach((item) => {
         item.visibleMovies.forEach((movie) => representedMovieIds.add(String(movie.id || "")));
       });
@@ -30130,7 +30596,7 @@ def ui_preview_html(
     function customExportCells(movie) {
       const cells = {};
       customFieldDefinitions().forEach((field) => {
-        cells[`custom:${field.key}`] = customValueDisplay(field, movieCustomValueMap(movie).get(field.key));
+        cells[`custom:${field.key}`] = customValueDisplay(field, customValueMap(movie).get(field.key));
       });
       return cells;
     }
@@ -30216,8 +30682,8 @@ def ui_preview_html(
     // compare numerically; everything else compares as a string, which is right
     // for ISO dates too.
     function compareCustomFieldValue(a, b, fieldKey, direction) {
-      const left = movieCustomValueMap(a?.movie || a).get(fieldKey);
-      const right = movieCustomValueMap(b?.movie || b).get(fieldKey);
+      const left = customValueMap(a?.movie || a).get(fieldKey);
+      const right = customValueMap(b?.movie || b).get(fieldKey);
       const leftHas = left !== undefined && left.value !== null && left.value !== "";
       const rightHas = right !== undefined && right.value !== null && right.value !== "";
       if (!leftHas && !rightHas) return 0;
@@ -31459,6 +31925,27 @@ def ui_preview_html(
       });
       return sortContainerMediaGroups([...groups.values()]);
     }
+    function renderContainerMemberOwnImages(detail) {
+      const node = document.getElementById("containerMemberOwnImages");
+      if (!node) return;
+      const images = detail.aggregateOwnImages || [];
+      if (!images.length) {
+        node.innerHTML = "";
+        return;
+      }
+      const groups = containerMovieGroupsForItems(images, detail, {ownItemIds: new Set()});
+      node.innerHTML = `<div class="container-media-groups">${groups.map((group) => `
+        <section class="container-media-group">
+          <div class="container-media-group-head">
+            <strong title="${escapeHtml(group.title)}">${escapeHtml(group.title)}</strong>
+            <span>${escapeHtml(group.items.length)}</span>
+          </div>
+          <div class="art-option-grid">
+            ${group.items.map((asset) => containerArtworkOptionCardHtml(asset, "poster", {aggregate: true, canDelete: false, metadata: {}})).join("")}
+          </div>
+        </section>
+      `).join("")}</div>`;
+    }
     function containerArtworkOptionCardHtml(asset, kind, options = {}) {
       const metadata = options.metadata || {};
       const className = kind === "backdrop" ? "art-option backdrop" : "art-option";
@@ -32693,63 +33180,65 @@ def ui_preview_html(
       </div>`;
     }
 
-    function discRowHtml(disc, index) {
+    function discRowHtml(disc, index, {showSeasons = true, badge = "", onlyFields = null, heading = ""} = {}) {
       const entry = disc || {};
       const isOther = entry.discType === "other";
+      const field = (key, html) => !onlyFields || onlyFields.includes(key) ? html : "";
       // Stored discs arrive with a list; a re-render from the live form arrives
       // with whatever the user typed into the comma-separated field. Both are
       // valid input to the server, so both have to survive a round trip here.
       const ratios = Array.isArray(entry.screenRatios)
         ? entry.screenRatios.join(", ")
         : String(entry.screenRatios || "");
-      return `<div class="movie-edit-disc-row" data-disc-row data-disc-id="${escapeHtml(entry.id || "")}">
+      return `<div class="movie-edit-disc-row" ${onlyFields ? "data-photo-disc-specs" : "data-disc-row"} data-disc-id="${escapeHtml(entry.id || "")}">
         <div class="movie-edit-disc-head">
-          <span class="movie-edit-disc-number">${escapeHtml(tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", index + 1))}</span>
-          <button type="button" class="movie-edit-track-remove movie-edit-disc-remove" aria-label="${escapeHtml(tNext("movieDetail.discRemove", "Remove disc"))}">&times;</button>
+          <div><span class="movie-edit-disc-number">${escapeHtml(heading || tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", index + 1))}</span>
+            ${badge ? `<span class="tag blue">${escapeHtml(badge)}</span>` : ""}</div>
+          ${onlyFields ? "" : `<button type="button" class="movie-edit-track-remove movie-edit-disc-remove" aria-label="${escapeHtml(tNext("movieDetail.discRemove", "Remove disc"))}">&times;</button>`}
         </div>
         <div class="movie-edit-grid">
-          <label>
+          ${field("discType", `<label>
             <span>${escapeHtml(tNext("movieDetail.discType", "Disc type"))}</span>
             ${discSelectHtml("discType", DISC_TYPE_VALUES, entry.discType, discTypeLabel, "movieDiscType.unset", "Not specified")}
-          </label>
-          <label class="movie-edit-disc-other"${isOther ? "" : " hidden"}>
+          </label>`)}
+          ${field("discTypeOther", `<label class="movie-edit-disc-other"${isOther ? "" : " hidden"}>
             <span>${escapeHtml(tNext("movieDetail.discTypeOther", "Other disc type"))}</span>
             <input data-disc-field="discTypeOther" maxlength="80" autocomplete="off" value="${escapeHtml(entry.discTypeOther || "")}">
-          </label>
-          <label>
+          </label>`)}
+          ${field("discRole", `<label>
             <span>${escapeHtml(tNext("movieDetail.discRole", "Content"))}</span>
             ${discSelectHtml("discRole", DISC_ROLE_VALUES, entry.discRole, discRoleLabel, "movieDiscRole.unset", "Not specified")}
-          </label>
-          <label>
+          </label>`)}
+          ${field("label", `<label>
             <span>${escapeHtml(tNext("movieDetail.discLabel", "Label"))}</span>
             <input data-disc-field="label" maxlength="160" autocomplete="off" value="${escapeHtml(entry.label || "")}">
-          </label>
-          <label>
+          </label>`)}
+          ${field("videoResolution", `<label>
             <span>${escapeHtml(tNext("movieDetail.videoResolution", "Resolution"))}</span>
             ${discSelectHtml("videoResolution", VIDEO_RESOLUTION_VALUES, entry.videoResolution, null, "common.notSet", "Not set")}
-          </label>
-          ${discCheckboxGroupHtml("hdr", HDR_FORMAT_VALUES, entry.hdr, hdrFormatLabel, "movieDetail.hdr", "HDR")}
-          ${discCheckboxGroupHtml("videoCodecs", VIDEO_CODEC_VALUES, entry.videoCodecs, videoCodecLabel, "movieDetail.videoCodecs", "Video codec")}
-          ${discCheckboxGroupHtml("regions", DISC_REGION_VALUES, entry.regions, discRegionLabel, "movieDetail.regions", "Regions")}
-          <label class="wide">
+          </label>`)}
+          ${field("hdr", discCheckboxGroupHtml("hdr", HDR_FORMAT_VALUES, entry.hdr, hdrFormatLabel, "movieDetail.hdr", "HDR"))}
+          ${field("videoCodecs", discCheckboxGroupHtml("videoCodecs", VIDEO_CODEC_VALUES, entry.videoCodecs, videoCodecLabel, "movieDetail.videoCodecs", "Video codec"))}
+          ${field("regions", discCheckboxGroupHtml("regions", DISC_REGION_VALUES, entry.regions, discRegionLabel, "movieDetail.regions", "Regions"))}
+          ${field("screenRatios", `<label class="wide">
             <span>${escapeHtml(tNext("movieDetail.screenRatio", "Screen ratio"))}</span>
             <input data-disc-field="screenRatios" maxlength="160" autocomplete="off" placeholder="${escapeHtml(tNext("movieDetail.commaSeparated", "Comma separated"))}" value="${escapeHtml(ratios)}">
-          </label>
-          <div class="movie-edit-track-editor wide" data-disc-tracks="audioTracks">
+          </label>`)}
+          ${field("audioTracks", `<div class="movie-edit-track-editor wide" data-disc-tracks="audioTracks">
             <span>${escapeHtml(tNext("movieDetail.audio", "Audio"))}</span>
             <div class="movie-edit-track-rows">${(entry.audioTracks || []).map(audioTrackRowHtml).join("")}</div>
             <button type="button" class="ghost-button movie-edit-track-add" data-disc-track-add="audioTracks">${escapeHtml(tNext("movieDetail.audioTrackAdd", "Add audio track"))}</button>
-          </div>
-          <div class="movie-edit-track-editor wide" data-disc-tracks="subtitles">
+          </div>`)}
+          ${field("subtitles", `<div class="movie-edit-track-editor wide" data-disc-tracks="subtitles">
             <span>${escapeHtml(tNext("movieDetail.subtitles", "Subtitles"))}</span>
             <div class="movie-edit-track-rows">${(entry.subtitles || []).map(subtitleRowHtml).join("")}</div>
             <button type="button" class="ghost-button movie-edit-track-add" data-disc-track-add="subtitles">${escapeHtml(tNext("movieDetail.subtitleAdd", "Add subtitle"))}</button>
-          </div>
-          ${discSeasonPickerHtml(entry)}
-          <label class="wide">
+          </div>`)}
+          ${showSeasons ? discSeasonPickerHtml(entry) : ""}
+          ${field("notes", `<label class="wide">
             <span>${escapeHtml(tNext("movieDetail.fieldNotes", "Notes"))}</span>
             <input data-disc-field="notes" maxlength="2000" autocomplete="off" value="${escapeHtml(entry.notes || "")}">
-          </label>
+          </label>`)}
         </div>
       </div>`;
     }
@@ -32820,8 +33309,8 @@ def ui_preview_html(
       }
     }
 
-    function collectMovieEditDiscs() {
-      return Array.from(document.querySelectorAll("#movieEditDiscRows .movie-edit-disc-row")).map((row) => {
+    function collectDiscRows(rows) {
+      return Array.from(rows).map((row) => {
         const disc = {};
         const id = row.dataset.discId || "";
         if (id) disc.id = id;
@@ -32847,9 +33336,12 @@ def ui_preview_html(
         // server refuses the pair outright rather than guessing which of the two
         // the user meant. Dropping it here keeps a stale value left behind by
         // switching the type back from turning into an error nobody caused.
-        if (disc.discType !== "other") disc.discTypeOther = "";
+        if ("discType" in disc && disc.discType !== "other") disc.discTypeOther = "";
         return disc;
       });
+    }
+    function collectMovieEditDiscs() {
+      return collectDiscRows(document.querySelectorAll("#movieEditDiscRows .movie-edit-disc-row"));
     }
 
     // ---- Promoting the release's own details to Disc 1 ---------------------
@@ -32945,12 +33437,18 @@ def ui_preview_html(
         renderMovieEditDiscs(movieEditSeededDiscs());
         document.getElementById("movieEditDiscsSeededHint")?.classList.remove("hidden");
       });
+      wireDiscRows(container, () => {
+        if (!container.querySelector(".movie-edit-disc-row")) renderMovieEditDiscs([]);
+        else renumberMovieEditDiscs();
+      }, loadMovieEditDiscEpisodes);
+      document.getElementById("movieEditDiscCount")?.addEventListener("input", syncMovieEditDiscCountWarning);
+    }
+    function wireDiscRows(container, afterRemove, loadEpisodesForSeason) {
       container.addEventListener("click", (event) => {
         const removeDisc = event.target.closest(".movie-edit-disc-remove");
         if (removeDisc) {
           removeDisc.closest(".movie-edit-disc-row").remove();
-          if (!container.querySelector(".movie-edit-disc-row")) renderMovieEditDiscs([]);
-          else renumberMovieEditDiscs();
+          afterRemove();
           return;
         }
         const removeTrack = event.target.closest(".movie-edit-track-remove");
@@ -32967,7 +33465,7 @@ def ui_preview_html(
         }
         const loadEpisodes = event.target.closest(".movie-edit-disc-episodes-load");
         if (loadEpisodes) {
-          loadMovieEditDiscEpisodes(loadEpisodes.dataset.seasonId);
+          loadEpisodesForSeason?.(loadEpisodes.dataset.seasonId);
         }
       });
       container.addEventListener("change", (event) => {
@@ -32977,7 +33475,6 @@ def ui_preview_html(
           if (other) other.hidden = select.value !== "other";
         }
       });
-      document.getElementById("movieEditDiscCount")?.addEventListener("input", syncMovieEditDiscCountWarning);
     }
     function fillMovieEditCheckboxGroup(containerId, values) {
       const chosen = new Set((Array.isArray(values) ? values : []).map((item) => String(item)));
@@ -33271,8 +33768,9 @@ def ui_preview_html(
     // form can render a field the owner added without a deploy -- which is the
     // point of the feature, and also why none of these labels are translated:
     // the owner typed them.
-    function customFieldDefinitions() {
-      return Array.isArray(state?.customFields) ? state.customFields : [];
+    function customFieldDefinitions(target = "movie") {
+      const definitions = Array.isArray(state?.customFields) ? state.customFields : [];
+      return target === null ? definitions : definitions.filter((field) => (field.appliesTo || ["movie"]).includes(target));
     }
     // Beside the other owner-managed facts -- location, storage location,
     // edition -- rather than in a panel of its own: a custom field is one of
@@ -33288,7 +33786,7 @@ def ui_preview_html(
     function renderMovieDetailCustomFields(detail) {
       const container = document.getElementById("movieDetailCustomFields");
       if (!container) return;
-      const values = movieCustomValueMap(detail?.movie);
+      const values = customValueMap(detail?.movie);
       const entries = customFieldDefinitions()
         .filter((field) => values.has(String(field.key)))
         // The owner's own order from Admin -> Custom fields, which is the order
@@ -33304,22 +33802,17 @@ def ui_preview_html(
       );
     }
     function renderMovieEditCustomFields(detail) {
-      const container = document.getElementById("movieEditCustomFields");
+      renderCustomFieldInputs("movieEditCustomFields", customFieldDefinitions(), detail?.movie?.custom_values);
+    }
+    function renderCustomFieldInputs(formId, definitions, customValues) {
+      const container = document.getElementById(formId);
       if (!container) return;
-      const definitions = customFieldDefinitions().filter((field) => !field.archivedAt);
-      // `detail.movie.custom_values`, which is where `movie_detail_entity`
-      // attaches them. This read `detail.customValues`, a key only sync
-      // mutation results and the PUT response ever carry -- so every input
-      // rendered empty, `collectMovieEditCustomValues` turned each empty input
-      // into a null, and saving a film for any unrelated reason deleted every
-      // custom value it had. Silent on both sides.
-      const values = new Map(
-        (detail?.movie?.custom_values || []).map((item) => [String(item.key), item.value])
-      );
+      definitions = definitions.filter((field) => !field.archivedAt);
+      const values = new Map((customValues || []).map((item) => [String(item.key), item.value]));
       container.classList.toggle("hidden", !definitions.length);
       container.innerHTML = definitions.map((field) => {
         const value = values.has(field.key) ? values.get(field.key) : "";
-        const id = `movieEditCustom_${field.key}`;
+        const id = `${formId}_${field.key}`;
         const label = `<span>${escapeHtml(field.name || field.key)}</span>`;
         if (field.fieldType === "boolean") {
           return `<label for="${id}" class="wide">${label}
@@ -33330,7 +33823,8 @@ def ui_preview_html(
             </select></label>`;
         }
         if (field.fieldType === "select") {
-          const options = Array.isArray(field.options) ? field.options : [];
+          const options = (Array.isArray(field.options) ? field.options : [])
+            .filter((option) => !option.archived || String(option.key) === String(value));
           // A stored value whose option was removed is injected back, so an
           // unrelated save cannot silently rewrite it -- the trackSelectHtml
           // rule, one feature over.
@@ -33340,7 +33834,7 @@ def ui_preview_html(
             <select id="${id}" data-custom-field-input="${escapeHtml(field.key)}" data-custom-field-type="select">
               <option value="">${escapeHtml(tNext("common.notSet", "Not set"))}</option>
               ${extra}
-              ${options.map((option) => `<option value="${escapeHtml(option.key)}"${String(option.key) === String(value) ? " selected" : ""}>${escapeHtml(option.label || option.key)}</option>`).join("")}
+              ${options.map((option) => `<option value="${escapeHtml(option.key)}"${String(option.key) === String(value) ? " selected" : ""}>${escapeHtml(customFieldOptionLabel(option))}</option>`).join("")}
             </select></label>`;
         }
         const inputType = field.fieldType === "number" ? "number" : field.fieldType === "date" ? "date" : "text";
@@ -33349,11 +33843,12 @@ def ui_preview_html(
           <input id="${id}" type="${inputType}"${step} data-custom-field-input="${escapeHtml(field.key)}" data-custom-field-type="${escapeHtml(field.fieldType)}" value="${escapeHtml(value === null || value === undefined ? "" : String(value))}"></label>`;
       }).join("");
     }
-    function collectMovieEditCustomValues() {
+    function collectEditCustomValues(formId, baseline) {
       const values = {};
-      document.querySelectorAll("[data-custom-field-input]").forEach((node) => {
+      document.getElementById(formId)?.querySelectorAll("[data-custom-field-input]").forEach((node) => {
         const key = node.dataset.customFieldInput;
         const raw = String(node.value ?? "").trim();
+        if (baseline && String(baseline.get(key)?.value ?? "") === raw) return;
         // An emptied input clears the value: the server deletes the row rather
         // than storing something that claims to exist and says nothing.
         if (!raw) { values[key] = null; return; }
@@ -33362,13 +33857,33 @@ def ui_preview_html(
       return values;
     }
     async function saveMovieCustomValues() {
-      const values = collectMovieEditCustomValues();
+      const values = collectEditCustomValues("movieEditCustomFields");
       if (!Object.keys(values).length) return;
       await authApiJson(`/api/next/movies/${encodeURIComponent(activeDetailMovieId)}/custom-values`, {
         method: "PUT",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({values})
       });
+    }
+    function renderContainerCustomFields(detail) {
+      const definitions = customFieldDefinitions("container");
+      const values = customValueMap(detail?.container);
+      document.getElementById("containerDetailCustomFields").innerHTML = detailFieldSubsection(
+        tNext("movieDetail.customFields", "Custom fields"),
+        definitions
+          .filter((field) => values.has(String(field.key)))
+          .map((field) => [field.name || field.key, customValueDisplay(field, values.get(String(field.key)))])
+      );
+      // The inputs live in the "Custom fields" section of the edit form and are
+      // saved with it. The tab only exists when there is something to edit, so
+      // an owner with no container fields never sees an empty section.
+      const canEdit = !!(detail?.actions?.canEditCustomValues && definitions.some((field) => !field.archivedAt));
+      document.getElementById("containerEditTabCustom")?.classList.toggle("hidden", !canEdit);
+      renderCustomFieldInputs("containerEditCustomFields", canEdit ? definitions : [], detail?.container?.custom_values);
+      const customSection = document.getElementById("containerEditSectionCustom");
+      if (!canEdit && customSection && !customSection.classList.contains("hidden")) {
+        activateDetailTab("containerEditSections", "containerEditSectionRelease");
+      }
     }
     // The same Container picker the Library bulk bar uses: one list of box-sets,
     // vaults and collections (plus "+ New ..."), one choice. The title belongs to
@@ -34629,15 +35144,10 @@ def ui_preview_html(
       // this attempt. The mirror holds no barcodes, so without a live read
       // there is nothing honest to state as the current list.
       needs_live_catalogue: ["contribute.withheld.needsLiveCatalogue", "This is a complete replacement list, so it can only be sent when MovieVault is reachable and can say what it would replace."],
-      // The two refusals that a user can actually clear, and the reason this
-      // disclosure had to start naming the culprit. DiscVault's track columns
-      // hold structured tracks and legacy free text side by side; MovieVault
-      // requires a language and a codec. One unconvertible track withholds the
-      // whole list, because these are replacement lists and a partial one would
-      // delete what it could not express. Until now it withheld it silently,
-      // which read as "nothing to correct here".
-      local_tracks_are_free_text: ["contribute.withheld.freeTextTracks", "One track is stored as free text rather than as a language and a codec, so the whole list stays here. Give that track a language and a codec to contribute it."],
-      disc_tracks_are_free_text: ["contribute.withheld.freeTextDiscTracks", "One disc has a track stored as free text rather than as a language and a codec, so the whole disc breakdown stays here. Give that track a language and a codec to contribute it."],
+      // Keep the existing reason codes: they also cover incomplete structured
+      // tracks and unsupported values, not only legacy prose.
+      local_tracks_are_free_text: ["contribute.withheld.freeTextTracks", "One audio or subtitle track is incomplete or unsupported. Correct the indicated track to contribute the whole list. Audio requires a language and a supported codec; subtitles require a language and a supported subtitle type."],
+      disc_tracks_are_free_text: ["contribute.withheld.freeTextDiscTracks", "One disc has an incomplete or unsupported audio or subtitle track. Correct the indicated track to contribute the whole disc breakdown. Audio requires a language and a supported codec; subtitles require a language and a supported subtitle type."],
       // MovieVault refuses to link seasons to a work it holds as a film, so
       // the field is not offered rather than sent to a refusal.
       catalogue_records_a_film: ["contribute.withheld.catalogueFilm", "MovieVault records this title as a film, so it has no seasons to link. Season links can be sent once MovieVault records it as a series."]
@@ -34690,19 +35200,16 @@ def ui_preview_html(
         tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", index + 1),
         disc.discTypeOther || discTypeLabel(disc.discType),
       ].filter(Boolean).join(": ");
-      // A summary rather than the whole disc: the counts are what tell a
-      // reader the tracks are travelling with it, and the full lists would
-      // make a two-disc set unreadable in a checkbox row.
       const detail = [
         disc.label,
         disc.discRole ? discRoleLabel(disc.discRole) : null,
         disc.videoResolution,
         (disc.hdrFormats || []).map(hdrFormatLabel).filter(Boolean).join("/") || null,
         (disc.audioTracks || []).length
-          ? `${disc.audioTracks.length}× ${tNext("contribute.field.audioTracks", "Audio tracks")}`
+          ? `${tNext("contribute.field.audioTracks", "Audio tracks")}: ${audioTracksText(disc.audioTracks)}`
           : null,
         (disc.subtitles || []).length
-          ? `${disc.subtitles.length}× ${tNext("contribute.field.subtitles", "Subtitles")}`
+          ? `${tNext("contribute.field.subtitles", "Subtitles")}: ${subtitlesText(disc.subtitles)}`
           : null,
       ].filter(Boolean).join(", ");
       return detail ? `${head} — ${detail}` : head;
@@ -35128,7 +35635,7 @@ def ui_preview_html(
         const note = document.createElement("details");
         note.className = "contribute-withheld";
         const summary = document.createElement("summary");
-        summary.textContent = tNext("contribute.withheldTitle", "Fields that are never sent");
+        summary.textContent = tNext("contribute.withheldTitle", "Fields not sent in this contribution");
         note.appendChild(summary);
         withheld.forEach(([field, code]) => {
           const line = document.createElement("p");
@@ -35186,7 +35693,7 @@ def ui_preview_html(
           contributeSetMessage(
             entity,
             result.queued
-              ? tNext("contribute.queued", "Sent for moderation. A moderator decides whether it is applied.")
+              ? tNext("contribute.queued", "Queued for delivery to MovieVault. After delivery, a moderator decides whether it is applied.")
               : tNext("contribute.notQueued", "Nothing was sent."),
             result.queued ? "good" : ""
           );
@@ -35885,7 +36392,6 @@ def ui_preview_html(
     }
     function setContainerEditPanelVisible(show) {
       const panel = document.getElementById("containerEditPanel");
-      const addPanel = document.getElementById("containerAddContentPanel");
       const page = document.getElementById("containerDetailPage");
       const editButton = document.getElementById("containerEditToggleButton");
       const cancelButton = document.getElementById("containerEditCancelTopButton");
@@ -35893,15 +36399,12 @@ def ui_preview_html(
       if (!panel) return;
       const editing = !!(show && canEditContainers);
       panel.classList.toggle("hidden", !editing);
-      if (addPanel) addPanel.classList.toggle("hidden", !editing);
       if (page) page.classList.toggle("container-editing", editing);
-      // The form lives inside the Overview panel: pressing Edit from the Movies
-      // tab used to open a panel the reader could not see, which reads as the
-      // button doing nothing at all.
-      if (editing) activateDetailTab("containerDetail", "containerDetailOverviewPanel");
+      // While editing, CSS hides the read-only tabs and panels, so Edit works
+      // from any tab; the form opens on its Movies section.
+      if (editing) activateDetailTab("containerEditSections", "containerEditSectionContent");
       setDetailEditToggleState(editButton, "containerEditToggleLabel", "containerEditToggleIcon", editing);
       if (cancelButton) cancelButton.classList.toggle("hidden", !editing);
-      if (editing) document.getElementById("containerEditTitle")?.focus();
     }
     function handleContainerEditAction() {
       const panel = document.getElementById("containerEditPanel");
@@ -35951,12 +36454,16 @@ def ui_preview_html(
     function fillContainerEditForm(detail) {
       const container = detail.container || {};
       const typeInput = document.getElementById("containerEditType");
+      // Year is a stored override; left empty, the page shows the range of the member films.
+      const yearInput = document.getElementById("containerEditYear");
+      if (yearInput) yearInput.placeholder = (detail.aggregateSummary || {}).yearRange || "";
       const fields = {
         containerEditTitle: container.title || "",
         containerEditYear: container.year || "",
         containerEditBarcode: container.barcode || "",
         containerEditBadge: container.badge_label || "",
-        containerEditDescription: container.description || ""
+        containerEditDescription: container.description || "",
+        containerEditNotes: container.notes || ""
       };
       Object.entries(fields).forEach(([id, value]) => {
         const input = document.getElementById(id);
@@ -36152,23 +36659,49 @@ def ui_preview_html(
           <span>${escapeHtml(label)}</span>
         </span>
       `).join("");
+      const aggregateMoviesList = detail.aggregateMovies || [];
+      const totalDiscs = aggregateMoviesList.reduce((sum, movie) => sum + (Number(movie.disc_count) > 0 ? Number(movie.disc_count) : 0), 0);
       document.getElementById("containerDetailOverviewFields").innerHTML = detailFieldRows([
+        [tNext("containerDetail.fieldTitle", "Title"), title],
         [tNext("containerDetail.fieldType", "Type"), typeLabel],
         [tNext("containerDetail.fieldYear", "Year"), container.year || summary.yearRange],
-        [tNext("locations.assign", "Storage location"), containerLocationHtml ? {text: containerLocationLabel, html: containerLocationHtml} : containerLocationLabel],
+        [tNext("containerDetail.fieldBarcode", "Barcode"), container.barcode],
+        [tNext("containerDetail.fieldBadge", "Badge label"), container.badge_label],
+        [tNext("movieDetail.discs", "Discs"), totalDiscs || ""],
         [tNext("containerDetail.aggregateFormats", "Formats"), summary.formats],
         [tNext("containerDetail.aggregateMovieCount", "Movies in scope"), summary.movieCount || directMovieCount],
-        [tNext("containerDetail.items", "items"), collectionItemCount || directMovieCount],
-        [tNext("containerDetail.aggregateArtwork", "Artwork"), summary.artwork],
-        [tNext("containerDetail.aggregateVideos", "Videos"), summary.videoCount],
+        [tNext("containerDetail.items", "items"), collectionItemCount]
+      ]);
+      document.getElementById("containerDetailCollectorsFields").innerHTML = detailFieldRows([
+        [tNext("locations.assign", "Storage location"), containerLocationHtml ? {text: containerLocationLabel, html: containerLocationHtml} : containerLocationLabel],
         // Only a box-set carries a price of its own; a vault or a collection is
         // worth the sum of what it holds.
         ...(container.container_type === "box_set"
           ? [[tNext("containerDetail.estimatedValue", "Estimated value"), formatEstimatedValue(container.estimated_value, container.estimated_value_currency)]]
-          : [])
+          : []),
+        [tNext("movieDetail.fieldNotes", "Notes"), container.notes]
       ]);
+      bindContainerDetailLinks("containerDetailCollectorsFields");
+      document.getElementById("containerDetailTechnicalFields").innerHTML = detailFieldRows([
+        [tNext("movieDetail.discs", "Discs"), totalDiscs || ""],
+        [tNext("containerDetail.aggregateFormats", "Formats"), summary.formats],
+        [tNext("containerDetail.aggregateYearRange", "Year range"), summary.yearRange],
+        [tNext("containerDetail.aggregateMovieCount", "Movies in scope"), summary.movieCount || directMovieCount],
+        [tNext("containerDetail.aggregateArtwork", "Artwork"), summary.artwork],
+        [tNext("containerDetail.aggregateVideos", "Videos"), summary.videoCount]
+      ]);
+      document.getElementById("containerDetailMemberTechnical").innerHTML = detailFieldRows(
+        aggregateMoviesList.map((movie) => [
+          movie.title || movie.original_title || "",
+          [
+            physicalFormatLabel(movie.format),
+            movie.edition,
+            Number(movie.disc_count) > 0 ? `${movie.disc_count} ${tNext("movieDetail.discs", "Discs").toLowerCase()}` : ""
+          ].filter(Boolean).join(" · ")
+        ])
+      );
       bindContainerDetailLinks("containerDetailOverviewFields");
-      renderContainerEditSummary(detail);
+      renderContainerCustomFields(detail);
       fillContainerEditForm(detail);
       renderContainerAddForms(detail);
       const memberMovies = detail.memberMovies || [];
@@ -36181,19 +36714,24 @@ def ui_preview_html(
       const itemsNode = document.getElementById("containerDetailItems");
       setContainerMemberGridMode(itemsNode, containerItemsViewMode);
       itemsNode.innerHTML = renderContainerCollectionEntries(collectionItems, aggregateMovieById, canEditContainerLinks) || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noItems", "No collection items linked yet."))}</div>`;
+      const editMoviesNode = document.getElementById("containerEditMovies");
+      if (editMoviesNode) {
+        setContainerMemberGridMode(editMoviesNode, "list");
+        editMoviesNode.innerHTML = moviesNode.innerHTML;
+      }
+      const editItemsNode = document.getElementById("containerEditItems");
+      if (editItemsNode) {
+        setContainerMemberGridMode(editItemsNode, "list");
+        editItemsNode.innerHTML = itemsNode.innerHTML;
+        const hasItems = collectionItems.length > 0;
+        editItemsNode.classList.toggle("hidden", !hasItems);
+        document.getElementById("containerEditItemsHead")?.classList.toggle("hidden", !hasItems);
+      }
       const identifiers = (detail.identifiers || []).map((item) => miniCard(
         `${item.provider_id || ""} ${item.identifier_type || ""}`.trim(),
         item.identifier
       ));
       document.getElementById("containerDetailIdentifiers").innerHTML = identifiers.join("") || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noIdentifiers", "No identifiers yet."))}</div>`;
-      document.getElementById("containerDetailMetadata").innerHTML = detailFieldRows([
-        [tNext("containerDetail.aggregateMovieCount", "Movies in scope"), summary.movieCount || memberMovies.length],
-        [tNext("containerDetail.aggregateYearRange", "Year range"), summary.yearRange],
-        [tNext("containerDetail.aggregateFormats", "Formats"), summary.formats],
-        [tNext("containerDetail.aggregateArtwork", "Artwork"), summary.artwork],
-        [tNext("containerDetail.aggregateVideos", "Videos"), summary.videoCount]
-      ]);
-      document.getElementById("containerDetailMetadataDetails").innerHTML = document.getElementById("containerDetailMetadata").innerHTML;
       const containerDebugCard = document.getElementById("containerDetailDebugCard");
       const containerDebugSources = document.getElementById("containerDetailDebugSources");
       if (containerDebugCard) containerDebugCard.classList.toggle("hidden", !appDebugMode);
@@ -36201,6 +36739,7 @@ def ui_preview_html(
       document.getElementById("containerDetailPosterArtwork").innerHTML = containerArtworkOptionsHtml(detail, "poster", "movieDetail.noPosters");
       document.getElementById("containerDetailBackdropArtwork").innerHTML = containerArtworkOptionsHtml(detail, "backdrop", "movieDetail.noBackdrops");
       renderOwnImages("container", detail);
+      renderContainerMemberOwnImages(detail);
       reflectArtworkLockButtons(detail, "container");
       document.getElementById("containerDetailVideos").innerHTML = containerVideoGroupsHtml(detail);
       activateDetailTab("containerDetail", document.getElementById(activePanelId) ? activePanelId : "containerDetailFilmsPanel");
@@ -36825,14 +37364,45 @@ def ui_preview_html(
       if (identityInput && !identityInput.value) identityInput.value = series.title || "";
       renderSeriesIdentityCandidates();
       const summary = detail.aggregateSummary || {};
-      document.getElementById("seriesDetailMetadataDetails").innerHTML = detailFieldRows([
-        [tNext("seriesDetail.discCount", "Discs"), discs.length],
+      // Release: what the series is. Only fields the series row carries; a
+      // series has no barcode, type or storage location of its own, so none is
+      // shown rather than an empty or invented one.
+      document.getElementById("seriesDetailReleaseFields").innerHTML = detailFieldRows([
+        [tNext("seriesDetail.fieldTitle", "Title"), series.title],
+        [tNext("seriesDetail.fieldOriginalTitle", "Original title"), series.originalTitle],
+        [tNext("seriesDetail.fieldSortTitle", "Sort title"), series.sortTitle],
+        [tNext("seriesDetail.fieldStartYear", "First year"), series.startYear],
+        [tNext("seriesDetail.fieldEndYear", "Last year"), series.endYear],
         [tNext("movieDetail.seasons", "Seasons"), seasonCount],
-        [tNext("containerDetail.aggregateYearRange", "Year range"), summary.yearRange],
+        [tNext("seriesDetail.discCount", "Discs"), discs.length],
+      ]);
+      // Collectors: what of the series is on a disc in the collection, derived
+      // from the season coverage the payload already carries.
+      const ownedSeasonNumbers = seriesSeasonOwnedNumbers(detail);
+      const ownedSeasonCount = (series.seasons || []).filter(
+        (season) => ownedSeasonNumbers.has(Number.parseInt(season.seasonNumber, 10))
+      ).length;
+      document.getElementById("seriesDetailCollectorsFields").innerHTML = detailFieldRows([
+        [tNext("seriesDetail.seasonOwned", "In your collection"), seasonCount ? ownedSeasonCount : ""],
+        [tNext("seriesDetail.seasonMissing", "Not on a disc yet"), seasonCount ? seasonCount - ownedSeasonCount : ""],
+      ]);
+      // Technical: facts about the discs behind the series.
+      document.getElementById("seriesDetailTechnicalFields").innerHTML = detailFieldRows([
         [tNext("containerDetail.aggregateFormats", "Formats"), summary.formats],
+        [tNext("containerDetail.aggregateYearRange", "Year range"), summary.yearRange],
         [tNext("containerDetail.aggregateArtwork", "Artwork"), summary.artwork],
         [tNext("containerDetail.aggregateVideos", "Videos"), summary.videoCount],
       ]);
+      document.getElementById("seriesDetailDiscTechnical").innerHTML = detailFieldRows(
+        discs.map((disc) => [
+          disc.title || disc.original_title || "",
+          [
+            physicalFormatLabel(disc.format),
+            disc.edition,
+            seriesDiscSeasonLabel(detail, disc.id),
+          ].filter(Boolean).join(" · ")
+        ])
+      );
       fillSeriesEditForm(series);
       syncSeriesContributeButton();
       activateDetailTab("seriesDetail", document.getElementById(activePanelId) ? activePanelId : "seriesDetailDiscsPanel");
@@ -36866,7 +37436,10 @@ def ui_preview_html(
       document.getElementById("seriesDetailDiscs").innerHTML = "";
       document.getElementById("seriesDetailSeasons").innerHTML = "";
       document.getElementById("seriesDetailIdentifiers").innerHTML = "";
-      document.getElementById("seriesDetailMetadataDetails").innerHTML = "";
+      document.getElementById("seriesDetailReleaseFields").innerHTML = "";
+      document.getElementById("seriesDetailCollectorsFields").innerHTML = "";
+      document.getElementById("seriesDetailTechnicalFields").innerHTML = "";
+      document.getElementById("seriesDetailDiscTechnical").innerHTML = "";
       document.getElementById("seriesDetailPosterArtwork").innerHTML = "";
       document.getElementById("seriesDetailBackdropArtwork").innerHTML = "";
       document.getElementById("seriesDetailVideos").innerHTML = "";
@@ -37256,13 +37829,17 @@ def ui_preview_html(
       document.getElementById("containerDetailTags").innerHTML = "";
       document.getElementById("containerDetailStats").innerHTML = "";
       document.getElementById("containerDetailOverviewFields").innerHTML = "";
-      const editSummary = document.getElementById("containerEditSummary");
-      if (editSummary) editSummary.innerHTML = "";
+      renderContainerCustomFields(null);
       document.getElementById("containerDetailMovies").innerHTML = "";
+      const editMoviesReset = document.getElementById("containerEditMovies");
+      if (editMoviesReset) editMoviesReset.innerHTML = "";
+      const editItemsReset = document.getElementById("containerEditItems");
+      if (editItemsReset) editItemsReset.innerHTML = "";
       document.getElementById("containerDetailItems").innerHTML = "";
       document.getElementById("containerDetailIdentifiers").innerHTML = "";
-      document.getElementById("containerDetailMetadata").innerHTML = "";
-      document.getElementById("containerDetailMetadataDetails").innerHTML = "";
+      document.getElementById("containerDetailCollectorsFields").innerHTML = "";
+      document.getElementById("containerDetailTechnicalFields").innerHTML = "";
+      document.getElementById("containerDetailMemberTechnical").innerHTML = "";
       document.getElementById("containerDetailDebugCard")?.querySelector(".debug-card-details")?.removeAttribute("open");
       document.getElementById("containerDetailPosterArtwork").innerHTML = "";
       document.getElementById("containerDetailBackdropArtwork").innerHTML = "";
@@ -37271,32 +37848,6 @@ def ui_preview_html(
       setBackdropImage(document.getElementById("containerDetailBackdrop"), "");
       activateDetailTab("containerDetail", "containerDetailFilmsPanel");
       setContainerDetailMessage("");
-    }
-    function renderContainerEditSummary(detail) {
-      const node = document.getElementById("containerEditSummary");
-      if (!node) return;
-      const container = detail.container || {};
-      const summary = detail.aggregateSummary || {};
-      const canEdit = collectorsModeEnabled() && hasPermission("containers.edit");
-      const ownPosters = (detail.mediaAssets || []).filter((asset) => asset.kind === "poster").length;
-      const ownBackdrops = (detail.mediaAssets || []).filter((asset) => asset.kind === "backdrop").length;
-      const aggregatePosters = (detail.aggregateMediaAssets || []).filter((asset) => asset.kind === "poster").length;
-      const aggregateBackdrops = (detail.aggregateMediaAssets || []).filter((asset) => asset.kind === "backdrop").length;
-      const rows = [
-        [tNext("containerDetail.editState", "Edit state"), canEdit ? tNext("containerDetail.editAvailable", "Edit tools available") : tNext("containerDetail.editUnavailable", "Read-only for your role")],
-        [tNext("containerDetail.memberMovies", "Movies"), `${formatNumber((detail.memberMovies || []).length)} ${tNext("collection.movies", "Movies").toLowerCase()}`],
-        [tNext("containerDetail.collectionItems", "Collection items"), `${formatNumber((detail.collectionItems || []).length)} ${tNext("containerDetail.items", "items")}`],
-        [tNext("containerDetail.aggregateArtwork", "Artwork"), summary.artwork || `${formatNumber(summary.posterCount || 0)} ${tNext("movieDetail.posters", "Posters").toLowerCase()}`],
-        [tNext("containerDetail.aggregateVideos", "Videos"), formatNumber(summary.videoCount || 0)],
-        [tNext("containerDetail.artworkSources", "Artwork sources"), `${tNext("containerDetail.ownArtwork", "Own")}: ${ownPosters + ownBackdrops} / ${tNext("containerDetail.fromMembers", "From members")}: ${aggregatePosters + aggregateBackdrops}`]
-      ];
-      node.innerHTML = rows.map(([label, value]) => `
-        <div class="container-edit-summary-row">
-          <strong>${escapeHtml(label)}</strong>
-          <span>${escapeHtml(value)}</span>
-        </div>
-      `).join("");
-      node.classList.toggle("hidden", !container.id);
     }
     async function openAppContainerDetail(containerId, pushUrl = true) {
       if (!containerId) return;
@@ -37912,8 +38463,14 @@ def ui_preview_html(
         barcode: formTextValue("containerEditBarcode"),
         badgeLabel: formTextValue("containerEditBadge"),
         description: formTextValue("containerEditDescription"),
+        notes: formTextValue("containerEditNotes"),
         locationId: document.getElementById("containerEditLocationSelect")?.value || null
       };
+      // Sparse, like the movie form: only what differs from what was loaded, and
+      // only when the signed-in user may edit custom values at all.
+      const customValues = activeContainerPayload?.actions?.canEditCustomValues
+        ? collectEditCustomValues("containerEditCustomFields", customValueMap(currentContainer))
+        : {};
       // Only send the value for a box-set. Sending it for a vault or a
       // collection - even as an empty string - is a 400 from the API.
       if (requestedType === "box_set") {
@@ -37926,8 +38483,43 @@ def ui_preview_html(
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify(body)
         });
-        renderContainerDetail(payload.detail || {});
+        // Custom fields have their own endpoint and permission, so they are a
+        // second request after the container itself -- the same order the movie
+        // form uses. The two are not atomic: when the second one fails the
+        // container is already saved, and saying so beats a bare error that
+        // reads as "nothing was stored".
+        let customValuesError = "";
+        const detailAfterSave = payload.detail || {};
+        if (customValues && Object.keys(customValues).length) {
+          try {
+            const result = await authApiJson(`/api/next/containers/${encodeURIComponent(activeContainerId)}/custom-values`, {
+              method: "PUT",
+              headers: {"Content-Type": "application/json"},
+              body: JSON.stringify({values: customValues})
+            });
+            if (detailAfterSave.container) detailAfterSave.container.custom_values = result.customValues;
+          } catch (customError) {
+            customValuesError = customError.message || String(customError);
+          }
+        }
+        renderContainerDetail(detailAfterSave);
         await loadAppSnapshot();
+        if (customValuesError) {
+          // Stay in the editor on the section that failed, with the typed values
+          // still in the inputs, so Save can simply be pressed again.
+          renderContainerCustomFields({...detailAfterSave, actions: {...(detailAfterSave.actions || {}), canEditCustomValues: true}});
+          Object.entries(customValues).forEach(([key, value]) => {
+            const input = document.getElementById("containerEditCustomFields")
+              ?.querySelector(`[data-custom-field-input="${CSS.escape(key)}"]`);
+            if (input) input.value = value === null || value === undefined ? "" : String(value);
+          });
+          activateDetailTab("containerEditSections", "containerEditSectionCustom");
+          setContainerDetailMessage(tNext(
+            "containerDetail.customValuesNotSaved",
+            "The container was saved, but its custom fields were not: {error}"
+          ).replace("{error}", customValuesError), "bad");
+          return;
+        }
         setContainerEditPanelVisible(false);
         setContainerDetailMessage(tNext(
           payload.converted ? "containerDetail.converted" : "containerDetail.saved",
@@ -38182,8 +38774,13 @@ def ui_preview_html(
       return tNext(`importCenter.state.${key}`, key.replace(/_/g, " "));
     }
     function setImportCenterTab(tab) {
+      if (tab !== "add") closePhotoReview();
       importCenter.activeTab = tab || "add";
       renderImportTabs();
+      if (importCenter.activeMethod === "photo") {
+        if (importCenter.activeTab === "add") loadPhotoAiProvider();
+        else resetPhotoAiImport();
+      }
     }
     function renderImportTabs() {
       const active = importCenter.activeTab || "add";
@@ -38200,12 +38797,15 @@ def ui_preview_html(
       });
     }
     function setImportMethodTab(method) {
+      if (method !== "single") closePhotoReview();
       importCenter.activeMethod = method || "camera";
       renderImportMethodTabs();
       if (importCenter.activeMethod !== "camera") {
         stopImportBarcodeScanner();
         if (importCenter.boxSetBuilder) importCenter.boxSetBuilder.captureToCamera = false;
       }
+      if (importCenter.activeMethod === "photo") loadPhotoAiProvider();
+      else resetPhotoAiImport();
     }
     function renderImportMethodTabs() {
       const active = importCenter.activeMethod || "camera";
@@ -38219,6 +38819,389 @@ def ui_preview_html(
         const selected = panel.dataset.importMethodPanel === active;
         panel.classList.toggle("hidden", !selected);
         panel.setAttribute("aria-hidden", selected ? "false" : "true");
+      });
+    }
+    const photoAiProviders = {openrouter: "OpenRouter", openai: "OpenAI", anthropic: "Anthropic", gemini: "Gemini"};
+    const photoAiNode = (id) => document.getElementById(`photoAi${id}`);
+    const photoAiAdminUrl = "/api/next/admin/photo-recognition";
+    const photoAiUrl = "/api/next/photo-recognition";
+    const photoAiImport = {generation: 0, provider: "", file: null, match: null, evidence: null, busy: false, scanUrl: ""};
+    const photoLookupEvidence = new WeakMap();
+    let importLookupPreviewGeneration = 0;
+    let photoLookupStarted = false;
+    let photoAiSettings = null;
+    let photoAiAdminBusy = false;
+
+    function photoAiMessage(id, message, tone = "") {
+      const node = photoAiNode(id);
+      if (!node) return;
+      node.textContent = message;
+      node.className = `login-message ${tone}`.trim();
+    }
+    function photoAiError(error) {
+      switch (error.payload?.errorCode) {
+        case "photo_ai_disabled": return tNext("photoAi.disabled", "Ask an admin to configure a default AI model.");
+        case "photo_ai_provider_changed": return tNext("photoAi.changed", "The provider changed. Review it before sending the photo.");
+        case "photo_ai_image": return tNext("photoAi.help", "Photograph the back of the case. Supported: JPEG, PNG or WebP, up to 5 MiB and 32 megapixels.");
+        case "photo_ai_busy": return tNext("photoAi.busy", "Wait a few seconds before sending another photo.");
+        case "photo_ai_conflict": return tNext("photoAi.conflict", "Settings changed. Reload this tab and try again.");
+        case "photo_ai_settings": return tNext("photoAi.invalid", "Check the model ID, API key and prompt fields.");
+        default:
+          if (error.status === 413) return tNext("photoAi.tooLarge", "The upload is too large.");
+          return error.status === 502
+            ? tNext("photoAi.providerFailed", "AI recognition failed. Check the provider's key, model and quota, then try again.")
+            : tNext("photoAi.failed", "Photo recognition settings or service are unavailable.");
+      }
+    }
+    function photoFilmLabel({title, year}) {
+      return `${title}${year ? ` (${year})` : ""}`;
+    }
+    function photoDiscSpecsText(specs = {}) {
+      return [
+        ["videoResolution", "movieDetail.videoResolution", "Resolution"],
+        ["videoCodecs", "movieDetail.videoCodecs", "Video codec", videoCodecLabel],
+        ["hdr", "movieDetail.hdr", "HDR", hdrFormatLabel],
+        ["screenRatios", "movieDetail.screenRatio", "Screen ratio"],
+        ["regions", "movieDetail.regions", "Regions", discRegionLabel],
+        ["audioTracks", "movieDetail.audio", "Audio", null, audioTracksText]
+      ].flatMap(([key, label, fallback, display, tracks]) => {
+        const value = specs[key];
+        if (!value?.length) return [];
+        const text = tracks ? tracks(value) : Array.isArray(value)
+          ? value.map((item) => display?.(item) || item).join(", ") : value;
+        return `${tNext(label, fallback)}: ${text}`;
+      });
+    }
+    function photoEvidenceHtml(evidence) {
+      if (!evidence) return "";
+      const {barcode, barcodeDecoded, boxSet, edition, discs = [], subtitles = [], packageSpecs} = evidence;
+      const subtitleLabel = tNext("movieDetail.subtitles", "Subtitles");
+      const discKinds = {
+        main: tNext("movieDiscRole.feature", "Feature"),
+        "multiple-films": tNext("photoAi.multipleFilms", "Multiple films"),
+        bonus: tNext("movieDiscRole.bonus", "Bonus material"),
+        feature_and_bonus: tNext("movieDiscRole.featureAndBonus", "Feature and bonus")
+      };
+      const discFormats = {uhd: "4K Ultra HD", "blu-ray": "Blu-ray", dvd: "DVD"};
+      const discItems = discs.map(({number, format, kind, contents, audioTracks, subtitles, label, discTypeOther, specs}) => {
+        const heading = [
+          number && tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", formatNumber(number)),
+          label, discTypeOther || discFormats[format] || (format && discTypeLabel(format)), discKinds[kind]
+        ].filter(Boolean).join(" · ");
+        return `<li>${escapeHtml([heading, ...contents, ...photoDiscSpecsText({...specs, audioTracks}),
+          subtitles?.length && `${subtitleLabel}: ${subtitlesText(subtitles)}`].filter(Boolean).join(" — "))}</li>`;
+      }).join("");
+      const packageDetails = packageSpecs ? photoDiscSpecsText(packageSpecs) : [];
+      return `
+        ${barcode ? `<p>${escapeHtml(barcodeDecoded
+          ? tNext("importCenter.manualBarcode", "Barcode")
+          : tNext("photoAi.checkBarcode", "Suggested barcode — check the digits"))}: <bdi>${escapeHtml(barcode)}</bdi></p>` : ""}
+        ${edition ? `<p>${escapeHtml(tNext("movieDetail.edition", "Edition"))}: ${escapeHtml(edition)}</p>` : ""}
+        ${subtitles.length ? `<p><strong>${escapeHtml(tNext("movieDetail.release", "Release"))} — ${escapeHtml(subtitleLabel)}:</strong> ${escapeHtml(subtitlesText(subtitles))}</p>` : ""}
+        ${boxSet ? `<p><strong>${escapeHtml(tNext("photoAi.possibleBoxSet", "Possible box-set"))}</strong>${boxSet.title ? `: ${escapeHtml(boxSet.title)}` : ""}${boxSet.filmCount ? ` (${escapeHtml(tNext("photoAi.filmCount", "Printed film count: {count}").replace("{count}", formatNumber(boxSet.filmCount)))})` : ""}</p>
+        ${boxSet.members.length ? `<ul>${boxSet.members.map((member) => `<li>${escapeHtml(photoFilmLabel(member))}</li>`).join("")}</ul>` : ""}` : ""}
+        ${discItems ? `<p><strong>${escapeHtml(tNext("photoAi.discContents", "Printed disc details"))}</strong></p><ul>${discItems}</ul>` : ""}
+        ${packageDetails.length ? `<p><strong>${escapeHtml(tNext("movieDetail.release", "Release"))} — ${escapeHtml(tNext("movieDetail.technical", "Technical"))}:</strong> ${escapeHtml(packageDetails.join(" — "))}</p>` : ""}
+      `;
+    }
+    function renderPhotoAiImport() {
+      const {provider, file, match, evidence, busy} = photoAiImport;
+      photoAiNode("Submit").disabled = !provider || !file || busy;
+      photoAiNode("CameraButton").disabled = !provider || busy;
+      photoAiNode("FileButton").disabled = !provider || busy;
+      photoAiNode("Filename").textContent = file?.name || "";
+      photoAiNode("Disclosure").textContent = provider
+        ? tNext("photoAi.disclosure", "Recognize sends this photo to {provider}.").replace("{provider}", photoAiProviders[provider])
+        : "";
+      photoAiNode("Evidence").innerHTML = photoEvidenceHtml(evidence);
+      const boxSet = evidence?.boxSet;
+      photoAiNode("Search").classList.toggle("hidden", !match && !boxSet?.title && !(boxSet?.members.length >= 2));
+      photoAiNode("Search").textContent = boxSet
+        ? tNext("importCenter.boxSetReview", "Box-set member review")
+        : tNext("photoAi.search", "Search for this title");
+      photoAiNode("BarcodeSearch").classList.toggle("hidden", !evidence?.barcode);
+      photoAiNode("BarcodeSearch").textContent = tNext("photoAi.searchBarcode", "Search this barcode");
+    }
+    function resetPhotoAiImport() {
+      if (!photoAiNode("Form")) return;
+      setPhotoAiScanning();
+      Object.assign(photoAiImport, {generation: photoAiImport.generation + 1, provider: "", file: null, match: null, evidence: null, busy: false});
+      photoAiNode("Form").reset();
+      photoAiMessage("Message", "");
+      renderPhotoAiImport();
+    }
+    function setPhotoAiScanning(file = null) {
+      if (photoAiImport.scanUrl) URL.revokeObjectURL(photoAiImport.scanUrl);
+      photoAiImport.scanUrl = file ? URL.createObjectURL(file) : "";
+      const scan = photoAiNode("Scan");
+      const image = photoAiNode("ScanImage");
+      scan.hidden = !file;
+      if (file) image.src = photoAiImport.scanUrl;
+      else image.removeAttribute("src");
+      photoAiNode("Form").setAttribute("aria-busy", String(Boolean(file)));
+    }
+    async function loadPhotoAiProvider({keepPhoto = false} = {}) {
+      if (!hasAnyPermission(APP_PERMISSION_GROUPS.mediaAdd)) return;
+      const file = keepPhoto ? photoAiImport.file : null;
+      resetPhotoAiImport();
+      const generation = photoAiImport.generation;
+      photoAiMessage("Message", tNext("common.loading", "Loading"));
+      try {
+        const {provider} = await authApiJson(photoAiUrl, {timeoutMs: 10000});
+        if (generation !== photoAiImport.generation) return;
+        photoAiImport.provider = Object.hasOwn(photoAiProviders, provider) ? provider : "";
+        photoAiImport.file = file;
+        photoAiMessage("Message", photoAiImport.provider
+          ? (keepPhoto ? tNext("photoAi.changed", "The provider changed. Review it before sending the photo.") : "")
+          : tNext("photoAi.disabled", "Ask an admin to configure a default AI model."));
+        renderPhotoAiImport();
+      } catch (error) {
+        if (generation === photoAiImport.generation) photoAiMessage("Message", photoAiError(error), "bad");
+      }
+    }
+    async function decodePhotoBarcode(file) {
+      if (typeof BarcodeDetector === "undefined") return null;
+      let timeout;
+      try {
+        const hits = await Promise.race([
+          createImportBarcodeDetector().detect(file),
+          new Promise((resolve) => { timeout = setTimeout(() => resolve([]), 2000); })
+        ]);
+        const codes = [...new Set(hits.map(({rawValue}) => rawValue)
+          .filter((code) => /^[0-9]{12,13}$/.test(code) && validateImportBarcode(code)))];
+        // Some readers report UPC-A both with and without its EAN padding.
+        const first = codes[0];
+        if (!first) return null;
+        const comparable = (code) => code.padStart(13, "0");
+        return codes.every((code) => comparable(code) === comparable(first))
+          ? {value: codes.find((code) => code.length === 12) || first}
+          : {value: null};
+      } catch (error) {
+        console.debug("Local photo barcode decoding unavailable", error.name);
+        return null;
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+    async function submitPhotoAi(event) {
+      event.preventDefault();
+      const {generation, provider, file, busy} = photoAiImport;
+      if (!provider || !file || busy) return;
+      photoAiImport.match = null;
+      photoAiImport.evidence = null;
+      if (file.size > 5 * 1024 * 1024) {
+        renderPhotoAiImport();
+        photoAiMessage("Message", tNext("photoAi.tooLarge", "The upload is too large."), "bad");
+        return;
+      }
+      photoAiImport.busy = true;
+      renderPhotoAiImport();
+      setPhotoAiScanning(file);
+      photoAiMessage("Message", tNext("photoAi.examining", "Examining the photo…"));
+      try {
+        const {match, evidence} = await authApiJson(photoAiUrl, {
+          method: "POST", timeoutMs: 45000, body: file,
+          headers: {"Content-Type": "application/octet-stream", "X-DiscVault-AI-Provider": provider}
+        });
+        if (generation !== photoAiImport.generation) return;
+        setPhotoAiScanning();
+        const decoded = await decodePhotoBarcode(file);
+        if (generation !== photoAiImport.generation) return;
+        photoAiImport.file = null;
+        photoAiImport.match = match;
+        const barcode = decoded ? decoded.value : reviewedPhotoBarcode(evidence?.barcode);
+        if (barcode || evidence?.boxSet || evidence?.edition || evidence?.discs?.length || evidence?.subtitles?.length || evidence?.packageSpecs) {
+          photoAiImport.evidence = {...evidence, barcode, barcodeDecoded: Boolean(decoded?.value)};
+        }
+        photoAiMessage("Message", match
+          ? photoFilmLabel(match)
+          : photoAiImport.evidence ? "" : tNext("photoAi.noMatch", "No film identified. Try another photo or search manually."));
+        if (match?.title && !photoAiImport.evidence?.boxSet) {
+          await searchPhotoAiMatch(Boolean(decoded?.value));
+        }
+      } catch (error) {
+        if (generation !== photoAiImport.generation) return;
+        if (error.payload?.errorCode === "photo_ai_provider_changed") {
+          await loadPhotoAiProvider({keepPhoto: true});
+        } else {
+          photoAiMessage("Message", photoAiError(error), "bad");
+        }
+      } finally {
+        if (generation === photoAiImport.generation) {
+          setPhotoAiScanning();
+          photoAiImport.busy = false;
+          renderPhotoAiImport();
+        }
+      }
+    }
+    function searchPhotoAiMatch(useBarcode = false) {
+      const {match, evidence} = photoAiImport;
+      const barcode = useBarcode ? evidence?.barcode : "";
+      const boxSet = evidence?.boxSet;
+      const title = match?.title || boxSet?.title || "";
+      if (!barcode && !title && !(boxSet?.members.length >= 2)) return;
+      setImportMethodTab("single");
+      document.getElementById("importBarcodeInput").value = barcode || "";
+      document.getElementById("importTitleInput").value = title;
+      document.getElementById("importYearInput").value = match?.year || "";
+      ["importFormatInput", "importTmdbIdInput", "importImdbIdInput"].forEach((id) => {
+        const field = document.getElementById(id);
+        if (field) field.value = "";
+      });
+      importCenter.activeBatchBarcode = "";
+      const lookupEvidence = {...evidence, film: match};
+      return match?.title && !boxSet
+        ? openPhotoLookupReview(lookupEvidence)
+        : previewBarcodeImport(null, lookupEvidence);
+    }
+    function photoAiOptions(id, options, value) {
+      const select = photoAiNode(id);
+      select.replaceChildren(...options.map(([key, label]) => new Option(label, key)));
+      select.value = value || "";
+    }
+    function editPhotoAiModel() {
+      const profile = photoAiSettings.profiles.find((item) => item.id === photoAiNode("ModelSelect").value);
+      photoAiOptions("Provider", Object.entries(photoAiProviders), profile?.provider || "openrouter");
+      photoAiNode("ModelId").value = profile?.model || "";
+      photoAiNode("Key").value = "";
+      photoAiNode("Key").required = !profile?.hasKey;
+      photoAiNode("KeyStatus").textContent = profile?.hasKey
+        ? tNext("photoAi.keepKey", "Leave blank to keep the stored key for this provider.") : "";
+      photoAiNode("DeleteModel").disabled = !profile;
+    }
+    function editPhotoAiPrompt() {
+      const prompt = photoAiSettings.prompts.find((item) => item.id === photoAiNode("PromptSelect").value);
+      photoAiNode("PromptName").value = prompt?.name || "";
+      photoAiNode("PromptText").value = prompt?.text || photoAiSettings.examplePrompt;
+      photoAiNode("DeletePrompt").disabled = !prompt;
+    }
+    function renderPhotoAiSettings(model = "", prompt = "") {
+      const settings = photoAiSettings;
+      const models = settings.profiles.map(({id, provider, model}) => [id, `${photoAiProviders[provider]} / ${model}`]);
+      const prompts = settings.prompts.map(({id, name}) => [id, name]);
+      photoAiOptions("DefaultModel", [["", tNext("common.none", "None")], ...models], settings.defaultProfile);
+      photoAiOptions("ModelSelect", [["", tNext("photoAi.newModel", "New model")], ...models], model);
+      photoAiOptions("ActivePrompt", [["", tNext("photoAi.builtIn", "Built-in example prompt")], ...prompts], settings.activePrompt);
+      photoAiOptions("PromptSelect", [["", tNext("photoAi.newPrompt", "New prompt")], ...prompts], prompt);
+      photoAiNode("ExamplePrompt").textContent = settings.examplePrompt;
+      editPhotoAiModel();
+      editPhotoAiPrompt();
+    }
+    function disablePhotoAiSettings(disabled) {
+      photoAiNode("Models").disabled = disabled;
+      photoAiNode("Prompts").disabled = disabled;
+    }
+    async function loadPhotoAiSettings() {
+      if (photoAiAdminBusy) return;
+      photoAiAdminBusy = true;
+      disablePhotoAiSettings(true);
+      photoAiMessage("AdminMessage", tNext("common.loading", "Loading"));
+      try {
+        photoAiSettings = await authApiJson(photoAiAdminUrl, {timeoutMs: 10000});
+        renderPhotoAiSettings(photoAiSettings.defaultProfile, photoAiSettings.activePrompt);
+        disablePhotoAiSettings(false);
+        photoAiMessage("AdminMessage", "");
+      } catch (error) {
+        photoAiSettings = null;
+        photoAiMessage("AdminMessage", photoAiError(error), "bad");
+      } finally {
+        photoAiAdminBusy = false;
+      }
+    }
+    async function savePhotoAiSettings(changes, selections = {}) {
+      if (!photoAiSettings || photoAiAdminBusy) return;
+      photoAiAdminBusy = true;
+      disablePhotoAiSettings(true);
+      const model = selections.model ?? photoAiNode("ModelSelect").value;
+      const prompt = selections.prompt ?? photoAiNode("PromptSelect").value;
+      try {
+        photoAiSettings = await authApiJson(photoAiAdminUrl, {
+          method: "PUT", timeoutMs: 10000, headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({...photoAiSettings, ...changes})
+        });
+        renderPhotoAiSettings(model, prompt);
+        photoAiMessage("AdminMessage", tNext("preferences.saved", "Saved."), "good");
+      } catch (error) {
+        photoAiNode("DefaultModel").value = photoAiSettings.defaultProfile;
+        photoAiNode("ActivePrompt").value = photoAiSettings.activePrompt;
+        photoAiMessage("AdminMessage", photoAiError(error), "bad");
+      } finally {
+        photoAiAdminBusy = false;
+        disablePhotoAiSettings(false);
+      }
+    }
+    function photoAiNewId() {
+      return [...crypto.getRandomValues(new Uint8Array(16))].map((value) => value.toString(16).padStart(2, "0")).join("");
+    }
+    function wirePhotoAi() {
+      photoAiNode("Form")?.addEventListener("submit", submitPhotoAi);
+      photoAiNode("Search")?.addEventListener("click", () => searchPhotoAiMatch());
+      photoAiNode("BarcodeSearch")?.addEventListener("click", () => searchPhotoAiMatch(true));
+      photoAiNode("Resume")?.addEventListener("click", () => {
+        const evidence = photoLookupEvidence.get(importCenter.barcodeLookup);
+        if (evidence?.film?.title && !evidence.boxSet) openPhotoLookupReview(evidence);
+      });
+      photoAiNode("ReviewForm")?.addEventListener("submit", submitPhotoReview);
+      photoAiNode("ReviewBack")?.addEventListener("click", backPhotoReview);
+      photoAiNode("ReviewCancel")?.addEventListener("click", closePhotoReview);
+      photoAiNode("Review")?.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        if (!(activePhotoReview?.busy && activePhotoReview.phase === "draft")) closePhotoReview();
+      });
+      for (const kind of ["Camera", "File"]) {
+        photoAiNode(`${kind}Button`)?.addEventListener("click", () => photoAiNode(kind).click());
+        photoAiNode(kind)?.addEventListener("change", (event) => {
+          const file = event.target.files[0];
+          event.target.value = "";
+          if (!file) return;
+          Object.assign(photoAiImport, {file, match: null, evidence: null});
+          photoAiMessage("Message", "");
+          renderPhotoAiImport();
+        });
+      }
+      photoAiNode("ModelSelect")?.addEventListener("change", editPhotoAiModel);
+      photoAiNode("PromptSelect")?.addEventListener("change", editPhotoAiPrompt);
+      photoAiNode("Provider")?.addEventListener("change", (event) => {
+        const profile = photoAiSettings.profiles.find((item) => item.id === photoAiNode("ModelSelect").value);
+        const keepKey = profile?.hasKey && profile.provider === event.target.value;
+        photoAiNode("Key").required = !keepKey;
+        photoAiNode("Key").value = "";
+        photoAiNode("KeyStatus").textContent = keepKey
+          ? tNext("photoAi.keepKey", "Leave blank to keep the stored key for this provider.") : "";
+      });
+      photoAiNode("DefaultModel")?.addEventListener("change", (event) => savePhotoAiSettings({defaultProfile: event.target.value}));
+      photoAiNode("ActivePrompt")?.addEventListener("change", (event) => savePhotoAiSettings({activePrompt: event.target.value}));
+      photoAiNode("ModelForm")?.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const id = photoAiNode("ModelSelect").value || photoAiNewId();
+        const profile = {
+          id, provider: photoAiNode("Provider").value, model: photoAiNode("ModelId").value, apiKey: photoAiNode("Key").value
+        };
+        const profiles = [...photoAiSettings.profiles.filter((item) => item.id !== id), profile];
+        savePhotoAiSettings({profiles}, {model: id});
+      });
+      photoAiNode("PromptForm")?.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const id = photoAiNode("PromptSelect").value || photoAiNewId();
+        const prompt = {id, name: photoAiNode("PromptName").value, text: photoAiNode("PromptText").value};
+        const prompts = [...photoAiSettings.prompts.filter((item) => item.id !== id), prompt];
+        savePhotoAiSettings({prompts}, {prompt: id});
+      });
+      photoAiNode("DeleteModel")?.addEventListener("click", () => {
+        const id = photoAiNode("ModelSelect").value;
+        const {profiles, defaultProfile} = photoAiSettings;
+        savePhotoAiSettings({
+          profiles: profiles.filter((item) => item.id !== id),
+          defaultProfile: defaultProfile === id ? "" : defaultProfile
+        }, {model: ""});
+      });
+      photoAiNode("DeletePrompt")?.addEventListener("click", () => {
+        const id = photoAiNode("PromptSelect").value;
+        const {prompts, activePrompt} = photoAiSettings;
+        savePhotoAiSettings({
+          prompts: prompts.filter((item) => item.id !== id),
+          activePrompt: activePrompt === id ? "" : activePrompt
+        }, {prompt: ""});
       });
     }
     function boxSetBuilderState() {
@@ -40513,6 +41496,9 @@ def ui_preview_html(
       });
     }
     function resetImportSingleSearch() {
+      closePhotoReview();
+      ++importLookupPreviewGeneration;
+      photoLookupStarted = false;
       // After a successful add the flow leaves for the library, so the Scan & add
       // form must not keep the item just added: clear every search input and the
       // lookup/preview state so returning to ADD starts on a clean form rather
@@ -40535,11 +41521,14 @@ def ui_preview_html(
       setImportLookupPreviewMessage("", "");
       renderBarcodeLookup();
     }
+    function createImportBarcodeDetector() {
+      return new BarcodeDetector({formats: ["ean_13", "upc_a"]});
+    }
     async function tryNativeImportBarcodeScanner(viewport) {
       if (typeof BarcodeDetector === "undefined") return "fallback";
       let detector;
       try {
-        detector = new BarcodeDetector({formats: ["ean_13", "upc_a"]});
+        detector = createImportBarcodeDetector();
       } catch {
         return "fallback";
       }
@@ -40908,7 +41897,14 @@ def ui_preview_html(
       };
       const posterUrl = lookupCandidateImage(result, candidate, "poster");
       const backdropUrl = lookupCandidateImage(result, candidate, "backdrop");
-      const barcode = String(candidate.barcode || candidate.externalBarcode || candidate.external_barcode || candidate.ean || candidate.upc || document.getElementById("importBarcodeInput")?.value || "").trim();
+      const catalogBarcode = String(candidate.barcode || candidate.externalBarcode || candidate.external_barcode || candidate.ean || candidate.upc || "").trim();
+      const catalogBarcodes = [...new Set([catalogBarcode,
+        ...(Array.isArray(candidate.releaseBarcodes) ? candidate.releaseBarcodes : [])].filter(Boolean))];
+      const catalogDiscCount = candidate.discCount ?? candidate.disc_count ?? candidate.movie?.discCount;
+      const catalogEdition = candidate.edition || candidate.movie?.edition || "";
+      const catalogPosterUrl = lookupCandidateImage(null, candidate);
+      const inMovieVault = result?.pluginId === "movievault_v2" && Boolean(candidate.releaseId || candidate.canonicalRelease === true);
+      const barcode = catalogBarcode || String(document.getElementById("importBarcodeInput")?.value || "").trim();
       // What makes a series a series. Both were being dropped here, which is why
       // a television result -- once one could be returned at all -- still arrived
       // as a MOVIE with no series behind it: the card was right and the payload
@@ -40970,6 +41966,12 @@ def ui_preview_html(
         year,
         format,
         barcode,
+        catalogBarcode,
+        catalogBarcodes,
+        catalogDiscCount,
+        catalogEdition,
+        catalogPosterUrl,
+        inMovieVault,
         posterUrl,
         backdropUrl,
         overview: String(candidate.overview || candidate.plot || candidate.description || movieUpdates.overview || metadataUpdates.overview || "").trim(),
@@ -40981,7 +41983,7 @@ def ui_preview_html(
         entrypoint: result?.entrypoint || ""
       };
     }
-    function lookupMovieCandidates() {
+    function lookupMovieCandidates({distinguishEditions = false} = {}) {
       const metadata = importLookupMetadata();
       const results = metadata.results || metadata.sources || metadata.matches || [];
       if (!Array.isArray(results)) return [];
@@ -41000,7 +42002,8 @@ def ui_preview_html(
             normalized.identifiers.imdb,
             normalized.seriesKey,
             normalized.sourceRef,
-            normalized.posterUrl
+            normalized.posterUrl,
+            ...(distinguishEditions ? [normalized.catalogBarcodes.join("/"), normalized.catalogDiscCount, normalized.releaseTitle, normalized.catalogEdition] : [])
           ].join("|");
           if (seen.has(identity)) return;
           seen.add(identity);
@@ -41041,7 +42044,8 @@ def ui_preview_html(
       return proposal?.detectedWithoutMembers === true
         || proposal?.detected_without_members === true
         || confidence === "candidate"
-        || memberSource === "metadata_candidates";
+        || memberSource === "metadata_candidates"
+        || memberSource === "photo_recognition";
     }
     function boxSetProposalRank(proposal) {
       const provider = boxSetProposalProviderText(proposal);
@@ -41067,7 +42071,7 @@ def ui_preview_html(
         })
         .map((item) => item.proposal);
     }
-    function barcodeBoxSetProposals() {
+    function barcodeBoxSetProposals({includePhoto = true} = {}) {
       const metadata = (importCenter.barcodeLookup || {}).metadata || importCenter.barcodeLookup || {};
       const proposals = [];
       const seen = new Set();
@@ -41108,6 +42112,17 @@ def ui_preview_html(
           proposals.push({...normalized, proposalKey: key});
         });
       });
+      const boxSet = includePhoto && photoLookupEvidence.get(importCenter.barcodeLookup)?.boxSet;
+      if (boxSet) {
+        const proposal = {
+          title: boxSet.title,
+          members: boxSet.members,
+          source: "photo_recognition",
+          memberSource: "photo_recognition",
+          detectedWithoutMembers: boxSet.members.length < 2
+        };
+        proposals.push({...proposal, proposalKey: importBoxSetProposalKey(proposal)});
+      }
       return sortBoxSetProposals(proposals);
     }
     function selectedBoxSetProposal() {
@@ -41339,6 +42354,7 @@ def ui_preview_html(
       if (!list) return;
       const directResultCard = renderImportDirectResult();
       const payload = importCenter.barcodeLookup;
+      renderPhotoReviewResume(photoLookupEvidence.get(payload));
       if (!payload) {
         const previewMessage = importCenter.lookupPreviewMessage || tNext("importCenter.noBarcodePreview", "Scan a barcode or search by barcode or title to preview plugin results.");
         const previewTone = importCenter.lookupPreviewMessage ? importCenter.lookupPreviewTone || "" : "";
@@ -41347,6 +42363,7 @@ def ui_preview_html(
       }
       const metadata = payload.metadata || payload;
       const results = metadata.results || metadata.sources || metadata.matches || [];
+      const photoDetails = photoEvidenceHtml(photoLookupEvidence.get(payload));
       const tmdbEnrichment = metadata?.enrichment?.tmdb || {};
       const tmdbNeedsConfiguration = tmdbEnrichment.configured === false
         && tmdbEnrichment.state === "needs_configuration";
@@ -41635,7 +42652,10 @@ def ui_preview_html(
       const boxSetCard = boxSetProposals.length ? boxSetProposals.map((proposal) => {
         const members = boxSetProposalMembers(proposal);
         const providerId = proposal.provider || proposal.source || proposal.member_source || "";
-        const provider = pluginDisplayName(providerId, providerId);
+        const fromPhoto = proposal.memberSource === "photo_recognition";
+        const provider = fromPhoto
+          ? tNext("photoAi.tab", "Photo recognition")
+          : pluginDisplayName(providerId, providerId);
         const memberCount = Array.isArray(members) ? members.length : 0;
         const proposalKey = proposal.proposalKey || "";
         const selected = proposalKey && proposalKey === importCenter.selectedBoxSetProposalKey;
@@ -41643,7 +42663,9 @@ def ui_preview_html(
         const selectable = memberCount >= 2;
         const firstMemberWithImage = members.find((member) => usableImage(member?.posterUrl || member?.poster_url || member?.poster || member?.coverUrl || member?.cover_url || member?.backdropUrl || member?.backdrop_url));
         const firstMemberWithTitle = members.find((member) => String(member?.title || member?.name || "").trim());
-        const displayTitle = proposal.title || proposal.name || document.getElementById("importTitleInput")?.value || firstMemberWithTitle?.title || firstMemberWithTitle?.name || tNext("importCenter.boxSetDetected", "Box-set detected");
+        const displayTitle = proposal.title || proposal.name || document.getElementById("importTitleInput")?.value || (fromPhoto
+          ? tNext("importCenter.boxSetUntitled", "Untitled box-set")
+          : firstMemberWithTitle?.title || firstMemberWithTitle?.name || tNext("importCenter.boxSetDetected", "Box-set detected"));
         const displayImage = imageFrom(
           proposal.posterUrl,
           proposal.poster_url,
@@ -41666,7 +42688,7 @@ def ui_preview_html(
             ${artHtml(displayImage, displayTitle)}
             <div class="import-result-body">
               <div class="import-result-kicker">
-                <span class="tag good">${escapeHtml(tNext("importCenter.boxSetDetected", "Box-set detected"))}</span>
+                <span class="tag ${fromPhoto ? "warn" : "good"}">${escapeHtml(fromPhoto ? tNext("photoAi.possibleBoxSet", "Possible box-set") : tNext("importCenter.boxSetDetected", "Box-set detected"))}</span>
                 ${provider ? `<span class="tag">${escapeHtml(provider)}</span>` : ""}
                 <span class="tag">${escapeHtml(tNext("importCenter.members", "members"))}: ${escapeHtml(String(memberCount || proposal.member_count || 0))}</span>
                 ${candidateOnly ? `<span class="tag warn">${escapeHtml(tNext("importCenter.candidate", "candidate"))}</span>` : ""}
@@ -41748,7 +42770,9 @@ def ui_preview_html(
         ? tNext("importCenter.useSelectedMatch", "Use selected match")
         : selectedBoxSetForAction
           ? tNext("importCenter.addBoxSet", "Add box-set")
-          : tNext("importCenter.addMovie", "Add title");
+          : photoLookupEvidence.has(payload)
+            ? tNext("photoAi.review", "Review photo import")
+            : tNext("importCenter.addMovie", "Add title");
       const lookupActionFooter = `
         <div class="import-result-action-footer">
           ${hasMovieCandidate && !allBatchAdded ? `<button type="button" class="primary-button" data-import-add-lookup="1" data-import-mode="${escapeHtml(primaryImportMode)}" ${selectedBoxSetActionKey ? `data-box-set-proposal-key="${escapeHtml(selectedBoxSetActionKey)}"` : ""}>${escapeHtml(primaryImportLabel)}</button>` : ""}
@@ -41758,13 +42782,13 @@ def ui_preview_html(
       `;
       if (!Array.isArray(results) || !results.length) {
         if (proposalCard || boxSetCard) {
-          list.innerHTML = directResultCard + tmdbGuidance + unreviewedSourceNotice + boxSetCard + proposalCard + lookupActionFooter;
+          list.innerHTML = directResultCard + photoDetails + tmdbGuidance + unreviewedSourceNotice + boxSetCard + proposalCard + lookupActionFooter;
         } else {
-          list.innerHTML = directResultCard + tmdbGuidance + `<div class="preview-empty">${escapeHtml(tNext("importCenter.noBarcodeResults", "No barcode candidates found."))}</div>` + lookupActionFooter;
+          list.innerHTML = directResultCard + photoDetails + tmdbGuidance + `<div class="preview-empty">${escapeHtml(tNext("importCenter.noBarcodeResults", "No barcode candidates found."))}</div>` + lookupActionFooter;
         }
         return;
       }
-      list.innerHTML = directResultCard + tmdbGuidance + unreviewedSourceNotice + boxSetCard + proposalCard + sourceGrid + lookupActionFooter;
+      list.innerHTML = directResultCard + photoDetails + tmdbGuidance + unreviewedSourceNotice + boxSetCard + proposalCard + sourceGrid + lookupActionFooter;
     }
     function renderImportCenter() {
       renderImportTabs();
@@ -41911,8 +42935,17 @@ def ui_preview_html(
       const movieUpdates = proposal.movieUpdates || {};
       if (movieUpdates.title || movieUpdates.original_title) return true;
       if (lookupMovieCandidates().length) return true;
-      if (barcodeBoxSetProposals().length) return true;
+      if (barcodeBoxSetProposals({includePhoto: false}).length) return true;
       return false;
+    }
+    function photoCatalogueHasPressing(barcode) {
+      if (!barcode) return false;
+      const key = (value) => normalizeImportBarcode(value).padStart(13, "0");
+      const metadata = importLookupMetadata();
+      const proposed = metadata?.proposal?.movieUpdates?.barcode;
+      return (proposed && key(proposed) === key(barcode))
+        || (metadata?.results || []).some((result) => result.entrypoint === "search_barcode" && result.status === "hit" && result.namesRelease)
+        || lookupMovieCandidates().some((candidate) => candidate.catalogBarcode && key(candidate.catalogBarcode) === key(barcode));
     }
     // ---- MovieVault v2 release-details fallback ------------------------------
     //
@@ -42017,6 +43050,12 @@ def ui_preview_html(
         if (!poster || importCenter.releaseFallback !== token) return;
         importCenter.releaseFallback.posterUrl = poster;
         renderReleaseFallback();
+        const review = activePhotoReview;
+        if (review?.phase === "catalogue" && review.fallback === token) {
+          for (const placeholder of photoAiNode("ReviewContent").querySelectorAll("[data-photo-fallback-poster]")) {
+            placeholder.innerHTML = photoCandidatePosterHtml(poster);
+          }
+        }
       } catch (error) {
         // Decoration. A picker without a poster is complete, so a failed
         // lookup is noted and nothing else changes.
@@ -42314,7 +43353,7 @@ def ui_preview_html(
           <div class="release-fallback-list">
             ${candidates.map(releaseFallbackOptionHtml).join("")}
           </div>
-          ${preferences.share_release_selections
+          ${preferences.share_release_selections && !photoLookupEvidence.has(importCenter.barcodeLookup)
             ? `<div class="release-fallback-meta">${escapeHtml(tNext("releaseFallback.sharingOn", "Your choice is shared with MovieVault so others scanning this disc find it. Only the release details travel - never anything about you or your collection."))}</div>`
             : ""}
           <div class="release-fallback-actions">
@@ -42335,7 +43374,7 @@ def ui_preview_html(
       };
       if (!request.barcode && !request.title) return null;
       stopReleaseFallbackStages();
-      importCenter.releaseFallback = {
+      const pending = importCenter.releaseFallback = {
         phase: "waiting",
         query: request,
         stageIndex: 0,
@@ -42355,6 +43394,7 @@ def ui_preview_html(
           timeoutMs: RELEASE_FALLBACK_TIMEOUT_MS,
           body: JSON.stringify(request)
         });
+        if (importCenter.releaseFallback !== pending) return null;
         const result = payload.result || {};
         importCenter.releaseFallback = {
           ...importCenter.releaseFallback,
@@ -42379,6 +43419,7 @@ def ui_preview_html(
         loadReleaseFallbackPoster();
         return importCenter.releaseFallback;
       } catch (error) {
+        if (importCenter.releaseFallback !== pending) return null;
         // The route answers resolver failures in its body, so only a
         // DiscVault-side transport failure reaches here. Keep the specific
         // message: one generic label for every failure mode records only that
@@ -42400,8 +43441,10 @@ def ui_preview_html(
         console.warn("release-details fallback failed", error);
         return importCenter.releaseFallback;
       } finally {
-        stopReleaseFallbackStages();
-        renderReleaseFallback();
+        if (importCenter.releaseFallback?.query === request) {
+          stopReleaseFallbackStages();
+          renderReleaseFallback();
+        }
       }
     }
     async function searchReleaseFallbackByTitle() {
@@ -42418,8 +43461,9 @@ def ui_preview_html(
         format: String(document.getElementById("importFormatInput")?.value || "").trim()
       });
     }
-    async function previewBarcodeImport(event) {
+    async function previewBarcodeImport(event, photoEvidence = null) {
       event?.preventDefault();
+      if (event) closePhotoReview();
       if (event) importCenter.activeBatchBarcode = "";
       if (!hasAnyPermission(APP_PERMISSION_GROUPS.mediaAdd)) return;
       const barcodeInput = document.getElementById("importBarcodeInput");
@@ -42430,15 +43474,20 @@ def ui_preview_html(
       const format = String(document.getElementById("importFormatInput")?.value || "").trim();
       const tmdbId = String(document.getElementById("importTmdbIdInput")?.value || "").trim();
       const imdbId = String(document.getElementById("importImdbIdInput")?.value || "").trim();
-      if (!barcode && !title && !tmdbId && !imdbId) {
+      const hasSearchTerms = Boolean(barcode || title || tmdbId || imdbId);
+      if (!hasSearchTerms && !photoEvidence?.boxSet) {
         setImportCenterMessage(tNext("importCenter.searchOrBarcodeRequired", "Enter a barcode, title, TMDB ID or IMDB ID."), "bad");
         setImportLookupPreviewMessage(tNext("importCenter.searchOrBarcodeRequired", "Enter a barcode, title, TMDB ID or IMDB ID."), "bad");
         return;
       }
+      const generation = ++importLookupPreviewGeneration;
+      photoLookupStarted = Boolean(photoEvidence);
       setImportCenterMessage(tNext("importCenter.previewingLookup", "Searching metadata..."));
       // A new search starts the flow over, so the previous scan's editions go.
       resetReleaseFallback();
-      importCenter.barcodeLookup = null;
+      importCenter.barcodeLookup = photoEvidence ? {} : null;
+      if (photoEvidence) photoLookupEvidence.set(importCenter.barcodeLookup, photoEvidence);
+      renderPhotoReviewResume(photoEvidence);
       importCenter.addResult = null;
       importCenter.selectedMovieCandidateKey = "";
       importCenter.selectedBoxSetProposalKey = "";
@@ -42447,12 +43496,14 @@ def ui_preview_html(
       setImportLookupActionMessage("", "");
       setImportLookupPreviewMessage(tNext("importCenter.previewingLookup", "Searching metadata..."));
       try {
-        const payload = await authApiJson("/api/next/metadata/lookup", {
+        const payload = hasSearchTerms ? await authApiJson("/api/next/metadata/lookup", {
           method: "POST",
           headers: {"Content-Type": "application/json"},
           timeoutMs: 30000,
-          body: JSON.stringify({barcode, title, year, format, tmdbId, imdbId, detectBoxSets: true, previewMode: true})
-        });
+          body: JSON.stringify({barcode, title, year, format, tmdbId, imdbId, detectBoxSets: true, previewMode: true, ...(photoEvidence && !photoEvidence.boxSet ? {photoReview: true} : {})})
+        }) : {};
+        if (generation !== importLookupPreviewGeneration) return null;
+        if (photoEvidence) photoLookupEvidence.set(payload, photoEvidence);
         importCenter.barcodeLookup = payload;
         importCenter.selectedMovieCandidateKey = "";
         importCenter.selectedBoxSetProposalKey = "";
@@ -42466,22 +43517,27 @@ def ui_preview_html(
         // chain per barcode, which would turn a twenty-line batch into ten
         // minutes of waiting. The sweep reports the miss and the deeper lookup
         // runs when the user opens that line.
-        if (barcode && !barcodeLookupHasMatch() && !importCenter.batchRunning) {
+        const searchPhotoPressings = photoEvidence && !photoEvidence.boxSet && (title || barcode)
+          && !barcodeBoxSetProposals({includePhoto: false}).length && !photoCatalogueHasPressing(barcode);
+        if (!importCenter.batchRunning && ((barcode && !barcodeLookupHasMatch()) || searchPhotoPressings)) {
           // The catalog-first order is unchanged: only once the local route has
           // recognized nothing does the anonymous v2 resolver get asked. It may
           // still identify the film by the title on the box and answer with the
           // pressings it found, which is a choice - not a miss.
           setImportCenterMessage(tNext("releaseFallback.stageAsk", "Asking MovieVault..."));
-          const fallback = await runReleaseDetailsFallback({barcode, title, year, format});
+          const fallback = await runReleaseDetailsFallback({barcode, title, year, format, edition: photoEvidence?.edition});
+          if (generation !== importLookupPreviewGeneration) return null;
           if (fallback?.releases?.length) {
             setImportCenterMessage(tNext("releaseFallback.pickEdition", "Which pressing is this?"), "warn");
             setImportLookupActionMessage(tNext("releaseFallback.pickEdition", "Which pressing is this?"), "warn");
-          } else {
+          } else if (barcode) {
             const outcome = releaseFallbackOutcomeMessage();
             const notRecognized = outcome.text
               || tNext("importCenter.barcodeNotRecognized", "Barcode not recognized. Add a title to create this entry manually.");
             setImportLookupActionMessage(notRecognized, outcome.tone || "warn");
             setImportCenterMessage(notRecognized, outcome.tone || "warn");
+          } else {
+            setImportCenterMessage(tNext("importCenter.previewReady", "Preview ready."), "good");
           }
         } else {
           setImportCenterMessage(tNext("importCenter.previewReady", "Preview ready."), "good");
@@ -42489,12 +43545,738 @@ def ui_preview_html(
         console.log("movie import preview", payload);
         return payload;
       } catch (error) {
-        importCenter.barcodeLookup = null;
+        if (generation !== importLookupPreviewGeneration) return null;
+        importCenter.barcodeLookup = photoEvidence ? {} : null;
+        if (photoEvidence) photoLookupEvidence.set(importCenter.barcodeLookup, photoEvidence);
         setImportLookupPreviewMessage(error.message || String(error), "bad");
         setImportCenterMessage(error.message || String(error), "bad");
         return null;
       }
     }
+    const PHOTO_REVIEW_TITLE_FIELDS = [
+      ["title", "common.title", "Title", 300],
+      ["originalTitle", "movieDetail.originalTitle", "Original title", 300],
+      ["year", "common.year", "Year", 40],
+      ["overview", "movieDetail.overview", "Overview", 5000]
+    ];
+    const PHOTO_REVIEW_RELEASE_FIELDS = [
+      ["barcode", "movieDetail.barcode", "Barcode", 160],
+      ["releaseTitle", "movieDetail.releaseTitle", "Release title", 300],
+      ["format", "movieDetail.format", "Format", 80],
+      ["edition", "movieDetail.edition", "Edition", 160],
+      ["releaseDate", "movieDetail.releaseDate", "Release date", 10],
+      ["country", "movieDetail.country", "Country", 80],
+      ["language", "movieDetail.language", "Language", 80],
+      ["discCount", "movieDetail.discCount", "Number of discs", 0],
+      ["runtimeMinutes", "movieDetail.runtime", "Runtime", 0]
+    ];
+    const PHOTO_REVIEW_TECHNICAL = {
+      discRegions: ["movieDetail.regions", "Regions", discRegionLabel],
+      videoResolution: ["movieDetail.videoResolution", "Resolution"],
+      videoCodecs: ["movieDetail.videoCodecs", "Video codec", videoCodecLabel],
+      hdrFormats: ["movieDetail.hdr", "HDR", hdrFormatLabel],
+      aspectRatios: ["movieDetail.screenRatio", "Screen ratio"],
+      carrierType: ["movieDetail.carrierType", "Case type", carrierTypeLabel],
+      outerPackaging: ["movieDetail.outerPackaging", "Outer packaging", outerPackagingLabel],
+      finishes: ["movieDetail.finishes", "Finish", finishLabel]
+    };
+    const PHOTO_REVIEW_DERIVED = new Set(["discRegions", "videoResolution", "videoCodecs", "hdrFormats", "aspectRatios"]);
+    const PHOTO_DISC_REVIEW_FIELDS = ["discType", "discTypeOther", "discRole", "label", "notes",
+      "videoResolution", "videoCodecs", "hdr", "screenRatios", "regions", "audioTracks", "subtitles"];
+    let activePhotoReview = null;
+
+    function reviewedPhotoBarcode(value) {
+      return typeof value === "string" && /^[0-9]{12,13}$/.test(value) && validateImportBarcode(value) ? value : "";
+    }
+
+    function photoDiscHasValue(value) {
+      return Array.isArray(value) ? Boolean(value.length) : Boolean(String(value ?? "").trim());
+    }
+
+    function missingPhotoDiscFields(disc, suggestion, fields = PHOTO_DISC_REVIEW_FIELDS) {
+      return Object.fromEntries(fields.filter((key) => !photoDiscHasValue(disc[key])
+        && photoDiscHasValue(suggestion?.[key])
+        && (key !== "discTypeOther" || (disc.discType || (fields.includes("discType") && suggestion.discType)) === "other"))
+        .map((key) => [key, suggestion[key]]));
+    }
+
+    function photoReviewSuggestions(draft, evidence) {
+      const {barcode, edition, discs = [], film} = evidence;
+      const trustedBarcode = evidence.barcodeDecoded && barcode;
+      const sameBarcode = trustedBarcode && draft.barcode && trustedBarcode.padStart(13, "0") === String(draft.barcode).padStart(13, "0");
+      if (trustedBarcode && draft.barcode && !sameBarcode) return draft;
+      const titleKey = (value) => String(value || "").trim().toLowerCase();
+      if (!sameBarcode && film?.title && draft.title
+          && (!([draft.title, draft.originalTitle].some((title) => titleKey(title) === titleKey(film.title)))
+            || (film.year && draft.year && String(film.year) !== String(draft.year)))) return draft;
+      const photoDiscs = discs.filter((disc) => disc.number || disc.format || disc.kind || disc.label).map((disc) => ({
+        ...disc.specs,
+        discType: disc.format === "uhd" ? "uhd_bluray" : disc.format === "blu-ray" ? "bluray" : disc.format || "",
+        discTypeOther: disc.discTypeOther || "",
+        discRole: {main: "feature", "multiple-films": "feature", bonus: "bonus", feature_and_bonus: "feature_and_bonus"}[disc.kind] || "",
+        label: disc.label || (disc.number ? tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", disc.number) : ""),
+        notes: disc.contents.join(" / "),
+        audioTracks: disc.audioTracks || [],
+        subtitles: disc.subtitles || [],
+        photoSuggested: true,
+        printedNumber: disc.number
+      }));
+      const identifiedDiscs = photoDiscs.filter((disc) => photoDiscs.every((other) => other === disc || (
+        !(disc.printedNumber && disc.printedNumber === other.printedNumber)
+        && (!photoDiscSlotsOverlap(disc, other) || (disc.label && other.label && disc.label !== other.label))
+      )));
+      const features = new Set(discs.filter((disc) => disc.kind === "main" && disc.format).map((disc) => disc.format));
+      const physicalCombo = !evidence.boxSet && discs.length === 2 && identifiedDiscs.length === 2
+        && identifiedDiscs.some((disc) => disc.discType === "uhd_bluray")
+        && identifiedDiscs.some((disc) => disc.discType === "bluray")
+        && discs.every((disc) => !["bonus", "multiple-films"].includes(disc.kind));
+      const featureCombo = features.size === 2 && features.has("uhd") && features.has("blu-ray");
+      const format = physicalCombo || featureCombo ? "4K UHD + Blu-ray"
+        : features.size === 1 ? {uhd: "4K UHD", "blu-ray": "Blu-ray", dvd: "DVD"}[[...features][0]] : "";
+      const catalogue = draft.discs || [];
+      const matchingDiscs = catalogue.length ? [...catalogue.map((disc) => {
+        const missing = missingPhotoDiscFields(disc, uniquePhotoDiscMatch(disc, catalogue, identifiedDiscs));
+        return Object.keys(missing).length ? {...disc, ...missing, photoSuggested: true} : disc;
+      }), ...distinctPhotoDiscs(catalogue, identifiedDiscs)] : identifiedDiscs;
+      return {
+        ...draft,
+        barcode: draft.barcode || (evidence.barcodeDecoded ? barcode : "") || "",
+        edition: draft.edition || edition || "",
+        format: draft.format || format,
+        subtitles: draft.subtitles?.length ? draft.subtitles : evidence.subtitles,
+        discs: matchingDiscs
+      };
+    }
+    function uniquePhotoDiscMatch(disc, targets, suggestions) {
+      const label = String(disc.label || "").trim().toLowerCase();
+      if (label) {
+        const sameLabel = (row) => String(row.label || "").trim().toLowerCase() === label;
+        const matches = suggestions.filter(sameLabel);
+        if (matches.length) return matches.length === 1 && targets.filter(sameLabel).length === 1
+          && photoDiscSlotsOverlap(disc, matches[0]) ? matches[0] : null;
+      }
+      if (!disc.discType || !disc.discRole) return null;
+      const sameSlot = (candidate) => candidate.discType === disc.discType && candidate.discRole === disc.discRole;
+      const matching = suggestions.filter(sameSlot);
+      return matching.length === 1 && !(label && matching[0].label)
+        && suggestions.filter((candidate) => photoDiscSlotsOverlap(disc, candidate)).length === 1
+        && targets.filter((candidate) => photoDiscSlotsOverlap(disc, candidate)).length === 1 ? matching[0] : null;
+    }
+
+    function photoDiscSlotsOverlap(left, right) {
+      return (!left.discType || !right.discType || left.discType === right.discType)
+        && (!left.discRole || !right.discRole || left.discRole === right.discRole
+          || left.discRole === "feature_and_bonus" || right.discRole === "feature_and_bonus");
+    }
+
+    function distinctPhotoDiscs(stored, proposed) {
+      return proposed.filter((disc) => disc.discType && disc.discRole
+        && !stored.some((row) => photoDiscSlotsOverlap(row, disc))
+        && proposed.filter((row) => photoDiscSlotsOverlap(row, disc)).length === 1);
+    }
+
+    function closePhotoReview() {
+      const dialog = photoAiNode("Review");
+      if (dialog?.open) dialog.close();
+      activePhotoReview = null;
+    }
+
+    function postPhotoReview(body) {
+      return authApiJson("/api/next/import/movie", {
+        method: "POST", headers: {"Content-Type": "application/json"}, timeoutMs: 45000,
+        body: JSON.stringify(body)
+      });
+    }
+
+    function renderPhotoReviewResume(evidence) {
+      photoAiNode("Resume")?.classList.toggle("hidden", !evidence?.film?.title || Boolean(evidence.boxSet));
+    }
+
+    function beginPhotoReview(evidence) {
+      const dialog = photoAiNode("Review");
+      if (dialog.open) return null;
+      const review = {evidence, phase: "loading", busy: false};
+      activePhotoReview = review;
+      photoAiNode("ReviewContent").replaceChildren();
+      photoAiNode("ReviewConfirm").disabled = true;
+      photoAiNode("ReviewConfirm").textContent = tNext("photoAi.review", "Review photo import");
+      photoAiNode("ReviewCancel").disabled = false;
+      photoAiNode("ReviewBack").hidden = true;
+      photoAiMessage("ReviewStatus", tNext("common.loading", "Loading"));
+      dialog.showModal();
+      return review;
+    }
+
+    async function openPhotoLookupReview(evidence) {
+      const review = beginPhotoReview(evidence);
+      if (!review) return;
+      photoAiMessage("ReviewStatus", tNext("importCenter.previewingLookup", "Searching metadata..."));
+      const field = (id) => String(document.getElementById(id)?.value || "").trim();
+      const base = {
+        barcode: normalizeImportBarcode(field("importBarcodeInput")),
+        title: field("importTitleInput") || evidence.film.title,
+        year: field("importYearInput"),
+        format: field("importFormatInput"),
+        tmdbId: field("importTmdbIdInput"),
+        imdbId: field("importImdbIdInput"),
+        importMode: "movie"
+      };
+      const payload = await previewBarcodeImport(null, evidence);
+      if (activePhotoReview !== review) return;
+      if (base.barcode && barcodeBoxSetProposals({includePhoto: false}).some((proposal) =>
+        proposal.barcode && normalizeImportBarcode(proposal.barcode).padStart(13, "0") === base.barcode.padStart(13, "0"))) {
+        closePhotoReview();
+        return;
+      }
+      const fallback = importCenter.releaseFallback;
+      const releases = releaseFallbackCandidates();
+      const movies = lookupMovieCandidates({distinguishEditions: true});
+      // The import field is filled from a local decode or an explicit barcode
+      // search, not from photo evidence that is still only an AI suggestion.
+      const matchesBarcode = (value) => Boolean(base.barcode && value
+        && normalizeImportBarcode(value).padStart(13, "0") === base.barcode.padStart(13, "0"));
+      const matchesPhoto = (movie) => [movie.title, movie.originalTitle].some((title) =>
+        String(title || "").trim().toLowerCase() === evidence.film.title.trim().toLowerCase())
+        && (!movie.year || !evidence.film.year || String(movie.year) === String(evidence.film.year));
+      const automatic = !base.barcode && movies.length === 1 && matchesPhoto(movies[0]) && !movies[0].catalogBarcodes.length
+        ? movies[0] : null;
+      const metadataPreview = {proposal: {movieUpdates: {title: base.title, year: base.year}}};
+      const options = [];
+      const {title, year} = evidence.film;
+      const manual = {barcode: base.barcode, title, year: year || "", importMode: "movie",
+        metadataPreview: {proposal: {movieUpdates: {title, year}}}};
+      const failure = !payload ? importCenter.lookupPreviewMessage || tNext("photoAi.failed", "Photo recognition settings or service are unavailable.")
+        : fallback?.retryable ? releaseFallbackOutcomeMessage().text : "";
+      if (releases.length || movies.length || failure) {
+        for (const release of releases) {
+          const film = fallback.film || {};
+          const label = [photoFilmLabel(film), release.releaseTitle || release.title, release.edition,
+            release.format && physicalFormatLabel(release.format), release.releaseDate]
+            .filter(Boolean).join(" · ");
+          const title = film.title || base.title;
+          const year = film.year || base.year;
+          const barcodes = Array.isArray(release.barcodes) ? release.barcodes
+            .filter((item) => item?.scope === "package").map((item) => item.value).filter((value) =>
+              value && !(fallback.barcodeConfirmed === false && matchesBarcode(value))) : [];
+          const releaseBarcodes = [...new Set([release.barcode, ...barcodes].filter(Boolean))];
+          if (fallback.barcodeConfirmed === true && base.barcode && !releaseBarcodes.some(matchesBarcode)) {
+            releaseBarcodes.push(base.barcode);
+          }
+          options.push({label, release: true, poster: release.posterUrl, barcodes: releaseBarcodes,
+            discCount: release.discCount, inMovieVault: release.source === "canonical",
+            request: {...base, barcode: release.barcode || (fallback.barcodeConfirmed === true ? base.barcode : ""),
+            title, year, tmdbId: film.tmdbMovieId || "", imdbId: film.imdbId || "",
+            metadataPreview: {proposal: {movieUpdates: {title, year}}},
+            releaseCandidate: release, releaseFallbackFilm: film}});
+        }
+        for (const movie of movies) {
+          const matched = movie.catalogBarcodes.some(matchesBarcode);
+          options.push({
+            label: [photoFilmLabel(movie), movie.releaseTitle, movie.catalogEdition, movie.format && physicalFormatLabel(movie.format),
+              movie.inMovieVault ? "" : movie.sourceLabel || movie.provider].filter(Boolean).join(" · "),
+            poster: movie.catalogPosterUrl || "", barcodes: movie.catalogBarcodes, discCount: movie.catalogDiscCount, inMovieVault: movie.inMovieVault,
+            request: {...base, barcode: matched ? base.barcode : movie.catalogBarcode || "",
+              selectedMovieCandidate: {...movie, barcode: matched ? base.barcode : movie.catalogBarcode || ""},
+              metadataPreview: automatic === movie && !releases.length && !failure ? payload : metadataPreview}
+          });
+        }
+        options.push({label: tNext("releaseFallback.noneOfThese", "None of these - enter details myself"), request: manual});
+        review.options = options;
+        review.fallback = fallback;
+        review.catalogueStatus = failure;
+        review.catalogueLegend = releases.length ? tNext("releaseFallback.pickEdition", "Which pressing is this?")
+          : tNext("importCenter.matches", "Matches");
+        if (automatic && !releases.length && !failure) {
+          review.catalogueIndex = movies.indexOf(automatic);
+          await loadPhotoReviewDraft(review, options[review.catalogueIndex].request);
+        } else {
+          const matchingOptions = options.flatMap((option, index) => option.barcodes?.some(matchesBarcode) ? [index] : []);
+          if (matchingOptions.length === 1) {
+            const [index] = matchingOptions;
+            review.catalogueIndex = index;
+            if (!releases.length && !failure && matchesBarcode(movies[index].catalogBarcode)) {
+              options[index].request.metadataPreview = payload;
+            }
+          }
+          renderPhotoCatalogue(review, true);
+        }
+        return;
+      }
+      await loadPhotoReviewDraft(review, manual);
+    }
+
+    function photoCandidatePosterHtml(value) {
+      const poster = usableImage(value);
+      return poster ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy">`
+        : `<span>${escapeHtml(tNext("collection.noPoster", "No poster"))}</span>`;
+    }
+
+    function renderPhotoCatalogue(review, focus = false) {
+      const {catalogueLegend, catalogueStatus, catalogueIndex} = review;
+      review.phase = "catalogue";
+      const countLabel = (value) => {
+        const count = Number(value);
+        if (!Number.isSafeInteger(count) || count < 1) return "";
+        return `${tNext("movieDetail.discs", "Discs")}: ${count.toLocaleString(localeState.locale)}`;
+      };
+      const host = photoAiNode("ReviewContent");
+      host.innerHTML = `<div role="group" aria-label="${escapeHtml(catalogueLegend)}" class="photo-review-card app-admin-role-wizard-panel">
+        <h4>${escapeHtml(catalogueLegend)}</h4>
+        ${review.options.map(({label, release, poster, barcodes, discCount, inMovieVault}, index) => {
+          const count = countLabel(discCount);
+          const fallbackPoster = release && !usableImage(poster);
+          return `<label class="photo-review-choice"><input type="radio" name="photoCatalogueChoice" required value="${index}"${index === catalogueIndex ? " checked" : ""}>
+            ${release || poster !== undefined ? `<span class="wishlist-search-poster"${fallbackPoster ? " data-photo-fallback-poster" : ""}>${photoCandidatePosterHtml(fallbackPoster ? review.fallback?.posterUrl : poster)}</span>` : ""}
+            <span class="wishlist-search-body"><span>${escapeHtml(label)}</span>
+            ${barcodes?.length ? `<span class="wishlist-search-meta"><bdi>${escapeHtml(barcodes.join(" / "))}</bdi></span>` : ""}
+            ${count ? `<span class="wishlist-search-meta">(${escapeHtml(count)})</span>` : ""}
+            ${inMovieVault ? '<span class="tag blue">MovieVault</span>' : ""}</span></label>`;
+        }).join("")}
+        <details><summary>${escapeHtml(tNext("photoAi.suggestions", "AI suggestions from the photo"))}</summary>${photoEvidenceHtml(review.evidence)}</details></div>`;
+      photoAiMessage("ReviewStatus", catalogueStatus || "", catalogueStatus ? "warn" : "");
+      photoAiNode("ReviewBack").hidden = true;
+      const confirm = photoAiNode("ReviewConfirm");
+      confirm.textContent = tNext("photoAi.review", "Review photo import");
+      confirm.disabled = false;
+      if (focus) (host.querySelector('[name="photoCatalogueChoice"]:checked') || host.querySelector('[name="photoCatalogueChoice"]'))?.focus();
+    }
+
+    function backPhotoReview() {
+      const review = activePhotoReview;
+      if (!review || review.busy) return;
+      if (review.phase === "draft" && review.step > 0) {
+        setPhotoReviewStep(review, review.step - 1);
+      } else if (review.options && (review.phase === "draft" || review.phase === "choice")) {
+        // Keep the live editor and its event handlers only for the current candidate.
+        const content = photoAiNode("ReviewContent").firstElementChild;
+        review.catalogueReturn = {content, phase: review.phase};
+        renderPhotoCatalogue(review, true);
+      }
+    }
+
+    async function loadPhotoReviewDraft(review, request) {
+      const {evidence} = review;
+      review.request = request;
+      review.phase = "loading";
+      photoAiNode("ReviewBack").hidden = true;
+      photoAiNode("ReviewConfirm").disabled = true;
+      photoAiMessage("ReviewStatus", tNext("common.loading", "Loading"));
+      try {
+        const {draft, editions} = await postPhotoReview({
+          ...request, photoReviewMode: "preview",
+          photoSuggestedEdition: evidence.edition
+        });
+        if (activePhotoReview !== review) return;
+        review.catalogue = draft;
+        review.draft = photoReviewSuggestions(draft, evidence);
+        review.editions = editions;
+        photoAiMessage("ReviewStatus", "");
+        if (!editions.length) {
+          renderPhotoReviewDraft(review, "new");
+          return;
+        }
+        review.phase = "choice";
+        const editionText = (item) => [photoFilmLabel(item), item.format && physicalFormatLabel(item.format), item.edition, item.barcode]
+          .filter(Boolean).join(" · ");
+        photoAiNode("ReviewContent").innerHTML = `
+          <div class="photo-review-card app-admin-role-wizard-panel">
+            <h4>${escapeHtml(tNext("importCenter.conflictExisting", "Already in library"))}</h4>
+            <ul>${editions.map((item) => `<li>${escapeHtml(editionText(item))}</li>`).join("")}</ul>
+            ${editions.filter((item) => item.canSupplement).map((item) => `
+              <label class="photo-review-choice"><input type="radio" name="photoEditionChoice" required value="${escapeHtml(item.id)}">
+                ${escapeHtml(tNext("photoAi.supplement", "Fill missing details in this edition"))}: ${escapeHtml(editionText(item))}
+              </label>`).join("")}
+            <label class="photo-review-choice"><input type="radio" name="photoEditionChoice" required value="alternate">
+              ${escapeHtml(tNext("photoAi.alternate", "Add a different edition"))}
+            </label>
+          </div>`;
+        photoAiNode("ReviewConfirm").textContent = tNext("photoAi.review", "Review photo import");
+        photoAiNode("ReviewConfirm").disabled = false;
+        photoAiNode("ReviewBack").hidden = !review.options;
+      } catch (error) {
+        if (activePhotoReview === review) {
+          if (review.options) renderPhotoCatalogue(review);
+          photoAiMessage("ReviewStatus", error.message || String(error), "bad");
+        }
+      }
+    }
+
+    async function openPhotoReview(request, evidence) {
+      const review = beginPhotoReview(evidence);
+      if (review) await loadPhotoReviewDraft(review, request);
+    }
+
+    function renderPhotoReviewDraft(review, mode, supplement = null) {
+      review.phase = "draft";
+      review.mode = mode;
+      review.supplement = supplement;
+      if (mode === "alternate" && review.editions.some((item) => item.barcodeMatch)) {
+        review.draft = {...review.draft, barcode: ""};
+      }
+      const {draft} = review;
+      const {available, stored, allowDiscs, storedDiscs = [], assignAudio, lockedDiscSpecs = []} = supplement || {};
+      const additions = assignAudio && !lockedDiscSpecs.length ? distinctPhotoDiscs(storedDiscs, draft.discs || []) : [];
+      const canAdd = additions.length && (!stored.discCount || storedDiscs.length + additions.length <= stored.discCount);
+      const editableDiscs = supplement ? (allowDiscs ? draft.discs || [] : canAdd ? additions : []) : draft.discs || [];
+      const hasDiscEditor = !supplement || allowDiscs || canAdd;
+      const aiLabel = tNext("photoAi.suggestions", "AI suggestions from the photo");
+      const suggestedBarcode = reviewedPhotoBarcode(review.evidence.barcode);
+      const samePhotoBarcode = (value) => Boolean(value && suggestedBarcode
+        && normalizeImportBarcode(value).padStart(13, "0") === suggestedBarcode.padStart(13, "0"));
+      const currentBarcode = stored?.barcode || review.catalogue.barcode || draft.barcode;
+      const barcodeConflict = suggestedBarcode && currentBarcode && !samePhotoBarcode(currentBarcode);
+      const canApplyBarcode = suggestedBarcode && !review.evidence.barcodeDecoded && !currentBarcode
+        && (!available || available.includes("barcode"))
+        && !(mode === "alternate" && review.editions.some((item) => samePhotoBarcode(item.barcode)));
+      const barcodeNote = canApplyBarcode || barcodeConflict ? `<div class="button-row compact">
+        <span id="photoAiReviewBarcodeNote">${escapeHtml(review.evidence.barcodeDecoded ? tNext("common.barcode", "Barcode")
+          : tNext("photoAi.checkBarcode", "Suggested barcode — check the digits"))}: <bdi>${escapeHtml(suggestedBarcode)}</bdi></span>
+        ${canApplyBarcode ? `<button type="button" class="secondary-button" id="photoAiApplyBarcode"
+          aria-describedby="photoAiReviewBarcodeNote">${escapeHtml(tNext("common.apply", "Apply"))}</button>`
+          : `<small>${escapeHtml(tNext("movieDetail.releaseCandidatesKeep", "Keep current details"))}</small>`}</div>` : "";
+      const field = ([key, i18n, fallback, limit]) => {
+        const fromPhoto = draft[key] && !review.catalogue[key] && ["edition", "format"].includes(key);
+        const label = escapeHtml(tNext(i18n, fallback));
+        const source = fromPhoto ? ` <small>${escapeHtml(tNext("photoAi.suggestions", "AI suggestions from the photo"))}</small>` : "";
+        if (available && !available.includes(key)) {
+          return stored[key] ? `<div><span>${label}</span><p>${escapeHtml(stored[key])}</p>${key === "barcode" ? barcodeNote : ""}</div>` : "";
+        }
+        const value = escapeHtml(draft[key] ?? "");
+        const attribute = `data-photo-field="${key}"`;
+        const input = key === "overview" ? `<textarea ${attribute} maxlength="${limit}">${value}</textarea>`
+          : key === "format" ? `<select ${attribute}>${movieFormatOptionsHtml(draft[key])}</select>`
+          : `<input ${attribute} value="${value}" ${key === "title" ? "required" : ""}
+              ${key === "releaseDate" ? 'type="date"' : limit ? `maxlength="${limit}"` : 'type="number" min="1"'}>`;
+        const control = `<label><span>${label}${source}</span>${input}</label>`;
+        return key === "barcode" && barcodeNote ? `<div>${control}${barcodeNote}</div>` : control;
+      };
+      const group = (title, fields) => `<div class="photo-review-card app-admin-role-wizard-panel">
+        <h4>${escapeHtml(title)}</h4><div class="movie-edit-grid">${fields.map(field).join("")}</div></div>`;
+      const tech = Object.entries(PHOTO_REVIEW_TECHNICAL).map(([key, [i18n, fallback, labeller]]) => {
+        if (!draft[key] || (available && !available.includes(key))) return "";
+        const values = Array.isArray(draft[key]) ? draft[key] : [draft[key]];
+        const text = values.map((value) => labeller ? labeller(value) || value : value).join(", ");
+        return `<label ${PHOTO_REVIEW_DERIVED.has(key) ? 'data-photo-derived' : ""}>
+          <input type="checkbox" checked data-photo-technical="${key}"> ${escapeHtml(tNext(i18n, fallback))}: ${escapeHtml(text)}</label><br>`;
+      }).join("");
+      const tracks = ([key, i18n, fallback, rows, addKey, addFallback]) => {
+        if (available && !available.includes(key)) return "";
+        return `<div class="movie-edit-track-editor" data-disc-tracks="${key}" data-photo-derived>
+          <span>${escapeHtml(tNext(i18n, fallback))}</span>
+          <div class="movie-edit-track-rows">${(draft[key] || []).map(rows).join("")}</div>
+          <button type="button" class="ghost-button" data-disc-track-add="${key}">${escapeHtml(tNext(addKey, addFallback))}</button>
+        </div>`;
+      };
+      const audioEditor = ["audioTracks", "movieDetail.audio", "Audio", audioTrackRowHtml, "movieDetail.audioTrackAdd", "Add audio track"];
+      const subtitleEditor = ["subtitles", "movieDetail.subtitles", "Subtitles", subtitleRowHtml, "movieDetail.subtitleAdd", "Add subtitle"];
+      const missingDiscTracks = ([key, i18n, fallback, rows, addKey, addFallback]) => {
+        if (!assignAudio) return "";
+        const editors = storedDiscs.map((disc, index) => {
+          if (disc[key]?.length) return "";
+          const seed = uniquePhotoDiscMatch(disc, storedDiscs, draft.discs || [])?.[key] || [];
+          return `<div class="movie-edit-track-editor" data-disc-tracks="${key}" data-photo-stored-disc="${escapeHtml(disc.id)}">
+            <strong>${escapeHtml([discHeadingText(disc, index), discTypeLabel(disc.discType), discRoleLabel(disc.discRole)].filter(Boolean).join(" · "))}</strong>
+            <div class="movie-edit-track-rows">${seed.map(rows).join("")}</div>
+            <button type="button" class="ghost-button" data-disc-track-add="${key}">${escapeHtml(tNext(addKey, addFallback))}</button>
+          </div>`;
+        }).join("");
+        return editors ? `<div class="photo-review-card app-admin-role-wizard-panel"><h4>${escapeHtml(tNext(i18n, fallback))}</h4>${editors}</div>` : "";
+      };
+      const missingDiscSpecs = assignAudio ? storedDiscs.map((disc, index) => {
+        const suggestion = uniquePhotoDiscMatch(disc, storedDiscs, draft.discs || []);
+        const fields = PHOTO_DISC_REVIEW_FIELDS.filter((key) =>
+          !["audioTracks", "subtitles"].includes(key) && !lockedDiscSpecs.includes(key));
+        const values = missingPhotoDiscFields(disc, suggestion, fields);
+        const onlyFields = Object.keys(values);
+        if (!onlyFields.length) return "";
+        const heading = [discHeadingText(disc, index), discTypeLabel(disc.discType), discRoleLabel(disc.discRole)]
+          .filter(Boolean).join(" · ");
+        return discRowHtml({...disc, ...values}, index, {showSeasons: false, onlyFields, heading, badge: suggestion.photoSuggested ? aiLabel : ""});
+      }).join("") : "";
+      const host = photoAiNode("ReviewContent");
+      const steps = [
+        tNext("movieDetail.release", "Release"),
+        tNext("movieDetail.discs", "Discs"),
+        tNext("appAdmin.roleWizardStepReview", "Review and save")
+      ];
+      const panel = (index, content) => `<section class="app-admin-role-wizard-panel" data-photo-panel="${index}"
+        aria-labelledby="photoAiStep${index}"${index ? " hidden" : ""}>${content}</section>`;
+      host.innerHTML = `<div class="app-admin-role-wizard-panel">
+        <div class="photo-review-card photo-review-summary">
+          <strong id="photoAiReviewFilm"></strong>
+          <span class="tag blue" id="photoAiReviewFormat"></span>
+          <span class="tag" id="photoAiDiscBadge"></span>
+        </div>
+        <ol class="app-admin-role-wizard-steps" aria-label="${escapeHtml(tNext("photoAi.review", "Review photo import"))}">
+          ${steps.map((label, index) => `<li><button type="button" class="app-admin-role-wizard-step"
+            id="photoAiStep${index}" data-photo-step="${index}"><span class="app-admin-role-wizard-step-number">${index + 1}</span>
+            <span>${escapeHtml(label)}</span></button></li>`).join("")}
+        </ol>
+        ${panel(0, `
+          ${group(tNext("movieDetail.titleDetails", "Title details"), PHOTO_REVIEW_TITLE_FIELDS)}
+          ${group(tNext("movieDetail.release", "Release"), PHOTO_REVIEW_RELEASE_FIELDS)}
+        `)}
+        ${panel(1, `
+          ${hasDiscEditor ? `<div class="photo-review-card app-admin-role-wizard-panel">
+            <h4>${escapeHtml(steps[1])}</h4>
+            <p>${escapeHtml(tNext("photoAi.discScope", "Only details assigned to a disc are saved when discs are listed. Package-wide audio and video are not copied onto a disc."))}</p>
+            <p id="photoAiDiscWarning" class="login-message warn" role="status" hidden></p>
+            <div id="photoAiDiscRows" class="movie-edit-disc-list"></div>
+            ${supplement && !allowDiscs ? "" : `<button type="button" id="photoAiDiscAdd" class="secondary-button">${escapeHtml(tNext("movieDetail.discAdd", "Add disc"))}</button>`}
+          </div>` : ""}
+          ${missingDiscTracks(audioEditor)}
+          ${missingDiscTracks(subtitleEditor)}
+          ${missingDiscSpecs}
+          ${!hasDiscEditor ? `<p>${escapeHtml(tNext("photoAi.keepDiscs", "Existing disc details and package-wide audio and video are kept as-is."))}</p>` : ""}
+          <div class="photo-review-card app-admin-role-wizard-panel">
+            <h4>${escapeHtml(tNext("movieDetail.technical", "Technical"))}</h4>
+            ${tech}
+            ${tracks(audioEditor)}
+            ${tracks(subtitleEditor)}
+            ${review.evidence.subtitles?.length ? `<p data-photo-release-subtitles hidden>
+              <strong>${escapeHtml(tNext("movieDetail.release", "Release"))} — ${escapeHtml(tNext("movieDetail.subtitles", "Subtitles"))}:</strong>
+              ${escapeHtml(subtitlesText(review.evidence.subtitles))} <small>${escapeHtml(aiLabel)}</small>
+            </p>` : ""}
+          </div>
+        `)}
+        ${panel(2, `<div class="photo-review-card app-admin-role-wizard-panel">
+          <h4>${escapeHtml(steps[2])}</h4>
+          <p>${escapeHtml(tNext("photoAi.reviewHelp", "Review the catalogue details and AI suggestions. Nothing is saved until you confirm."))}</p>
+          <div id="photoAiDiscSummary" class="photo-review-summary"></div>
+        </div>`)}
+        <details class="photo-review-card"><summary>${escapeHtml(aiLabel)}</summary>
+          ${photoEvidenceHtml(review.evidence)}
+        </details>
+      </div>`;
+      const discRows = hasDiscEditor ? photoAiNode("DiscRows") : null;
+      const count = host.querySelector('[data-photo-field="discCount"]');
+      let autoCount = Boolean(count && !count.value);
+      if (count) count.addEventListener("input", () => { autoCount = false; syncPhotoDiscs(); });
+      function syncPhotoDiscs() {
+        const rows = [...(discRows?.querySelectorAll("[data-disc-row]") || [])];
+        const populated = collectDiscRows(rows).filter((disc) => Object.values(disc).some((value) =>
+          Array.isArray(value) ? value.length : String(value || "").trim())).length;
+        const described = storedDiscs.length + populated;
+        if (autoCount && hasDiscEditor) count.value = populated ? String(described) : "";
+        const badge = photoAiNode("DiscBadge");
+        badge.textContent = `${steps[1]}: ${formatNumber(described)}`;
+        badge.hidden = !described;
+        const stated = Number(count?.value || stored?.discCount);
+        const warning = photoAiNode("DiscWarning");
+        if (warning) {
+          warning.hidden = !(stated && described && stated !== described);
+          warning.textContent = warning.hidden ? "" : tNext("movieDetail.discCountMismatch", "{described} discs described, but the release says {stated}.")
+            .replace("{described}", formatNumber(described)).replace("{stated}", formatNumber(stated));
+        }
+        host.querySelectorAll("[data-photo-derived]").forEach((node) => node.classList.toggle("hidden", described > 0));
+        const releaseSubtitles = host.querySelector("[data-photo-release-subtitles]");
+        if (releaseSubtitles) {
+          releaseSubtitles.hidden = !described && (!available || available.includes("subtitles"))
+            && draft.subtitles === review.evidence.subtitles;
+        }
+        rows.forEach((row, index) => {
+          row.querySelector(".movie-edit-disc-number").textContent = tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", storedDiscs.length + index + 1);
+        });
+      }
+      if (discRows) {
+        discRows.innerHTML = editableDiscs.map((disc, index) => discRowHtml(disc, index, {
+          showSeasons: false, badge: disc.photoSuggested ? aiLabel : ""
+        })).join("");
+        photoAiNode("DiscAdd")?.addEventListener("click", () => {
+          discRows.insertAdjacentHTML("beforeend", discRowHtml({}, discRows.children.length, {showSeasons: false}));
+          syncPhotoDiscs();
+        });
+        discRows.addEventListener("input", syncPhotoDiscs);
+      }
+      wireDiscRows(host.firstElementChild, syncPhotoDiscs);
+      syncPhotoDiscs();
+      if (canApplyBarcode) {
+        const input = host.querySelector('[data-photo-field="barcode"]');
+        const apply = photoAiNode("ApplyBarcode");
+        apply.disabled = Boolean(input.value.trim());
+        input.addEventListener("input", () => { apply.disabled = Boolean(input.value.trim()); });
+        apply.addEventListener("click", () => {
+          if (review.busy || input.value.trim()) return;
+          input.value = suggestedBarcode;
+          apply.disabled = true;
+          input.focus();
+        });
+      }
+      host.querySelectorAll("[data-photo-step]").forEach((button) => button.addEventListener("click", () => {
+        if (!review.busy && validPhotoReviewFields(review)) setPhotoReviewStep(review, Number(button.dataset.photoStep));
+      }));
+      setPhotoReviewStep(review, 0, false);
+      photoAiNode("ReviewConfirm").disabled = false;
+    }
+
+    function validPhotoReviewFields(review, all = false) {
+      const host = photoAiNode("ReviewContent");
+      const invalid = [...host.querySelectorAll(all ? "[data-photo-panel] :invalid" : `[data-photo-panel="${review.step}"] :invalid`)][0];
+      if (!invalid) return true;
+      setPhotoReviewStep(review, Number(invalid.closest("[data-photo-panel]").dataset.photoPanel), false);
+      invalid.reportValidity();
+      return false;
+    }
+
+    function setPhotoReviewStep(review, step, focus = true) {
+      review.step = step;
+      const host = photoAiNode("ReviewContent");
+      host.querySelectorAll("[data-photo-panel]").forEach((panel) => { panel.hidden = Number(panel.dataset.photoPanel) !== step; });
+      const {draft, supplement} = review;
+      const value = (key) => host.querySelector(`[data-photo-field="${key}"]`)?.value ?? supplement?.stored?.[key] ?? draft[key];
+      photoAiNode("ReviewFilm").textContent = photoFilmLabel({title: value("title"), year: value("year")});
+      const format = photoAiNode("ReviewFormat");
+      format.textContent = value("format") ? physicalFormatLabel(value("format")) : "";
+      format.hidden = !format.textContent;
+      host.querySelectorAll("[data-photo-step]").forEach((button) => {
+        const current = Number(button.dataset.photoStep) === step;
+        button.classList.toggle("active", current);
+        if (current) button.setAttribute("aria-current", "step");
+        else button.removeAttribute("aria-current");
+      });
+      const back = photoAiNode("ReviewBack");
+      back.hidden = step === 0 && !review.options;
+      photoAiNode("ReviewConfirm").textContent = step === 2 ? tNext("common.save", "Save") : tNext("appAdmin.roleWizardNext", "Next");
+      if (step === 2) {
+        const discs = collectDiscRows(host.querySelectorAll("[data-disc-row]"));
+        const changed = new Set(collectPhotoDiscSpecs(host).map(({id}) => id));
+        const stored = (review.supplement?.storedDiscs || []).flatMap((disc, index) => changed.has(disc.id) ? [[disc, index]] : []);
+        photoAiNode("DiscSummary").innerHTML = [...stored,
+          ...discs.map((disc, index) => [disc, (review.supplement?.storedDiscs?.length || 0) + index])
+        ].map(([disc, index]) => {
+          const label = [discHeadingText(disc, index),
+            discTypeLabel(disc.discType), discRoleLabel(disc.discRole)].filter(Boolean).join(" · ");
+          return `<span class="tag blue">${escapeHtml(label)}</span>`;
+        }).join("");
+      }
+      if (focus) photoAiNode(`Step${step}`)?.focus();
+    }
+
+    function collectPhotoDiscSpecs(host) {
+      return collectDiscRows(host.querySelectorAll("[data-photo-disc-specs]")).flatMap((disc) => {
+        const fields = Object.fromEntries(PHOTO_DISC_REVIEW_FIELDS.filter((key) =>
+          !["audioTracks", "subtitles"].includes(key) && photoDiscHasValue(disc[key])).map((key) => [key, disc[key]]));
+        return Object.keys(fields).length ? [{id: disc.id, ...fields}] : [];
+      });
+    }
+
+    function collectPhotoReviewDraft(review) {
+      const host = photoAiNode("ReviewContent");
+      const values = Object.fromEntries([...host.querySelectorAll("[data-photo-field]")]
+        .map((input) => [input.dataset.photoField, input.type === "number" && input.value ? input.valueAsNumber : input.value.trim()]));
+      const discs = collectDiscRows(host.querySelectorAll("[data-disc-row]"));
+      if (discs.length) values[review.supplement?.storedDiscs?.length ? "discAdditions" : "discs"] = discs;
+      const discSpecs = collectPhotoDiscSpecs(host);
+      if (discSpecs.length) values.discSpecs = discSpecs;
+      host.querySelectorAll("[data-photo-technical]:checked").forEach((input) => {
+        const key = input.dataset.photoTechnical;
+        if (!discs.length || !PHOTO_REVIEW_DERIVED.has(key)) values[key] = review.draft[key];
+      });
+      if (!discs.length) {
+        const audio = collectAudioTrackRows(host.querySelector('[data-photo-derived][data-disc-tracks="audioTracks"]'));
+        const subtitles = collectSubtitleRows(host.querySelector('[data-photo-derived][data-disc-tracks="subtitles"]'));
+        if (audio.length) values.audioTracks = audio;
+        if (subtitles.length) values.subtitles = subtitles;
+      }
+      for (const [field, output, collect] of [
+        ["audioTracks", "discAudio", collectAudioTrackRows], ["subtitles", "discSubtitles", collectSubtitleRows]
+      ]) {
+        const tracks = [...host.querySelectorAll(`[data-photo-stored-disc][data-disc-tracks="${field}"]`)]
+          .map((node) => ({id: node.dataset.photoStoredDisc, [field]: collect(node)}))
+          .filter((item) => item[field].length);
+        if (tracks.length) values[output] = tracks;
+      }
+      return values;
+    }
+
+    async function submitPhotoReview(event) {
+      event.preventDefault();
+      const review = activePhotoReview;
+      if (!review || review.busy || review.phase === "loading") return;
+      if (review.phase === "draft") {
+        if (review.step < 2) {
+          if (validPhotoReviewFields(review)) setPhotoReviewStep(review, review.step + 1);
+          return;
+        }
+        if (!validPhotoReviewFields(review, true)) return;
+      }
+      const {request, evidence} = review;
+      const confirm = photoAiNode("ReviewConfirm");
+      const cancel = photoAiNode("ReviewCancel");
+      confirm.disabled = true;
+      review.busy = true;
+      cancel.disabled = review.phase === "draft";
+      photoAiMessage("ReviewStatus", "");
+      try {
+        if (review.phase === "catalogue") {
+          const host = photoAiNode("ReviewContent");
+          const choice = host.querySelector('[name="photoCatalogueChoice"]:checked');
+          const index = choice ? Number(choice.value) : -1;
+          const option = review.options[index];
+          if (!option) {
+            host.querySelector('[name="photoCatalogueChoice"]')?.reportValidity();
+            return;
+          }
+          const previous = review.catalogueReturn;
+          review.catalogueReturn = null;
+          if (previous && index === review.catalogueIndex) {
+            host.replaceChildren(previous.content);
+            review.phase = previous.phase;
+            if (review.phase === "draft") setPhotoReviewStep(review, 0);
+            else {
+              photoAiNode("ReviewBack").hidden = false;
+              (host.querySelector('[name="photoEditionChoice"]:checked') || host.querySelector('[name="photoEditionChoice"]'))?.focus();
+            }
+          } else {
+            review.catalogueIndex = index;
+            await loadPhotoReviewDraft(review, option.request);
+          }
+          return;
+        }
+        if (review.phase === "choice") {
+          const choice = photoAiNode("ReviewContent").querySelector('[name="photoEditionChoice"]:checked')?.value;
+          if (!choice) {
+            photoAiNode("ReviewContent").querySelector('[name="photoEditionChoice"]')?.reportValidity();
+            return;
+          }
+          const result = choice === "alternate" ? {} : await postPhotoReview({
+            ...request, photoReviewMode: "preview", photoSupplementId: choice,
+            photoSuggestedEdition: evidence.edition
+          });
+          if (activePhotoReview === review) renderPhotoReviewDraft(review, choice, result.supplement);
+          return;
+        }
+        const draft = collectPhotoReviewDraft(review);
+        if (review.supplement && !Object.values(draft).some(Boolean)) {
+          photoAiMessage("ReviewStatus", tNext("photoAi.noDetails", "Select at least one missing detail to save."), "warn");
+          return;
+        }
+        const payload = review.supplement
+          ? await authApiJson(`/api/next/movies/${encodeURIComponent(review.mode)}`, {
+            method: "PATCH", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({photoSupplement: draft})
+          })
+          : await postPhotoReview({...request, photoReviewMode: review.mode, photoDraft: draft});
+        if (activePhotoReview !== review) return;
+        const movieId = payload.movie?.id || payload.detail?.movie?.id;
+        if (!movieId) throw new Error(tNext("photoAi.failed", "Photo recognition settings or service are unavailable."));
+        closePhotoReview();
+        resetImportSingleSearch();
+        openAppMovieDetail(movieId);
+        loadAppSnapshot().catch((error) => console.warn("Snapshot refresh after photo import failed", error));
+      } catch (error) {
+        if (activePhotoReview === review) photoAiMessage("ReviewStatus", error.status === 409
+          ? tNext("photoAi.reviewConflict", "The edition or barcode changed. Close this review and check the edition again.")
+          : error.message || String(error), "bad");
+      } finally {
+        if (activePhotoReview === review) {
+          review.busy = false;
+          cancel.disabled = false;
+          confirm.disabled = review.phase === "loading";
+        }
+      }
+    }
+
     async function addLookupMovie(trigger = null) {
       if (!hasAnyPermission(APP_PERMISSION_GROUPS.mediaAdd)) {
         setImportCenterMessage(tNext("common.noPermission", "You do not have permission for this action."), "bad");
@@ -42517,12 +44299,36 @@ def ui_preview_html(
       if (!wantsBoxSet && importCenter.selectedBoxSetProposalKey && !importCenter.selectedMovieCandidateKey) {
         wantsBoxSet = true;
       }
+      const photoEvidence = photoLookupEvidence.get(importCenter.barcodeLookup);
+      if (photoEvidence && !wantsBoxSet) {
+        if (photoEvidence.boxSet) {
+          setImportLookupActionMessage(tNext("importCenter.boxSetReview", "Box-set member review"), "warn");
+          return;
+        }
+        if (photoEvidence.film?.title) {
+          await openPhotoLookupReview(photoEvidence);
+          return;
+        }
+        if (importCenter.releaseFallback?.phase === "waiting"
+            || (releaseFallbackCandidates().length && !selectedReleaseFallbackCandidate() && !importCenter.releaseFallback.manual)) {
+          setImportLookupActionMessage(tNext("releaseFallback.pickEdition", "Which pressing is this?"), "warn");
+          return;
+        }
+      }
       const barcode = normalizeImportBarcode(document.getElementById("importBarcodeInput")?.value || "");
       const title = String(document.getElementById("importTitleInput")?.value || "").trim();
       const year = String(document.getElementById("importYearInput")?.value || "").trim();
       const format = String(document.getElementById("importFormatInput")?.value || "").trim();
       const tmdbId = String(document.getElementById("importTmdbIdInput")?.value || "").trim();
       const imdbId = String(document.getElementById("importImdbIdInput")?.value || "").trim();
+      const boxSetForImport = wantsBoxSet ? selectedBoxSetProposal() : null;
+      if (boxSetForImport?.memberSource === "photo_recognition" && !boxSetForImport.title && !title) {
+        const message = tNext("containerManage.titleRequired", "Enter a name first.");
+        setImportCenterMessage(message, "bad");
+        setImportLookupActionMessage(message, "bad");
+        document.getElementById("importTitleInput")?.focus();
+        return;
+      }
       if (!barcode && !title && !tmdbId && !imdbId) {
         setImportCenterMessage(tNext("importCenter.searchOrBarcodeRequired", "Enter a barcode, title, TMDB ID or IMDB ID."), "bad");
         return;
@@ -42593,11 +44399,7 @@ def ui_preview_html(
               _proposalKey: importCenter.selectedBoxSetProposalKey || selectedProposal.proposalKey || selectedProposal._proposalKey || ""
             }
           : null;
-        const payload = await authApiJson("/api/next/import/movie", {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          timeoutMs: 45000,
-          body: JSON.stringify({
+        const request = {
             barcode,
             title: title || fallbackImportTitle,
             year,
@@ -42624,7 +44426,18 @@ def ui_preview_html(
             releaseFallbackManual: wantsBoxSet ? false : Boolean(importCenter.releaseFallback?.manual),
             releaseFallbackFilm: wantsBoxSet ? null : (importCenter.releaseFallback?.film || null),
             metadataPreview: importCenter.barcodeLookup || null
-          })
+        };
+        if (photoEvidence && !wantsBoxSet) {
+          setImportCenterMessage("");
+          setImportLookupActionMessage("", "");
+          await openPhotoReview(request, photoEvidence);
+          return;
+        }
+        const payload = await authApiJson("/api/next/import/movie", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          timeoutMs: 45000,
+          body: JSON.stringify(request)
         });
         importCenter.addResult = payload;
         const movie = payload.movie || (payload.detail && payload.detail.movie) || {};
@@ -46397,6 +48210,11 @@ def ui_preview_html(
       if (route !== "import" && importScanner.running) {
         stopImportBarcodeScanner();
       }
+      if (route !== "import" && importCenter.activeMethod === "photo") {
+        setImportMethodTab("camera");
+      }
+      if (route !== "import") closePhotoReview();
+      if (route !== "admin" && photoAiNode("Key")) photoAiNode("Key").value = "";
       if (route !== "profile") clearProfileRecoveryCodes();
       if (route !== "statistics") {
         document.getElementById("statisticsView")?.classList.add("hidden");
@@ -47604,11 +49422,50 @@ def ui_preview_html(
           body: JSON.stringify({dryRun})
         });
         if (payload.detail) renderContainerDetail(payload.detail);
+        const boxSetRefresh = dryRun ? null : await refreshActiveBoxSetMembers(payload);
         if (!dryRun) await loadAppSnapshot();
-        setContainerDetailMessage(dryRun ? tNext("movieDetail.previewReady", "Preview ready. Nothing was changed; details are logged in the browser console.") : tNext("movieDetail.applied", "Metadata refreshed."), "good");
+        let message = dryRun ? tNext("movieDetail.previewReady", "Preview ready. Nothing was changed; details are logged in the browser console.") : tNext("movieDetail.applied", "Metadata refreshed.");
+        let tone = "good";
+        if (boxSetRefresh) {
+          const counts = boxSetRefresh.counts || {};
+          const notMatched = Number(counts.unmatched || 0) + Number(counts.no_release_id || 0);
+          // Every matched member now follows the release the box names, whether it was already linked,
+          // newly linked or re-pointed from another release.
+          const linked = Number(counts.identified || 0) + Number(counts.already_identified || 0) + Number(counts.repointed || 0);
+          message = tNext("containerDetail.boxSetRefreshResult", "Metadata refreshed. Box-set members linked to MovieVault: {linked}. Not matched: {unmatched}.")
+            .replace("{linked}", String(linked))
+            .replace("{unmatched}", String(notMatched));
+          // A member that could not be matched is not an error, but "success" with nothing said about it
+          // is exactly how a refresh that did nothing used to look.
+          tone = notMatched > 0 ? "" : "good";
+          console.log("box set refresh", boxSetRefresh);
+        }
+        setContainerDetailMessage(message, tone);
         console.log("container metadata refresh", payload);
       } catch (error) {
         setContainerDetailMessage(error.message || String(error), "bad");
+      }
+    }
+    // A box set is also refreshed member by member. A member imported before MovieVault release ids
+    // were kept cannot be refreshed at all until it is matched to its release again, and the
+    // container refresh above never looked at members.
+    async function refreshActiveBoxSetMembers(containerPayload) {
+      if (String(containerPayload?.detail?.container?.container_type || "") !== "box_set") return null;
+      try {
+        const result = await authApiJson(`/api/next/containers/${encodeURIComponent(activeContainerId)}/box-set/refresh`, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: "{}"
+        });
+        return result.boxSetRefresh || null;
+      } catch (error) {
+        // The container refresh has already succeeded, so a set that cannot be matched (a hand-made one,
+        // one without a barcode, one the catalogue does not know) or a viewer who may not edit it is not
+        // a failure of this click.
+        const code = error?.payload?.errorCode;
+        const notApplicable = ["box_set_refresh_not_a_box_set", "box_set_refresh_no_barcode", "box_set_refresh_no_proposal"];
+        if (notApplicable.includes(code) || error?.status === 403) return null;
+        throw error;
       }
     }
     // The server confirmed these ids are gone; make the client agree right now
@@ -53316,9 +55173,24 @@ def ui_preview_html(
       });
       document.getElementById("appAdminCustomFieldForm")?.addEventListener("submit", createAppAdminCustomField);
       document.getElementById("appAdminCustomFieldType")?.addEventListener("change", syncAppAdminCustomFieldOptionsRow);
+      document.getElementById("appAdminCustomFieldsList")?.addEventListener("change", async (event) => {
+        const syncInput = event.target.closest("[data-custom-field-sync]");
+        if (syncInput) {
+          await changeAppAdminCustomFieldSync(syncInput);
+          return;
+        }
+        const input = event.target.closest("[data-custom-field-target]");
+        if (!input?.checked) return;
+        const row = input.closest("[data-custom-field-row]");
+        const targets = Array.from(row.querySelectorAll("[data-custom-field-target]:checked"), (item) => item.dataset.customFieldTarget);
+        input.checked = false;
+        await patchAppAdminCustomField(row.dataset.customFieldRow, {appliesTo: targets}, "preferences.saved", "Saved.");
+      });
       // Delegated against the static container: a re-render replaces the rows
       // without orphaning a listener or stacking a second one.
       document.getElementById("appAdminCustomFieldsList")?.addEventListener("click", (event) => {
+        const optionButton = event.target.closest("[data-custom-field-option-action]");
+        if (optionButton) { editAppAdminCustomFieldOption(optionButton); return; }
         const archiveButton = event.target.closest("[data-custom-field-archive]");
         if (archiveButton) {
           archiveAppAdminCustomField(
@@ -53753,6 +55625,7 @@ def ui_preview_html(
         renderBarcodeLookup();
       });
       document.getElementById("importScannerStartButton")?.addEventListener("click", () => startImportBarcodeScanner());
+      wirePhotoAi();
       document.getElementById("importScannerStopButton")?.addEventListener("click", () => {
         stopImportBarcodeScanner();
         setImportScannerMessage(tNext("importCenter.scanStopped", "Scanner stopped."));
@@ -53921,9 +55794,8 @@ def ui_preview_html(
         const card = document.getElementById("seriesEditCard");
         const show = Boolean(card?.hidden);
         setSeriesEditPanelVisible(show);
-        // The form lives on the Overview tab. Revealing it while another tab is
-        // open would leave the button looking broken -- it did nothing visible.
-        if (show) activateDetailTab("seriesDetail", "seriesDetailOverviewPanel");
+        // No tab to open: while the form shows, CSS hides the read-only tabs and
+        // panels (`series-view-only`), so Edit works from whichever tab is open.
       });
       document.getElementById("seriesEditCancelTopButton")?.addEventListener("click", () => {
         setSeriesEditPanelVisible(false);
@@ -54131,6 +56003,13 @@ def ui_preview_html(
       document.getElementById("containerEditToggleButton")?.addEventListener("click", () => handleContainerEditAction());
       document.getElementById("containerEditCancelTopButton")?.addEventListener("click", () => cancelContainerEdit());
       document.getElementById("containerEditForm")?.addEventListener("submit", (event) => saveContainerDetails(event));
+      document.getElementById("containerEditCancelButton")?.addEventListener("click", () => cancelContainerEdit());
+      // Native validation may flag a control on a section that is not on screen;
+      // reveal that section so the browser can focus the control.
+      document.getElementById("containerEditForm")?.addEventListener("invalid", (event) => {
+        const section = event.target.closest("[data-detail-panel-group='containerEditSections']");
+        if (section && section.classList.contains("hidden")) activateDetailTab("containerEditSections", section.id);
+      }, true);
       document.getElementById("containerEditType")?.addEventListener("change", (event) => syncContainerValueFieldVisibility(event.target.value));
       document.getElementById("containerMetadataDryRunButton")?.addEventListener("click", () => refreshActiveContainerMetadata(true));
       document.getElementById("containerMetadataApplyButton")?.addEventListener("click", () => refreshActiveContainerMetadata(false));

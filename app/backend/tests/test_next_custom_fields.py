@@ -89,12 +89,23 @@ class VocabularyTests(unittest.TestCase):
         self.assertEqual(cf.normalize_options(["a"], field_type="text"), [])
         self.assertEqual(
             cf.normalize_options(["ripped"], field_type="select"),
-            [{"key": "ripped", "label": "ripped"}],
+            [{"key": "ripped", "label": "ripped", "archived": False}],
         )
 
     def test_a_select_with_no_options_is_refused(self):
         with self.assertRaises(NextApiError):
             cf.normalize_options([], field_type="select")
+
+    def test_archived_choices_count_towards_the_option_limit(self):
+        options = [{"key": f"k{i}", "archived": True} for i in range(100)]
+        with self.assertRaises(NextApiError):
+            cf.normalize_options([*options, "active"], field_type="select")
+        self.assertEqual(len(cf.normalize_options([*options[:-1], "active"], field_type="select")), 100)
+
+    def test_an_option_archive_flag_must_be_a_boolean(self):
+        with self.assertRaises(NextApiError) as error:
+            cf.normalize_options([{"key": "active", "archived": "false"}], field_type="select")
+        self.assertIn("archived must be a boolean", str(error.exception))
 
 
 class ValueTypingTests(unittest.TestCase):
@@ -168,7 +179,7 @@ class WireShapeTests(unittest.TestCase):
         self.assertEqual(entity["value"], "A3")
         self.assertEqual(entity["key"], "shelf")
 
-    def test_a_definition_publishes_its_archived_flag(self):
+    def test_a_definition_publishes_its_archived_and_sync_flags(self):
         entity = cf.field_definition_entity(
             {
                 "id": "11111111-1111-1111-1111-111111111111",
@@ -178,12 +189,26 @@ class WireShapeTests(unittest.TestCase):
                 "options": [],
                 "sort_order": 0,
                 "archived_at": None,
+                "sync_to_apps": False,
                 "created_at": None,
                 "updated_at": None,
             }
         )
         self.assertIn("archivedAt", entity)
+        self.assertIs(entity["syncToApps"], False)
         self.assertEqual(entity["fieldType"], "text")
+
+    def test_definitions_publish_archive_flags_without_migrating_legacy_options(self):
+        entity = cf.field_definition_entity(
+            {"field_type": "select", "sync_to_apps": True, "options": [
+                {"key": "done", "label": "Done", "archived": True},
+                {"key": "pending", "label": "Pending"},
+            ]}
+        )
+        self.assertEqual(entity["options"], [
+            {"key": "done", "label": "Done", "archived": True},
+            {"key": "pending", "label": "Pending", "archived": False},
+        ])
 
 
 @unittest.skipUnless(

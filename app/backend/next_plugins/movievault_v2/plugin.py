@@ -281,6 +281,11 @@ def _resolved_release_record(details):
         "releaseTitle": release.get("title"),
         "format": release.get("format"),
         "edition": release.get("edition"),
+        "discCount": release.get("discCount"),
+        "releaseBarcodes": [
+            item["value"] for item in release.get("barcodes") or []
+            if item.get("scope") == "package"
+        ],
         # Restated in the sync feed's vocabulary so `_identifiers()` reads one
         # shape. The resolver names them `tmdbMovieId`/`tmdbTvId`/`imdbId` under
         # `film`; the feed puts the same facts in `providerIds`, as `tmdb`,
@@ -536,6 +541,8 @@ def _release(record):
     return {key: value for key, value in {
         "provider": PROVIDER_ID, "id": record.get("releaseId"), "releaseId": record.get("releaseId"),
         "filmId": record.get("filmId"), "title": movie["title"], "movie": movie,
+        "releaseTitle": record.get("releaseTitle"), "year": record.get("releaseYear"),
+        "discCount": record.get("discCount"), "releaseBarcodes": record.get("releaseBarcodes"),
         "studio": record.get("studio"), "distributor": record.get("distributor"),
         "runtimeMinutes": record.get("runtimeMinutes"), "format": record.get("format"),
         "edition": record.get("edition"), "sourceRef": f"release:{record.get('releaseId') or ''}",
@@ -634,6 +641,10 @@ def search_barcode(payload, context=None):
         if resolved:
             release = {**release, **resolved}
     item = _release(release)
+    if "release_ean" in (release.get("matchSources") or []):
+        item["releaseBarcodes"] = [str((payload or {}).get("barcode") or "").strip()]
+    if resolver and (resolver["result"] or {}).get("status") == "canonical_hit":
+        item["canonicalRelease"] = True
     result = {"status": "hit", **item, "items": [item], "matchSource": match_source}
     if bucket is not None:
         result["bucketFallback"] = _bucket_fallback_audit(bucket)

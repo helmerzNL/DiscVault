@@ -64,6 +64,8 @@ class AdminTabTests(unittest.TestCase):
             "data-custom-field-archive",
             "data-custom-field-rename",
             "data-custom-field-move",
+            "data-custom-field-sync",
+            "data-custom-field-option-action",
         ):
             with self.subTest(attribute=attribute):
                 self.assertIn(f'{attribute}="', self.source)
@@ -126,8 +128,20 @@ class EditFormTests(unittest.TestCase):
         block = self.source[start : start + 3200]
         self.assertIn("filter((field) => !field.archivedAt)", block)
 
+    def test_archived_options_are_only_filtered_out_for_editing(self):
+        edit = self.source.split("function renderMovieEditCustomFields", 1)[1].split(
+            "function collectMovieEditCustomValues", 1
+        )[0]
+        filters = self.source.split("function customFilterValueInputHtml", 1)[1].split(
+            "function renderCustomFilterControls", 1
+        )[0]
+        self.assertIn(".filter((option) => !option.archived || String(option.key) === String(value))", edit)
+        self.assertNotIn(".filter(", filters)
+        for block in (edit, filters):
+            self.assertIn("customFieldOptionLabel(option)", block)
+
     def test_an_emptied_input_clears_rather_than_storing_a_blank(self):
-        start = self.source.index("function collectMovieEditCustomValues")
+        start = self.source.index("function collectEditCustomValues")
         block = self.source[start : start + 900]
         self.assertIn("values[key] = null;", block)
 
@@ -183,7 +197,9 @@ class TheEditFormReadsTheKeyTheServerSendsTests(unittest.TestCase):
         block = source[start : start + 900]
         self.assertIn("attach_movie_custom_values(conn, [movie])", block)
         start = source.index("def attach_movie_custom_values")
-        block = source[start : start + 2500]
+        self.assertIn('attach_custom_values(conn, movies, target="movie")', source[start : start + 240])
+        start = source.index("def attach_custom_values")
+        block = source[start : start + 500]
         self.assertIn('"custom_values"', block)
 
 
@@ -210,7 +226,7 @@ class DetailPageTests(unittest.TestCase):
 
     def test_it_reads_the_values_off_the_movie_and_the_definitions_off_the_snapshot(self):
         block = self.renderer
-        self.assertIn("movieCustomValueMap(detail?.movie)", block)
+        self.assertIn("customValueMap(detail?.movie)", block)
         self.assertIn("customFieldDefinitions()", block)
         # No second fetch: both halves are already in memory when the page draws.
         self.assertNotIn("authApiJson", block)

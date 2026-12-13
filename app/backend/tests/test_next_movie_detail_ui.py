@@ -1,4 +1,8 @@
+import json
 import os
+import re
+import shutil
+import subprocess
 import unittest
 
 
@@ -62,6 +66,45 @@ class NextMovieDetailUiTests(unittest.TestCase):
         body = self.source[start : self.source.index("function contributeSetMessage(")]
         self.assertNotIn("node.className =", body)
         self.assertIn('node.classList.remove("good", "bad")', body)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the disc preview")
+    def test_disc_contribution_preview_names_tracks_instead_of_only_counting_them(self):
+        start = self.source.index("function contributeDiscText(")
+        renderer = self.source[start : self.source.index("function contributeValueText(", start)]
+        script = """
+const tNext = (key, fallback) => fallback;
+const discTypeLabel = (value) => value || "";
+const discRoleLabel = (value) => value;
+const hdrFormatLabel = (value) => value;
+const audioTracksText = (tracks) => tracks.map(
+  (track) => [track.languageCode, track.codec, track.channels].filter(Boolean).join(" ")
+).join(", ");
+const subtitlesText = (tracks) => tracks.map(
+  (track) => `${track.languageCode} ${track.subtitleType}`
+).join(", ");
+""" + renderer + """
+console.log(JSON.stringify([
+  contributeDiscText({
+    discType: "uhd_bluray",
+    audioTracks: [
+      {languageCode: "en", codec: "dolby_truehd", channels: "7.1"},
+      {languageCode: "fr", codec: "dolby_digital_plus", channels: "5.1"}
+    ],
+    subtitles: [
+      {languageCode: "nl", subtitleType: "full"},
+      {languageCode: "en", subtitleType: "sdh"}
+    ]
+  }, 0),
+  contributeDiscText({discType: "bluray", audioTracks: [], subtitles: []}, 1)
+]));
+"""
+        result = subprocess.run(
+            ["node", "-e", script], capture_output=True, text=True, check=True,
+        )
+        populated, empty = json.loads(result.stdout)
+        self.assertIn("Audio tracks: en dolby_truehd 7.1, fr dolby_digital_plus 5.1", populated)
+        self.assertIn("Subtitles: nl full, en sdh", populated)
+        self.assertEqual(empty, "Disc 2: bluray")
 
     def test_section_tabs_are_above_personal_lists(self):
         tabs_index = self.source.index(
@@ -1167,13 +1210,117 @@ class NextMovieDetailUiTests(unittest.TestCase):
         self.assertIn(
             ".series-detail-page.series-editing #seriesMetadataRefreshButton,", self.source
         )
-        # The container's form sits inside the Overview panel, so opening it
-        # from another tab has to bring that panel forward.
+        # Editing hides the read-only tabs and panels, so Edit works from any tab
+        # and the form opens on its Movies section.
         self.assertIn(
-            'if (editing) activateDetailTab("containerDetail", '
-            '"containerDetailOverviewPanel");',
+            ".container-detail-page.container-editing .container-view-only {", self.source
+        )
+        self.assertIn(
+            '      if (editing) activateDetailTab("containerEditSections", "containerEditSectionContent");',
             self.source,
         )
+
+    def test_container_detail_menu_mirrors_the_film_page(self):
+        # Left-aligned section tabs like the film page: Movies / Release /
+        # Collectors / Technical, with one Media card under whichever is open.
+        for gone in ("containerEditSummary", "containerAddContentPanel", "containerDetailMetadataPanel"):
+            self.assertNotIn(f'id="{gone}"', self.source)
+        self.assertIn('class="detail-submenu movie-detail-section-tabs container-view-only"', self.source)
+        for panel in ("Films", "Overview", "Collectors", "Technical"):
+            self.assertIn(f'id="containerDetail{panel}Panel"', self.source)
+        for panel in ("Posters", "Backdrops", "Videos", "Images"):
+            self.assertIn(
+                f'data-detail-panel-group="containerMedia" id="containerDetail{panel}Panel"',
+                self.source,
+            )
+        self.assertIn('id="containerMemberOwnImages"', self.source)
+        # Edit screen: Movies first, add-content tucked into a <details>.
+        for needle in (
+            'id="containerEditSectionContent"',
+            'id="containerEditMovies"',
+            'class="container-add-details"',
+            'id="containerAddMovieForm"',
+            'id="containerAddItemForm"',
+        ):
+            self.assertIn(needle, self.source)
+        movies_tab = self.source.index('id="containerEditTabContent"')
+        self.assertLess(movies_tab, self.source.index('id="containerEditTabRelease"'))
+
+    def test_series_detail_menu_mirrors_the_film_and_container_pages(self):
+        # Left-aligned section tabs like the film page: Discs / Release /
+        # Collectors / Technical, one Media card under whichever is open.
+        self.assertNotIn('class="detail-submenu series-detail-submenu"', self.source)
+        for gone in ("seriesDetailSeasonsPanel", "seriesDetailOverviewPanel", "seriesDetailMetadataPanel"):
+            self.assertNotIn(f'id="{gone}"', self.source)
+        self.assertIn('class="detail-submenu movie-detail-section-tabs series-view-only"', self.source)
+        tabs = re.findall(r'data-detail-tab="seriesDetail" data-detail-panel="(\w+)"', self.source)
+        self.assertEqual(
+            tabs,
+            [
+                "seriesDetailDiscsPanel",
+                "seriesDetailReleasePanel",
+                "seriesDetailCollectorsPanel",
+                "seriesDetailTechnicalPanel",
+            ],
+        )
+        for panel in ("Discs", "Release", "Collectors", "Technical"):
+            self.assertIn(
+                f'class="detail-subpanel {"" if panel == "Discs" else "hidden "}series-detail-panel '
+                f'series-view-only" data-detail-panel-group="seriesDetail" id="seriesDetail{panel}Panel"',
+                self.source,
+            )
+        for panel in ("Posters", "Backdrops", "Videos", "Images"):
+            self.assertIn(f'data-detail-panel-group="seriesMedia" id="seriesDetail{panel}Panel"', self.source)
+        # Reuses the film page's keys: no series-specific copy of them.
+        for key in ("movieDetail.release", "movieDetail.collectors", "movieDetail.technical", "movieDetail.media"):
+            self.assertIn(f'data-next-i18n="{key}"', self.source[self.source.index('id="seriesDetailPage"'):])
+        # Seasons live with the discs, on the members tab.
+        page = self.source[self.source.index('id="seriesDetailPage"'):self.source.index('id="personDetailPage"')]
+        discs = page[page.index('id="seriesDetailDiscsPanel"'):page.index('id="seriesDetailReleasePanel"')]
+        for marker in ('id="seriesDetailDiscs"', 'id="seriesDetailSeasons"', 'id="seriesSeasonPicker"'):
+            self.assertIn(marker, discs)
+        # The media card sits outside every panel, after the last tab panel.
+        self.assertLess(
+            page.index('id="seriesDetailTechnicalPanel"'),
+            page.index('class="detail-card full container-media-card series-view-only"'),
+        )
+        # Edit mode: the card opens in place of the read-only tabs and panels.
+        self.assertIn(".series-detail-page.series-editing .series-view-only {", self.source)
+        self.assertLess(page.index('id="seriesEditCard"'), page.index('id="seriesDetailDiscsPanel"'))
+        self.assertNotIn('activateDetailTab("seriesDetail", "seriesDetailOverviewPanel")', self.source)
+
+    def test_series_detail_markup_is_balanced(self):
+        from html.parser import HTMLParser
+
+        page = self.source[self.source.index('<section class="movie-detail-page series-detail-page'):]
+        page = page[: page.index('<section class="movie-detail-page person-detail-page')]
+        void = {"input", "img", "br", "hr", "meta", "link", "path"}
+
+        class Balance(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.stack = []
+                self.errors = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag not in void:
+                    self.stack.append(tag)
+
+            def handle_startendtag(self, tag, attrs):
+                pass
+
+            def handle_endtag(self, tag):
+                if tag in void:
+                    return
+                if not self.stack or self.stack[-1] != tag:
+                    self.errors.append((tag, self.getpos()))
+                else:
+                    self.stack.pop()
+
+        parser = Balance()
+        parser.feed(page)
+        self.assertEqual(parser.errors, [])
+        self.assertEqual(parser.stack, [])
 
     def test_hint_and_ghost_button_classes_are_actually_styled(self):
         # Both shipped in the markup with no rule at all: hints rendered at

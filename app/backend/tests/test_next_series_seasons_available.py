@@ -296,36 +296,30 @@ class WhereTheSeasonsLiveTests(unittest.TestCase):
         end = self.html.index(f'id="{next_panel_id}"')
         return self.html[start:end]
 
-    def test_the_submenu_offers_a_seasons_tab(self):
-        self.assertIn('data-detail-panel="seriesDetailSeasonsPanel"', self.html)
+    def test_seasons_sit_on_the_members_tab_with_the_discs(self):
+        """The page now mirrors the film and box-set pages: the members tab
+        (Discs) is first and carries the seasons card too, rather than the
+        seasons having a tab of their own."""
+        order = re.findall(r'data-detail-tab="seriesDetail" data-detail-panel="(seriesDetail\w+)"', self.html)
+        self.assertEqual(order[0], "seriesDetailDiscsPanel")
+        self.assertNotIn("seriesDetailSeasonsPanel", self.html)
 
-    def test_it_sits_between_the_discs_and_the_overview(self):
-        """Seasons belong nearer the discs than the metadata, and the tab order
-        is the only thing that says so."""
-        order = re.findall(r'data-detail-panel="(seriesDetail\w+)"', self.html)
-        self.assertEqual(
-            order[:3],
-            ["seriesDetailDiscsPanel", "seriesDetailSeasonsPanel", "seriesDetailOverviewPanel"],
-        )
-
-    def test_the_card_moved_rather_than_being_copied(self):
-        seasons = self._panel("seriesDetailSeasonsPanel", "seriesDetailOverviewPanel")
-        overview = self._panel("seriesDetailOverviewPanel", "seriesDetailPostersPanel")
+    def test_the_card_lives_in_the_members_panel_once(self):
+        members = self._panel("seriesDetailDiscsPanel", "seriesDetailReleasePanel")
         for marker in ('id="seriesSeasonPickerButton"', 'id="seriesDetailSeasons"', 'id="seriesSeasonPicker"'):
             with self.subTest(marker=marker):
-                self.assertIn(marker, seasons)
-                self.assertNotIn(marker, overview)
+                self.assertIn(marker, members)
         # One button, not two: the page renders once and a stray copy would take
         # the same id.
         self.assertEqual(self.html.count('id="seriesSeasonPickerButton"'), 1)
 
-    def test_the_edit_form_stays_on_the_overview_tab(self):
-        """`setSeriesEditPanelVisible` activates the Overview panel when the edit
-        form opens. Moving the form too would have made that line point at the
-        wrong tab, silently."""
-        overview = self._panel("seriesDetailOverviewPanel", "seriesDetailPostersPanel")
-        self.assertIn('id="seriesEditForm"', overview)
-        self.assertIn('activateDetailTab("seriesDetail", "seriesDetailOverviewPanel")', self.html)
+    def test_the_edit_form_sits_outside_the_read_only_panels(self):
+        """Editing hides the read-only tabs and panels (`series-view-only`)
+        instead of activating a tab, so the form must not be inside one of
+        them -- it would be hidden along with them."""
+        start = self.html.index('id="seriesEditCard"')
+        self.assertIn('id="seriesEditForm"', self.html[start:self.html.index('id="seriesDetailDiscsPanel"')])
+        self.assertNotIn('activateDetailTab("seriesDetail", "seriesDetailOverviewPanel")', self.html)
 
 
 class TheEpisodeGateExplainsItselfTests(unittest.TestCase):

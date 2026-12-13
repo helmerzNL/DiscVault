@@ -50,6 +50,19 @@ class MediaAssetPublicUrlTests(unittest.TestCase):
         )
         self.assertEqual(url, f"/api/next/movievault-v2/posters/{ASSET_ID}")
 
+    def test_movievault_poster_without_a_selected_provider_still_uses_its_own_route(self):
+        """Several library queries join the poster asset without `provider_id`.
+
+        The poster cache stores bytes under one fixed directory, so the storage
+        key has to be enough to route the cover correctly."""
+        url = next_app.media_asset_public_url(
+            _local_poster(
+                provider_id=None,
+                storage_key="media/movievault_posters/display/ab/cd/abcd.jpg",
+            )
+        )
+        self.assertEqual(url, f"/api/next/movievault-v2/posters/{ASSET_ID}")
+
     def test_ordinary_local_poster_keeps_the_generic_route(self):
         url = next_app.media_asset_public_url(_local_poster())
         self.assertEqual(url, f"/api/next/media/assets/{ASSET_ID}")

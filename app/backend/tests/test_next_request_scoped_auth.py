@@ -205,6 +205,17 @@ class RequestScopedActorTests(unittest.TestCase):
             headers={"Authorization": f"Bearer {next_auth.API_TOKEN_PREFIX}probe"},
         )
 
+    def test_the_actor_carries_the_client_kind_that_minted_the_token(self):
+        for kind, expected in (("ios", "ios"), (None, None)):
+            with self.subTest(kind=kind):
+                conn = FakeConnection(
+                    present={"api_access_tokens", "users"},
+                    user_row={**TOKEN_ROW, "api_token_client_kind": kind},
+                )
+                with self._token_request():
+                    actor = next_auth.next_auth_current_user(conn)
+                self.assertEqual(actor["apiToken"]["clientKind"], expected)
+
     def test_the_caller_is_resolved_once_per_request(self):
         conn = FakeConnection(present={"api_access_tokens", "users"}, user_row=TOKEN_ROW)
         with self._token_request():

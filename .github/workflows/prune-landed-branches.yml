@@ -1,6 +1,6 @@
 name: DiscVault Prune Landed Branches
 
-# Reports stale branches whose work already reached release/v26-beta, and deletes them
+# Reports stale branches whose work already reached beta, and deletes them
 # when asked to. The scheduled run only ever reports: deleting is a manual decision, made
 # after reading the report, because a branch an active session still uses must survive.
 
@@ -54,7 +54,7 @@ jobs:
           KEEP: ${{ inputs.keep }}
         run: |
           set -euo pipefail
-          args=(--base release/v26-beta --min-age-days "${MIN_AGE_DAYS}")
+          args=(--base beta --min-age-days "${MIN_AGE_DAYS}")
           if [ "${APPLY}" = "true" ]; then
             args+=(--apply)
           fi

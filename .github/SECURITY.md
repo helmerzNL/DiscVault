@@ -2,15 +2,15 @@
 
 ## Supported Versions
 
-DiscVault provides security updates for the most recent published v26 release.
+DiscVault provides security updates for the most recent published v27 release.
 Users should update to the latest release before reporting an issue that may
 already have been resolved.
 
 | Version | Supported |
 | --- | --- |
-| Latest published v26 release | :white_check_mark: |
-| Older v26 releases | :x: |
-| Versions before v26 | :x: |
+| Latest published v27 release | :white_check_mark: |
+| Older v27 releases | :x: |
+| Versions before v27 | :x: |
 | Development and prerelease builds | :x: |
 
 ## Reporting a Vulnerability

@@ -158,6 +158,10 @@ def sync_library(payload=None, context=None):
         f"{_base_url(context)}/Items",
         params={
             "IncludeItemTypes": "Movie",
+            # Without this, "Group movies into collections" folds every film
+            # that belongs to a box set into the box set, and the box set is not
+            # a Movie either, so those films never reach DiscVault.
+            "CollapseBoxSetItems": "false",
             "Recursive": "true",
             "Fields": "ProviderIds",
             "Limit": str((payload or {}).get("limit") or 5000),
@@ -214,6 +218,8 @@ def sync_personal_lists(payload=None, context=None):
     user_id = _user_id(context)
     params = {
         "IncludeItemTypes": "Movie",
+        # Same as sync_library: keep films inside collections in the response.
+        "CollapseBoxSetItems": "false",
         "Recursive": "true",
         "Fields": "ProviderIds,UserData",
         "Filters": "IsPlayed",

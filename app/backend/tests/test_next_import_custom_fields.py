@@ -345,6 +345,20 @@ class ValueWritingTests(unittest.TestCase):
         self.assertTrue(any("archived" in reason for reason in reasons))
         self.assertTrue(any("no such custom field" in reason for reason in reasons))
 
+    def test_an_archived_option_is_reported_and_not_imported(self):
+        with self.connect() as conn:
+            movie_id = self._movie(conn)
+            key = f"{self.tag}_status".replace("-", "_")
+            field_id = self._field(conn, key, "select", options=[
+                {"key": "done", "label": "Done", "archived": True},
+                {"key": "pending", "label": "Pending"},
+            ])
+            filled, reasons = fill_movie_custom_values(
+                conn, movie_id, {key: "done"}, fields=self._definitions(conn)
+            )
+            self.assertEqual((filled, reasons), (0, [f"{key}: option is archived: done"]))
+            self.assertIsNone(self._stored(conn, movie_id, field_id))
+
     def test_an_empty_cell_is_neither_written_nor_reported(self):
         # Most rows of a real file leave most columns blank; that is not an error.
         with self.connect() as conn:

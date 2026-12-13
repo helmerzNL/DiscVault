@@ -87,6 +87,7 @@ try:
     from .next_public_http import PublicHttpError
     from .next_public_http import public_url_hostname
     from .next_public_http import validate_public_url
+    from .next_box_set_refresh import refresh_box_set_members
     from .next_metadata import METADATA_REFRESH_JOB_TYPE
     from .next_metadata import MOVIE_ORIGIN_BACKFILL_JOB_TYPE
     from .next_metadata import MOVIE_RATING_VOTES_BACKFILL_JOB_TYPE
@@ -105,6 +106,8 @@ try:
     from .next_metadata import normalize_list_field
     from .next_metadata import ensure_remote_media_asset
     from .next_metadata import ENTITY_ARTWORK_TABLES
+    from .next_metadata import apply_primary_media_update
+    from .next_movievault_v2_artwork import local_poster_url as movievault_local_poster_url
     from .next_metadata import metadata_result_summary
     from .next_metadata import apply_metadata_proposal
     from .next_metadata import preview_movie_metadata
@@ -132,16 +135,22 @@ try:
     from .next_metadata import MOVIE_METADATA_LOCKS_KEY
     from .next_custom_fields import FIELD_TYPES
     from .next_custom_fields import VALUE_COLUMNS
+    from .next_custom_fields import field_applies_to
     from .next_custom_fields import field_definition_entity
     from .next_custom_fields import import_mapping_field_key
     from .next_custom_fields import custom_field_definition_rows
     from .next_custom_fields import normalize_field_key
     from .next_custom_fields import normalize_field_name
+    from .next_custom_fields import normalize_field_targets
     from .next_custom_fields import normalize_field_type
     from .next_custom_fields import normalize_field_value
     from .next_custom_fields import normalize_options
+    from .next_custom_fields import normalize_sync_to_apps
+    from .next_custom_fields import synced_custom_field_ids
+    from .next_custom_fields import synced_custom_values
     from .next_custom_fields import value_column_for_type
     from .next_custom_fields import value_entity
+    from .next_sync_republish import queue_custom_field_republish
     from .next_genres import GENRE_KEYS
     from .next_genres import GENRE_KEY_TO_LABEL
     from .next_genres import map_legacy_genre_text
@@ -152,6 +161,11 @@ try:
     from .next_backup import backup_restore_plan
     from .next_backup import backup_storage_dir
     from .next_backup import export_functional_backup
+    from .next_sync_snapshot import RETAIN_MAX_BODY_BYTES
+    from .next_sync_snapshot import create_library_snapshot
+    from .next_sync_snapshot import parse_retain_request
+    from .next_sync_snapshot import require_valid_snapshot
+    from .next_sync_snapshot import snapshot_is_valid
     from .next_scheduled_jobs import load_config as load_scheduled_jobs_config
     from .next_scheduled_jobs import load_state as load_scheduled_jobs_state
     from .next_scheduled_jobs import save_config as save_scheduled_jobs_config
@@ -265,6 +279,7 @@ try:
     from .next_profile import next_profile_recovery_payload
     from .next_profile import next_profile_user_payload
     from .next_profile import register_next_profile_routes
+    from .next_photo_recognition import register_photo_recognition_routes
     from .next_people import person_biography_value
     from .next_people import group_person_credits_by_job
     from .next_people import select_movie_metadata_person_refresh_credits
@@ -413,6 +428,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_public_http import PublicHttpError
     from next_public_http import public_url_hostname
     from next_public_http import validate_public_url
+    from next_box_set_refresh import refresh_box_set_members
     from next_metadata import METADATA_REFRESH_JOB_TYPE
     from next_metadata import MOVIE_ORIGIN_BACKFILL_JOB_TYPE
     from next_metadata import MOVIE_RATING_VOTES_BACKFILL_JOB_TYPE
@@ -431,6 +447,8 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_metadata import normalize_list_field
     from next_metadata import ensure_remote_media_asset
     from next_metadata import ENTITY_ARTWORK_TABLES
+    from next_metadata import apply_primary_media_update
+    from next_movievault_v2_artwork import local_poster_url as movievault_local_poster_url
     from next_metadata import metadata_result_summary
     from next_metadata import apply_metadata_proposal
     from next_metadata import preview_movie_metadata
@@ -458,16 +476,22 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_metadata import MOVIE_METADATA_LOCKS_KEY
     from next_custom_fields import FIELD_TYPES
     from next_custom_fields import VALUE_COLUMNS
+    from next_custom_fields import field_applies_to
     from next_custom_fields import field_definition_entity
     from next_custom_fields import import_mapping_field_key
     from next_custom_fields import custom_field_definition_rows
     from next_custom_fields import normalize_field_key
     from next_custom_fields import normalize_field_name
+    from next_custom_fields import normalize_field_targets
     from next_custom_fields import normalize_field_type
     from next_custom_fields import normalize_field_value
     from next_custom_fields import normalize_options
+    from next_custom_fields import normalize_sync_to_apps
+    from next_custom_fields import synced_custom_field_ids
+    from next_custom_fields import synced_custom_values
     from next_custom_fields import value_column_for_type
     from next_custom_fields import value_entity
+    from next_sync_republish import queue_custom_field_republish
     from next_genres import GENRE_KEYS
     from next_genres import GENRE_KEY_TO_LABEL
     from next_genres import map_legacy_genre_text
@@ -478,6 +502,11 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_backup import backup_restore_plan
     from next_backup import backup_storage_dir
     from next_backup import export_functional_backup
+    from next_sync_snapshot import RETAIN_MAX_BODY_BYTES
+    from next_sync_snapshot import create_library_snapshot
+    from next_sync_snapshot import parse_retain_request
+    from next_sync_snapshot import require_valid_snapshot
+    from next_sync_snapshot import snapshot_is_valid
     from next_scheduled_jobs import load_config as load_scheduled_jobs_config
     from next_scheduled_jobs import load_state as load_scheduled_jobs_state
     from next_scheduled_jobs import save_config as save_scheduled_jobs_config
@@ -591,6 +620,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_profile import next_profile_recovery_payload
     from next_profile import next_profile_user_payload
     from next_profile import register_next_profile_routes
+    from next_photo_recognition import register_photo_recognition_routes
     from next_people import person_biography_value
     from next_people import group_person_credits_by_job
     from next_people import select_movie_metadata_person_refresh_credits
@@ -1077,8 +1107,8 @@ def build_sha() -> str:
 UPDATE_GITHUB_REPO = "helmerzNL/DiscVault"
 UPDATE_IMAGE_NAME = "ghcr.io/helmerznl/discvault"
 UPDATE_CHANNELS = ("auto", "beta", "stable")
-UPDATE_CHANNEL_IMAGE_TAG = {"beta": "v26-beta", "stable": "stable"}
-UPDATE_CHANNEL_BRANCH = {"beta": "release/v26-beta", "stable": "main"}
+UPDATE_CHANNEL_IMAGE_TAG = {"beta": "beta", "stable": "stable"}
+UPDATE_CHANNEL_BRANCH = {"beta": "beta", "stable": "main"}
 UPDATE_CHANNEL_SETTING_KEY = "update_channel"
 UPDATE_HTTP_TIMEOUT = 8.0
 UPDATE_USER_AGENT = "DiscVault-UpdateCheck"
@@ -1386,7 +1416,7 @@ def perform_update_check(conn, requested_channel: Any = None) -> dict[str, Any]:
     try:
         channel, channel_source = resolve_update_channel(conn, requested_channel)
         # Every channel resolves its "latest" from an app/VERSION on a branch:
-        # stable -> main, beta -> release/v26-beta. This keeps the reported
+        # stable -> main, beta -> beta. This keeps the reported
         # version, the published image and the source branch in lockstep, with
         # no drift against independently-cut GitHub Releases (changelogs only).
         latest = github_branch_version(UPDATE_CHANNEL_BRANCH.get(channel, "main"))
@@ -1452,6 +1482,70 @@ def should_reuse_box_set_container_for_import(
     metadata = candidate.get("metadata") if isinstance(candidate.get("metadata"), dict) else {}
     candidate_format = clean_text(metadata.get("format") or metadata.get("media_format"))
     return physical_media_formats_compatible(candidate_format, incoming_format)
+
+
+# The spellings a box-set proposal may carry its cover under, in the order they
+# win. `poster_url` is the container's own key and what an edited or client
+# supplied proposal uses; `posterUrl` is what the metadata plugins emit (the
+# MovieVault plugin forwards the *box set's* cover under it, never a member
+# disc's); bare `poster` is the oldest form. The refresh path reads the same
+# three (`fetch_box_set_artwork_from_sources`), so a cover found on a refresh
+# and a cover arriving with an import agree on what a proposal can say.
+_BOX_SET_PROPOSAL_POSTER_KEYS = ("poster_url", "posterUrl", "poster")
+_BOX_SET_PROPOSAL_BACKDROP_KEYS = ("backdrop_url", "backdropUrl", "backdrop")
+
+
+def box_set_proposal_artwork(proposal: Any) -> dict[str, str]:
+    """The poster and backdrop a box-set import proposal carries, as `poster_url`
+    / `backdrop_url`, with a missing one simply absent.
+
+    The import used to read only `poster_url` and `poster`. The MovieVault
+    plugin answers with `posterUrl`, so a scanned box set was created without
+    the cover MovieVault had just supplied and the page fell back to a member
+    film's poster. Nothing failed - the cover is supplementary - which is why it
+    shipped.
+
+    Only a value a browser can load is returned (`first_usable_image`): a
+    relative path from a source with no known origin would be stored and then
+    never drawn, which reads as a poster that is there."""
+    if not isinstance(proposal, dict):
+        return {}
+    artwork: dict[str, str] = {}
+    poster = first_usable_image(*(proposal.get(key) for key in _BOX_SET_PROPOSAL_POSTER_KEYS))
+    if poster:
+        artwork["poster_url"] = poster
+    backdrop = first_usable_image(*(proposal.get(key) for key in _BOX_SET_PROPOSAL_BACKDROP_KEYS))
+    if backdrop:
+        artwork["backdrop_url"] = backdrop
+    return artwork
+
+
+def box_set_import_artwork_updates(
+    existing_metadata: Any,
+    artwork: dict[str, str],
+) -> dict[str, Any]:
+    """The cover a box set that already exists may take from a re-import.
+
+    Same rule as `refresh_container_metadata`, so the two cannot disagree about
+    one container: the set's own cover from a source (MovieVault) replaces a
+    cover that was only borrowed from a member film (`*_from_members`), but never
+    a cover the container already owns and never one the user locked.
+
+    Returns only keys to write. An import that carries no cover therefore leaves
+    the stored one alone; merging `{"poster_url": None}` over the metadata is a
+    JSON null, and that is how a rescan used to blank a poster."""
+    metadata = existing_metadata if isinstance(existing_metadata, dict) else {}
+    updates: dict[str, Any] = {}
+    for kind in ("poster", "backdrop"):
+        incoming = artwork.get(f"{kind}_url")
+        if not incoming or metadata.get(f"{kind}_locked"):
+            continue
+        owns_cover = bool(clean_text(metadata.get(f"{kind}_url"))) and not metadata.get(f"{kind}_from_members")
+        if owns_cover:
+            continue
+        updates[f"{kind}_url"] = incoming
+        updates[f"{kind}_from_members"] = False
+    return updates
 
 
 def import_container_preview_key(
@@ -5385,41 +5479,68 @@ def attach_movie_genres(conn, movies: list[dict[str, Any]]) -> list[dict[str, An
     return movies
 
 
-def attach_movie_custom_values(conn, movies: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Attach each film's custom values (movie["custom_values"]).
+CUSTOM_VALUE_STORAGE = {
+    "movie": ("movie_custom_field_values", "movie_id"),
+    "container": ("container_custom_field_values", "container_id"),
+}
+CONTAINER_VALUE_VIEW_PERMISSIONS = (
+    "containers.view", "collection.view", "collection.view_own", "collection.view_group", "collection.view_all",
+)
+CONTAINER_VALUE_EDIT_PERMISSIONS = (
+    "containers.edit", "collection.edit_all", "collection.bulk_edit", "collection.import",
+)
 
-    One batched query for the page. Sets the key on every row, including films
-    with no values -- a filter reading `undefined` and a filter reading `[]`
-    behave differently, and only one of them is a decision anybody made.
-    """
-    if not movies:
-        return movies
-    for movie in movies:
-        movie["custom_values"] = []
-    if not table_exists(conn, "movie_custom_field_values"):
-        return movies
-    movie_ids = [movie.get("id") for movie in movies if movie.get("id")]
-    if not movie_ids:
-        return movies
+
+def container_value_visibility(conn, actor) -> tuple[str, list[Any]]:
+    if not actor_effective_has_any_permission(actor, CONTAINER_VALUE_VIEW_PERMISSIONS):
+        return "FALSE", []
+    return visible_container_where_sql(conn, actor, "c")
+
+
+def custom_values_by_entity(
+    conn, ids: list[UUID | str], *, target: str, actor: dict[str, Any] | None = None,
+    synced_only: bool = False, for_sync_log: bool = False,
+) -> dict[str, list[dict[str, Any]]]:
+    table, id_column = CUSTOM_VALUE_STORAGE[target]
+    if not ids or not table_exists(conn, table):
+        return {}
+    join = ""
+    visibility_where, visibility_params = "TRUE", []
+    if target == "container":
+        join = "JOIN containers c ON c.id = v.container_id AND c.deleted_at IS NULL"
+        # The log has no caller; delta delivery applies the recipient's visibility.
+        if not for_sync_log:
+            visibility_where, visibility_params = container_value_visibility(conn, actor)
     with conn.cursor() as cur:
         cur.execute(
             f"""
-            SELECT v.movie_id, v.field_id, d.key, d.field_type, v.updated_at,
+            SELECT v.{id_column}, v.field_id, d.key, d.field_type, v.updated_at,
                    {', '.join('v.' + column for column in VALUE_COLUMNS)}
-            FROM movie_custom_field_values v
+            FROM {table} v
             JOIN custom_field_definitions d ON d.id = v.field_id
-            WHERE v.movie_id = ANY(%s)
-            ORDER BY v.movie_id, d.sort_order, d.key
+            {join}
+            WHERE v.{id_column} = ANY(%s::uuid[]) AND {visibility_where}
+            {"AND d.sync_to_apps" if synced_only or for_sync_log else ""}
+            ORDER BY v.{id_column}, d.sort_order, d.key
             """,
-            (movie_ids,),
+            (ids, *visibility_params),
         )
         rows = cur.fetchall()
-    by_movie: dict[str, list[dict[str, Any]]] = {}
+    result: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
-        by_movie.setdefault(str(row.get("movie_id")), []).append(value_entity(dict(row)))
-    for movie in movies:
-        movie["custom_values"] = by_movie.get(str(movie.get("id")), [])
-    return movies
+        result.setdefault(str(row.get(id_column)), []).append(value_entity(dict(row)))
+    return result
+
+
+def attach_custom_values(conn, entities: list[dict[str, Any]], *, target: str, actor=None) -> list[dict[str, Any]]:
+    values = custom_values_by_entity(conn, [row["id"] for row in entities if row.get("id")], target=target, actor=actor)
+    for entity in entities:
+        entity["custom_values"] = values.get(str(entity.get("id")), [])
+    return entities
+
+
+def attach_movie_custom_values(conn, movies: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return attach_custom_values(conn, movies, target="movie")
 
 
 def attach_movie_origin_countries(conn, movies: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -6348,13 +6469,16 @@ def collection_dashboard_snapshot(conn, user: dict[str, Any] | None = None) -> d
     movies = collection_movie_preview_entities(conn, limit=COLLECTION_MOVIE_PAGE_SIZE, actor=user)
     movies = attach_library_movie_enrichments(conn, movies, user)
     movies_total = collection_movie_total_count(conn, actor=user)
+    containers = collection_container_preview_entities(conn, actor=user)
+    if actor_effective_has_any_permission(user, CONTAINER_VALUE_VIEW_PERMISSIONS):
+        attach_custom_values(conn, containers, target="container", actor=user)
     return {
         "counts": counts,
         "movies": movies,
         "moviesTotal": movies_total,
         "moviesPageSize": COLLECTION_MOVIE_PAGE_SIZE,
         "moviesHasMore": len(movies) < movies_total,
-        "containers": collection_container_preview_entities(conn, actor=user),
+        "containers": containers,
         "containerMembership": collection_container_membership_entities(conn, actor=user),
         "series": collection_series_preview_entities(conn, actor=user),
         "seriesSeasonCoverage": collection_series_membership_entities(conn, actor=user),
@@ -6987,6 +7111,10 @@ def lock_box_set_barcode(conn, barcode: str) -> None:
         )
 
 
+#: Private notes on a container; the same ceiling as the notes on a movie.
+CONTAINER_NOTES_LIMIT = 5000
+
+
 def container_payload(
     body: dict[str, Any],
     *,
@@ -7002,6 +7130,9 @@ def container_payload(
     description = clean_text(body.get("description")) if "description" in body else existing.get("description")
     if description and len(description) > 2000:
         raise NextApiError("Container description must be 2000 characters or fewer", 400)
+    notes = clean_text(body.get("notes")) if "notes" in body else existing.get("notes")
+    if notes and len(notes) > CONTAINER_NOTES_LIMIT:
+        raise NextApiError(f"Container notes must be {CONTAINER_NOTES_LIMIT} characters or fewer", 400)
     year = clean_text(body.get("year")) if "year" in body else existing.get("year")
     if year and len(year) > 40:
         raise NextApiError("Container year must be 40 characters or fewer", 400)
@@ -7031,6 +7162,7 @@ def container_payload(
     return {
         "title": title,
         "description": description,
+        "notes": notes,
         "year": year,
         "barcode": barcode,
         "badge_label": badge_label,
@@ -8600,6 +8732,7 @@ def single_container_sync_entity(conn, container_id) -> dict[str, Any] | None:
                 c.badge_label,
                 c.year,
                 c.description,
+                c.notes,
                 c.location_id,
                 c.estimated_value,
                 c.estimated_value_currency,
@@ -8652,16 +8785,17 @@ def custom_field_rows(conn, *, include_archived: bool = True) -> list[dict[str, 
     return custom_field_definition_rows(conn, include_archived=include_archived)
 
 
-def custom_field_row(conn, field_id) -> dict[str, Any] | None:
+def custom_field_row(conn, field_id, *, for_update: bool = False) -> dict[str, Any] | None:
     if not table_exists(conn, "custom_field_definitions"):
         return None
     with conn.cursor() as cur:
         cur.execute(
-            """
+            f"""
             SELECT id, key, name, field_type, options, sort_order,
-                   archived_at, created_at, updated_at
+                   archived_at, created_at, updated_at, applies_to, sync_to_apps
             FROM custom_field_definitions
             WHERE id=%s
+            {"FOR NO KEY UPDATE" if for_update else ""}
             """,
             (field_id,),
         )
@@ -8674,7 +8808,7 @@ def custom_field_sync_entity(conn, field_id) -> dict[str, Any] | None:
     return field_definition_entity(row) if row else None
 
 
-def all_custom_field_entities(conn) -> list[dict[str, Any]]:
+def all_custom_field_entities(conn, *, target: str | None = None) -> list[dict[str, Any]]:
     """The bootstrap array. Archived definitions are included deliberately.
 
     A client holding a value for an archived field still needs the field's name
@@ -8683,23 +8817,20 @@ def all_custom_field_entities(conn) -> list[dict[str, Any]]:
     unrenderable on a fresh install, which is the shape of bug §4e.5 exists to
     prevent.
     """
-    return [field_definition_entity(row) for row in custom_field_rows(conn)]
+    return [
+        field_definition_entity(row) for row in custom_field_rows(conn)
+        if target is None or field_applies_to(row, target)
+    ]
 
 
 def replace_movie_custom_values(conn, movie_id, values: Any, *, fields: list[dict[str, Any]] | None = None) -> bool:
-    """Apply a sparse map of {field key or id: value} to one film.
+    return replace_custom_values(conn, movie_id, values, target="movie", fields=fields)
 
-    Sparse on purpose: the caller states only the fields it means to change, and
-    a field left out keeps its value. That is the same absent-preserves rule the
-    rest of the edit path follows, and it lets the edit form send only its own
-    inputs without mirroring fields it does not render.
 
-    Clearing is an explicit null or empty string, which deletes the row. An empty
-    row would be a value that claims to exist and says nothing.
-
-    Returns True when anything changed, so the caller knows whether to emit.
-    """
-    if not isinstance(values, dict) or not table_exists(conn, "movie_custom_field_values"):
+def replace_custom_values(conn, entity_id, values: Any, *, target: str, fields: list[dict[str, Any]] | None = None) -> bool:
+    """Apply sparse changes; null or an empty string removes the value."""
+    table, id_column = CUSTOM_VALUE_STORAGE[target]
+    if not isinstance(values, dict) or not table_exists(conn, table):
         return False
     known = fields if fields is not None else custom_field_rows(conn)
     by_key = {str(row.get("key")): row for row in known}
@@ -8709,31 +8840,43 @@ def replace_movie_custom_values(conn, movie_id, values: Any, *, fields: list[dic
         field = by_key.get(str(raw_key)) or by_id.get(str(raw_key))
         if field is None:
             raise NextApiError(f"Unknown custom field: {raw_key}", 400)
+        if not field_applies_to(field, target):
+            raise NextApiError(f"Custom field does not apply to {target}: {field.get('key')}", 400)
         if field.get("archived_at"):
             # Archived means "no new input", not "invisible". Refusing by name is
             # kinder than accepting a write nobody will ever see again.
             raise NextApiError(f"Custom field is archived: {field.get('key')}", 400)
-        resolved = normalize_field_value(raw_value, field=field)
         with conn.cursor() as cur:
+            stored_select_value = None
+            if field.get("field_type") == "select" and raw_value is not None and str(raw_value).strip():
+                cur.execute(
+                    f"SELECT value_text FROM {table} WHERE {id_column}=%s AND field_id=%s",
+                    (entity_id, field.get("id")),
+                )
+                row = cur.fetchone()
+                stored_select_value = row["value_text"] if row else None
+            resolved = normalize_field_value(raw_value, field=field, stored_select_value=stored_select_value)
             if resolved is None:
                 cur.execute(
-                    "DELETE FROM movie_custom_field_values WHERE movie_id=%s AND field_id=%s RETURNING movie_id",
-                    (movie_id, field.get("id")),
+                    f"DELETE FROM {table} WHERE {id_column}=%s AND field_id=%s RETURNING {id_column}",
+                    (entity_id, field.get("id")),
                 )
                 changed = cur.fetchone() is not None or changed
                 continue
             column, value = resolved
+            if value == stored_select_value:
+                continue
             others = [name for name in VALUE_COLUMNS if name != column]
             cur.execute(
                 f"""
-                INSERT INTO movie_custom_field_values (movie_id, field_id, {column})
+                INSERT INTO {table} ({id_column}, field_id, {column})
                 VALUES (%s, %s, %s)
-                ON CONFLICT (movie_id, field_id) DO UPDATE
+                ON CONFLICT ({id_column}, field_id) DO UPDATE
                 SET {column}=EXCLUDED.{column},
                     {', '.join(f'{name}=NULL' for name in others)},
                     updated_at=now()
                 """,
-                (movie_id, field.get("id"), value),
+                (entity_id, field.get("id"), value),
             )
             changed = True
     return changed
@@ -8764,7 +8907,7 @@ def emit_custom_field_change(conn, field_id, *, operation: str = "upsert") -> in
     return revision
 
 
-def movie_custom_values(conn, movie_id) -> list[dict[str, Any]]:
+def movie_custom_values(conn, movie_id, *, synced_only: bool = False) -> list[dict[str, Any]]:
     """One film's whole value set, in definition order."""
     if not table_exists(conn, "movie_custom_field_values"):
         return []
@@ -8776,6 +8919,7 @@ def movie_custom_values(conn, movie_id) -> list[dict[str, Any]]:
             FROM movie_custom_field_values v
             JOIN custom_field_definitions d ON d.id = v.field_id
             WHERE v.movie_id=%s
+            {"AND d.sync_to_apps" if synced_only else ""}
             ORDER BY d.sort_order, d.key
             """,
             (movie_id,),
@@ -8790,36 +8934,69 @@ def movie_custom_values_sync_entity(conn, movie_id) -> dict[str, Any]:
     the receiver replaces the set wholesale, so an empty set is how the last
     value on a film is removed. A None here would read as "no change".
     """
-    return {"movieId": str(movie_id), "values": movie_custom_values(conn, movie_id)}
+    return {"movieId": str(movie_id), "values": movie_custom_values(conn, movie_id, synced_only=True)}
 
 
-def all_movie_custom_values_entities(conn, *, limit: int = 1000) -> list[dict[str, Any]]:
-    """The bootstrap array: only films that actually carry a value.
+def movie_custom_values_page(
+    conn, *, limit: int, after: UUID | None = None
+) -> tuple[list[dict[str, Any]], str | None]:
+    """Page by live film UUID, never by individual values.
 
-    A film with no custom values needs no entry -- the absence of an entry and an
-    entry with an empty set say the same thing to a receiver that replaces
-    wholesale, and sending one row per film in the library would dwarf the
-    payload it rides in.
+    Films without synced values are omitted. A missing set means unknown until the
+    collection has been read in full, not that the film has no values.
     """
     if not table_exists(conn, "movie_custom_field_values"):
-        return []
+        return [], None
+    after_where = "AND m.id > %s" if after is not None else ""
+    params = (after, limit + 1) if after is not None else (limit + 1,)
     with conn.cursor() as cur:
         cur.execute(
             f"""
+            WITH page_movies AS (
+                SELECT m.id
+                FROM movies m
+                WHERE m.deleted_at IS NULL
+                  {after_where}
+                  AND EXISTS (
+                      SELECT 1 FROM movie_custom_field_values v
+                      JOIN custom_field_definitions d ON d.id = v.field_id
+                      WHERE v.movie_id = m.id AND d.sync_to_apps
+                  )
+                ORDER BY m.id
+                LIMIT %s
+            )
             SELECT v.movie_id, v.field_id, d.key, d.field_type, v.updated_at,
                    {', '.join('v.' + column for column in VALUE_COLUMNS)}
-            FROM movie_custom_field_values v
+            FROM page_movies m
+            JOIN movie_custom_field_values v ON v.movie_id = m.id
             JOIN custom_field_definitions d ON d.id = v.field_id
-            JOIN movies m ON m.id = v.movie_id AND m.deleted_at IS NULL
+            WHERE d.sync_to_apps
             ORDER BY v.movie_id, d.sort_order, d.key
-            """
+            """,
+            params,
         )
         rows = cur.fetchall()
     by_movie: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
-        by_movie.setdefault(str(row.get("movie_id")), []).append(value_entity(dict(row)))
+        by_movie.setdefault(str(row["movie_id"]), []).append(value_entity(dict(row)))
     entities = [{"movieId": movie_id, "values": values} for movie_id, values in by_movie.items()]
-    return entities[:limit]
+    return entities[:limit], entities[limit - 1]["movieId"] if len(entities) > limit else None
+
+
+def count_movie_custom_value_sets(conn) -> int:
+    """Count the same live films with synced values as the bootstrap, without a cap."""
+    if not table_exists(conn, "movie_custom_field_values"):
+        return 0
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT COUNT(DISTINCT v.movie_id) AS total
+            FROM movie_custom_field_values v
+            JOIN movies m ON m.id = v.movie_id AND m.deleted_at IS NULL
+            JOIN custom_field_definitions d ON d.id = v.field_id AND d.sync_to_apps
+            """
+        )
+        return int(cur.fetchone()["total"])
 
 
 def emit_movie_custom_values_change(conn, movie_id) -> int:
@@ -8843,6 +9020,130 @@ def emit_movie_custom_values_change(conn, movie_id) -> int:
         payload={"id": str(movie_id), "entity": movie_custom_values_sync_entity(conn, movie_id)},
     )
     return revision
+
+
+def container_custom_values(
+    conn, container_id: UUID, *, actor, synced_only: bool = False,
+) -> list[dict[str, Any]]:
+    return custom_values_by_entity(
+        conn, [container_id], target="container", actor=actor, synced_only=synced_only,
+    ).get(str(container_id), [])
+
+
+def emit_container_custom_values_change(conn, container_id: UUID) -> tuple[int, list[dict[str, Any]]]:
+    revision = next_revision(conn)
+    values = custom_values_by_entity(
+        conn, [container_id], target="container", for_sync_log=True,
+    ).get(str(container_id), [])
+    sync_change(
+        conn,
+        revision=revision,
+        entity_type="container_custom_values",
+        entity_id=str(container_id),
+        operation="upsert",
+        payload={"id": str(container_id), "entity": {"containerId": str(container_id), "values": values}},
+    )
+    return revision, values
+
+
+def container_custom_values_page(conn, *, actor, limit: int, after: UUID | None = None) -> tuple[list[dict[str, Any]], str | None]:
+    """Page by visible container UUID, including every synced value for each owner."""
+    if not table_exists(conn, "container_custom_field_values"):
+        return [], None
+    where, params = container_value_visibility(conn, actor)
+    after_where = "AND c.id > %s" if after is not None else ""
+    if after is not None:
+        params.append(after)
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            WITH page_containers AS (
+                SELECT c.id
+                FROM containers c
+                WHERE c.deleted_at IS NULL AND ({where})
+                  {after_where}
+                  AND EXISTS (
+                      SELECT 1 FROM container_custom_field_values v
+                      JOIN custom_field_definitions d ON d.id = v.field_id
+                      WHERE v.container_id = c.id AND d.sync_to_apps
+                  )
+                ORDER BY c.id
+                LIMIT %s
+            )
+            SELECT v.container_id, v.field_id, d.key, d.field_type, v.updated_at,
+                   {', '.join('v.' + column for column in VALUE_COLUMNS)}
+            FROM page_containers p
+            JOIN container_custom_field_values v ON v.container_id = p.id
+            JOIN custom_field_definitions d ON d.id = v.field_id
+            WHERE d.sync_to_apps
+            ORDER BY v.container_id, d.sort_order, d.key
+            """,
+            (*params, limit + 1),
+        )
+        rows = cur.fetchall()
+    by_container: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        by_container.setdefault(str(row["container_id"]), []).append(value_entity(dict(row)))
+    entities = [{"containerId": container_id, "values": values} for container_id, values in by_container.items()]
+    return entities[:limit], entities[limit - 1]["containerId"] if len(entities) > limit else None
+
+
+def count_container_custom_value_sets(conn, *, actor) -> int:
+    if not table_exists(conn, "container_custom_field_values"):
+        return 0
+    where, params = container_value_visibility(conn, actor)
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT COUNT(DISTINCT v.container_id) AS total
+            FROM container_custom_field_values v
+            JOIN containers c ON c.id = v.container_id
+            JOIN custom_field_definitions d ON d.id = v.field_id AND d.sync_to_apps
+            WHERE c.deleted_at IS NULL AND ({where})
+            """,
+            params,
+        )
+        return int(cur.fetchone()["total"])
+
+
+def visible_container_custom_value_changes(conn, changes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    ids = [row["entity_id"] for row in changes if row["entity_type"] == "container_custom_values"]
+    if not ids:
+        return changes
+    actor = require_next_authenticated_user(conn)
+    where, params = container_value_visibility(conn, actor)
+    with conn.cursor() as cur:
+        cur.execute(
+            f"SELECT c.id FROM containers c WHERE c.id = ANY(%s::uuid[]) AND c.deleted_at IS NULL AND ({where})",
+            (ids, *params),
+        )
+        visible = {str(row["id"]) for row in cur.fetchall()}
+    return [
+        row for row in changes
+        if row["entity_type"] != "container_custom_values" or str(row["entity_id"]) in visible
+    ]
+
+
+def project_custom_field_delta(conn, changes: list[dict[str, Any]]) -> None:
+    custom_changes = [
+        change for change in changes
+        if change["entity_type"] in {"custom_field", "movie_custom_values", "container_custom_values"}
+        and "entity" in change["payload"]
+    ]
+    if not custom_changes:
+        return
+    # Project retained payloads using today's policy, including definitions no
+    # longer present after a restore, without changing revisions or set semantics.
+    synced_ids = synced_custom_field_ids(conn)
+    for change in custom_changes:
+        entity = change["payload"]["entity"]
+        if change["entity_type"] == "custom_field":
+            if entity["id"] not in synced_ids:
+                entity["syncToApps"] = False
+            else:
+                entity.setdefault("syncToApps", True)
+        else:
+            entity["values"] = synced_custom_values(entity["values"], synced_ids)
 
 
 def emit_location_change(conn, location_id, *, operation: str, entity: dict[str, Any] | None = None) -> int:
@@ -10579,6 +10880,57 @@ def require_any_next_permission(conn, permission_keys: tuple[str, ...]) -> dict[
     return user
 
 
+#: The one permission behind the link wizard's two destructive routes
+#: (sync-contract §5f): snapshot and retain. Migration 096 grants it to the
+#: owner and admin roles and to nobody else.
+SYNC_LIBRARY_REPLACE_PERMISSION = "sync.replace_library"
+#: Roles that may use those routes, checked in addition to the permission.
+SYNC_LIBRARY_REPLACE_ROLES = frozenset({"owner", "admin"})
+
+
+def require_next_library_replace_actor(conn) -> dict[str, Any]:
+    """Who may snapshot or retain: an owner or an admin, on an instance with auth.
+
+    Three independent refusals, each with its own stable `errorCode`, because the
+    wizard has to tell the user *why* it cannot offer "phone leads":
+
+    * `auth_not_enabled` -- authentication is not effectively on. With it off,
+      `require_next_permission` hands back an owner-level system actor to anybody
+      who can reach the server, so these routes would be open to the network.
+    * `permission_missing` -- the permission is absent from the role or from the
+      token. Both halves have to allow it (`actor_effective_has_permission`), so a
+      token never exceeds its user: a native token of an ordinary user carries
+      the key in its list and is still refused here, because the role lacks it.
+    * `role_not_allowed` -- the permission is present but the primary role is
+      neither owner nor admin. An admin may grant any catalogued permission to a
+      custom role; this keeps D2 ("owner or admin only") true whatever the role
+      matrix says.
+    """
+    if not next_auth_effective_enabled(conn, table_exists):
+        raise NextApiError(
+            "Replacing the library needs authentication to be switched on for this server",
+            403,
+            code="auth_not_enabled",
+        )
+    try:
+        actor = require_next_permission(conn, SYNC_LIBRARY_REPLACE_PERMISSION)
+    except NextApiError as exc:
+        if exc.status_code == 403 and not exc.code:
+            raise NextApiError(str(exc), 403, code="permission_missing") from exc
+        raise
+    if actor.get("role") not in SYNC_LIBRARY_REPLACE_ROLES:
+        message = "Only an owner or an admin may replace the library"
+        audit_permission_denied(
+            conn,
+            actor,
+            required_permissions=(SYNC_LIBRARY_REPLACE_PERMISSION,),
+            reason="library_replace_needs_owner_or_admin",
+            message=message,
+        )
+        raise NextApiError(message, 403, code="role_not_allowed")
+    return actor
+
+
 def actor_collection_visibility_scope(actor: dict[str, Any] | None) -> dict[str, bool]:
     permissions = actor_permission_set(actor)
     if actor and (actor.get("role") == "owner" or "*" in permissions):
@@ -11593,6 +11945,255 @@ def release_candidate_movie_payload(candidate: Any) -> dict[str, Any]:
         if isinstance(video.get(source), list):
             payload[target] = video[source]
     return payload
+
+
+PHOTO_REVIEW_FIELDS = {
+    "title": "title", "originalTitle": "original_title", "year": "year", "overview": "overview",
+    "barcode": "barcode", "releaseTitle": "release_title", "format": "format", "edition": "edition",
+    "releaseDate": "release_date", "discCount": "disc_count", "runtimeMinutes": "runtime_minutes",
+    "country": "country", "language": "language",
+}
+PHOTO_DISC_TECHNICAL = {
+    "audioTracks": "audio_tracks", "subtitles": "subtitles", "discRegions": "regions",
+    "videoResolution": "video_resolution", "videoCodecs": "video_codecs",
+    "hdrFormats": "hdr", "aspectRatios": "screen_ratios",
+}
+PHOTO_REVIEW_TECHNICAL = {
+    **PHOTO_DISC_TECHNICAL, "carrierType": "carrier_type",
+    "outerPackaging": "outer_packaging", "finishes": "finishes",
+}
+PHOTO_DISC_SPEC_KEYS = {
+    "audio_tracks": "audioTracks", "subtitles": "subtitles", "regions": "regions",
+    "video_resolution": "videoResolution", "video_codecs": "videoCodecs",
+    "hdr": "hdr", "screen_ratios": "screenRatios",
+}
+PHOTO_DISC_SUPPLEMENT_FIELDS = {
+    **PHOTO_DISC_SPEC_KEYS, "disc_type": "discType", "disc_type_other": "discTypeOther",
+    "disc_role": "discRole", "label": "label", "notes": "notes",
+}
+
+
+def photo_review_values(payload: dict[str, Any]) -> dict[str, Any]:
+    values = {}
+    for key, column in PHOTO_REVIEW_FIELDS.items():
+        value = payload.get(key, payload.get(column))
+        if value is not None:
+            values[key] = value
+    for key, column in PHOTO_REVIEW_TECHNICAL.items():
+        value = payload.get(key, payload.get(column))
+        if value:
+            values[key] = value
+    if payload.get("discs"):
+        values["discs"] = payload["discs"]
+    return values
+
+
+def photo_review_barcode_key(value):
+    digits = normalize_barcode(value)
+    return digits.zfill(13) if len(digits or "") in (12, 13) else digits
+
+
+def photo_review_barcode_owner(conn, barcode):
+    alternate = photo_review_barcode_key(barcode)
+    upc = alternate[1:] if alternate and len(alternate) == 13 and alternate.startswith("0") else None
+    for code in dict.fromkeys((barcode, alternate, upc)):
+        if code:
+            owner = find_movie_by_barcode_match(conn, code) or movie_id_for_barcode(conn, code)
+            if owner:
+                return owner
+    return None
+
+
+def photo_review_editions(conn, actor, draft, *, media_type=None, tmdb_id=None, imdb_id=None):
+    barcode = draft.get("barcode")
+    exact = photo_review_barcode_owner(conn, barcode) if barcode else None
+    title_match = find_movie_by_title_year(
+        conn, title=draft.get("title"), year=draft.get("year"), fmt=draft.get("format"),
+        incoming_edition=draft.get("edition"), incoming_media_type=media_type,
+    )
+    edition_match = find_movie_by_tmdb_edition(
+        conn, tmdb_id=tmdb_id, fmt=draft.get("format"), edition=draft.get("edition"),
+        incoming_title=draft.get("title"), incoming_year=draft.get("year"),
+        incoming_media_type=media_type,
+    )
+    visibility, params = visible_movie_where_sql(conn, actor, "m")
+    titles = {normalize_title(draft.get(key)) for key in ("title", "originalTitle")} - {None, ""}
+    title = clean_text(draft.get("title")) or ""
+    year = clean_text(draft.get("year")) or ""
+    identifier_sql, identifier_params = "FALSE", []
+    if (tmdb_id or imdb_id) and table_exists(conn, "movie_identifiers"):
+        identifier_sql = """
+            EXISTS (SELECT 1 FROM movie_identifiers mi WHERE mi.movie_id = m.id AND
+                ((lower(mi.provider_id) = 'tmdb' AND mi.identifier_type = 'movie_id' AND mi.identifier = %s)
+                   OR (lower(mi.provider_id) = 'imdb' AND mi.identifier = %s)))
+        """
+        identifier_params = [tmdb_id if normalize_media_type(media_type) != MEDIA_TYPE_SHOW else None, imdb_id]
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT m.id, m.title, m.original_title, m.year, m.media_type, m.format, m.barcode, m.edition,
+                   {identifier_sql} AS same_identifier
+              FROM movies m WHERE {visibility}
+               AND (m.id = ANY(%s::uuid[]) OR (m.year = %s AND %s <> '')
+                    OR lower(m.title) = lower(%s) OR lower(m.original_title) = lower(%s) OR {identifier_sql})
+              ORDER BY m.created_at
+            """,
+            (*identifier_params, *params, [value for value in (exact, edition_match, title_match) if value],
+             year, year, title, title, *identifier_params),
+        )
+        rows = cur.fetchall()
+    return [
+        {
+            **photo_review_values(row), "id": str(row["id"]), "barcodeMatch": row["id"] == exact,
+            "canSupplement": actor_has_permission(actor, "collection.edit_all")
+            and not media_type_conflicts(media_type, row.get("media_type"))
+            and (not barcode or not row.get("barcode")
+                 or photo_review_barcode_key(barcode) == photo_review_barcode_key(row["barcode"])),
+        }
+        for row in rows
+        if row["id"] == exact or (
+            not media_type_conflicts(media_type, row.get("media_type"))
+            and (
+                row["id"] in (edition_match, title_match)
+                or ((not year or not row.get("year") or _year_key(row["year"]) == _year_key(year))
+                    and (row["same_identifier"] or bool(
+                        titles & {normalize_title(row.get("title")), normalize_title(row.get("original_title"))}
+                    )))
+            )
+        )
+    ][:20]
+
+
+def checked_photo_review(body: Any, *, supplement: bool = False) -> dict[str, Any]:
+    allowed = PHOTO_REVIEW_FIELDS.keys() | PHOTO_REVIEW_TECHNICAL.keys() | {"discs"}
+    if supplement:
+        allowed.update({"discAudio", "discSubtitles", "discSpecs", "discAdditions"})
+    if not isinstance(body, dict) or body.keys() - allowed:
+        raise NextApiError("Invalid photo review fields", 400)
+    numeric = {"year", "runtimeMinutes", "discCount"}
+    if any(
+        value is not None and not isinstance(value, str) and not (key in numeric and type(value) is int)
+        for key, value in body.items() if key in PHOTO_REVIEW_FIELDS
+    ):
+        raise NextApiError("Invalid photo review field value", 400)
+    return body
+
+
+def photo_supplement_values(existing, technical, discs, reviewed):
+    locks = movie_locked_fields(existing.get("metadata"))
+    patch = {}
+    for key, column in (PHOTO_REVIEW_FIELDS | PHOTO_REVIEW_TECHNICAL).items():
+        value = reviewed.get(key)
+        if not value or key == "title" or column in locks:
+            continue
+        stored = existing.get(column) if key in PHOTO_REVIEW_FIELDS else technical.get(column)
+        if not stored and not (discs and key in PHOTO_DISC_TECHNICAL):
+            patch[key] = value
+    if (reviewed.get("discs") and not discs
+            and not any(technical.get(field) for field in PHOTO_DISC_TECHNICAL.values())
+            and not locks.intersection([*PHOTO_DISC_SUPPLEMENT_FIELDS, "discs"])):
+        patch["discs"] = reviewed["discs"]
+        for key in PHOTO_DISC_TECHNICAL:
+            patch.pop(key, None)
+    return patch
+
+
+def photo_supplement_can_assign_disc_tracks(existing, technical, discs):
+    if not discs or movie_locked_fields(existing.get("metadata")).intersection([*PHOTO_DISC_SPEC_KEYS, "discs"]):
+        return False
+    # The normal writer preserves unattributed legacy specs by pushing them
+    # onto disc 1. Do not trigger that behavior from a photo suggestion.
+    for column, key in PHOTO_DISC_SPEC_KEYS.items():
+        value = technical.get(column)
+        if isinstance(value, list):
+            if any(not any(item in (disc.get(key) or []) for disc in discs) for item in value):
+                return False
+        elif value and not any(value == disc.get(key) for disc in discs):
+            return False
+    return True
+
+
+def photo_supplement_disc_tracks(existing, technical, discs, requested, field):
+    if not isinstance(requested, list) or not photo_supplement_can_assign_disc_tracks(existing, technical, discs):
+        raise NextApiError("The stored disc details cannot be supplemented", 409)
+    stored = {disc["id"]: disc for disc in discs}
+    additions = {}
+    for item in requested:
+        if not isinstance(item, dict) or item.keys() != {"id", field} or not isinstance(item["id"], str):
+            raise NextApiError("Invalid reviewed disc tracks", 400)
+        disc_id = item["id"]
+        if disc_id not in stored or stored[disc_id].get(field) or disc_id in additions:
+            raise NextApiError("The stored disc tracks cannot be supplemented", 409)
+        if not isinstance(item[field], list) or not item[field]:
+            raise NextApiError("Reviewed disc tracks must contain at least one track", 400)
+        additions[disc_id] = item[field]
+    return [
+        {**disc, field: additions[disc["id"]]} if disc["id"] in additions else disc
+        for disc in discs
+    ]
+
+
+def photo_supplement_locked_disc_fields(existing):
+    locks = movie_locked_fields(existing.get("metadata"))
+    return [key for column, key in PHOTO_DISC_SUPPLEMENT_FIELDS.items() if column in locks]
+
+
+def photo_supplement_disc_specs(existing, technical, discs, requested):
+    if not photo_supplement_can_assign_disc_tracks(existing, technical, discs):
+        raise NextApiError("The stored disc details cannot be supplemented", 409)
+    if not isinstance(requested, list) or not requested:
+        raise NextApiError("Invalid reviewed disc details", 400)
+    allowed = set(PHOTO_DISC_SUPPLEMENT_FIELDS.values()) - {"audioTracks", "subtitles"}
+    list_fields = {"videoCodecs", "hdr", "regions", "screenRatios"}
+    locked = set(photo_supplement_locked_disc_fields(existing))
+    stored = {disc["id"]: disc for disc in discs}
+    updates = {}
+    for item in requested:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+            raise NextApiError("Invalid reviewed disc details", 400)
+        disc_id = item["id"]
+        values = {key: value for key, value in item.items() if key != "id"}
+        if isinstance(values.get("screenRatios"), str):
+            values["screenRatios"] = [part.strip() for part in values["screenRatios"].split(",") if part.strip()]
+        if not values or values.keys() - allowed or any(
+            not (isinstance(value, list) and value and all(isinstance(entry, str) and entry.strip() for entry in value)
+                 if key in list_fields else isinstance(value, str) and value.strip())
+            for key, value in values.items()
+        ):
+            raise NextApiError("Invalid reviewed disc fields", 400)
+        if disc_id not in stored or disc_id in updates or values.keys() & locked or any(
+            stored[disc_id].get(key) for key in values
+        ):
+            raise NextApiError("Photo review can only fill empty, unlocked fields. Review this edition again.", 409)
+        updates[disc_id] = values
+    return [{**disc, **updates.get(disc["id"], {})} for disc in discs]
+
+
+def photo_supplement_disc_additions(existing, technical, discs, requested):
+    if not photo_supplement_can_assign_disc_tracks(existing, technical, discs):
+        raise NextApiError("The stored disc details cannot be supplemented", 409)
+    if not isinstance(requested, list) or not requested:
+        raise NextApiError("Invalid reviewed disc additions", 400)
+    if photo_supplement_locked_disc_fields(existing):
+        raise NextApiError("The stored disc details cannot be supplemented", 409)
+    for disc in requested:
+        if (not isinstance(disc, dict) or disc.get("id")
+                or disc.get("discType") not in DISC_TYPES or disc.get("discRole") not in DISC_ROLES):
+            raise NextApiError("Each added disc needs a type and role", 400)
+    count = existing.get("disc_count")
+    known = list(discs)
+    for disc in requested:
+        if any(
+            (not stored.get("discType") or stored["discType"] == disc["discType"])
+            and (not stored.get("discRole") or stored["discRole"] == disc["discRole"]
+                 or "feature_and_bonus" in (stored["discRole"], disc["discRole"]))
+            for stored in known
+        ):
+            raise NextApiError("An added disc overlaps with the existing breakdown", 409)
+        known.append(disc)
+    if count and len(known) > count:
+        raise NextApiError("The added discs exceed the stored disc count", 409)
+    return known
 
 
 def release_candidate_identity(
@@ -12704,7 +13305,9 @@ def movie_effective_field_locks(body: dict[str, Any], existing: dict[str, Any]) 
     return normalize_movie_field_locks(body.get("fieldLocks", body.get("field_locks")))
 
 
-def write_movie_edit_record(cur, movie_uuid: UUID, payload: dict[str, Any]) -> None:
+def write_movie_edit_record(
+    cur, movie_uuid: UUID, payload: dict[str, Any], *, infer_disc_count: bool = True,
+) -> None:
     """Persist movie columns, runtime, editable metadata fields and field locks."""
     metadata_patch: dict[str, Any] = dict(payload.get("metadata_edits") or {})
     field_locks = payload.get("field_locks")
@@ -12795,6 +13398,7 @@ def write_movie_edit_record(cur, movie_uuid: UUID, payload: dict[str, Any]) -> N
         movie_uuid,
         payload.get("discs"),
         media_type=payload["media_type"],
+        infer_disc_count=infer_disc_count,
     )
 
 
@@ -13186,6 +13790,7 @@ def apply_movie_discs(
     discs: list[dict[str, Any]] | None,
     *,
     media_type: str,
+    infer_disc_count: bool = True,
 ) -> None:
     """Write the discs of a release, keeping the ids of the ones that stay.
 
@@ -13265,10 +13870,11 @@ def apply_movie_discs(
     # correct value downwards. A disagreement is surfaced in the edit form
     # instead, where the person who can settle it is looking.
     if discs:
-        cur.execute(
-            "UPDATE movies SET disc_count = %s WHERE id = %s AND disc_count IS NULL",
-            (len(discs), movie_uuid),
-        )
+        if infer_disc_count:
+            cur.execute(
+                "UPDATE movies SET disc_count = %s WHERE id = %s AND disc_count IS NULL",
+                (len(discs), movie_uuid),
+            )
         derive_release_technical_from_discs(
             cur, movie_uuid, previously_on_discs=previously_on_discs
         )
@@ -17322,9 +17928,24 @@ def actor_can_view_media_asset(conn, actor: dict[str, Any] | None, media_id: UUI
     )
 
 
+MOVIEVAULT_V2_POSTER_STORAGE_PREFIX = "media/movievault_posters/"
+
+
 def is_movievault_v2_poster_media_asset(asset: dict[str, Any]) -> bool:
     provider_id = str(asset.get("provider_id") or "")
-    return asset.get("kind") == "poster" and provider_id.startswith("movievault_v2:")
+    if asset.get("kind") == "poster" and provider_id.startswith("movievault_v2:"):
+        return True
+    # Several library queries join the poster asset without selecting
+    # `provider_id`, which leaves it empty here. The poster cache stores its
+    # bytes under one fixed directory, so the storage key identifies the same
+    # assets without every caller having to select the extra column. Without
+    # this a cached MovieVault cover was routed to the generic media route,
+    # which refuses it, and the tile rendered a broken image.
+    return (
+        asset.get("kind") == "poster"
+        and not provider_id
+        and str(asset.get("storage_key") or "").startswith(MOVIEVAULT_V2_POSTER_STORAGE_PREFIX)
+    )
 
 
 def movievault_v2_poster_media_asset_entity(conn, media_id: UUID) -> dict[str, Any] | None:
@@ -21177,6 +21798,7 @@ def container_entity(conn, container_id: UUID) -> dict[str, Any] | None:
                 badge_label,
                 year,
                 description,
+                notes,
                 primary_movie_id,
                 location_id,
                 owner_id,
@@ -21226,6 +21848,7 @@ def container_member_movie_entities(conn, container_id: UUID, actor: dict[str, A
                 m.year,
                 m.release_date,
                 m.format,
+                m.disc_count,
                 m.media_type,
                 m.edition,
                 m.edition_type,
@@ -21490,6 +22113,7 @@ def container_aggregate_movie_entities(
                     m.year,
                     m.release_date,
                     m.format,
+                    m.disc_count,
                     m.media_type,
                     m.edition,
                     m.edition_type,
@@ -21647,7 +22271,11 @@ def container_aggregate_video_entities(movies: list[dict[str, Any]]) -> list[dic
 
 def container_aggregate_summary(movies: list[dict[str, Any]], assets: list[dict[str, Any]], videos: list[dict[str, Any]]) -> dict[str, Any]:
     years = sorted({int(str(movie.get("year"))) for movie in movies if str(movie.get("year") or "").isdigit()})
-    formats = sorted({clean_text(movie.get("format")) for movie in movies if clean_text(movie.get("format"))}, key=str.lower)
+    # Display spelling, as on a film ("4K_UHD" -> "4K UHD"), deduplicated after mapping.
+    formats = sorted(
+        {physical_format_label(movie.get("format")) for movie in movies if clean_text(movie.get("format"))},
+        key=str.lower,
+    )
     poster_count = len([asset for asset in assets if asset.get("kind") == "poster"])
     backdrop_count = len([asset for asset in assets if asset.get("kind") == "backdrop"])
     return {
@@ -21918,11 +22546,42 @@ def _find_v4_cached_poster_for_container(
     return None
 
 
+def apply_movievault_box_set_cover(
+    conn,
+    *,
+    container_id: UUID,
+    source_url: str,
+    provider_id: str = "movievault_v2",
+) -> dict[str, Any] | None:
+    """Make the catalogue's current cover of a box set the box's primary poster.
+
+    The artwork rule (App-Guidance `projects/discvault/specs/artwork-precedence.md` §2.1, last bullet) is
+    the one a title follows: MovieVault's cover replaces an older MovieVault cover, a provider's or a
+    client's cover and one aggregated from the members, and the replaced cover stays in the gallery as an
+    option. The user's choice, a hidden cover and a `poster` lock are never touched; those checks are
+    `apply_primary_media_update`'s and the caller's.
+
+    This used to be `link_local_media_asset_to_container(primary=True)`, which only honours `primary` when
+    the container has no primary poster at all. A box that had ever shown a cover, of any source, kept it
+    for good while the catalogue moved on to the current one.
+    """
+    return apply_primary_media_update(
+        conn,
+        kind="poster",
+        source_url=source_url,
+        provider_id=provider_id,
+        entity_type="container",
+        entity_id=container_id,
+    )
+
+
 def fetch_box_set_artwork_from_sources(
     conn,
     container: dict[str, Any],
     identifiers: list[dict[str, Any]] | None,
     actor: dict[str, Any] | None = None,
+    *,
+    write: bool = True,
 ) -> dict[str, Any]:
     """Pull the box-set's own poster/backdrop (and title/year) from sources.
 
@@ -21946,10 +22605,12 @@ def fetch_box_set_artwork_from_sources(
             movievault_id = movievault_id or clean_text(identifier.get("identifier"))
 
     # Check the v4 local poster cache first — if a ready display poster is
-    # already cached for this box-set's barcode or MovieVault id, link it
-    # directly and skip the external plugin call entirely.
+    # already cached for this box-set's barcode or MovieVault id, make it the
+    # box's cover (it follows the artwork rule: it replaces an older cover that
+    # is not the user's choice) and skip the external plugin call entirely.
+    # Not on a dry run, and not on a box whose poster the user locked.
     container_id_raw = container.get("id")
-    if container_id_raw and (barcode or movievault_id):
+    if write and container_id_raw and (barcode or movievault_id) and not metadata.get("poster_locked"):
         v4_poster = _find_v4_cached_poster_for_container(
             conn, barcode=barcode, movievault_id=movievault_id
         )
@@ -21957,14 +22618,10 @@ def fetch_box_set_artwork_from_sources(
             try:
                 container_uuid = UUID(str(container_id_raw))
                 media_asset_uuid = UUID(v4_poster["media_asset_id"])
-                link_local_media_asset_to_container(
+                apply_movievault_box_set_cover(
                     conn,
                     container_id=container_uuid,
-                    kind="poster",
-                    media_asset_id=media_asset_uuid,
-                    provider_id="movievault_v2",
-                    sort_order=0,
-                    primary=True,
+                    source_url=movievault_local_poster_url(media_asset_uuid),
                 )
             except (ValueError, TypeError):
                 pass  # bad UUID — fall through to external plugin
@@ -22083,7 +22740,7 @@ def refresh_container_metadata(
     summary = container_aggregate_summary(movies, assets, videos)
     metadata = container.get("metadata") if isinstance(container.get("metadata"), dict) else {}
     identifiers = container_identifier_entities(conn, container_id)
-    box_set_artwork = fetch_box_set_artwork_from_sources(conn, container, identifiers, actor)
+    box_set_artwork = fetch_box_set_artwork_from_sources(conn, container, identifiers, actor, write=not dry_run)
     description = clean_text(container.get("description"))
     generated_description = ""
     if summary.get("memberTitles"):
@@ -22151,15 +22808,22 @@ def refresh_container_metadata(
     if box_set_artwork:
         provider_id = clean_text(box_set_artwork.get("provider_id")) or "box_set"
         if box_set_poster:
-            link_container_media_option(
-                conn,
-                container_id=container_id,
-                kind="poster",
-                source_url=box_set_poster,
-                provider_id=provider_id,
-                sort_order=0,
-                primary=not metadata.get("poster_locked"),
-            )
+            if provider_id == "movievault_v2" and not metadata.get("poster_locked"):
+                # MovieVault's own box cover follows the artwork rule, whether the plugin sent an
+                # absolute address or the instance's own path to a cached cover.
+                apply_movievault_box_set_cover(
+                    conn, container_id=container_id, source_url=box_set_poster, provider_id=provider_id
+                )
+            else:
+                link_container_media_option(
+                    conn,
+                    container_id=container_id,
+                    kind="poster",
+                    source_url=box_set_poster,
+                    provider_id=provider_id,
+                    sort_order=0,
+                    primary=not metadata.get("poster_locked"),
+                )
         backdrop_options = []
         if box_set_backdrop:
             backdrop_options.append(box_set_backdrop)
@@ -22344,6 +23008,33 @@ def container_metadata_debug_entity(conn, container_id: UUID | str) -> dict[str,
     }
 
 
+AGGREGATE_OWN_IMAGE_LIMIT = 200
+
+
+def container_aggregate_own_image_entities(conn, movies: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The user's own photographs of the member films, for the container's Media block.
+
+    Read-only: they are managed on the film itself. Each row names its film so the
+    page can group them the way it groups posters and videos.
+    """
+    images: list[dict[str, Any]] = []
+    for movie in movies:
+        movie_id = movie.get("id")
+        if not movie_id:
+            continue
+        for image in entity_scan_entities(conn, "movie", movie_id):
+            row = dict(image)
+            row["sourceMovieId"] = str(movie_id)
+            row["sourceMovieTitle"] = movie.get("title") or movie.get("original_title") or ""
+            row["sourceMovieReleaseDate"] = movie.get("release_date") or ""
+            row["sourceMovieYear"] = movie.get("year") or ""
+            row["sourceMovieSortTitle"] = movie.get("sort_title") or movie.get("title") or ""
+            images.append(row)
+            if len(images) >= AGGREGATE_OWN_IMAGE_LIMIT:
+                return images
+    return images
+
+
 def container_detail_entity(conn, container_id: UUID, actor: dict[str, Any] | None = None) -> dict[str, Any] | None:
     container = container_entity(conn, container_id)
     if not container:
@@ -22354,9 +23045,13 @@ def container_detail_entity(conn, container_id: UUID, actor: dict[str, Any] | No
         container["primaryMovieId"] = str(primary_movie_id) if primary_movie_id else None
         container["ownerId"] = str(owner_id) if owner_id else None
     attach_location_summaries(conn, [container])
+    # Barcode import builds an unscoped detail; it must not read user values.
+    if actor is not None:
+        attach_custom_values(conn, [container], target="container", actor=actor)
     aggregate_movies = container_aggregate_movie_entities(conn, container_id, actor=actor)
     aggregate_assets = container_aggregate_media_asset_entities(conn, aggregate_movies)
     aggregate_videos = container_aggregate_video_entities(aggregate_movies)
+    aggregate_own_images = container_aggregate_own_image_entities(conn, aggregate_movies)
     metadata_debug = None
     try:
         metadata_debug = container_metadata_debug_entity(conn, container_id)
@@ -22373,10 +23068,16 @@ def container_detail_entity(conn, container_id: UUID, actor: dict[str, Any] | No
         "aggregateMovies": aggregate_movies,
         "aggregateMediaAssets": aggregate_assets,
         "aggregateVideos": aggregate_videos,
+        "aggregateOwnImages": aggregate_own_images,
         "aggregateSummary": container_aggregate_summary(aggregate_movies, aggregate_assets, aggregate_videos),
         "metadataDebug": metadata_debug,
         "actions": {
             "canConvert": actor_can_convert_container(container, actor),
+            "canEditCustomValues": (
+                actor_effective_has_any_permission(actor, CONTAINER_VALUE_VIEW_PERMISSIONS)
+                and actor_effective_has_any_permission(actor, CONTAINER_VALUE_EDIT_PERMISSIONS)
+                and actor_can_edit_visible_container(conn, actor, container_id)
+            ),
         },
     }
 
@@ -22663,6 +23364,7 @@ def all_container_entities(conn, *, limit: int = 1000, actor: dict[str, Any] | N
                 c.badge_label,
                 c.year,
                 c.description,
+                c.notes,
                 c.location_id,
                 c.owner_id,
                 c.estimated_value,
@@ -22679,6 +23381,33 @@ def all_container_entities(conn, *, limit: int = 1000, actor: dict[str, Any] | N
             (*visibility_params, limit),
         )
         return [fold_sync_artwork(row) for row in cur.fetchall()]
+
+
+def sync_library_counts(conn) -> dict[str, int]:
+    """How many films and containers `/sync/bootstrap` would return, uncapped.
+
+    The population is the bootstrap's own, on purpose: live rows only
+    (``deleted_at IS NULL``), the whole instance, and **no actor**. The bootstrap
+    selects with `all_movie_entities` / `all_container_entities`, which apply no
+    visibility filter when they are called without an actor, so a count scoped to
+    the caller would make "the server holds N films" and "the bootstrap delivered
+    N films" two different statements. Keep the two predicates identical.
+
+    Unlike the bootstrap this is not capped by `limit`, which is the reason it
+    exists: a client deciding what to do about a large collection cannot learn
+    the size of it from a snapshot that stops at 5000.
+    """
+
+    counts = {"movies": 0, "containers": 0}
+    for key, table in (("movies", "movies"), ("containers", "containers")):
+        if not table_exists(conn, table):
+            continue
+        with conn.cursor() as cur:
+            # The table name comes from the literal pairs above, never from input.
+            cur.execute(f"SELECT COUNT(*) AS total FROM {table} WHERE deleted_at IS NULL")
+            row = cur.fetchone()
+        counts[key] = int(row["total"]) if row else 0
+    return counts
 
 
 def non_secret_settings(conn) -> list[dict[str, Any]]:
@@ -22747,6 +23476,11 @@ class SyncBatchContext:
     """
 
     def __init__(self) -> None:
+        # Set by `POST /sync/mutations` when the request carries a snapshotId that
+        # passed the same validation as `POST /sync/retain` (sync-contract §7,
+        # `supersedeTombstone`). False for every request that does not, so an
+        # upsert's `supersedeTombstone: true` is ignored outside a wizard session.
+        self.supersede_tombstones: bool = False
         self.consumed_client_entity_ids: set[str] = set()
         self.claimed_barcodes: set[str] = set()
         # Persistent per-record clientId -> server id created earlier in this
@@ -23175,6 +23909,51 @@ def find_tombstoned_movie_by_identity(
     return None
 
 
+def is_new_token_readd(
+    persistent_client_id: str | None, tombstone: dict[str, Any]
+) -> bool:
+    """True when a create matched a tombstone only by barcode and carries a
+    *different* token than the tombstone's own (sync-contract §7, second rule).
+
+    That is "the user deliberately adds the film again": the same barcode on a
+    new token. It is not the stale-replay case the doubt rule exists for, because
+    a stale device replaying an old create carries the *old* token -- and that one
+    is caught by the clientId tier of `find_tombstoned_movie_by_identity` before
+    the barcode tier is ever consulted.
+
+    Both tokens must be known. Without a token on the request, or without one on
+    the tombstone (a legacy row), there is nothing to compare, so the call stays
+    with the doubt rule and nothing about it changes here.
+    """
+    if tombstone.get("matched_by") != "barcode":
+        return False
+    incoming = clean_text(persistent_client_id)
+    stored = clean_text(tombstone.get("client_id"))
+    if not incoming or not stored:
+        return False
+    return str(incoming).lower() != str(stored).lower()
+
+
+def release_tombstoned_barcode(conn, barcode: str | None) -> None:
+    """Free ``barcode`` from the tombstones holding it so a new live row can own it.
+
+    `movies.barcode` is UNIQUE across live and tombstoned rows alike. A re-add on
+    a new token must end up a live row *with* the barcode that was scanned; left
+    in place, the tombstone's copy makes `resolve_new_movie_identity` heal the new
+    row's barcode to NULL. The tombstone itself stays: still deleted, same id, same
+    token, so a stale replay of the old create is still answered by the clientId
+    tier. Only live-row-excluded, exact-text matches are touched, and no revision
+    is emitted -- nothing about the deletion changed.
+    """
+    if not barcode:
+        return
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE movies SET barcode=NULL WHERE barcode=%s AND deleted_at IS NOT NULL",
+            (barcode,),
+        )
+
+
 def tombstoned_movie_upsert_result(
     conn,
     *,
@@ -23461,6 +24240,8 @@ def apply_movie_upsert(
     idem_key: str,
     mutation: dict[str, Any],
     batch_ctx: "SyncBatchContext | None" = None,
+    supersede_tombstone: bool = False,
+    infer_disc_count: bool = True,
 ) -> dict[str, Any]:
     payload = mutation.get("payload")
     if not isinstance(payload, dict):
@@ -23482,23 +24263,30 @@ def apply_movie_upsert(
     tmdb_id = clean_text(metadata_payload.get("tmdb_id"))
     duplicate_copy = bool(payload.get("duplicate_copy"))
 
+    # True when this push lifted a tombstone because it carried `supersedeTombstone`
+    # inside a wizard session (sync-contract §7). Always False otherwise.
+    superseded_tombstone = False
     if provided_entity_id is not None:
         provided_entity = movie_entity(conn, provided_entity_id)
         if provided_entity and provided_entity.get("deleted_at") is not None:
-            return tombstoned_movie_upsert_result(
-                conn,
-                client_id=client_id,
-                idem_key=idem_key,
-                mutation=mutation,
-                client_entity_id=client_entity_id,
-                tombstone=provided_entity,
-                matched_by=None,
-                persistent_client_id=persistent_client_id,
-            )
+            if not supersede_tombstone:
+                return tombstoned_movie_upsert_result(
+                    conn,
+                    client_id=client_id,
+                    idem_key=idem_key,
+                    mutation=mutation,
+                    client_entity_id=client_entity_id,
+                    tombstone=provided_entity,
+                    matched_by=None,
+                    persistent_client_id=persistent_client_id,
+                )
+            # The user chose to keep this film: it falls through to the ordinary
+            # write below, which clears `deleted_at` and announces an upsert.
+            superseded_tombstone = True
 
     matched_by: str | None = None
     ladder_entity_id: UUID | None = None
-    resurrect_tombstone = False
+    resurrect_tombstone = superseded_tombstone
     if batch_ctx is not None and provided_entity_id is None:
         # Only run the dedup ladder for genuinely new records. A record already
         # mapped via clientEntityId is a normal idempotent device re-push and
@@ -23567,7 +24355,36 @@ def apply_movie_upsert(
                 barcode=fields["barcode"],
                 incoming_media_type=fields["media_type"],
             )
-            if tomb is not None:
+            if (
+                tomb is not None
+                and not supersede_tombstone
+                and is_new_token_readd(persistent_client_id, tomb)
+            ):
+                # §7, second rule: a new token that matches a tombstone only via
+                # the barcode is a deliberate re-add -> a NEW live row. The
+                # tombstone stays for the other devices. Nothing here consults a
+                # client timestamp: the iOS movie payload carries no `updated_at`
+                # or `created_at`, and the rule does not need one.
+                #
+                # Not inside a §5f wizard session that honours `supersedeTombstone`:
+                # there the flag is the user's explicit decision to lift this very
+                # tombstone, and the branch below does exactly that.
+                release_tombstoned_barcode(conn, fields["barcode"])
+                tomb = None
+                entity_id, healed_barcode = resolve_new_movie_identity(
+                    entity_id=provided_entity_id,
+                    client_entity_id=client_entity_id,
+                    barcode=fields["barcode"],
+                    batch_ctx=batch_ctx,
+                    lookup_mapping=lambda: client_entity_mapping(
+                        conn,
+                        client_id=client_id,
+                        entity_type="movie",
+                        client_entity_id=client_entity_id,
+                    ),
+                    barcode_owner_lookup=lambda code: movie_id_for_barcode(conn, code),
+                )
+            elif tomb is not None:
                 matched_by = tomb["matched_by"]
                 client_ts = parse_client_timestamp(payload.get("updated_at"))
                 deleted_at = tomb.get("deleted_at")
@@ -23576,6 +24393,11 @@ def apply_movie_upsert(
                     and deleted_at is not None
                     and client_ts > deleted_at
                 )
+                if supersede_tombstone:
+                    # Inside a wizard session the user has decided; the
+                    # timestamp tiebreak is for the ordinary stale-device case.
+                    resurrect = True
+                    superseded_tombstone = True
                 if not resurrect:
                     # Delete wins: do not touch the tombstone. Map the client's
                     # temp id to it and return the deleted record so the client
@@ -23824,6 +24646,7 @@ def apply_movie_upsert(
                 entity_id,
                 fields["discs"],
                 media_type=(stored or {}).get("media_type") or MEDIA_TYPE_MOVIE,
+                infer_disc_count=infer_disc_count,
             )
 
     # Persist the TMDB identifier so trede 3 (tmdb+format+edition) can match on a
@@ -23944,9 +24767,10 @@ def apply_movie_upsert(
             "changedFields": sorted(
                 key for key in payload if key not in {"id", "clientEntityId", "clientMutationId"}
             ),
+            **({"supersededTombstone": True} if superseded_tombstone else {}),
         },
     )
-    return {
+    result = {
         "clientMutationId": mutation["clientMutationId"],
         "status": "applied",
         "entityType": "movie",
@@ -23959,6 +24783,30 @@ def apply_movie_upsert(
         "matchedBy": matched_by,
         "recordClientId": persistent_client_id,
     }
+    if superseded_tombstone:
+        result["supersededTombstone"] = True
+    return result
+
+
+def emit_movie_delete_change(conn, entity_id, payload: dict[str, Any]) -> int:
+    """The delta entry for a tombstoned movie: one revision, one `delete` change.
+
+    Shared by `movie.delete` and by `POST /sync/retain`, so a movie removed by
+    the link wizard reaches every other device exactly the way a movie one user
+    deleted does. One revision per change, never one for a batch: a delta page
+    ends at the revision of its last change, and two changes sharing a revision
+    could be split across a page boundary and the second skipped.
+    """
+    revision = next_revision(conn)
+    sync_change(
+        conn,
+        revision=revision,
+        entity_type="movie",
+        entity_id=str(entity_id),
+        operation="delete",
+        payload=payload,
+    )
+    return revision
 
 
 def apply_movie_delete(
@@ -23997,20 +24845,15 @@ def apply_movie_delete(
             row = cur.fetchone()
         if not row:
             raise NextApiError("Movie not found", 404)
-    revision = next_revision(conn)
-    payload = {
-        "entityId": entity_id,
-        "clientId": client_id,
-        "clientEntityId": client_entity_id,
-        "clientMutationId": mutation["clientMutationId"],
-    }
-    sync_change(
+    revision = emit_movie_delete_change(
         conn,
-        revision=revision,
-        entity_type="movie",
-        entity_id=str(entity_id),
-        operation="delete",
-        payload=payload,
+        entity_id,
+        {
+            "entityId": entity_id,
+            "clientId": client_id,
+            "clientEntityId": client_entity_id,
+            "clientMutationId": mutation["clientMutationId"],
+        },
     )
     return {
         "clientMutationId": mutation["clientMutationId"],
@@ -24104,6 +24947,95 @@ def find_container_by_client_id(conn, client_id: str | None) -> UUID | None:
         )
         row = cur.fetchone()
     return row["id"] if row else None
+
+
+def find_tombstoned_container_by_client_id(conn, client_id: str | None) -> dict[str, Any] | None:
+    """The tombstoned container carrying this persistent clientId, if any.
+
+    The counterpart of `find_container_by_client_id`, which only ever sees live
+    rows. `uq_containers_client_id` does not look at `deleted_at`, so a deleted
+    container keeps its token for good and an INSERT carrying it collides with
+    the tombstone instead of finding it.
+    """
+    if not client_id:
+        return None
+    if not table_exists(conn, "containers"):
+        return None
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, client_id, deleted_at
+            FROM containers
+            WHERE client_id=%s AND deleted_at IS NOT NULL
+            """,
+            (client_id,),
+        )
+        return cur.fetchone()
+
+
+def tombstoned_container_by_id(conn, container_id: UUID) -> dict[str, Any] | None:
+    """The row for ``container_id`` when it is a tombstone, otherwise ``None``."""
+    if not table_exists(conn, "containers"):
+        return None
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, client_id, deleted_at
+            FROM containers
+            WHERE id=%s AND deleted_at IS NOT NULL
+            """,
+            (container_id,),
+        )
+        return cur.fetchone()
+
+
+def tombstoned_container_upsert_result(
+    conn,
+    *,
+    client_id: str,
+    idem_key: str,
+    mutation: dict[str, Any],
+    client_entity_id: str | None,
+    tombstone: dict[str, Any],
+    matched_by: str | None,
+    persistent_client_id: str | None,
+) -> dict[str, Any]:
+    """The deleted signal for a container upsert (sync-contract §7).
+
+    Same shape as `tombstoned_movie_upsert_result`, and the same non-resurrection
+    branch: the row is not touched, no change is emitted, and the client is told
+    the record is gone so it can converge by removing its own copy. The
+    timestamp-resurrection rule movies have is deliberately not applied here --
+    a container that comes back is a decision for the contract, not for this
+    guard.
+    """
+    entity_id = tombstone["id"]
+    store_client_entity_mapping(
+        conn,
+        client_id=client_id,
+        client_entity_id=client_entity_id,
+        entity_type="container",
+        entity_id=entity_id,
+        idem_key=idem_key,
+    )
+    entity = single_container_sync_entity(conn, entity_id) or {}
+    revision = next_revision(conn)
+    return {
+        "clientMutationId": mutation["clientMutationId"],
+        "status": "applied",
+        "entityType": "container",
+        "operation": "upsert",
+        "entityId": entity_id,
+        "clientEntityId": client_entity_id,
+        "revision": revision,
+        "entity": entity,
+        "created": False,
+        "matchedBy": matched_by,
+        "recordClientId": tombstone.get("client_id") or persistent_client_id,
+        "deleted": True,
+        "deletedAt": tombstone.get("deleted_at"),
+        "tombstoned": True,
+    }
 
 
 def find_container_by_identifier(
@@ -24362,6 +25294,7 @@ def apply_container_upsert(
     idem_key: str,
     mutation: dict[str, Any],
     actor: dict[str, Any] | None = None,
+    supersede_tombstone: bool = False,
 ) -> dict[str, Any]:
     payload = mutation.get("payload")
     if not isinstance(payload, dict):
@@ -24380,6 +25313,31 @@ def apply_container_upsert(
             client_entity_id=client_entity_id,
         )
     entity_id = provided_entity_id or mapped_entity_id
+
+    # Tombstone guard (contract §7, "update-intent on a tombstoned row"): an
+    # explicit entityId, or a clientEntityId mapping, that lands on a deleted
+    # container is answered with the deleted signal. Without it the upsert below
+    # rewrote the deleted row and announced the change to every device.
+    #
+    # Inside a wizard session (`supersede_tombstone`, sync-contract §7) the user
+    # has chosen to keep this container, so the guards below let it through and the
+    # write lifts the tombstone instead.
+    superseded_tombstone = False
+    if entity_id is not None:
+        tombstone = tombstoned_container_by_id(conn, entity_id)
+        if tombstone is not None:
+            if not supersede_tombstone:
+                return tombstoned_container_upsert_result(
+                    conn,
+                    client_id=client_id,
+                    idem_key=idem_key,
+                    mutation=mutation,
+                    client_entity_id=client_entity_id,
+                    tombstone=tombstone,
+                    matched_by=None,
+                    persistent_client_id=clean_text(payload.get("client_id")),
+                )
+            superseded_tombstone = True
 
     # Persistent per-record identity (contract §4b.1), mirroring the movie
     # upsert's persistent_client_id handling. Trede 3's identifier fields are
@@ -24428,6 +25386,33 @@ def apply_container_upsert(
             ),
         )
 
+    if entity_id is None:
+        # Tombstone guard (contract §7, "create with the same token as a
+        # tombstone"). The ladder above only sees live rows, so a token that
+        # belongs to a deleted container reaches here unmatched -- and
+        # `uq_containers_client_id` ignores `deleted_at`, so minting a fresh id
+        # for it ends in a unique violation. Only the token is looked at: a new
+        # token that merely matches a tombstone by barcode is a user adding the
+        # container again (a new live row) and stays one.
+        tombstone = find_tombstoned_container_by_client_id(conn, persistent_client_id)
+        if tombstone is not None:
+            if not supersede_tombstone:
+                return tombstoned_container_upsert_result(
+                    conn,
+                    client_id=client_id,
+                    idem_key=idem_key,
+                    mutation=mutation,
+                    client_entity_id=client_entity_id,
+                    tombstone=tombstone,
+                    matched_by="clientId",
+                    persistent_client_id=persistent_client_id,
+                )
+            # Reuse the tombstone's id: minting a fresh one would hit
+            # `uq_containers_client_id`, which ignores `deleted_at`.
+            entity_id = tombstone["id"]
+            matched_by = "clientId"
+            superseded_tombstone = True
+
     entity_id = entity_id or uuid.uuid4()
     existing = container_entity(conn, entity_id)
     created = existing is None
@@ -24453,15 +25438,16 @@ def apply_container_upsert(
         cur.execute(
             """
             INSERT INTO containers (
-                id, public_id, container_type, title, barcode, badge_label, year, description, owner_id, client_id, estimated_value, estimated_value_currency, metadata, created_at, updated_at
+                id, public_id, container_type, title, barcode, badge_label, year, description, notes, owner_id, client_id, estimated_value, estimated_value_currency, metadata, created_at, updated_at
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
             ON CONFLICT (id) DO UPDATE SET
                 title=COALESCE(EXCLUDED.title, containers.title),
                 barcode=EXCLUDED.barcode,
                 badge_label=EXCLUDED.badge_label,
                 year=EXCLUDED.year,
                 description=EXCLUDED.description,
+                notes=EXCLUDED.notes,
                 client_id=COALESCE(containers.client_id, EXCLUDED.client_id),
                 estimated_value=COALESCE(EXCLUDED.estimated_value, containers.estimated_value),
                 estimated_value_currency=COALESCE(EXCLUDED.estimated_value_currency, containers.estimated_value_currency),
@@ -24477,6 +25463,7 @@ def apply_container_upsert(
                 fields["badge_label"],
                 fields["year"],
                 fields["description"],
+                fields["notes"],
                 actor_or_instance_owner_id(conn, actor),
                 persistent_client_id,
                 fields["estimated_value"],
@@ -24484,6 +25471,18 @@ def apply_container_upsert(
                 Jsonb(json_ready(fields["metadata"])),
             ),
         )
+    if superseded_tombstone:
+        # The upsert above rewrites a deleted row but never clears `deleted_at`;
+        # lifting the tombstone is the whole point of the flag.
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE containers
+                SET deleted_at=NULL, updated_at=now()
+                WHERE id=%s AND deleted_at IS NOT NULL
+                """,
+                (entity_id,),
+            )
 
     # No write path into container_identifiers yet: contract §2b tier 3 is
     # "structurally defined, may have zero live producers initially" -- there
@@ -24522,7 +25521,7 @@ def apply_container_upsert(
             "clientMutationId": mutation["clientMutationId"],
         },
     )
-    return {
+    result = {
         "clientMutationId": mutation["clientMutationId"],
         "status": "applied",
         "entityType": "container",
@@ -24535,6 +25534,9 @@ def apply_container_upsert(
         "matchedBy": matched_by,
         "recordClientId": persistent_client_id,
     }
+    if superseded_tombstone:
+        result["supersededTombstone"] = True
+    return result
 
 
 def apply_container_delete(
@@ -24587,6 +25589,100 @@ def apply_container_delete(
         "entityId": entity_id,
         "clientEntityId": client_entity_id,
         "revision": revision,
+    }
+
+
+def retain_library_entities(
+    conn,
+    *,
+    snapshot_id: str,
+    movie_ids: list[UUID],
+    container_ids: list[UUID],
+) -> dict[str, Any]:
+    """Tombstone every live movie and container that is not in the keep lists.
+
+    The destructive half of the link wizard's "phone leads" (sync-contract §5f).
+    It does exactly what `movie.delete` and `container.delete` do to a row -- a
+    soft delete, then one `delete` change per row through the same helpers
+    (`emit_movie_delete_change`, `emit_container_change`) -- so every other
+    device converges through the ordinary delta. Nothing else is touched:
+    locations, series, discs and own images of retained films, and every user's
+    personal lists, are not rows this function ever names.
+
+    The caller owns the transaction. Everything below runs inside it, so a
+    failure at any point rolls the whole retain back and leaves nothing
+    tombstoned. Running it twice with the same lists changes nothing the second
+    time: after the first run no live row is outside the lists.
+
+    Ids that are not in the lists but live are the ones removed. Ids in the lists
+    that do not exist are counted as `unknown`, and ids in the lists that are
+    already tombstoned as `tombstoned`; neither is an error, and neither is
+    revived -- bringing a deleted film back is `supersedeTombstone`'s job.
+    """
+    with conn.cursor() as cur:
+        # Two simultaneous retains would interleave their revisions.
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("discvault.sync_library_retain",))
+
+    change_payload = {
+        "clientId": "sync-retain",
+        "clientEntityId": None,
+        "clientMutationId": f"retain:{snapshot_id}",
+    }
+
+    # Two fixed statements; no part of either is built from a request value.
+    state_queries = {
+        "movies": "SELECT deleted_at IS NOT NULL AS gone FROM movies WHERE id = ANY(%s::uuid[])",
+        "containers": "SELECT deleted_at IS NOT NULL AS gone FROM containers WHERE id = ANY(%s::uuid[])",
+    }
+
+    def requested_state(kind: str, ids: list[UUID]) -> dict[str, int]:
+        with conn.cursor() as cur:
+            cur.execute(state_queries[kind], (ids,))
+            rows = cur.fetchall()
+        live = sum(1 for row in rows if not row["gone"])
+        gone = len(rows) - live
+        return {"retained": live, "tombstoned": gone, "unknown": len(ids) - len(rows)}
+
+    movie_state = requested_state("movies", movie_ids)
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE movies
+            SET deleted_at=now(), updated_at=now()
+            WHERE deleted_at IS NULL AND NOT (id = ANY(%s::uuid[]))
+            RETURNING id
+            """,
+            (movie_ids,),
+        )
+        removed_movies = sorted((row["id"] for row in cur.fetchall()), key=str)
+    for movie_id in removed_movies:
+        emit_movie_delete_change(conn, movie_id, {"entityId": movie_id, **change_payload})
+
+    container_state = {"retained": 0, "tombstoned": 0, "unknown": len(container_ids)}
+    removed_containers: list[UUID] = []
+    if table_exists(conn, "containers"):
+        container_state = requested_state("containers", container_ids)
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE containers
+                SET deleted_at=now(), updated_at=now()
+                WHERE deleted_at IS NULL AND NOT (id = ANY(%s::uuid[]))
+                RETURNING id
+                """,
+                (container_ids,),
+            )
+            removed_containers = sorted((row["id"] for row in cur.fetchall()), key=str)
+        for container_id in removed_containers:
+            emit_container_change(conn, container_id, operation="delete")
+
+    return {
+        "tombstoned": {"movies": len(removed_movies), "containers": len(removed_containers)},
+        "retained": {"movies": movie_state["retained"], "containers": container_state["retained"]},
+        "ignored": {
+            "movies": {"unknown": movie_state["unknown"], "tombstoned": movie_state["tombstoned"]},
+            "containers": {"unknown": container_state["unknown"], "tombstoned": container_state["tombstoned"]},
+        },
     }
 
 
@@ -25066,18 +26162,27 @@ def apply_collection_item_delete(
     }
 
 
-def _custom_value_mutation_target(conn, payload: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
-    """Resolve the film and the definition one custom-value mutation names."""
-    movie_ref = clean_text(payload.get("movieId") or payload.get("movie_id"))
-    if not movie_ref:
-        raise NextApiError("movieId is required", 400)
-    movie_uuid = parse_uuid(movie_ref, "movieId")
-    if not table_exists(conn, "movie_custom_field_values"):
+def require_container_custom_value_editor(conn, actor, container_id) -> None:
+    if not table_exists(conn, "container_custom_field_values"):
         raise NextApiError("Custom fields are not available", 503)
+    if (
+        not actor_effective_has_any_permission(actor, CONTAINER_VALUE_EDIT_PERMISSIONS)
+        or not actor_can_edit_visible_container(conn, actor, container_id)
+    ):
+        raise NextApiError("Container not found", 404)
+    where, params = container_value_visibility(conn, actor)
     with conn.cursor() as cur:
-        cur.execute("SELECT id FROM movies WHERE id=%s AND deleted_at IS NULL", (movie_uuid,))
+        # Serialize whole-set publication for concurrent writes to different
+        # fields on this container. Neither delta may publish a stale set.
+        cur.execute(
+            f"SELECT c.id FROM containers c WHERE c.id=%s AND c.deleted_at IS NULL AND {where} FOR UPDATE",
+            (container_id, *params),
+        )
         if not cur.fetchone():
-            raise NextApiError("Movie not found", 404)
+            raise NextApiError("Container not found", 404)
+
+
+def _custom_value_mutation_field(conn, payload: dict[str, Any], *, target: str) -> dict[str, Any]:
     field_ref = clean_text(payload.get("fieldId") or payload.get("field_id") or payload.get("key"))
     if not field_ref:
         raise NextApiError("fieldId or key is required", 400)
@@ -25092,7 +26197,75 @@ def _custom_value_mutation_target(conn, payload: dict[str, Any]) -> tuple[Any, d
         # never seen is out of step -- and an ignored mutation cannot be told
         # apart from a successful one.
         raise NextApiError(f"Unknown custom field: {field_ref}", 400)
-    return movie_uuid, field
+    if not field_applies_to(field, target):
+        raise NextApiError(f"Custom field does not apply to {target}: {field.get('key')}", 400)
+    require_synced_custom_field(field)
+    return field
+
+
+def _custom_value_mutation_target(conn, payload: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
+    movie_ref = clean_text(payload.get("movieId") or payload.get("movie_id"))
+    if not movie_ref:
+        raise NextApiError("movieId is required", 400)
+    movie_uuid = parse_uuid(movie_ref, "movieId")
+    if not table_exists(conn, "movie_custom_field_values"):
+        raise NextApiError("Custom fields are not available", 503)
+    with conn.cursor() as cur:
+        cur.execute("SELECT id FROM movies WHERE id=%s AND deleted_at IS NULL", (movie_uuid,))
+        if not cur.fetchone():
+            raise NextApiError("Movie not found", 404)
+    return movie_uuid, _custom_value_mutation_field(conn, payload, target="movie")
+
+
+def apply_container_custom_value_mutation(
+    conn, *, client_id: str, operation: str, mutation: dict[str, Any], actor,
+) -> dict[str, Any]:
+    payload = mutation.get("payload")
+    if not isinstance(payload, dict):
+        raise NextApiError(f"containerCustomValue {operation} payload must be an object", 400)
+    container_ref = clean_text(payload.get("containerId") or payload.get("container_id"))
+    if not container_ref:
+        raise NextApiError("containerId is required", 400)
+    container_id = parse_uuid(container_ref, "containerId")
+    require_container_custom_value_editor(conn, actor, container_id)
+    field = _custom_value_mutation_field(conn, payload, target="container")
+    if field.get("archived_at"):
+        raise NextApiError(f"Custom field is archived: {field['key']}", 400)
+    raw_value = payload.get("value")
+    if operation == "upsert" and (raw_value is None or (isinstance(raw_value, str) and not raw_value.strip())):
+        raise NextApiError(f"{field['key']}: value is required; use delete to clear it", 400)
+    changed = replace_custom_values(
+        conn, container_id, {field["key"]: raw_value if operation == "upsert" else None},
+        target="container", fields=[field],
+    )
+    if changed:
+        revision, values = emit_container_custom_values_change(conn, container_id)
+        require_synced_custom_field(custom_field_row(conn, field["id"]))
+        audit_event(
+            conn, event_type="custom_values.updated" if operation == "upsert" else "custom_values.cleared",
+            category="collection", actor=actor, target_type="container", target_id=container_id,
+            summary="Updated container custom field values",
+            metadata={"field": field["key"], "clientId": client_id},
+        )
+    else:
+        revision = current_revision(conn)
+        values = container_custom_values(conn, container_id, actor=actor, synced_only=True)
+    return {
+        "clientMutationId": mutation["clientMutationId"],
+        "status": "applied",
+        "entityType": "containerCustomValue",
+        "operation": operation,
+        "entityId": str(container_id),
+        "fieldId": str(field["id"]),
+        "customValues": values,
+        "changed": int(changed),
+        "revision": revision,
+    }
+
+
+def require_synced_custom_field(field: dict[str, Any] | None) -> None:
+    if field is None or not field["sync_to_apps"]:
+        raise NextApiError("field is not synced", 400)
 
 
 def apply_custom_value_upsert(
@@ -25114,6 +26287,9 @@ def apply_custom_value_upsert(
         conn, movie_uuid, {str(field.get("key")): payload.get("value")}, fields=[field]
     )
     revision = emit_movie_custom_values_change(conn, movie_uuid)
+    # The emission holds the revision lock shared with definition updates. Recheck
+    # before committing in case the switch changed while this write was in flight.
+    require_synced_custom_field(custom_field_row(conn, field["id"]))
     audit_event(
         conn,
         event_type="custom_values.updated",
@@ -25131,7 +26307,7 @@ def apply_custom_value_upsert(
         "operation": "upsert",
         "entityId": str(movie_uuid),
         "fieldId": str(field.get("id")),
-        "customValues": movie_custom_values(conn, movie_uuid),
+        "customValues": movie_custom_values(conn, movie_uuid, synced_only=True),
         "revision": revision or current_revision(conn),
     }
 
@@ -25150,14 +26326,12 @@ def apply_custom_value_delete(
     if not isinstance(payload, dict):
         raise NextApiError("movieCustomValue delete payload must be an object", 400)
     movie_uuid, field = _custom_value_mutation_target(conn, payload)
-    with conn.cursor() as cur:
-        cur.execute(
-            "DELETE FROM movie_custom_field_values WHERE movie_id=%s AND field_id=%s RETURNING movie_id",
-            (movie_uuid, field.get("id")),
-        )
-        removed = cur.fetchone() is not None
+    removed = replace_movie_custom_values(
+        conn, movie_uuid, {str(field.get("key")): None}, fields=[field]
+    )
     revision = emit_movie_custom_values_change(conn, movie_uuid) if removed else current_revision(conn)
     if removed:
+        require_synced_custom_field(custom_field_row(conn, field["id"]))
         audit_event(
             conn,
             event_type="custom_values.cleared",
@@ -25176,7 +26350,7 @@ def apply_custom_value_delete(
         "entityId": str(movie_uuid),
         "fieldId": str(field.get("id")),
         "changed": 1 if removed else 0,
-        "customValues": movie_custom_values(conn, movie_uuid),
+        "customValues": movie_custom_values(conn, movie_uuid, synced_only=True),
         "revision": revision,
     }
 
@@ -25200,12 +26374,28 @@ def apply_sync_mutation(
     key = idempotency_key(client_id, client_mutation_id)
     existing = stored_idempotency_response(conn, key)
     if existing:
+        if existing.get("entityType") == "containerCustomValue":
+            require_container_custom_value_editor(conn, actor, parse_uuid(existing["entityId"], "containerId"))
         existing["replayed"] = True
         return existing
 
+    # `supersedeTombstone: true` is a per-mutation opt-in that only counts inside a
+    # wizard session: the request carried a snapshotId that validated, which
+    # `sync_mutations` recorded on the batch context. Anywhere else it is ignored
+    # and the tombstone rules apply exactly as before (sync-contract §7).
+    supersede_tombstone = bool(
+        mutation.get("supersedeTombstone") is True
+        and batch_ctx is not None
+        and batch_ctx.supersede_tombstones
+    )
     if entity_type == "movie" and operation == "upsert":
         result = apply_movie_upsert(
-            conn, client_id=client_id, idem_key=key, mutation=mutation, batch_ctx=batch_ctx
+            conn,
+            client_id=client_id,
+            idem_key=key,
+            mutation=mutation,
+            batch_ctx=batch_ctx,
+            supersede_tombstone=supersede_tombstone,
         )
     elif entity_type == "movie" and operation == "delete":
         result = apply_movie_delete(conn, client_id=client_id, idem_key=key, mutation=mutation)
@@ -25216,6 +26406,7 @@ def apply_sync_mutation(
             idem_key=key,
             mutation=mutation,
             actor=actor,
+            supersede_tombstone=supersede_tombstone,
         )
     elif entity_type == "container" and operation == "delete":
         result = apply_container_delete(conn, client_id=client_id, idem_key=key, mutation=mutation)
@@ -25249,6 +26440,10 @@ def apply_sync_mutation(
     elif entity_type == "movieCustomValue" and operation == "delete":
         result = apply_custom_value_delete(
             conn, client_id=client_id, idem_key=key, mutation=mutation, actor=actor
+        )
+    elif entity_type == "containerCustomValue" and operation in ("upsert", "delete"):
+        result = apply_container_custom_value_mutation(
+            conn, client_id=client_id, operation=operation, mutation=mutation, actor=actor,
         )
     else:
         raise NextApiError(f"Unsupported mutation: {entity_type}.{operation}", 400)
@@ -27129,6 +28324,13 @@ def register_routes(flask_app: Flask) -> None:
     register_next_static_routes(flask_app, connect=connect)
     register_next_library_data_routes(flask_app, connect=connect)
     register_next_export_routes(flask_app, connect=connect)
+    register_photo_recognition_routes(
+        flask_app,
+        connect=connect,
+        require_admin=require_next_admin_user,
+        require_permission=require_any_next_permission,
+        deny_api_token=deny_api_token_actor,
+    )
 
     @flask_app.errorhandler(NextApiError)
     def handle_next_error(error: NextApiError):
@@ -27324,8 +28526,9 @@ def register_routes(flask_app: Flask) -> None:
     @flask_app.get("/api/next/app/snapshot")
     def app_snapshot():
         with connect() as conn:
-            user = next_auth_current_user(conn) if next_auth_effective_enabled(conn, table_exists) else None
-            if next_auth_effective_enabled(conn, table_exists) and not user:
+            auth_enabled = next_auth_effective_enabled(conn, table_exists)
+            user = next_auth_current_user(conn) if auth_enabled else None
+            if auth_enabled and not user:
                 return response({"status": "ok", "snapshot": empty_collection_dashboard_snapshot()})
             if user:
                 user["role"] = next_user_primary_role(conn, user["id"])
@@ -27334,6 +28537,9 @@ def register_routes(flask_app: Flask) -> None:
             # notice this request created.
             notice = installation_count_notice_for(conn, user)
             snapshot = collection_dashboard_snapshot(conn, user)
+            if not auth_enabled:
+                actor = require_any_next_permission(conn, CONTAINER_VALUE_VIEW_PERMISSIONS)
+                attach_custom_values(conn, snapshot["containers"], target="container", actor=actor)
             snapshot["installationCountNotice"] = notice
             return response({"status": "ok", "snapshot": snapshot})
 
@@ -29642,7 +30848,10 @@ def register_routes(flask_app: Flask) -> None:
                     if container_type == "box_set" and payload["barcode"]:
                         lock_box_set_barcode(conn, payload["barcode"])
                         cur.execute(
-                            "SELECT id FROM containers WHERE barcode=%s AND container_type='box_set' LIMIT 1",
+                            # Live rows only: a tombstone keeps its barcode, and the
+                            # list and the sync ladder both ignore it, so counting it
+                            # here reports a conflict nobody can see or resolve.
+                            "SELECT id FROM containers WHERE barcode=%s AND container_type='box_set' AND deleted_at IS NULL LIMIT 1",
                             (payload["barcode"],),
                         )
                         if cur.fetchone():
@@ -29650,9 +30859,9 @@ def register_routes(flask_app: Flask) -> None:
                     cur.execute(
                         """
                         INSERT INTO containers (
-                            id, public_id, container_type, title, barcode, badge_label, year, description, location_id, owner_id, estimated_value, estimated_value_currency, metadata, created_at, updated_at
+                            id, public_id, container_type, title, barcode, badge_label, year, description, notes, location_id, owner_id, estimated_value, estimated_value_currency, metadata, created_at, updated_at
                         )
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
                         """,
                         (
                             container_uuid,
@@ -29663,6 +30872,7 @@ def register_routes(flask_app: Flask) -> None:
                             payload["badge_label"],
                             payload["year"],
                             payload["description"],
+                            payload["notes"],
                             payload["location_id"],
                             actor_or_instance_owner_id(conn, actor),
                             payload["estimated_value"],
@@ -30369,6 +31579,9 @@ def register_routes(flask_app: Flask) -> None:
                 with conn.cursor() as cur:
                     if target_type == "box_set" and payload["barcode"]:
                         lock_box_set_barcode(conn, payload["barcode"])
+                        # Live rows only, and never this one: see the create route.
+                        # The edit form sends the barcode on every save, so a
+                        # tombstone counted here fails every edit of the box-set.
                         cur.execute(
                             """
                             SELECT id
@@ -30376,6 +31589,7 @@ def register_routes(flask_app: Flask) -> None:
                             WHERE container_type='box_set'
                               AND barcode=%s
                               AND id<>%s
+                              AND deleted_at IS NULL
                             LIMIT 1
                             """,
                             (payload["barcode"], container_uuid),
@@ -30390,6 +31604,7 @@ def register_routes(flask_app: Flask) -> None:
                             badge_label=%s,
                             year=%s,
                             description=%s,
+                            notes=%s,
                             location_id=%s,
                             container_type=%s,
                             estimated_value=%s,
@@ -30404,6 +31619,7 @@ def register_routes(flask_app: Flask) -> None:
                             payload["badge_label"],
                             payload["year"],
                             payload["description"],
+                            payload["notes"],
                             payload["location_id"],
                             target_type,
                             # A container that is no longer a box set stops
@@ -31853,7 +33069,10 @@ def register_routes(flask_app: Flask) -> None:
                     if container_type == "box_set" and payload["barcode"]:
                         lock_box_set_barcode(conn, payload["barcode"])
                         cur.execute(
-                            "SELECT id FROM containers WHERE barcode=%s AND container_type='box_set' LIMIT 1",
+                            # Live rows only: a tombstone keeps its barcode, and the
+                            # list and the sync ladder both ignore it, so counting it
+                            # here reports a conflict nobody can see or resolve.
+                            "SELECT id FROM containers WHERE barcode=%s AND container_type='box_set' AND deleted_at IS NULL LIMIT 1",
                             (payload["barcode"],),
                         )
                         if cur.fetchone():
@@ -31861,9 +33080,9 @@ def register_routes(flask_app: Flask) -> None:
                     cur.execute(
                         """
                         INSERT INTO containers (
-                            id, public_id, container_type, title, barcode, badge_label, year, description, location_id, owner_id, estimated_value, estimated_value_currency, metadata, created_at, updated_at
+                            id, public_id, container_type, title, barcode, badge_label, year, description, notes, location_id, owner_id, estimated_value, estimated_value_currency, metadata, created_at, updated_at
                         )
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
                         """,
                         (
                             container_uuid,
@@ -31874,6 +33093,7 @@ def register_routes(flask_app: Flask) -> None:
                             payload["badge_label"],
                             payload["year"],
                             payload["description"],
+                            payload["notes"],
                             payload["location_id"],
                             actor_or_instance_owner_id(conn, actor),
                             payload["estimated_value"],
@@ -31952,6 +33172,7 @@ def register_routes(flask_app: Flask) -> None:
                             badge_label=%s,
                             year=%s,
                             description=%s,
+                            notes=%s,
                             location_id=%s,
                             estimated_value=%s,
                             estimated_value_currency=%s,
@@ -31965,6 +33186,7 @@ def register_routes(flask_app: Flask) -> None:
                             payload["badge_label"],
                             payload["year"],
                             payload["description"],
+                            payload["notes"],
                             payload["location_id"],
                             payload["estimated_value"],
                             payload["estimated_value_currency"],
@@ -33364,6 +34586,11 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Movie request body must be an object", 400)
+        photo_supplement = "photoSupplement" in body
+        if photo_supplement:
+            if body.keys() != {"photoSupplement"}:
+                raise NextApiError("Photo supplements cannot include other edits", 400)
+            body = checked_photo_review(body["photoSupplement"], supplement=True)
         release_candidate = body.get("releaseCandidate") or body.get("release_candidate")
         if not isinstance(release_candidate, dict):
             release_candidate = {}
@@ -33381,11 +34608,46 @@ def register_routes(flask_app: Flask) -> None:
             actor = require_next_permission(conn, "collection.edit_all")
             if not table_exists(conn, "movies"):
                 raise NextApiError("Movie table is not available", 503)
+            if photo_supplement:
+                deny_api_token_actor(conn, actor, surface="photo_review")
+                with conn.cursor() as cur:
+                    cur.execute("SELECT id FROM movies WHERE id = %s AND deleted_at IS NULL FOR UPDATE", (movie_uuid,))
+                    if not cur.fetchone():
+                        raise NextApiError("Movie not found", 404)
             existing = movie_entity(conn, movie_uuid)
             if not existing:
                 raise NextApiError("Movie not found", 404)
             if not actor_can_edit_visible_movie(conn, actor, existing):
                 raise NextApiError("Permission required: collection.edit_all", 403)
+            if photo_supplement:
+                specs = movie_technical_spec_entity(conn, movie_uuid) or {}
+                discs = existing.get("discs") or []
+                requested = {key: value for key, value in body.items() if value}
+                disc_tracks = {field: requested.pop(key, None) for key, field in (
+                    ("discAudio", "audioTracks"), ("discSubtitles", "subtitles"),
+                )}
+                disc_additions = requested.pop("discAdditions", None)
+                disc_specs = requested.pop("discSpecs", None)
+                if requested.get("discs") and any(
+                    value is not None for value in (*disc_tracks.values(), disc_specs, disc_additions)
+                ):
+                    raise NextApiError("A new disc breakdown cannot be combined with disc supplements", 400)
+                body = photo_supplement_values(existing, specs, discs, requested)
+                if requested.keys() != body.keys():
+                    raise NextApiError("Photo review can only fill empty, unlocked fields. Review this edition again.", 409)
+                for field, tracks in disc_tracks.items():
+                    if tracks is not None:
+                        body["discs"] = photo_supplement_disc_tracks(existing, specs, body.get("discs", discs), tracks, field)
+                if disc_specs is not None:
+                    body["discs"] = photo_supplement_disc_specs(existing, specs, body.get("discs", discs), disc_specs)
+                if disc_additions is not None:
+                    body["discs"] = photo_supplement_disc_additions(
+                        existing, specs, body.get("discs", discs), disc_additions,
+                    )
+                if not body:
+                    raise NextApiError("No missing details were selected", 422)
+                if body.get("barcode") and photo_review_barcode_owner(conn, body["barcode"]):
+                    raise NextApiError("This barcode already belongs to a release. Review the existing edition.", 409)
             guard_movie_estimated_value_lock(conn, movie_uuid, body)
             payload = movie_update_payload(body, existing=existing)
             effective_locks = (
@@ -33393,7 +34655,7 @@ def register_routes(flask_app: Flask) -> None:
                 if payload.get("field_locks") is not None
                 else movie_locked_fields(existing.get("metadata"))
             )
-            receiver_proposal = movie_edit_receiver_proposal(
+            receiver_proposal = {} if photo_supplement else movie_edit_receiver_proposal(
                 existing,
                 payload,
                 locked_fields=effective_locks,
@@ -33404,7 +34666,7 @@ def register_routes(flask_app: Flask) -> None:
             entity = existing
             with conn.transaction():
                 with conn.cursor() as cur:
-                    write_movie_edit_record(cur, movie_uuid, payload)
+                    write_movie_edit_record(cur, movie_uuid, payload, infer_disc_count=not photo_supplement)
                     revision = next_revision(conn) if table_exists(conn, "sync_state") else 0
                     entity = movie_entity(conn, movie_uuid) or {}
                     if revision and table_exists(conn, "sync_changes"):
@@ -37895,6 +39157,11 @@ def register_routes(flask_app: Flask) -> None:
         )
         member_source = clean_text(proposal.get("memberSource") or proposal.get("member_source") or provider_label)
         member_confidence = clean_text(proposal.get("memberConfidence") or proposal.get("member_confidence"))
+        # The box set's own cover as the source supplied it (MovieVault's, on a
+        # scanned barcode). Kept apart from `container_metadata` because it is
+        # applied differently to a new container and to an existing one - see
+        # `box_set_import_artwork_updates`.
+        box_set_artwork = box_set_proposal_artwork(proposal)
         container_metadata = {
             "source": provider_label,
             "import_source": "plugin_box_set",
@@ -37906,8 +39173,6 @@ def register_routes(flask_app: Flask) -> None:
             "member_source": member_source,
             "member_confidence": member_confidence,
             "metadata_plugin_fallbacks": proposal.get("metadata_plugin_fallbacks") or [],
-            "poster_url": proposal.get("poster_url") or proposal.get("poster"),
-            "backdrop_url": proposal.get("backdrop_url") or proposal.get("backdrop"),
             "backdrop_urls": proposal.get("backdrop_urls") or proposal.get("backdropUrls") or [],
         }
         existing_container = None
@@ -37916,7 +39181,7 @@ def register_routes(flask_app: Flask) -> None:
         with conn.cursor() as cur:
             if barcode:
                 cur.execute(
-                    "SELECT id FROM containers WHERE container_type='box_set' AND barcode=%s LIMIT 1",
+                    "SELECT id, metadata FROM containers WHERE container_type='box_set' AND barcode=%s LIMIT 1",
                     (barcode,),
                 )
                 existing_container = cur.fetchone()
@@ -37943,6 +39208,12 @@ def register_routes(flask_app: Flask) -> None:
         container_created = False
         if existing_container:
             container_uuid = existing_container["id"]
+            # A cover is only ever *added* to an existing box set (and only where
+            # it has none of its own), so it is merged here rather than carried in
+            # `container_metadata`, whose other keys overwrite what is stored.
+            container_metadata.update(
+                box_set_import_artwork_updates(existing_container.get("metadata"), box_set_artwork)
+            )
             with conn.cursor() as cur:
                 cur.execute(
                     """
@@ -37968,6 +39239,7 @@ def register_routes(flask_app: Flask) -> None:
             container_uuid = uuid.uuid4()
             container_public_id = f"import-box-set-{container_uuid.hex[:12]}"
             container_created = True
+            container_metadata.update(box_set_artwork)
             with conn.cursor() as cur:
                 cur.execute(
                     """
@@ -38321,6 +39593,12 @@ def register_routes(flask_app: Flask) -> None:
         import_mode = (clean_text(body.get("importMode") or body.get("import_mode")) or "").casefold().replace("_", "-")
         wants_movie_import = import_mode == "movie"
         wants_box_set_import = import_mode in {"box-set", "boxset"}
+        photo_review_mode = body.get("photoReviewMode")
+        if photo_review_mode is not None and (
+            photo_review_mode not in ("preview", "new", "alternate") or not wants_movie_import or target_container_uuid
+        ):
+            raise NextApiError("Invalid photo review mode", 400)
+        reviewed = checked_photo_review(body.get("photoDraft")) if photo_review_mode in ("new", "alternate") else None
         provided_metadata_result = metadata_result_from_import_body(body)
         release_candidate = body.get("releaseCandidate") or body.get("release_candidate")
         if not isinstance(release_candidate, dict):
@@ -38382,12 +39660,21 @@ def register_routes(flask_app: Flask) -> None:
             provided_box_set_body = None
             has_provided_box_set = False
             explicit_box_set_import = False
+        if photo_review_mode:
+            if selected_candidate_is_box_set:
+                raise NextApiError("Use the box-set review for this release", 422)
+            wants_box_set_import = False
+            wants_movie_import = True
+            provided_box_set_body = None
+            has_provided_box_set = False
 
         with connect() as conn:
             actor = require_any_next_permission(
                 conn,
                 ("collection.add", "collection.add_own", "collection.import", "collection.edit_all"),
             )
+            if photo_review_mode:
+                deny_api_token_actor(conn, actor, surface="photo_review")
             if not table_exists(conn, "movies"):
                 raise NextApiError("Movie table is not available", 503)
             if not table_exists(conn, "plugins"):
@@ -38446,7 +39733,7 @@ def register_routes(flask_app: Flask) -> None:
                         }
                     )
 
-            if barcode and not has_provided_box_set:
+            if barcode and not has_provided_box_set and not photo_review_mode:
                 with conn.cursor() as cur:
                     # Digits-only comparison (contract §2 tier 2), matching
                     # find_movie_by_barcode_match -- see the box-set pre-check
@@ -38547,7 +39834,11 @@ def register_routes(flask_app: Flask) -> None:
                 box_set_proposal = enrich_box_set_proposal_artwork(box_set_proposal, metadata_result, body)
             else:
                 if not metadata_result:
-                    metadata_result = lookup_metadata_sources(conn, {**body, "detectBoxSets": False}, actor)
+                    lookup_body = {**body, "detectBoxSets": False}
+                    if photo_review_mode:
+                        lookup_body["previewMode"] = True
+                        lookup_body["photoReview"] = True
+                    metadata_result = lookup_metadata_sources(conn, lookup_body, actor)
                 selected_movie_candidate = selected_import_movie_candidate_from_body(body)
 
                 def resolve_import_selection(
@@ -38596,7 +39887,7 @@ def register_routes(flask_app: Flask) -> None:
                 if not import_title and (tmdb_id or imdb_id):
                     metadata_result = lookup_metadata_sources(
                         conn,
-                        {**body, "detectBoxSets": False, "previewMode": False},
+                        {**body, "detectBoxSets": False, "previewMode": bool(photo_review_mode)},
                         actor,
                     )
                     proposal, movie_updates, metadata_updates, fallback_candidate, import_title = (
@@ -38726,22 +40017,154 @@ def register_routes(flask_app: Flask) -> None:
                 # behind.
                 payload.update(release_candidate_movie_payload(release_candidate))
 
+                if photo_review_mode:
+                    # A title match is not a pressing match. Only a selected
+                    # pressing or a catalogue hit for the scanned barcode may
+                    # seed the physical fields.
+                    selection = selected_movie_candidate_body if isinstance(selected_movie_candidate_body, dict) else {}
+                    catalog_barcode = clean_text(
+                        release_candidate.get("barcode")
+                        or selection.get("catalogBarcode")
+                        or movie_updates.get("barcode")
+                    )
+                    barcode_source = {}
+                    for result in metadata_result.get("results") or []:
+                        if not isinstance(result, dict) or result.get("entrypoint") != "search_barcode":
+                            continue
+                        if result.get("status") != "hit" or not result.get("namesRelease"):
+                            continue
+                        if selection and (
+                            selection.get("provider") != result.get("pluginId")
+                            or (selection.get("sourceRef") and selection["sourceRef"] != result.get("sourceRef"))
+                        ):
+                            continue
+                        source_updates = result.get("movieUpdates")
+                        source_barcode = photo_review_barcode_key(source_updates.get("barcode")) if isinstance(source_updates, dict) else None
+                        if source_barcode and source_barcode != photo_review_barcode_key(barcode):
+                            continue
+                        barcode_source = result
+                        break
+                    exact_pressing = bool(
+                        barcode and (barcode_source or (
+                            catalog_barcode
+                            and photo_review_barcode_key(barcode) == photo_review_barcode_key(catalog_barcode)
+                        ))
+                    )
+                    work_fields = {"title", "originalTitle", "year", "overview"}
+                    draft = photo_review_values(payload)
+                    if not (release_candidate or exact_pressing):
+                        draft = {key: value for key, value in draft.items() if key in work_fields | {"barcode"}}
+                    elif not release_candidate:
+                        draft = {**photo_review_values(proposal.get("technicalUpdates") or {}), **draft}
+                        if isinstance(barcode_source.get("catalogDiscs"), list) and barcode_source["catalogDiscs"]:
+                            draft["discs"] = barcode_source["catalogDiscs"]
+                    if release_candidate and type(release_candidate.get("discCount")) is int:
+                        draft["discCount"] = clamp_disc_count(release_candidate["discCount"])
+                    if release_candidate and catalog_barcode:
+                        draft["barcode"] = catalog_barcode
+                    identity_tmdb = tmdb_id or clean_text(metadata_updates.get("tmdb_id"))
+                    identity_imdb = imdb_id or clean_text(metadata_updates.get("imdb_id"))
+                    if photo_review_mode == "preview":
+                        suggested = {
+                            key: clean_text(body.get(field))
+                            for key, field in (("barcode", "photoSuggestedBarcode"), ("edition", "photoSuggestedEdition"))
+                            if isinstance(body.get(field), str)
+                        }
+                        identity_draft = {**{key: value for key, value in suggested.items() if value}, **draft}
+                        editions = photo_review_editions(
+                            conn, actor, identity_draft, media_type=payload.get("media_type"),
+                            tmdb_id=identity_tmdb, imdb_id=identity_imdb,
+                        )
+                        supplement_id = body.get("photoSupplementId")
+                        supplement = None
+                        if supplement_id:
+                            if not any(item["id"] == supplement_id and item["canSupplement"] for item in editions):
+                                raise NextApiError("This edition cannot be supplemented", 403)
+                            movie_uuid = parse_uuid(supplement_id, "photoSupplementId")
+                            existing = movie_entity(conn, movie_uuid)
+                            if not existing or existing.get("deleted_at") is not None:
+                                raise NextApiError("Movie not found", 404)
+                            technical = movie_technical_spec_entity(conn, movie_uuid) or {}
+                            discs = existing.get("discs") or []
+                            supplement = {
+                                "available": list(photo_supplement_values(
+                                    existing, technical, discs,
+                                    dict.fromkeys(PHOTO_REVIEW_FIELDS.keys() | PHOTO_REVIEW_TECHNICAL.keys(), True),
+                                )),
+                                "allowDiscs": "discs" in photo_supplement_values(
+                                    existing, technical, discs, {"discs": True},
+                                ),
+                                "stored": json_ready(photo_review_values({**technical, **existing})),
+                                "storedDiscs": json_ready(discs),
+                                "assignAudio": photo_supplement_can_assign_disc_tracks(existing, technical, discs),
+                                "lockedDiscSpecs": photo_supplement_locked_disc_fields(existing),
+                            }
+                        return response({
+                            "status": "ok",
+                            "draft": json_ready(draft),
+                            "editions": editions,
+                            "supplement": supplement,
+                        })
+                    assert reviewed is not None
+                    # Validate through the movie editor before feeding the
+                    # reviewed values to the normal import upsert.
+                    movie_update_payload(reviewed, existing={})
+                    reviewed = dict(reviewed)
+                    if reviewed.get("discs"):
+                        for key in PHOTO_DISC_TECHNICAL:
+                            reviewed.pop(key, None)
+                    new_barcode = reviewed.get("barcode")
+                    if new_barcode and photo_review_barcode_owner(conn, new_barcode):
+                        raise NextApiError("This barcode already belongs to a release. Review the existing edition.", 409)
+                    if photo_review_mode == "new" and photo_review_editions(
+                        conn, actor, {**draft, **reviewed}, media_type=payload.get("media_type"),
+                        tmdb_id=identity_tmdb, imdb_id=identity_imdb,
+                    ):
+                        raise NextApiError("An existing edition was found. Review the edition choice again.", 409)
+                    review_columns = set(PHOTO_REVIEW_FIELDS.values()) | set(PHOTO_REVIEW_TECHNICAL.values())
+                    review_keys = review_columns | PHOTO_REVIEW_FIELDS.keys() | PHOTO_REVIEW_TECHNICAL.keys() | {"discs"}
+                    payload = {
+                        **{key: value for key, value in payload.items() if key not in review_keys},
+                        **{key: value for key, value in reviewed.items() if value is not None and value != ""},
+                    }
+                    # Do not let the source proposal reapply physical or
+                    # corrected fields after the reviewed upsert.
+                    proposal = {
+                        **proposal,
+                        "movieUpdates": {
+                            key: value for key, value in movie_updates.items()
+                            if key not in review_columns | PHOTO_REVIEW_FIELDS.keys()
+                        },
+                        "technicalUpdates": {},
+                        "discs": None,
+                        "provenance": [
+                            item for item in (proposal.get("provenance") or [])
+                            if isinstance(item, dict) and item.get("field") not in review_columns
+                        ],
+                    }
+                    import_title = reviewed["title"]
+
                 mutation_id = f"import-movie-{uuid.uuid4()}"
+                # A reviewed new edition must never adopt an existing row,
+                # even if a concurrent import claims the barcode first.
+                new_identity = {"entityId": str(uuid.uuid4())} if photo_review_mode else {}
                 upsert = apply_movie_upsert(
                     conn,
                     client_id="next-import-center",
                     idem_key=f"next-import-center:{mutation_id}",
+                    infer_disc_count=not photo_review_mode,
                     mutation={
                         "clientMutationId": mutation_id,
                         "entityType": "movie",
                         "operation": "upsert",
+                        **new_identity,
                         "payload": payload,
                     },
                 )
                 movie_id = upsert["entityId"]
                 applied = apply_metadata_proposal(conn, movie_id, proposal, actor=actor)
                 detail = movie_detail_entity(conn, movie_id)
-                metadata_refresh_job = queue_movie_metadata_refresh_job(
+                metadata_refresh_job = None if photo_review_mode else queue_movie_metadata_refresh_job(
                     conn,
                     movie_id,
                     actor=actor,
@@ -38760,7 +40183,7 @@ def register_routes(flask_app: Flask) -> None:
                 # preference, and queued so a MovieVault outage cannot reach
                 # this request.
                 release_contribution_job = None
-                if release_contribution_enabled(conn, actor.get("id") if actor else None):
+                if not photo_review_mode and release_contribution_enabled(conn, actor.get("id") if actor else None):
                     contribution_payload = release_technical_contribution_payload(
                         release_candidate
                         or (
@@ -39117,7 +40540,11 @@ def register_routes(flask_app: Flask) -> None:
         Archived ones ride along with their flag -- see §4e.5.
         """
         with connect() as conn:
-            require_any_next_permission(conn, ("collection.view_own", "collection.view_group", "collection.view_all"))
+            require_any_next_permission(
+                conn,
+                ("containers.view", "collection.view", "collection.view_own", "collection.view_group",
+                 "collection.view_all", "collection.edit_all"),
+            )
             fields = all_custom_field_entities(conn)
         return response({"status": "ok", "fields": fields})
 
@@ -39130,6 +40557,8 @@ def register_routes(flask_app: Flask) -> None:
         field_type = normalize_field_type(body.get("fieldType") or body.get("field_type"))
         key = normalize_field_key(body.get("key"), name=name)
         options = normalize_options(body.get("options"), field_type=field_type)
+        applies_to = normalize_field_targets(body.get("appliesTo", ["movie"]))
+        sync_to_apps = normalize_sync_to_apps(body.get("syncToApps", True))
         with connect() as conn:
             actor = require_next_permission(conn, "collection.edit_all")
             if not table_exists(conn, "custom_field_definitions"):
@@ -39168,12 +40597,13 @@ def register_routes(flask_app: Flask) -> None:
                 with conn.cursor() as cur:
                     cur.execute(
                         """
-                        INSERT INTO custom_field_definitions (key, name, field_type, options, sort_order)
-                        VALUES (%s, %s, %s, %s,
+                        INSERT INTO custom_field_definitions
+                            (key, name, field_type, options, applies_to, sync_to_apps, sort_order)
+                        VALUES (%s, %s, %s, %s, %s, %s,
                                 COALESCE((SELECT MAX(sort_order) + 1 FROM custom_field_definitions), 0))
                         RETURNING id
                         """,
-                        (key, name, field_type, Jsonb(options)),
+                        (key, name, field_type, Jsonb(options), applies_to, sync_to_apps),
                     )
                     field_id = cur.fetchone()["id"]
                 emit_custom_field_change(conn, field_id)
@@ -39206,7 +40636,7 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("Custom field body must be an object", 400)
         with connect() as conn:
             actor = require_next_permission(conn, "collection.edit_all")
-            existing = custom_field_row(conn, field_uuid)
+            existing = custom_field_row(conn, field_uuid, for_update=True)
             if existing is None:
                 raise NextApiError("Custom field not found", 404)
             assignments: list[str] = ["updated_at=now()"]
@@ -39214,9 +40644,27 @@ def register_routes(flask_app: Flask) -> None:
             if "name" in body:
                 assignments.append("name=%s")
                 values.append(normalize_field_name(body.get("name")))
-            if "options" in body:
-                assignments.append("options=%s")
-                values.append(Jsonb(normalize_options(body.get("options"), field_type=existing["field_type"])))
+            if "appliesTo" in body:
+                applies_to = normalize_field_targets(body["appliesTo"])
+                if not set(existing["applies_to"]).issubset(applies_to):
+                    raise NextApiError("Custom field targets can be added but not removed", 400)
+                assignments.append("applies_to=%s")
+                values.append(applies_to)
+            archived = (
+                parse_bool_value(body.get("archived"), default=False)
+                if "archived" in body else existing["archived_at"] is not None
+            )
+            if "options" in body or ("archived" in body and not archived):
+                existing_options = existing["options"] or []
+                options = normalize_options(
+                    body.get("options", existing_options),
+                    field_type=existing["field_type"],
+                    existing=existing_options,
+                    field_archived=archived,
+                )
+                if "options" in body:
+                    assignments.append("options=%s")
+                    values.append(Jsonb(options))
             if "sortOrder" in body or "sort_order" in body:
                 try:
                     order = int(body.get("sortOrder", body.get("sort_order")) or 0)
@@ -39225,9 +40673,12 @@ def register_routes(flask_app: Flask) -> None:
                 assignments.append("sort_order=%s")
                 values.append(order)
             if "archived" in body:
-                archived = parse_bool_value(body.get("archived"), default=False)
                 assignments.append("archived_at=%s")
                 values.append(datetime.utcnow() if archived else None)
+            sync_to_apps = normalize_sync_to_apps(body["syncToApps"]) if "syncToApps" in body else None
+            if sync_to_apps is not None:
+                assignments.append("sync_to_apps=%s")
+                values.append(sync_to_apps)
             if len(assignments) == 1:
                 raise NextApiError("Nothing to update", 400)
             values.append(field_uuid)
@@ -39238,6 +40689,8 @@ def register_routes(flask_app: Flask) -> None:
                         values,
                     )
                 emit_custom_field_change(conn, field_uuid)
+                if sync_to_apps is not None and sync_to_apps != existing["sync_to_apps"]:
+                    queue_custom_field_republish(conn, field_uuid)
                 audit_event(
                     conn,
                     event_type="custom_field.updated",
@@ -39253,27 +40706,74 @@ def register_routes(flask_app: Flask) -> None:
 
     @flask_app.get("/api/next/admin/custom-fields/<field_id>/usage")
     def custom_field_usage(field_id: str):
-        """How many films carry a value. What the archive confirmation shows."""
+        """Total usage and counts for each defined choice, including zero."""
         field_uuid = parse_uuid(field_id, "fieldId")
         with connect() as conn:
-            require_next_permission(conn, "collection.edit_all")
-            if not table_exists(conn, "movie_custom_field_values"):
-                return response({"status": "ok", "movies": 0})
+            actor = require_next_permission(conn, "collection.edit_all")
+            field = custom_field_row(conn, field_uuid) or {}
+            is_select = field.get("field_type") == "select"
+            option_counts = {option["key"]: 0 for option in (field.get("options") or [])}
+            counts: dict[str, Any] = {"movies": 0, "containers": 0, "options": option_counts,
+                                     "containerOptions": dict(option_counts)}
             with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT COUNT(*)::int AS movies FROM movie_custom_field_values WHERE field_id=%s",
-                    (field_uuid,),
-                )
-                row = cur.fetchone()
-        return response({"status": "ok", "movies": int((row or {}).get("movies") or 0)})
+                for target, (table, id_column) in CUSTOM_VALUE_STORAGE.items():
+                    if not table_exists(conn, table):
+                        continue
+                    join, where, params = "", "TRUE", []
+                    if target == "container":
+                        join = f"JOIN containers c ON c.id = v.{id_column} AND c.deleted_at IS NULL"
+                        where, params = container_value_visibility(conn, actor)
+                    cur.execute(
+                        f"""
+                        SELECT v.value_text, GROUPING(v.value_text) AS is_total, COUNT(*)::int AS count
+                        FROM {table} v {join}
+                        WHERE v.field_id=%s AND ({where})
+                        GROUP BY GROUPING SETS ((), (v.value_text))
+                        """ if is_select else
+                        f"""
+                        SELECT NULL AS value_text, 1 AS is_total, COUNT(*)::int AS count
+                        FROM {table} v {join}
+                        WHERE v.field_id=%s AND ({where})
+                        """,
+                        (field_uuid, *params),
+                    )
+                    options = counts["containerOptions" if target == "container" else "options"]
+                    for row in cur.fetchall():
+                        if row["is_total"]:
+                            counts[f"{target}s"] = row["count"]
+                        elif row["value_text"] in options:
+                            options[row["value_text"]] = row["count"]
+        return response({"status": "ok", **counts})
+
+    @flask_app.put("/api/next/containers/<container_id>/custom-values")
+    def set_container_custom_values(container_id: str):
+        container_uuid = parse_uuid(container_id, "containerId")
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or not isinstance(body.get("values"), dict):
+            raise NextApiError("values must be an object", 400)
+        values = body["values"]
+        with connect() as conn:
+            actor = require_any_next_permission(
+                conn, ("containers.edit", "collection.edit_all", "collection.bulk_edit", "collection.import"),
+            )
+            with conn.transaction():
+                require_container_custom_value_editor(conn, actor, container_uuid)
+                changed = replace_custom_values(conn, container_uuid, values, target="container")
+                if changed:
+                    emit_container_custom_values_change(conn, container_uuid)
+                    audit_event(
+                        conn, event_type="custom_values.updated", category="collection", actor=actor,
+                        target_type="container", target_id=container_uuid, summary="Updated container custom field values",
+                        metadata={"fields": sorted(values)},
+                    )
+                stored = container_custom_values(conn, container_uuid, actor=actor)
+        return response({"status": "ok", "customValues": stored})
 
     @flask_app.put("/api/next/movies/<movie_id>/custom-values")
     def set_movie_custom_values(movie_id: str):
         """Set values on one film.
 
-        Its own route rather than a branch of the sync mutations path, for the
-        reason §4e.3 gives: values travel down only, so there is nothing for a
-        client to push here. The PWA writes through this; iOS and Android read.
+        The PWA uses this route, which also accepts fields kept off app sync.
 
         The body is sparse -- only the fields being changed. Null or an empty
         string clears one.
@@ -39312,8 +40812,8 @@ def register_routes(flask_app: Flask) -> None:
                         summary="Updated custom field values",
                         metadata={"fields": sorted(str(key) for key in values)},
                     )
-            entity = movie_custom_values_sync_entity(conn, movie_uuid)
-        return response({"status": "ok", "customValues": entity.get("values", [])})
+            custom_values = movie_custom_values(conn, movie_uuid)
+        return response({"status": "ok", "customValues": custom_values})
 
     @flask_app.get("/api/next/admin/metadata/origin-backfill")
     def movie_origin_backfill_status():
@@ -39747,6 +41247,7 @@ def register_routes(flask_app: Flask) -> None:
                     with_preview_media_urls(container_list_row(row))
                     for row in cur.fetchall()
                 ]
+            attach_custom_values(conn, items, target="container", actor=actor)
         return response({"status": "ok", "items": items})
 
     @flask_app.get("/api/next/containers/<container_id>")
@@ -39827,6 +41328,71 @@ def register_routes(flask_app: Flask) -> None:
                         },
                     )
         return response({"status": "ok", "metadata": result, "detail": detail, "receiverSummary": receiver_summary})
+
+    @flask_app.post("/api/next/containers/<container_id>/box-set/refresh")
+    def container_box_set_refresh(container_id: str):
+        """Give each member of a box set its MovieVault release back, then refresh it.
+
+        Separate from `container_metadata_refresh` on purpose: that route runs inside one
+        transaction, and this one reaches the metadata sources over the network, so it commits before
+        each provider answers. The PWA calls both from the same button. See
+        `next_box_set_refresh` for what it matches, what it writes and what it refuses to guess.
+        """
+        container_uuid = parse_uuid(container_id, "containerId")
+        with connect() as conn:
+            actor = require_next_permission(conn, "metadata.refresh_one")
+            if not table_exists(conn, "containers") or not table_exists(conn, "container_movies"):
+                raise NextApiError("Container tables are not available", 503)
+            if not actor_can_view_container(conn, actor, container_uuid):
+                raise NextApiError("Container not found", 404)
+            # It writes identifiers onto the member movies, which the identifier route guards by
+            # edit permission, so this one is guarded the same way.
+            if not actor_can_edit_visible_container(conn, actor, container_uuid):
+                raise NextApiError("Permission required: collection.edit_all", 403)
+
+            def box_set_members_for_barcode(lookup_conn, barcode, lookup_actor):
+                # `force`: this is an explicit refresh, so it must not act on an answer the lookup cache
+                # stored (for six hours) before the catalogue copy was current. Without it the route
+                # read the proposal cached by an earlier lookup of the same barcode, kept seeing the
+                # stale release of a member, and reported success.
+                metadata_result = lookup_metadata_sources(
+                    lookup_conn, {"barcode": barcode, "detectBoxSets": True}, lookup_actor, force=True
+                )
+                proposal = metadata_box_set_proposal(metadata_result)
+                return box_set_proposal_members(proposal) if proposal else []
+
+            result = refresh_box_set_members(
+                conn,
+                container_uuid,
+                actor=actor,
+                lookup_members=box_set_members_for_barcode,
+                create_job=create_background_job,
+                emit_identifiers_change=emit_movie_identifiers_change,
+                job_type=METADATA_REFRESH_JOB_TYPE,
+                provider_id=MOVIEVAULT_V2_PLUGIN_ID,
+            )
+            audit_event(
+                conn,
+                event_type="container.box_set_refreshed",
+                category="metadata",
+                actor=actor,
+                target_type="container",
+                target_id=container_uuid,
+                summary="Refreshed box-set members",
+                metadata={
+                    "counts": result["counts"],
+                    "identified": result["identified"],
+                    "repointed": result["repointed"],
+                    # What a re-point replaced, so it can be undone by hand.
+                    "replacedReleaseIds": {
+                        member["movieId"]: member["previousReleaseIds"]
+                        for member in result["members"]
+                        if member.get("previousReleaseIds")
+                    },
+                    "jobsQueued": result["jobsQueued"],
+                },
+            )
+        return response({"status": "ok", "boxSetRefresh": result})
 
     @flask_app.get("/api/next/containers/<container_id>/view")
     @flask_app.get("/api/next/app/containers/<container_id>")
@@ -40366,6 +41932,7 @@ def register_routes(flask_app: Flask) -> None:
             user = next_auth_current_user(conn) if next_auth_effective_enabled(conn, table_exists) else None
             if user:
                 user["role"] = next_user_primary_role(conn, user["id"])
+                user["permissions"] = sorted(next_user_permission_keys(conn, user["id"]))
                 snapshot = collection_dashboard_snapshot(conn, user)
             else:
                 snapshot = empty_collection_dashboard_snapshot()
@@ -40383,6 +41950,7 @@ def register_routes(flask_app: Flask) -> None:
                 user = next_auth_current_user(conn) if next_auth_effective_enabled(conn, table_exists) else None
                 if user:
                     user["role"] = next_user_primary_role(conn, user["id"])
+                    user["permissions"] = sorted(next_user_permission_keys(conn, user["id"]))
                 snapshot = collection_dashboard_snapshot(conn, user)
         return html_response(ui_preview_html(snapshot))
 
@@ -41022,9 +42590,23 @@ def register_routes(flask_app: Flask) -> None:
 
     @flask_app.get("/api/next/sync/state")
     def sync_state():
+        # Opt-in. This is the cheapest route the server has -- it authenticates
+        # and reads one integer -- and nothing that merely asks "where is the
+        # stream" should pay for collection counts. Same auth as the plain call: the
+        # global before_request gate, no public path.
+        include_counts = str(request.args.get("counts") or "").strip().lower() in {"1", "true"}
         with connect() as conn:
             revision = current_revision(conn)
             stream_id = sync_stream_id(conn)
+            counts = None
+            if include_counts:
+                counts = {
+                    **sync_library_counts(conn),
+                    "movieCustomValues": count_movie_custom_value_sets(conn),
+                    "containerCustomValues": count_container_custom_value_sets(
+                        conn, actor=require_next_authenticated_user(conn),
+                    ),
+                }
         return response(
             {
                 "status": "ok",
@@ -41048,6 +42630,7 @@ def register_routes(flask_app: Flask) -> None:
                     "series_scans",
                     "custom_field",
                     "movie_custom_values",
+                    "container_custom_values",
                 ],
                 "supportedMutations": [
                     "movie.upsert",
@@ -41062,6 +42645,8 @@ def register_routes(flask_app: Flask) -> None:
                     "ownImage.delete",
                     "movieCustomValue.upsert",
                     "movieCustomValue.delete",
+                    "containerCustomValue.upsert",
+                    "containerCustomValue.delete",
                 ],
                 "userEntityTypes": [
                     "watchlist",
@@ -41076,6 +42661,134 @@ def register_routes(flask_app: Flask) -> None:
                     "bootstrap": "/api/next/sync/user/bootstrap",
                     "delta": "/api/next/sync/user/delta",
                 },
+                # Present only when asked for, so the plain response is exactly
+                # what it always was.
+                **({"counts": counts} if counts is not None else {}),
+            }
+        )
+
+    @flask_app.post("/api/next/sync/snapshot")
+    def sync_snapshot():
+        """Take the server-side safety copy the link wizard needs (sync-contract §5f).
+
+        The id this returns is what `POST /sync/retain` and the
+        `supersedeTombstone` flag insist on, so the order "copy first, then
+        replace" is enforced here rather than trusted to the client. Owner or
+        admin only, never on an instance without authentication, and never
+        restorable from an app: an administrator restores it through the
+        existing backup routes.
+
+        No request body. Answers 201 with
+        `{snapshotId, createdAt, expiresAt, validForSeconds, counts, fileName,
+        sizeBytes, sha256}`; refusals carry a stable `errorCode`
+        (`auth_not_enabled`, `permission_missing`, `role_not_allowed`,
+        `snapshot_rate_limited`, `snapshot_no_space`, `snapshot_failed`).
+        """
+        data_dir = legacy_data_dir()
+        backup_dir = backup_storage_dir(data_dir)
+        with connect() as conn:
+            actor = require_next_library_replace_actor(conn)
+            snapshot = create_library_snapshot(
+                conn,
+                actor=actor,
+                data_dir=data_dir,
+                backup_dir=backup_dir,
+                counts=sync_library_counts(conn),
+                generator={
+                    "service": "DiscVault Next",
+                    "version": build_version(),
+                    "sha": build_sha(),
+                    "description": "Safety copy taken before the library is replaced from a linked app",
+                },
+            )
+            audit_event(
+                conn,
+                event_type="sync.library_snapshot_created",
+                category="sync",
+                actor=actor,
+                target_type="sync_snapshot",
+                target_id=snapshot["snapshotId"],
+                summary="Created a safety snapshot before the library is replaced from a linked app",
+                metadata={
+                    "fileName": snapshot["fileName"],
+                    "sha256": snapshot["sha256"],
+                    "sizeBytes": snapshot["sizeBytes"],
+                    "counts": snapshot["counts"],
+                },
+            )
+        return response({"status": "ok", **snapshot}, 201)
+
+    @flask_app.post("/api/next/sync/retain")
+    def sync_retain():
+        """Make the server's library match the phone's: remove what the phone does not hold.
+
+        The destructive half of "phone leads" (sync-contract §5f). The app has
+        already pushed every record it holds with the ordinary mutations; this
+        names the ids it ended up with and the server tombstones every other live
+        film and container in ONE transaction, with a `delete` change per row so
+        other devices follow through the delta.
+
+        Body: `{snapshotId, retain: {movies: [entityId...], containers:
+        [entityId...]}, allowEmpty?: true}`. It refuses, each with a stable
+        `errorCode`, without a valid recent snapshot of the same user
+        (`snapshot_required`, `snapshot_unknown`, `snapshot_expired`,
+        `snapshot_file_missing`), without the permission or authentication
+        (`auth_not_enabled`, `permission_missing`, `role_not_allowed`), with both
+        lists empty and no `allowEmpty` (`retain_empty`), with a malformed body
+        or id (`retain_invalid_body`, `retain_invalid_ids`) or an oversized one
+        (`retain_too_large`). Nothing is changed on a refusal.
+
+        Answers 200 with `{snapshotId, tombstoned: {movies, containers},
+        retained: {movies, containers}, ignored: {movies: {unknown, tombstoned},
+        containers: {...}}, counts: {movies, containers}, revision}`. Idempotent:
+        the same call again tombstones nothing.
+        """
+        data_dir = legacy_data_dir()
+        backup_dir = backup_storage_dir(data_dir)
+        with connect() as conn:
+            actor = require_next_library_replace_actor(conn)
+            if (request.content_length or 0) > RETAIN_MAX_BODY_BYTES:
+                raise NextApiError("The request body is too large", 413, code="retain_too_large")
+            body = request.get_json(silent=True)
+            snapshot = require_valid_snapshot(
+                conn,
+                body.get("snapshotId") if isinstance(body, dict) else None,
+                actor,
+                backup_dir=backup_dir,
+            )
+            parsed = parse_retain_request(body)
+            outcome = retain_library_entities(
+                conn,
+                snapshot_id=snapshot["snapshotId"],
+                movie_ids=parsed["movies"],
+                container_ids=parsed["containers"],
+            )
+            counts = sync_library_counts(conn)
+            revision = current_revision(conn)
+            audit_event(
+                conn,
+                event_type="sync.library_retained",
+                category="sync",
+                actor=actor,
+                target_type="sync_snapshot",
+                target_id=snapshot["snapshotId"],
+                summary="Removed the films and containers a linked phone does not hold",
+                metadata={
+                    "snapshotId": snapshot["snapshotId"],
+                    "tombstoned": outcome["tombstoned"],
+                    "retained": outcome["retained"],
+                    "ignored": outcome["ignored"],
+                    "counts": counts,
+                    "allowEmpty": parsed["allowEmpty"],
+                },
+            )
+        return response(
+            {
+                "status": "ok",
+                "snapshotId": snapshot["snapshotId"],
+                **outcome,
+                "counts": counts,
+                "revision": revision,
             }
         )
 
@@ -41133,6 +42846,12 @@ def register_routes(flask_app: Flask) -> None:
                 all_entity_scan_entities(conn, limit=membership_limit + 1),
                 membership_limit,
             )
+            movie_custom_values, movie_custom_values_next_after = movie_custom_values_page(
+                conn, limit=limit,
+            )
+            container_custom_values, container_custom_values_next_after = container_custom_values_page(
+                conn, actor=require_next_authenticated_user(conn), limit=limit,
+            )
             payload = {
                 "movies": movies,
                 "containers": containers,
@@ -41160,9 +42879,10 @@ def register_routes(flask_app: Flask) -> None:
                 "movieCrew": [credit for credit in movie_people if credit.get("department") == "crew"],
                 # Definitions carry archived ones too: a client holding a value
                 # for an archived field still needs its name and type to render
-                # it (§4e.5). Values are one entry per film that has any.
+                # it (§4e.5). Values are one entry per owner that has any.
                 "customFields": all_custom_field_entities(conn),
-                "movieCustomValues": all_movie_custom_values_entities(conn, limit=limit),
+                "movieCustomValues": movie_custom_values,
+                "containerCustomValues": container_custom_values,
                 "metadataPlugins": metadata_plugin_entities(conn),
                 "settings": non_secret_settings(conn),
             }
@@ -41173,8 +42893,7 @@ def register_routes(flask_app: Flask) -> None:
         #
         # `complete` is the field worth reading. `collections` names each capped
         # list, what it was capped at, and whether that cap bit -- so a client
-        # that finds `complete: false` knows which list to distrust and can
-        # raise `limit` (up to 5000) to get further.
+        # that finds `complete: false` knows which list to distrust.
         collections = {
             "movies": {"limit": limit, "truncated": movies_truncated},
             "containers": {"limit": limit, "truncated": containers_truncated},
@@ -41182,6 +42901,16 @@ def register_routes(flask_app: Flask) -> None:
             "movieIdentifiers": {"limit": identifier_limit, "truncated": identifiers_truncated},
             "moviePeople": {"limit": credit_limit, "truncated": credits_truncated},
             "ownImages": {"limit": membership_limit, "truncated": own_images_truncated},
+            "movieCustomValues": {
+                "limit": limit,
+                "truncated": movie_custom_values_next_after is not None,
+                "nextAfter": movie_custom_values_next_after,
+            },
+            "containerCustomValues": {
+                "limit": limit,
+                "truncated": container_custom_values_next_after is not None,
+                "nextAfter": container_custom_values_next_after,
+            },
         }
         return response(
             {
@@ -41197,6 +42926,41 @@ def register_routes(flask_app: Flask) -> None:
                 "payload": payload,
             }
         )
+
+    @flask_app.get("/api/next/sync/bootstrap/movie-custom-values")
+    def sync_bootstrap_movie_custom_values():
+        limit = parse_int_arg("limit", 1000, minimum=1, maximum=5000)
+        after = parse_uuid(request.args.get("after"), "after")
+        with connect() as conn:
+            stream_id = sync_stream_id(conn)
+            values, next_after = movie_custom_values_page(conn, limit=limit, after=after)
+        return response(
+            {
+                "status": "ok",
+                "streamId": stream_id,
+                "movieCustomValues": values,
+                "limit": limit,
+                "nextAfter": next_after,
+                "done": next_after is None,
+            }
+        )
+
+    @flask_app.get("/api/next/sync/bootstrap/container-custom-values")
+    def sync_bootstrap_container_custom_values():
+        limit = parse_int_arg("limit", 1000, minimum=1, maximum=5000)
+        after = parse_uuid(request.args.get("after"), "after")
+        with connect() as conn:
+            actor = require_next_authenticated_user(conn)
+            stream_id = sync_stream_id(conn)
+            values, next_after = container_custom_values_page(conn, actor=actor, limit=limit, after=after)
+        return response({
+            "status": "ok",
+            "streamId": stream_id,
+            "containerCustomValues": values,
+            "limit": limit,
+            "nextAfter": next_after,
+            "done": next_after is None,
+        })
 
     @flask_app.get("/api/next/sync/delta")
     def sync_delta():
@@ -41244,11 +43008,14 @@ def register_routes(flask_app: Flask) -> None:
                     (since, limit),
                 )
                 changes = cur.fetchall()
+            visible_changes = visible_container_custom_value_changes(conn, changes)
+            project_custom_field_delta(conn, visible_changes)
         # An empty page leaves the cursor exactly where it was. Advancing it to
         # `currentRevision` instead -- the old behaviour -- hands a client a
         # cursor covering changes it was never sent, and there is no second
         # chance: `WHERE revision > since` can only look forward.
         next_since = int(changes[-1]["revision"]) if changes else since
+        # Scoped-out custom values are still consumed from the underlying stream.
         return response(
             {
                 "status": "ok",
@@ -41256,7 +43023,7 @@ def register_routes(flask_app: Flask) -> None:
                 "currentRevision": revision,
                 "streamId": stream_id,
                 "reset": reset,
-                "changes": changes,
+                "changes": visible_changes,
                 "hasMore": bool(changes and next_since < revision),
                 "nextSince": next_since,
             }
@@ -41283,11 +43050,41 @@ def register_routes(flask_app: Flask) -> None:
 
         results = []
         batch_ctx = SyncBatchContext()
+        snapshot_id = body.get("snapshotId")
+        snapshot_note: dict[str, Any] | None = None
         with connect() as conn:
             actor = require_next_authenticated_user(conn)
             # The batch is the unit the route authenticates, so the actor is
             # attached here and read by every apply_* that audits.
             batch_ctx.actor = actor
+            if snapshot_id not in (None, ""):
+                # A wizard session (sync-contract §5f, §7): the request names the
+                # safety snapshot taken before the library is replaced. Only then
+                # may a mutation's `supersedeTombstone: true` count, and only for
+                # someone who could take that snapshot now (owner or admin, with
+                # the permission, on an instance with authentication) and whose
+                # snapshot it is. Anything else is not an error -- the pushes go
+                # through under the ordinary tombstone rules -- but the response
+                # says the flag was not honoured and why, so a client does not
+                # mistake a refused session for a granted one.
+                refusal: str | None = None
+                try:
+                    require_next_library_replace_actor(conn)
+                    require_valid_snapshot(
+                        conn,
+                        snapshot_id,
+                        actor,
+                        backup_dir=backup_storage_dir(legacy_data_dir()),
+                    )
+                except NextApiError as exc:
+                    refusal = exc.code or "snapshot_invalid"
+                batch_ctx.supersede_tombstones = refusal is None
+                snapshot_note = {
+                    "id": str(snapshot_id)[:64],
+                    "honoured": refusal is None,
+                }
+                if refusal is not None:
+                    snapshot_note["errorCode"] = refusal
             ensure_sync_state(conn)
             for mutation in mutations:
                 client_mutation_id = None
@@ -41320,15 +43117,25 @@ def register_routes(flask_app: Flask) -> None:
                             "error": str(exc),
                         }
                     )
+            custom_results = [
+                result for result in results
+                if result.get("entityType") in {"movieCustomValue", "containerCustomValue"}
+            ]
+            if custom_results:
+                # Replays can hold a full set recorded before sync was disabled.
+                synced_ids = synced_custom_field_ids(conn)
+                for result in custom_results:
+                    result["customValues"] = synced_custom_values(result["customValues"], synced_ids)
             revision = current_revision(conn)
-        return response(
-            {
-                "status": "ok",
-                "baseRevision": base_revision,
-                "currentRevision": revision,
-                "results": results,
-            }
-        )
+        payload = {
+            "status": "ok",
+            "baseRevision": base_revision,
+            "currentRevision": revision,
+            "results": results,
+        }
+        if snapshot_note is not None:
+            payload["snapshot"] = snapshot_note
+        return response(payload)
 
     @flask_app.post("/api/next/sync/reconcile")
     def sync_reconcile():
