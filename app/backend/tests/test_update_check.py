@@ -122,7 +122,7 @@ class PerformUpdateCheckTests(unittest.TestCase):
         self.assertEqual(result["channel"], "beta")
         self.assertEqual(result["latestVersion"], "26.2.50")
         self.assertTrue(result["updateAvailable"])
-        self.assertEqual(result["imageRef"], "ghcr.io/helmerznl/discvault:v26-beta")
+        self.assertEqual(result["imageRef"], "ghcr.io/helmerznl/discvault:beta")
         self.assertIn("docker compose", result["updateCommand"])
 
     def test_up_to_date(self):
@@ -183,12 +183,12 @@ class GithubFetchTests(unittest.TestCase):
 
     def test_branch_version_reads_text(self):
         with mock.patch.object(next_app.http_requests, "get", return_value=_fake_response(200, text="26.2.45\n")):
-            result = next_app.github_branch_version("release/v26-beta")
+            result = next_app.github_branch_version("release/v27-beta")
         self.assertEqual(result["version"], "26.2.45")
 
     def test_branch_version_handles_non_200(self):
         with mock.patch.object(next_app.http_requests, "get", return_value=_fake_response(500, text="")):
-            self.assertIsNone(next_app.github_branch_version("release/v26-beta"))
+            self.assertIsNone(next_app.github_branch_version("release/v27-beta"))
 
 
 if __name__ == "__main__":

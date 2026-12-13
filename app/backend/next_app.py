@@ -1107,8 +1107,8 @@ def build_sha() -> str:
 UPDATE_GITHUB_REPO = "helmerzNL/DiscVault"
 UPDATE_IMAGE_NAME = "ghcr.io/helmerznl/discvault"
 UPDATE_CHANNELS = ("auto", "beta", "stable")
-UPDATE_CHANNEL_IMAGE_TAG = {"beta": "v26-beta", "stable": "stable"}
-UPDATE_CHANNEL_BRANCH = {"beta": "release/v26-beta", "stable": "main"}
+UPDATE_CHANNEL_IMAGE_TAG = {"beta": "beta", "stable": "stable"}
+UPDATE_CHANNEL_BRANCH = {"beta": "release/v27-beta", "stable": "main"}
 UPDATE_CHANNEL_SETTING_KEY = "update_channel"
 UPDATE_HTTP_TIMEOUT = 8.0
 UPDATE_USER_AGENT = "DiscVault-UpdateCheck"
@@ -1416,7 +1416,7 @@ def perform_update_check(conn, requested_channel: Any = None) -> dict[str, Any]:
     try:
         channel, channel_source = resolve_update_channel(conn, requested_channel)
         # Every channel resolves its "latest" from an app/VERSION on a branch:
-        # stable -> main, beta -> release/v26-beta. This keeps the reported
+        # stable -> main, beta -> release/v27-beta. This keeps the reported
         # version, the published image and the source branch in lockstep, with
         # no drift against independently-cut GitHub Releases (changelogs only).
         latest = github_branch_version(UPDATE_CHANNEL_BRANCH.get(channel, "main"))

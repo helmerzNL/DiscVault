@@ -12,7 +12,7 @@ Behaviour:
   inspect tracked + untracked working-tree changes instead.
 * Only bumps when a protected path changed and ``app/VERSION`` itself was not already
   modified, so an explicit manual bump is never doubled.
-* Checks the target branch (``--base-ref``, default ``release/v26-beta``) and ensures
+* Checks the target branch (``--base-ref``, default ``release/v27-beta``) and ensures
   the new version is strictly greater than both the local file and the target branch.
   This prevents the version-collision scenario where two parallel PRs independently
   bump to the same value (see PR #473/#474).
@@ -130,7 +130,7 @@ def main() -> int:
         action="store_true",
         help=(
             "Bump without inspecting any change set. This is the mode CI uses on "
-            "release/v26-beta, where there is nothing staged: the workflow already "
+            "release/v27-beta, where there is nothing staged: the workflow already "
             "decided a bump is due because the push touched app/**, and re-deriving "
             "that from an empty index would silently skip the bump."
         ),
@@ -139,10 +139,10 @@ def main() -> int:
     parser.add_argument("--no-stage", dest="stage", action="store_false", help="Bump the file without staging it.")
     parser.add_argument(
         "--base-ref",
-        default="release/v26-beta",
+        default="release/v27-beta",
         metavar="REF",
         help=(
-            "Branch whose VERSION the bump must exceed (default: release/v26-beta). "
+            "Branch whose VERSION the bump must exceed (default: release/v27-beta). "
             "When two parallel PRs independently bump to the same value and one lands "
             "first, the local file version alone is stale; this flag ensures the new "
             "version is always strictly greater than the target branch tip too. "

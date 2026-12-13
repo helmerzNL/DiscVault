@@ -137,7 +137,7 @@ onto `main`.
 ## 3. A new feature gets a fresh worktree and its own session
 
 Build every new feature in a **fresh worktree** on its own branch off
-`release/v26-beta`, and in a **separate agent session**. One feature, one
+`release/v27-beta`, and in a **separate agent session**. One feature, one
 workspace, one session. Follow this automatically — do not wait to be reminded.
 
 A checkout is on one branch at a time, and the working tree, the index and the
@@ -185,17 +185,17 @@ DiscVault uses a **two-branch model**. Keep it that way.
 
 | Branch | Role | Images built |
 |---|---|---|
-| `release/v26-beta` | **Development** — all feature and fix work happens here | beta channel |
-| `main` | **Production** — live on discvault.eu | `:stable`, `:latest`, `:v26` |
+| `release/v27-beta` | **Development** — all feature and fix work happens here | beta channel |
+| `main` | **Production** — live on discvault.eu | `:stable`, `:latest`, `:v27` |
 | `legacy` | Archive only — do not develop here | — |
 
-The **integration branch is `release/v26-beta`**, not GitHub's configured Default
+The **integration branch is `release/v27-beta`**, not GitHub's configured Default
 branch, which is `main`. Branch from beta and open pull requests into beta.
 
 ### How to work
 
-1. **Branch feature/fix work off `release/v26-beta`**, never off `main` or `legacy`.
-2. Open the PR **into `release/v26-beta`**. Test on the beta channel.
+1. **Branch feature/fix work off `release/v27-beta`**, never off `main` or `legacy`.
+2. Open the PR **into `release/v27-beta`**. Test on the beta channel.
 3. **Promote beta → `main` per feature** (or a small batch) once verified.
 
 > ⚠️ Never open a feature/fix PR directly into `main`, and never push directly to
@@ -204,7 +204,7 @@ branch, which is `main`. Branch from beta and open pull requests into beta.
 
 ### Promote with a merge commit — never squash
 
-Promotion PRs from `release/v26-beta` to `main` **must** be merged with a real
+Promotion PRs from `release/v27-beta` to `main` **must** be merged with a real
 merge commit, never squashed:
 
 ```sh
@@ -213,7 +213,7 @@ gh pr merge <pr> --merge      # correct
 ```
 
 Squashing rewrites the promoted commits into a new commit that is **not** an
-ancestor of `release/v26-beta`; beta and main then diverge and the next promotion
+ancestor of `release/v27-beta`; beta and main then diverge and the next promotion
 conflicts (typically on `app/VERSION` and large backend files). Feature/fix PRs
 *into beta* may be squashed — only promotions must use a merge commit.
 
@@ -224,10 +224,10 @@ conflicts (typically on `app/VERSION` and large backend files). Feature/fix PRs
   with `--merge`:
 
   ```sh
-  git checkout release/v26-beta
+  git checkout release/v27-beta
   git merge -s ort -X ours origin/main      # keep beta's content, absorb main's history
-  git diff origin/release/v26-beta --stat   # MUST be empty (purely historical merge)
-  git push origin release/v26-beta
+  git diff origin/release/v27-beta --stat   # MUST be empty (purely historical merge)
+  git push origin release/v27-beta
   ```
 
 - If work landed on **main first** and beta simply lags behind, back-merge main
@@ -235,13 +235,13 @@ conflicts (typically on `app/VERSION` and large backend files). Feature/fix PRs
   no unique commits):
 
   ```sh
-  git checkout release/v26-beta
+  git checkout release/v27-beta
   git merge origin/main
   git diff origin/main --stat               # MUST be empty (content-identical)
-  git push origin release/v26-beta
+  git push origin release/v27-beta
   ```
 
-After any reconciliation, verify `git diff origin/main origin/release/v26-beta --stat`
+After any reconciliation, verify `git diff origin/main origin/release/v27-beta --stat`
 is empty.
 
 ### Branch protection
@@ -253,7 +253,7 @@ restarting from the new tip, never with `--force`.
 
 ### Cleaning up after a merge
 
-Delete a **feature branch** once its PR merges into `release/v26-beta` — stale
+Delete a **feature branch** once its PR merges into `release/v27-beta` — stale
 branches pile up fast (we once had 19 to prune):
 
 ```sh
@@ -263,8 +263,8 @@ git push origin --delete <feature-branch>   # or the PR's "Delete branch" button
 - A branch **ruleset** may print a warning like `Cannot delete this branch`; an
   admin bypass still deletes it — the `[deleted]` line in the output confirms
   success.
-- **Never delete** the permanent branches: `main`, `release/v26-beta`, `legacy`.
-- Promotions (beta → `main`) only **merge** — they never delete `release/v26-beta`.
+- **Never delete** the permanent branches: `main`, `release/v27-beta`, `legacy`.
+- Promotions (beta → `main`) only **merge** — they never delete `release/v27-beta`.
 - Do **not** delete a branch an open agent session is still using: session
   branches are reused across multiple PRs (one session may open #144, #148 and
   #149 from the same branch). Delete only after the session is finished. If
@@ -303,8 +303,8 @@ merged.** Fetch the base and confirm whether your last pushed commit is already 
 ancestor of it:
 
 ```sh
-git fetch origin release/v26-beta
-git merge-base --is-ancestor <last-commit> origin/release/v26-beta
+git fetch origin release/v27-beta
+git merge-base --is-ancestor <last-commit> origin/release/v27-beta
 ```
 
 A merged PR is finished — it cannot track new work and **must not be reused**;
@@ -313,11 +313,11 @@ never stack new commits on top of already-merged history.
 If it was merged, treat the follow-up as a fresh change:
 
 1. Restart the branch from the latest base, keeping the **same** name:
-   `git fetch origin release/v26-beta && git checkout -B <branch> origin/release/v26-beta`.
+   `git fetch origin release/v27-beta && git checkout -B <branch> origin/release/v27-beta`.
 2. Re-apply only the still-unmerged commits on top (cherry-pick / rebase) — drop
    the ones already promoted into the base.
 3. Push (force-with-lease is fine when the branch carried only merged history) and
-   open a **new** PR into `release/v26-beta`. Any PR opened for it is a new PR, not
+   open a **new** PR into `release/v27-beta`. Any PR opened for it is a new PR, not
    the merged one.
 
 Check for an existing open PR before opening a new one, and never push a branch
@@ -326,11 +326,11 @@ without one.
 ## 5. Version guard: CI bumps app/VERSION, a PR must not
 
 **Never bump `app/VERSION` in a pull request.** The bump is applied by CI on
-`release/v26-beta` after the merge; a PR that carries one is refused by
+`release/v27-beta` after the merge; a PR that carries one is refused by
 [`.github/workflows/version-guard.yml`](.github/workflows/version-guard.yml) with:
 
 ```text
-app/VERSION must not be changed in a pull request: CI bumps it on release/v26-beta after the merge.
+app/VERSION must not be changed in a pull request: CI bumps it on release/v27-beta after the merge.
 ```
 
 ### Why it moved out of the PR
@@ -353,8 +353,8 @@ on and cannot go stale.
 
 | Event | Behaviour |
 |---|---|
-| PR into `release/v26-beta` | `app/VERSION` must be **unchanged** (`check_version_bumped.py --forbid-change`) |
-| Push to `release/v26-beta` | The `version-bump` job in `docker-publish.yml` bumps the patch, commits to beta, and the image is built **from that commit** |
+| PR into `release/v27-beta` | `app/VERSION` must be **unchanged** (`check_version_bumped.py --forbid-change`) |
+| Push to `release/v27-beta` | The `version-bump` job in `docker-publish.yml` bumps the patch, commits to beta, and the image is built **from that commit** |
 | PR into `main` (a promotion) | The opposite rule: the diff **must** carry a newer version, checked with `--aggregate`. "Leave the file alone" belongs to PRs into beta only |
 | Push to `main` (a promotion) | Unchanged: the version must be strictly greater, and promotions carry beta's bump commits |
 
@@ -389,7 +389,7 @@ applies it:
 Restore the file from the base and commit that:
 
 ```sh
-git checkout origin/release/v26-beta -- app/VERSION
+git checkout origin/release/v27-beta -- app/VERSION
 git commit -m "chore: leave app/VERSION to CI"
 ```
 
@@ -585,14 +585,14 @@ python scripts/check_agent_instructions.py
 
 ### When starting new work
 
-1. Base the work on `release/v26-beta`, **never** on `main` or `legacy`
-   (`git fetch origin release/v26-beta && git checkout -b <prefix>/<desc> origin/release/v26-beta`).
+1. Base the work on `release/v27-beta`, **never** on `main` or `legacy`
+   (`git fetch origin release/v27-beta && git checkout -b <prefix>/<desc> origin/release/v27-beta`).
 2. Name the branch with the classified type prefix (§1).
 3. Keep the scope to that one bug/feature.
 4. For a **feature**, ask whether it should also exist on iOS and/or Android
    before building it (§2). Not blocking — with no answer, note "not yet decided"
    and carry on.
-5. For a **feature**, build it in a fresh worktree off `release/v26-beta` and in a
+5. For a **feature**, build it in a fresh worktree off `release/v27-beta` and in a
    separate session (§3). If this is a shared checkout, say so **before the first
    edit**. A warning, not a veto.
 
@@ -602,7 +602,7 @@ python scripts/check_agent_instructions.py
 2. **Leave `app/VERSION` untouched** (§5).
 3. Start the commit message with the classified type prefix.
 4. Add your client's co-author trailer unless the user opts out (§8).
-5. Push and open the PR **into `release/v26-beta`** with the same type prefix in
+5. Push and open the PR **into `release/v27-beta`** with the same type prefix in
    its title.
 6. Confirm translations are complete across all locales (§6).
 7. For a feature, state the **iOS/Android decision** in the PR body and prepare its
@@ -614,14 +614,14 @@ python scripts/check_agent_instructions.py
 
 ### When asked to "ship", "promote", or "push to main"
 
-1. Confirm the change landed on `release/v26-beta` first.
+1. Confirm the change landed on `release/v27-beta` first.
 2. Promote via a PR merged with `--merge` (a merge commit). **Never squash a
    promotion.**
-3. Treat `release/v26-beta` as the source of truth; if beta and main diverge, use
+3. Treat `release/v27-beta` as the source of truth; if beta and main diverge, use
    the recovery recipe in §4.
-4. After promotion, verify `main` and `release/v26-beta` are content-identical
-   (`git diff origin/main origin/release/v26-beta --stat` empty).
-5. Promotion only merges — **never delete `release/v26-beta`**.
+4. After promotion, verify `main` and `release/v27-beta` are content-identical
+   (`git diff origin/main origin/release/v27-beta --stat` empty).
+5. Promotion only merges — **never delete `release/v27-beta`**.
 
 ---
 

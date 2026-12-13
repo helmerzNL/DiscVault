@@ -3,7 +3,7 @@
 # surfaces consistent.
 #
 # This hook used to bump app/VERSION as well. It must not: the bump is applied by
-# CI on release/v26-beta after the merge, and a pull request that carries a bump is
+# CI on release/v27-beta after the merge, and a pull request that carries a bump is
 # now refused by the version guard. Bumping here would make every commit fail the
 # check it was meant to satisfy.
 #

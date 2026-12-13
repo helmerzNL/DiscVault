@@ -93,7 +93,7 @@ Bundled plugins: <e.g. `movievault_v2` 1.5.0 → 1.5.2, or "unchanged">
 Database migrations: <list them, or "none">
 
 <!--
-  Note on tagging: a `v26.*.*` tag triggers .github/workflows/docker-publish.yml,
-  which publishes the :stable and :v26 production images. Only tag a commit that
+  Note on tagging: a `v27.*.*` tag triggers .github/workflows/docker-publish.yml,
+  which publishes the :stable and :v27 production images. Only tag a commit that
   is already on `main` and already deployed — tagging is a publish, not a label.
 -->

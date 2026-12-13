@@ -5,19 +5,19 @@ development happens in the beta branch; features then flow in a controlled
 manner — per feature — through to production.
 
 ```
-feature-branch  ──PR──▶  release/v26-beta   (integration/test)   image :v26-beta + :beta
+feature-branch  ──PR──▶  release/v27-beta   (integration/test)   image :beta
    (from main)    │
-                  └──PR──▶  main             (production)         image :latest + :v26 + :stable
-                           └─ release.yml ──▶ tag v26.x.x         image :v26.x.x (+ :v26, :stable)
+                  └──PR──▶  main             (production)         image :latest + :v27 + :stable
+                           └─ release.yml ──▶ tag v27.x.x         image :v27.x.x (+ :v27, :stable)
 ```
 
 ## Two images
 
 | Image | Source | Docker tags |
 |---|---|---|
-| **Production** | branch `main` | `:latest`, `:v26`, `:stable` |
-| **Development** | branch `release/v26-beta` | `:v26-beta`, `:beta` |
-| **Release snapshot** | git tag `v26.x.x` on a `main` commit | `:v26.x.x`, `:v26`, `:stable` |
+| **Production** | branch `main` | `:latest`, `:v27`, `:stable` |
+| **Development** | branch `release/v27-beta` | `:beta` |
+| **Release snapshot** | git tag `v27.x.x` on a `main` commit | `:v27.x.x`, `:v27`, `:stable` |
 | **Manual escape** | workflow_dispatch (Actions) | `:dev`, `:dev-<sha>` |
 
 `:stable` has followed **`main`** since the 2-image model (no longer just a
@@ -37,7 +37,7 @@ cut GitHub Releases:
 | Channel | Source branch | Image |
 |---|---|---|
 | `stable` | `main` | `:stable` |
-| `beta` | `release/v26-beta` | `:v26-beta` |
+| `beta` | `release/v27-beta` | `:beta` |
 | `auto` | heuristic (chooses stable or beta) | — |
 
 The old `v26` channel is discontinued; a saved `v26` preference is automatically
@@ -46,11 +46,11 @@ treated as `stable` (`main` == the old v26 line).
 ## Daily workflow (per feature)
 
 1. Branch a feature branch **from `main`**.
-2. Open a PR to **`release/v26-beta`**. CI builds the `:v26-beta`/`:beta`
+2. Open a PR to **`release/v27-beta`**. CI builds the `:beta`
    image for integration testing.
 3. Complete translations for all supported locales (no missing i18n keys and no newly introduced
    hardcoded UI text) **before** the PR is merged.
-4. Merge the PR into `release/v26-beta` once it is green and reviewed.
+4. Merge the PR into `release/v27-beta` once it is green and reviewed.
 
 Because each feature branch is branched from `main`, you can later **individually**
 promote it without pulling in the rest of beta.
@@ -69,7 +69,7 @@ gh pr merge --merge
 
 `main` is protected (PR required, `version-guard` must be green, Copilot review),
 so promotion always goes through a PR — never via a direct push. After the merge,
-`main` builds `:latest` + `:v26` + `:stable`.
+`main` builds `:latest` + `:v27` + `:stable` (plus a transition alias `:v26`).
 
 > Does a feature not yet decouple from other beta changes? Put it behind a
 > **feature flag** instead of cherry-picking commits — this keeps the lineage
@@ -90,7 +90,7 @@ The workflow reads `app/VERSION`, requires the matching reviewed
 `docs/releases/v<VERSION>.md` file, checks that the tag doesn't exist yet, puts
 `v<VERSION>` on the current `main` commit, and publishes that file verbatim as
 the GitHub Release notes. The tag push then triggers `docker-publish.yml`, which
-builds the release snapshot (`:v26.x.x` + refreshed `:v26`/`:stable`) from
+builds the release snapshot (`:v27.x.x` + refreshed `:v27`/`:stable`) from
 exactly that commit.
 
 > Avoid manually cherry-picking/porting individual commits between branches:

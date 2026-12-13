@@ -3,7 +3,7 @@ name: Agent Instructions
 on:
   pull_request:
     branches:
-      - release/v26-beta
+      - release/v27-beta
       - main
 
 jobs:

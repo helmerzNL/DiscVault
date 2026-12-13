@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
   pull_request:
     branches:
-      - release/v26-beta
+      - release/v27-beta
   push:
     branches:
       - main
-      - release/v26-beta
+      - release/v27-beta
     paths:
       # One pattern rather than a file list. The enumerated version missed 31
       # of 43 backend modules -- including next_views_ui.py, which is the whole

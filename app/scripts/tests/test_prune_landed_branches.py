@@ -38,7 +38,7 @@ class TempRepo:
 
     def __enter__(self) -> "TempRepo":
         subprocess.check_call(
-            ["git", "init", "--bare", "-b", "release/v26-beta", self.origin],
+            ["git", "init", "--bare", "-b", "release/v27-beta", self.origin],
             stdout=subprocess.DEVNULL,
         )
         subprocess.check_call(
@@ -82,7 +82,7 @@ class TempRepo:
 
 def _run(repo: TempRepo, *extra: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, SCRIPT, "--base", "release/v26-beta", *extra],
+        [sys.executable, SCRIPT, "--base", "release/v27-beta", *extra],
         cwd=repo.path,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -103,7 +103,7 @@ class ClassificationTests(unittest.TestCase):
     def test_branch_with_unmerged_work_is_kept(self) -> None:
         with TempRepo() as repo:
             repo.commit("base", app__backend__thing_py="one\n")
-            repo.publish("release/v26-beta")
+            repo.publish("release/v27-beta")
 
             repo.git("checkout", "-q", "-b", "feat/pending")
             repo.commit("feature", app__backend__thing_py="one\ntwo\n")
@@ -116,14 +116,14 @@ class ClassificationTests(unittest.TestCase):
     def test_fully_merged_branch_is_landed(self) -> None:
         with TempRepo() as repo:
             repo.commit("base", app__backend__thing_py="one\n")
-            repo.publish("release/v26-beta")
+            repo.publish("release/v27-beta")
 
             repo.git("checkout", "-q", "-b", "feat/merged")
             repo.commit("feature", app__backend__thing_py="one\ntwo\n")
             repo.publish("feat/merged")
-            repo.git("checkout", "-q", "release/v26-beta")
+            repo.git("checkout", "-q", "release/v27-beta")
             repo.git("merge", "--quiet", "--no-ff", "-m", "merge", "feat/merged")
-            repo.publish("release/v26-beta")
+            repo.publish("release/v27-beta")
 
             self.assertEqual(_report(repo)["feat/merged"]["reason"], "merged")
 
@@ -132,26 +132,26 @@ class ClassificationTests(unittest.TestCase):
 
         with TempRepo() as repo:
             repo.commit("base", app__backend__thing_py="one\n")
-            repo.publish("release/v26-beta")
+            repo.publish("release/v27-beta")
 
             repo.git("checkout", "-q", "-b", "feat/picked")
             picked = repo.commit("feature", app__backend__thing_py="one\ntwo\n")
             repo.publish("feat/picked")
 
-            repo.git("checkout", "-q", "release/v26-beta")
+            repo.git("checkout", "-q", "release/v27-beta")
             # Move the base on first: cherry-picking straight onto the shared parent
             # reproduces the branch commit byte for byte, which would make the branch
             # merged rather than patch-equivalent.
             repo.commit("unrelated base work", docs__note_md="x\n")
             repo.git("cherry-pick", picked)
-            repo.publish("release/v26-beta")
+            repo.publish("release/v27-beta")
 
             self.assertEqual(_report(repo)["feat/picked"]["reason"], "patch-equivalent")
 
     def test_branch_carrying_only_a_version_bump_is_landed(self) -> None:
         with TempRepo() as repo:
             repo.commit("base", app__VERSION="26.7.1\n")
-            repo.publish("release/v26-beta")
+            repo.publish("release/v27-beta")
 
             repo.git("checkout", "-q", "-b", "chore/bump")
             repo.commit("bump", app__VERSION="26.7.2\n")
@@ -164,19 +164,19 @@ class ClassificationTests(unittest.TestCase):
 
         with TempRepo() as repo:
             repo.commit("base", app__backend__thing_py="one\n")
-            repo.publish("release/v26-beta")
+            repo.publish("release/v27-beta")
 
             repo.git("checkout", "-q", "-b", "fix/reapplied")
             repo.commit("fix", app__backend__thing_py="one\nfixed\n")
             repo.publish("fix/reapplied")
 
-            repo.git("checkout", "-q", "release/v26-beta")
+            repo.git("checkout", "-q", "release/v27-beta")
             # Reach the same end state by a different route, so no single commit on the
             # base is patch-equivalent to the branch's — only the content matches.
             repo.commit("first attempt", app__backend__thing_py="one\nbroken\n")
             repo.commit("corrected", app__backend__thing_py="one\nfixed\n")
             repo.commit("unrelated later work", app__backend__other_py="x\n")
-            repo.publish("release/v26-beta")
+            repo.publish("release/v27-beta")
 
             self.assertEqual(_report(repo)["fix/reapplied"]["reason"], "content-identical")
 
@@ -185,7 +185,7 @@ class ClassificationTests(unittest.TestCase):
 
         with TempRepo() as repo:
             repo.commit("base", app__backend__thing_py="one\n")
-            repo.publish("release/v26-beta")
+            repo.publish("release/v27-beta")
 
             repo.git("checkout", "-q", "--orphan", "import/legacy")
             repo.git("rm", "-rq", "--cached", ".")
@@ -199,7 +199,7 @@ class ClassificationTests(unittest.TestCase):
     def test_permanent_branches_are_never_candidates(self) -> None:
         with TempRepo() as repo:
             repo.commit("base", app__backend__thing_py="one\n")
-            repo.publish("release/v26-beta")
+            repo.publish("release/v27-beta")
             repo.git("branch", "main")
             repo.git("branch", "legacy")
             repo.publish("main", "legacy")
@@ -207,12 +207,12 @@ class ClassificationTests(unittest.TestCase):
             report = _report(repo)
             self.assertNotIn("main", report)
             self.assertNotIn("legacy", report)
-            self.assertNotIn("release/v26-beta", report)
+            self.assertNotIn("release/v27-beta", report)
 
     def test_keep_flag_protects_an_extra_branch(self) -> None:
         with TempRepo() as repo:
             repo.commit("base", app__backend__thing_py="one\n")
-            repo.publish("release/v26-beta")
+            repo.publish("release/v27-beta")
             repo.git("checkout", "-q", "-b", "claude/session")
             repo.commit("bump", app__VERSION="1\n")
             repo.publish("claude/session")
@@ -226,7 +226,7 @@ class GuardTests(unittest.TestCase):
     def test_recent_branch_is_held_back(self) -> None:
         with TempRepo() as repo:
             repo.commit("base", app__VERSION="26.7.1\n")
-            repo.publish("release/v26-beta")
+            repo.publish("release/v27-beta")
             repo.git("checkout", "-q", "-b", "chore/fresh")
             repo.commit("bump", app__VERSION="26.7.2\n")
             repo.publish("chore/fresh")
@@ -242,7 +242,7 @@ class GuardTests(unittest.TestCase):
 
         with TempRepo() as repo:
             repo.commit("base", app__VERSION="26.7.1\n")
-            repo.publish("release/v26-beta")
+            repo.publish("release/v27-beta")
             repo.git("checkout", "-q", "-b", "chore/stale")
             repo.commit("bump", app__VERSION="26.7.2\n")
             repo.publish("chore/stale")
@@ -255,7 +255,7 @@ class GuardTests(unittest.TestCase):
     def test_dry_run_never_deletes(self) -> None:
         with TempRepo() as repo:
             repo.commit("base", app__VERSION="26.7.1\n")
-            repo.publish("release/v26-beta")
+            repo.publish("release/v27-beta")
             repo.git("checkout", "-q", "-b", "chore/stale")
             repo.commit("bump", app__VERSION="26.7.2\n")
             repo.publish("chore/stale")
