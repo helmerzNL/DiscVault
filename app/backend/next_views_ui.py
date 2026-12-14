@@ -13040,6 +13040,9 @@ def ui_preview_html(
       justify-self: end;
       white-space: nowrap;
     }
+    .operations-row .operations-row-line {
+      display: block;
+    }
     .command-palette-backdrop {
       position: fixed;
       inset: 0;
@@ -16237,6 +16240,10 @@ def ui_preview_html(
             <span data-next-i18n="metadataJobs.toggle">Metadata jobs</span>
             <span class="metadata-job-badge" id="libraryMetadataJobBadge">0</span>
           </button>
+          <button type="button" class="icon-button metadata-job-toggle has-active hidden" id="librarySeriesSuggestionsToggleButton" aria-controls="librarySeriesSuggestionsPanel" aria-expanded="false">
+            <span data-next-i18n="seriesSuggestions.toggle">Series suggestions</span>
+            <span class="metadata-job-badge" id="librarySeriesSuggestionsBadge">0</span>
+          </button>
         </div>
         <div class="filter-row">
           <span class="bulk-count" id="librarySummary">""" + h(counts.get("movies", 0)) + """ movies</span>
@@ -16341,6 +16348,16 @@ def ui_preview_html(
           <button type="button" class="secondary-button" id="libraryMetadataJobsRefreshButton" data-next-i18n="common.refresh">Refresh</button>
         </div>
         <div class="metadata-job-list" id="libraryMetadataJobList"></div>
+      </section>
+      <section class="metadata-job-panel" id="librarySeriesSuggestionsPanel" aria-live="polite">
+        <div class="metadata-job-head">
+          <div>
+            <span class="eyebrow" data-next-i18n="seriesSuggestions.eyebrow">Collections</span>
+            <h3 data-next-i18n="seriesSuggestions.title">Complete your film series</h3>
+          </div>
+        </div>
+        <div class="login-message" id="librarySeriesSuggestionsMessage" aria-live="polite"></div>
+        <div class="metadata-job-list" id="librarySeriesSuggestionsList"></div>
       </section>
       <section class="preview-layout">
         <div class="preview-panel">
@@ -19719,6 +19736,26 @@ def ui_preview_html(
                   </div>
                   <div class="operations-row-list" id="appAdminDuplicateCenter"></div>
                   <div id="appAdminDedupWizardArea"></div>
+                </section>
+                <section class="profile-dashboard-card full hidden" id="appAdminEditionVaultsCard">
+                  <div class="profile-dashboard-card-title">
+                    <span class="profile-dashboard-card-icon">""" + nav_icon("library_preferences") + """</span>
+                    <div>
+                      <h4 data-next-i18n="editionVaults.title">Edition Vaults</h4>
+                      <p data-next-i18n="editionVaults.help">Group the discs of one film (4K, Blu-ray, DVD) in a Vault. Films already in a box set or Vault stay where they are.</p>
+                    </div>
+                  </div>
+                  <div class="preference-row">
+                    <span>
+                      <strong data-next-i18n="editionVaults.switch">Group new discs automatically</strong>
+                      <span id="appAdminEditionVaultsStatus"></span>
+                    </span>
+                    <button type="button" class="switch" id="appAdminEditionVaultsToggle" data-next-i18n-aria="editionVaults.switch" aria-label="Group new discs automatically" aria-pressed="false" disabled></button>
+                  </div>
+                  <button type="button" class="secondary-button" id="appAdminEditionVaultsPreviewButton" data-next-i18n="editionVaults.preview">Preview existing duplicates</button>
+                  <div class="operations-row-list" id="appAdminEditionVaultsPreview"></div>
+                  <button type="button" class="primary-button hidden" id="appAdminEditionVaultsGroupAllButton" data-next-i18n="editionVaults.groupAll">Group all</button>
+                  <div class="login-message" id="appAdminEditionVaultsMessage" aria-live="polite"></div>
                 </section>
               </div>
             </div>
@@ -24624,6 +24661,7 @@ def ui_preview_html(
     }
     function renderAppAdminOperations() {
       renderAppAdminDemoLibrary();
+      renderAppAdminEditionVaults();
       const operations = appAdmin.operations || {};
       const dashboard = document.getElementById("appAdminOperationsDashboard");
       const featuresNode = document.getElementById("appAdminOperationsFeatures");
@@ -53143,6 +53181,187 @@ def ui_preview_html(
         message.className = `startup-message ${ownerPasskeyMessage ? "bad" : ""}`.trim();
       }
     }
+    let seriesSuggestions = {items: [], pending: 0, visible: false};
+    function setInlineMessage(id, message, tone) {
+      const node = document.getElementById(id);
+      if (!node) return;
+      node.textContent = message || "";
+      node.className = `login-message ${tone || ""}`.trim();
+    }
+    async function refreshSeriesSuggestions() {
+      if (!hasPermission("containers.edit")) {
+        seriesSuggestions = {items: [], pending: 0, visible: false};
+        renderSeriesSuggestions();
+        return;
+      }
+      try {
+        const payload = await authApiJson("/api/next/collection-suggestions");
+        seriesSuggestions.items = payload.suggestions || [];
+        seriesSuggestions.pending = Number(payload.pendingFilms || 0);
+      } catch (error) {
+        seriesSuggestions.items = [];
+      }
+      renderSeriesSuggestions();
+    }
+    function renderSeriesSuggestions() {
+      const toggle = document.getElementById("librarySeriesSuggestionsToggleButton");
+      const panel = document.getElementById("librarySeriesSuggestionsPanel");
+      const list = document.getElementById("librarySeriesSuggestionsList");
+      const badge = document.getElementById("librarySeriesSuggestionsBadge");
+      if (!toggle || !panel || !list) return;
+      const items = seriesSuggestions.items || [];
+      if (!items.length) seriesSuggestions.visible = false;
+      setElementVisible(toggle, items.length > 0);
+      toggle.classList.toggle("active", seriesSuggestions.visible);
+      toggle.setAttribute("aria-expanded", seriesSuggestions.visible ? "true" : "false");
+      panel.classList.toggle("visible", seriesSuggestions.visible);
+      if (badge) badge.textContent = formatNumber(items.length);
+      const pending = seriesSuggestions.pending
+        ? `<div class="preview-empty">${escapeHtml(tNext("seriesSuggestions.pending", "Still looking up series for {count} films.").replace("{count}", formatNumber(seriesSuggestions.pending)))}</div>`
+        : "";
+      list.innerHTML = items.map((item, index) => {
+        const create = item.kind === "create";
+        const help = create
+          ? tNext("seriesSuggestions.createHelp", "Create a Collection for these films:")
+          : tNext("seriesSuggestions.addHelp", "Add these films to {collection}:").replace("{collection}", item.collectionTitle || item.seriesName);
+        const films = (item.films || []).map((film) => `<li>${escapeHtml(film.title || "")}${film.year ? ` (${escapeHtml(film.year)})` : ""}</li>`).join("");
+        return `
+          <article class="metadata-job-card">
+            <strong>${escapeHtml(item.seriesName || "")}</strong>
+            <span>${escapeHtml(help)}</span>
+            <ul>${films}</ul>
+            <div class="metadata-job-row">
+              <button type="button" class="primary-button small" data-series-accept="${index}">${escapeHtml(create ? tNext("seriesSuggestions.create", "Create Collection") : tNext("seriesSuggestions.add", "Add to Collection"))}</button>
+              <button type="button" class="secondary-button small" data-series-dismiss="${index}">${escapeHtml(tNext("seriesSuggestions.dismiss", "Dismiss"))}</button>
+            </div>
+          </article>`;
+      }).join("") + pending;
+      list.querySelectorAll("[data-series-accept]").forEach((button) => {
+        button.onclick = () => answerSeriesSuggestion(items[Number(button.dataset.seriesAccept)], "accept", button);
+      });
+      list.querySelectorAll("[data-series-dismiss]").forEach((button) => {
+        button.onclick = () => answerSeriesSuggestion(items[Number(button.dataset.seriesDismiss)], "dismiss", button);
+      });
+    }
+    async function answerSeriesSuggestion(item, answer, button) {
+      if (!item) return;
+      button.disabled = true;
+      setInlineMessage("librarySeriesSuggestionsMessage", "", "");
+      const body = {filmIds: (item.films || []).map((film) => film.filmId)};
+      if (answer === "dismiss") body.kind = item.kind;
+      try {
+        await authApiJson(`/api/next/collection-suggestions/${encodeURIComponent(item.seriesId)}/${answer}`, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(body)
+        });
+        if (answer === "accept") {
+          await loadAppSnapshot();
+        } else {
+          await refreshSeriesSuggestions();
+        }
+      } catch (error) {
+        setInlineMessage("librarySeriesSuggestionsMessage", error?.message || String(error), "bad");
+        await refreshSeriesSuggestions();
+      }
+    }
+    async function renderAppAdminEditionVaults() {
+      const card = document.getElementById("appAdminEditionVaultsCard");
+      if (!card) return;
+      if (!hasPermission("containers.edit")) {
+        card.classList.add("hidden");
+        return;
+      }
+      try {
+        applyEditionVaultStatus(await authApiJson("/api/next/edition-vaults"));
+        card.classList.remove("hidden");
+      } catch (error) {
+        card.classList.add("hidden");
+      }
+    }
+    function applyEditionVaultStatus(status) {
+      const toggle = document.getElementById("appAdminEditionVaultsToggle");
+      const statusNode = document.getElementById("appAdminEditionVaultsStatus");
+      if (!toggle || !statusNode) return;
+      const enabled = status.enabled === true;
+      statusNode.textContent = enabled
+        ? tNext("editionVaults.on", "New discs of the same film are grouped automatically.")
+        : tNext("editionVaults.off", "Off. Nothing is grouped automatically.");
+      toggle.classList.toggle("on", enabled);
+      toggle.setAttribute("aria-pressed", enabled ? "true" : "false");
+      toggle.disabled = status.canChange !== true;
+      toggle.onclick = () => changeEditionVaults(!enabled);
+    }
+    async function changeEditionVaults(enabled) {
+      const toggle = document.getElementById("appAdminEditionVaultsToggle");
+      if (toggle) toggle.disabled = true;
+      setInlineMessage("appAdminEditionVaultsMessage", "", "");
+      try {
+        applyEditionVaultStatus(await authApiJson("/api/next/edition-vaults", {
+          method: "PUT",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({enabled: !!enabled})
+        }));
+      } catch (error) {
+        setInlineMessage("appAdminEditionVaultsMessage", error?.message || String(error), "bad");
+        await renderAppAdminEditionVaults();
+      }
+    }
+    async function previewEditionVaults() {
+      const list = document.getElementById("appAdminEditionVaultsPreview");
+      const all = document.getElementById("appAdminEditionVaultsGroupAllButton");
+      if (!list || !all) return;
+      let groups = [];
+      try {
+        groups = (await authApiJson("/api/next/edition-vaults/preview")).groups || [];
+      } catch (error) {
+        setInlineMessage("appAdminEditionVaultsMessage", error?.message || String(error), "bad");
+        return;
+      }
+      list.innerHTML = groups.length ? groups.map((group, index) => {
+        const target = group.action === "add"
+          ? tNext("editionVaults.addTo", "Add to {vault}").replace("{vault}", group.vaultTitle || group.title || "")
+          : tNext("editionVaults.newVault", "New Vault");
+        const discs = (group.discs || []).map((disc) => [disc.title, disc.format, disc.edition, disc.barcode].filter(Boolean).join(" · "));
+        return `
+          <div class="operations-row">
+            <div>
+              <strong>${escapeHtml(group.title || group.vaultTitle || "")}</strong>
+              <span>${escapeHtml(target)}</span>
+              ${discs.map((line) => `<span class="operations-row-line">${escapeHtml(line)}</span>`).join("")}
+            </div>
+            <button type="button" class="secondary-button small" data-edition-group="${index}">${escapeHtml(tNext("editionVaults.group", "Group"))}</button>
+          </div>`;
+      }).join("") : `<div class="preview-empty">${escapeHtml(tNext("editionVaults.none", "Nothing to group."))}</div>`;
+      list.querySelectorAll("[data-edition-group]").forEach((button) => {
+        button.onclick = () => applyEditionVaultGroups([groups[Number(button.dataset.editionGroup)]], button);
+      });
+      all.classList.toggle("hidden", groups.length < 2);
+      all.disabled = false;
+      all.onclick = () => {
+        if (window.confirm(tNext("editionVaults.groupAllConfirm", "Group these discs into Vaults?"))) applyEditionVaultGroups(groups, all);
+      };
+    }
+    async function applyEditionVaultGroups(groups, button) {
+      button.disabled = true;
+      setInlineMessage("appAdminEditionVaultsMessage", "", "");
+      try {
+        const result = await authApiJson("/api/next/edition-vaults/apply", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({filmIds: groups.map((group) => group.filmId)})
+        });
+        setInlineMessage(
+          "appAdminEditionVaultsMessage",
+          tNext("editionVaults.grouped", "Vaults updated: {count}.").replace("{count}", formatNumber((result.vaultIds || []).length)),
+          "good"
+        );
+        await loadAppSnapshot();
+      } catch (error) {
+        setInlineMessage("appAdminEditionVaultsMessage", error?.message || String(error), "bad");
+      }
+      await previewEditionVaults();
+    }
     async function loadAppSnapshot() {
       const payload = await apiJson("/api/next/app/snapshot", {headers: authHeaders()});
       state = payload.snapshot || {};
@@ -53170,6 +53389,7 @@ def ui_preview_html(
       if (canViewMetadataJobs()) {
         refreshLibraryMetadataJobs();
       }
+      refreshSeriesSuggestions();
       updateListsCounts((state.counts || {}).personalLists || {});
       updateNotificationCounts((state.counts || {}).notifications || {});
       renderInstallationCountNotice();
@@ -54892,6 +55112,11 @@ def ui_preview_html(
       });
       document.getElementById("libraryMetadataJobsToggleButton")?.addEventListener("click", () => toggleLibraryMetadataJobs());
       document.getElementById("libraryMetadataJobsRefreshButton")?.addEventListener("click", () => refreshLibraryMetadataJobs({open: true}));
+      document.getElementById("librarySeriesSuggestionsToggleButton")?.addEventListener("click", () => {
+        seriesSuggestions.visible = !seriesSuggestions.visible;
+        renderSeriesSuggestions();
+      });
+      document.getElementById("appAdminEditionVaultsPreviewButton")?.addEventListener("click", () => previewEditionVaults());
       window.addEventListener("resize", syncLibraryAdaptiveGroups);
       syncLibraryAdaptiveGroups();
       document.getElementById("sidebarCollapseToggle")?.addEventListener("click", () => {

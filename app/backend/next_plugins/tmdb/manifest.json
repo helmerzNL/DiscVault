@@ -1,7 +1,7 @@
 {
   "id": "tmdb",
   "name": "TMDb",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "manifestVersion": 1,
   "discVaultPluginApi": "next-1",
   "categories": [
@@ -11,6 +11,7 @@
     "search_title",
     "lookup_external_id",
     "movie_details",
+    "movie_series_membership",
     "series_details",
     "show_details",
     "search_series",

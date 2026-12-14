@@ -634,6 +634,26 @@ def lookup_external_id(payload, context=None):
     return {"status": "miss", "provider": "tmdb"}
 
 
+def movie_series_membership(payload, context=None):
+    """The series TMDB files a film into, or None when it files it in none.
+
+    The bare record on purpose: DiscVault asks this for every film in a library,
+    and the appended credits and translations `_details` fetches would answer
+    nothing here. A 404 is a miss, as in `lookup_external_id`.
+    """
+    tmdb_id = str((payload or {}).get("tmdbId") or "").strip()
+    if not tmdb_id.isdigit():
+        return {"status": "miss", "provider": "tmdb"}
+    data = _request_optional(context or {}, f"/movie/{tmdb_id}", language=_language(context or {}))
+    if data is None:
+        return {"status": "miss", "provider": "tmdb"}
+    collection = data.get("belongs_to_collection") or {}
+    series = None
+    if collection.get("id") and collection.get("name"):
+        series = {"id": str(collection["id"]), "name": str(collection["name"])}
+    return {"status": "hit", "provider": "tmdb", "series": series}
+
+
 def movie_details(payload, context=None):
     direct = lookup_external_id(payload or {}, context or {})
     if direct.get("status") == "hit":

@@ -57,6 +57,8 @@ try:
     from .next_demo_library import is_demo_movie
     from .next_demo_library import is_demo_payload
     from .next_demo_library import register_demo_library_routes
+    from .next_film_grouping_store import register_film_grouping_routes
+    from .next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
     from .next_import import CLIENT_SYNC_SETTING_KEYS
     from .next_import import apply_legacy_metadata_plugin_plan
     from .next_import import clean_text
@@ -404,6 +406,8 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_demo_library import is_demo_movie
     from next_demo_library import is_demo_payload
     from next_demo_library import register_demo_library_routes
+    from next_film_grouping_store import register_film_grouping_routes
+    from next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
     from next_import import CLIENT_SYNC_SETTING_KEYS
     from next_import import apply_legacy_metadata_plugin_plan
     from next_import import clean_text
@@ -791,6 +795,9 @@ TEST_DATABASE_RESET_TABLES = (
     "collection_items",
     "container_movies",
     "container_identifiers",
+    "tmdb_film_series",
+    "series_suggestion_answers",
+    "edition_vault_discs",
     "movie_credits",
     "movie_technical_specs",
     "movie_localizations",
@@ -25310,6 +25317,35 @@ def attach_container_sync_artwork(
             app.logger.warning("Could not attach pushed container %s artwork", kind)
 
 
+def store_container_identifier(
+    conn,
+    container_id,
+    *,
+    container_type: str | None,
+    identifier_type: str | None,
+    identifier: str | None,
+) -> None:
+    """Persist what sync contract §2b tier 3 matches on.
+
+    Only the pairs the contract names: a series' Collection and an edition
+    Vault. A standalone app sends them so that linking adopts its container
+    instead of making a second one.
+    """
+    if CONTAINER_IDENTIFIER_TYPES.get(identifier_type or "") != container_type:
+        return
+    if not str(identifier or "").isdigit() or not table_exists(conn, "container_identifiers"):
+        return
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO container_identifiers (container_id, provider_id, identifier_type, identifier)
+            VALUES (%s, 'tmdb', %s, %s)
+            ON CONFLICT DO NOTHING
+            """,
+            (container_id, identifier_type, identifier),
+        )
+
+
 def apply_container_upsert(
     conn,
     *,
@@ -25507,11 +25543,13 @@ def apply_container_upsert(
                 (entity_id,),
             )
 
-    # No write path into container_identifiers yet: contract §2b tier 3 is
-    # "structurally defined, may have zero live producers initially" -- there
-    # is no confirmed provider/identifier scheme for containers to persist,
-    # unlike movies' tmdb_id. find_container_by_identifier reads whatever a
-    # future producer eventually writes there; nothing writes it today.
+    store_container_identifier(
+        conn,
+        entity_id,
+        container_type=container_type,
+        identifier_type=incoming_identifier_type,
+        identifier=incoming_identifier,
+    )
 
     attach_container_sync_artwork(
         conn,
@@ -28350,6 +28388,7 @@ def register_routes(flask_app: Flask) -> None:
     register_next_library_data_routes(flask_app, connect=connect)
     register_next_export_routes(flask_app, connect=connect)
     register_demo_library_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_film_grouping_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_photo_recognition_routes(
         flask_app,
         connect=connect,
