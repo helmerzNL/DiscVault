@@ -317,6 +317,37 @@ class McpOauthHttp(unittest.TestCase):
         again = self.client.post("/oauth/token", json={**base, "code_verifier": VERIFIER})
         self.assertEqual(again.get_json()["error"], "invalid_grant", "single use")
 
+    def test_token_accepts_the_origin_as_resource_when_authorize_did(self):
+        """authorize accepts the MCP URL or its origin as `resource`; the token
+        endpoint has to agree, or a client that named the origin is refused
+        with invalid_target when it redeems the code."""
+        client_id = self.register()
+        member = self.session_client(self.member)
+        blob, _ = self.consent(member, self.authorize_params(client_id, resource=BASE))
+        r = member.post("/oauth/authorize", data={"request": blob, "decision": "allow"}, headers={"Origin": BASE})
+        code = parse_qs(urlsplit(r.headers["Location"]).query)["code"][0]
+        tok = self.client.post("/oauth/token", data={
+            "grant_type": "authorization_code", "client_id": client_id, "code": code,
+            "redirect_uri": CALLBACK, "code_verifier": VERIFIER, "resource": BASE})
+        self.assertEqual(tok.status_code, 200, tok.data)
+
+    def test_refusals_leave_a_trace_in_the_mcp_activity_log(self):
+        """"Signed in but refused" must leave something to read: the refusal
+        happens in requests no screen shows."""
+        client_id = self.register()
+        self.client.post("/oauth/token", data={
+            "grant_type": "authorization_code", "client_id": client_id, "code": "dvoc_nope",
+            "redirect_uri": CALLBACK, "code_verifier": VERIFIER})
+        self.mcp_post("dvoa_not-a-real-token")
+        rows = self.db.execute(
+            "SELECT summary, metadata FROM audit_events WHERE event_type='mcp.oauth_failed' ORDER BY created_at DESC LIMIT 5"
+        ).fetchall()
+        summaries = " | ".join(r["summary"] for r in rows)
+        self.assertIn("token request refused: invalid_grant", summaries)
+        self.assertIn("/mcp refused a oauth bearer", summaries)
+        self.assertNotIn("dvoc_nope", str(rows), "no code, token or verifier is ever recorded")
+        self.db.execute("DELETE FROM audit_events WHERE event_type='mcp.oauth_failed'")
+
     def test_refresh_rotation_and_replay_over_http(self):
         client_id, tokens, _ = self.full_flow()
         r1 = self.client.post("/oauth/token", data={"grant_type": "refresh_token", "client_id": client_id, "refresh_token": tokens["refresh_token"]})
