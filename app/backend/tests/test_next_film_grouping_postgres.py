@@ -195,15 +195,18 @@ class FilmGroupingPostgresTests(unittest.TestCase):
         self.assertEqual(self.members(vault["id"]), {first})
         self.assertEqual(len(self.containers_of(new_film)), 1)
 
-    def test_a_standalone_vault_adopts_the_server_vault_on_upload(self):
+    def server_vault(self):
         film_id = self.film()
         self.disc(film_id)
         self.disc(film_id)
         with self.actor():
             self.client.post(f"{VAULTS}/apply", json={"filmIds": [film_id]})
         [vault] = self.containers_of(film_id)
+        return film_id, vault
+
+    def upload_vault(self, film_id, title):
         with self.db.transaction():
-            result = na.apply_sync_mutation(
+            return na.apply_sync_mutation(
                 self.db,
                 client_id=f"{self.prefix}-phone",
                 mutation={
@@ -213,13 +216,23 @@ class FilmGroupingPostgresTests(unittest.TestCase):
                     "operation": "upsert",
                     "payload": {
                         "containerType": "vault",
-                        "title": "Another name",
+                        "title": title,
                         "metadata": {"identifier_type": "edition_film", "identifier": film_id},
                     },
                 },
             )
+
+    def test_a_standalone_vault_adopts_the_server_vault_on_upload(self):
+        film_id, vault = self.server_vault()
+        result = self.upload_vault(film_id, f"{self.prefix} {film_id}".upper())
         self.assertEqual(str(result["entityId"]), str(vault["id"]))
         self.assertEqual(len(self.containers_of(film_id)), 1)
+
+    def test_a_vault_with_a_different_title_is_not_merged(self):
+        """Sync contract 2b rung 3 checks the title as well as the identifier."""
+        film_id, vault = self.server_vault()
+        result = self.upload_vault(film_id, f"{self.prefix} another film")
+        self.assertNotEqual(str(result["entityId"]), str(vault["id"]))
 
     # -- series suggestions ----------------------------------------------------
 
