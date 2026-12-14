@@ -24,6 +24,7 @@ import re
 import secrets
 import shutil
 import sqlite3
+import sys
 import tempfile
 import time
 import uuid
@@ -50,6 +51,12 @@ import jwt
 
 try:
     from .next_database import discover_migrations
+    from .next_demo_library import offered as demo_library_offered
+    from .next_demo_library import is_demo_container
+    from .next_demo_library import is_demo_metadata
+    from .next_demo_library import is_demo_movie
+    from .next_demo_library import is_demo_payload
+    from .next_demo_library import register_demo_library_routes
     from .next_import import CLIENT_SYNC_SETTING_KEYS
     from .next_import import apply_legacy_metadata_plugin_plan
     from .next_import import clean_text
@@ -391,6 +398,12 @@ try:
     from .next_packaging import split_packaging
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_database import discover_migrations
+    from next_demo_library import offered as demo_library_offered
+    from next_demo_library import is_demo_container
+    from next_demo_library import is_demo_metadata
+    from next_demo_library import is_demo_movie
+    from next_demo_library import is_demo_payload
+    from next_demo_library import register_demo_library_routes
     from next_import import CLIENT_SYNC_SETTING_KEYS
     from next_import import apply_legacy_metadata_plugin_plan
     from next_import import clean_text
@@ -6494,6 +6507,9 @@ def collection_dashboard_snapshot(conn, user: dict[str, Any] | None = None) -> d
         "priceDisplay": price_display_context(preferences),
         "instanceSettings": {
             "loansSystemEnabled": loans_system_enabled(conn),
+            # Present only where the operator set `MobileAppReview=True`, so no
+            # other install ever shows the switch.
+            **({"demoLibraryOffered": True} if demo_library_offered() else {}),
         },
         "user": {
             "id": user.get("id"),
@@ -7146,6 +7162,10 @@ def container_payload(
     if badge_label and len(badge_label) > 80:
         raise NextApiError("Container badge must be 80 characters or fewer", 400)
     metadata = body.get("metadata") if isinstance(body.get("metadata"), dict) else existing.get("metadata") or {}
+    # An edit replaces the blob, and a box set that lost its demo marker would
+    # be open to lookups again.
+    if is_demo_metadata(existing.get("metadata")):
+        metadata = {**metadata, "demo_library": True}
     if "locationId" in body or "location_id" in body:
         raw_location = body.get("locationId", body.get("location_id"))
         location_id = parse_uuid(raw_location, "locationId") if raw_location else None
@@ -22734,6 +22754,9 @@ def refresh_container_metadata(
     container = container_entity(conn, container_id)
     if not container:
         raise NextApiError("Container not found", 404)
+    if is_demo_metadata(container.get("metadata")):
+        # An invented box set can match a real one by title.
+        raise NextApiError("Demo library records are not looked up.", 409, "demo_library")
     movies = container_aggregate_movie_entities(conn, container_id)
     assets = container_aggregate_media_asset_entities(conn, movies)
     videos = container_aggregate_video_entities(movies)
@@ -26863,6 +26886,8 @@ def queue_receiver_payload_to_receivers(
         for plugin in metadata_receiver_plugins(conn)
         if "receive_metadata" in set(plugin.get("capabilities") or (plugin.get("manifest") or {}).get("capabilities") or [])
     ]
+    if receivers and is_demo_payload(conn, payload):
+        receivers = []
     jobs: list[dict[str, Any]] = []
     if not receivers:
         return {
@@ -28324,6 +28349,7 @@ def register_routes(flask_app: Flask) -> None:
     register_next_static_routes(flask_app, connect=connect)
     register_next_library_data_routes(flask_app, connect=connect)
     register_next_export_routes(flask_app, connect=connect)
+    register_demo_library_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_photo_recognition_routes(
         flask_app,
         connect=connect,
@@ -30931,6 +30957,8 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("Movie not found", 404)
             if not actor_can_edit_visible_movie(conn, actor, existing):
                 raise NextApiError("Permission required: collection.edit_all", 403)
+            if is_demo_metadata(existing.get("metadata")):
+                raise NextApiError("Demo library records are never sent to MovieVault.", 409, "demo_library")
             return existing, existing.get("metadata") or {}
         container_uuid = parse_uuid(entity_id, "containerId")
         if not container_uuid:
@@ -30942,6 +30970,8 @@ def register_routes(flask_app: Flask) -> None:
             # A Vault and a Collection are personal organisation, not catalogue
             # facts. There is nothing upstream for them to correct.
             raise NextApiError("Only a box set can be corrected", 409)
+        if is_demo_metadata(existing.get("metadata")):
+            raise NextApiError("Demo library records are never sent to MovieVault.", 409, "demo_library")
         return existing, existing.get("metadata") or {}
 
     def _correction_entity(value: Any) -> str:
@@ -34717,7 +34747,11 @@ def register_routes(flask_app: Flask) -> None:
             # MovieVault outage cannot reach this request, and gated by the
             # owner setting and the user's own sharing preference.
             release_contribution_job = None
-            if release_candidate and release_contribution_enabled(conn, actor.get("id") if actor else None):
+            if (
+                release_candidate
+                and not is_demo_movie(conn, movie_uuid)
+                and release_contribution_enabled(conn, actor.get("id") if actor else None)
+            ):
                 contribution_payload = release_technical_contribution_payload(
                     release_candidate,
                     scanned_barcode=payload.get("barcode") or "",
@@ -39315,7 +39349,11 @@ def register_routes(flask_app: Flask) -> None:
                 movie_id = upsert["entityId"]
                 import_action = "created"
                 decision_counts["created"] += 1
-            applied = apply_metadata_proposal(conn, movie_id, box_set_member_metadata_proposal(member), actor=actor)
+            applied = (
+                {"changed": False, "revision": 0, "applied": {}}
+                if is_demo_movie(conn, movie_id)
+                else apply_metadata_proposal(conn, movie_id, box_set_member_metadata_proposal(member), actor=actor)
+            )
             with conn.cursor() as cur:
                 cur.execute(
                     """
@@ -40162,7 +40200,14 @@ def register_routes(flask_app: Flask) -> None:
                     },
                 )
                 movie_id = upsert["entityId"]
-                applied = apply_metadata_proposal(conn, movie_id, proposal, actor=actor)
+                # The import can land on a demo film, which is never filled
+                # from a source or offered to MovieVault.
+                demo_movie = is_demo_movie(conn, movie_id)
+                applied = (
+                    {"changed": False, "revision": 0, "applied": {}}
+                    if demo_movie
+                    else apply_metadata_proposal(conn, movie_id, proposal, actor=actor)
+                )
                 detail = movie_detail_entity(conn, movie_id)
                 metadata_refresh_job = None if photo_review_mode else queue_movie_metadata_refresh_job(
                     conn,
@@ -40183,7 +40228,11 @@ def register_routes(flask_app: Flask) -> None:
                 # preference, and queued so a MovieVault outage cannot reach
                 # this request.
                 release_contribution_job = None
-                if not photo_review_mode and release_contribution_enabled(conn, actor.get("id") if actor else None):
+                if (
+                    not photo_review_mode
+                    and not demo_movie
+                    and release_contribution_enabled(conn, actor.get("id") if actor else None)
+                ):
                     contribution_payload = release_technical_contribution_payload(
                         release_candidate
                         or (
@@ -41093,7 +41142,7 @@ def register_routes(flask_app: Flask) -> None:
             )
             result["personRefresh"] = (
                 refresh_movie_person_metadata_cascade(conn, movie_uuid, dry_run=dry_run, actor=actor, scope=person_refresh_scope, force=force)
-                if refresh_people
+                if refresh_people and result.get("skipped") != "demo_library"
                 else movie_metadata_person_refresh_empty(requested=False, dry_run=dry_run, scope=person_refresh_scope)
             )
             audit_event(
@@ -41361,6 +41410,8 @@ def register_routes(flask_app: Flask) -> None:
                 proposal = metadata_box_set_proposal(metadata_result)
                 return box_set_proposal_members(proposal) if proposal else []
 
+            if is_demo_container(conn, container_uuid):
+                raise NextApiError("Demo library records are not looked up.", 409, "demo_library")
             result = refresh_box_set_members(
                 conn,
                 container_uuid,

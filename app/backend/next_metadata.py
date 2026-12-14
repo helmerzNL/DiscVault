@@ -36,6 +36,8 @@ try:
     from .dedup_identity import extract_identity_identifiers
     from .dedup_identity import MEDIA_TYPE_SHOW
     from .dedup_identity import normalize_media_type
+    from .next_demo_library import is_demo_metadata
+    from .next_demo_library import is_demo_payload
     from .next_import import clean_text
     from .next_genres import genre_keys_from_tmdb_ids
     from .next_genres import normalize_genre_keys
@@ -59,6 +61,8 @@ except ImportError:  # pragma: no cover - supports direct module execution
     from dedup_identity import extract_identity_identifiers
     from dedup_identity import MEDIA_TYPE_SHOW
     from dedup_identity import normalize_media_type
+    from next_demo_library import is_demo_metadata
+    from next_demo_library import is_demo_payload
     from next_import import clean_text
     from next_genres import genre_keys_from_tmdb_ids
     from next_genres import normalize_genre_keys
@@ -5001,6 +5005,8 @@ def push_receiver_payload_to_receivers(
         for plugin in metadata_receiver_plugins(conn)
         if "receive_metadata" in set(plugin.get("capabilities") or (plugin.get("manifest") or {}).get("capabilities") or [])
     ]
+    if receivers and is_demo_payload(conn, payload):
+        receivers = []
     executions: list[dict[str, Any]] = []
     for plugin in receivers:
         config = plugin_config_from_db(conn, plugin["id"])
@@ -5549,6 +5555,19 @@ def preview_movie_metadata(
 ) -> dict[str, Any]:
     movie_uuid = UUID(str(movie_id))
     context = movie_lookup_context(conn, movie_uuid)
+    if is_demo_metadata(context["movie"].get("metadata")):
+        # An invented title can match a real film, so nothing is asked at all.
+        return {
+            "movie": context["movie"],
+            "technicalSpecs": context["technicalSpecs"],
+            "demoLibrary": True,
+            "sourceOrder": [],
+            "executions": [],
+            "sourceSummary": [],
+            "releaseCandidates": [],
+            "results": [],
+            "proposal": {},
+        }
     pipeline = run_metadata_source_pipeline(
         conn,
         query=context["query"],
@@ -8085,6 +8104,14 @@ def refresh_movie_metadata(
     done; nothing between here and there does anything but read.
     """
     preview = preview_movie_metadata(conn, movie_id, actor, force=force)
+    if preview.get("demoLibrary"):
+        # A quiet result rather than an error: opening a film page queues this.
+        return {
+            "dryRun": dry_run,
+            "preview": preview,
+            "applied": {"changed": False, "revision": 0, "applied": {}},
+            "skipped": "demo_library",
+        }
     if dry_run:
         insert_metadata_audit_event(
             conn,

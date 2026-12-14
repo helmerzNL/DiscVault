@@ -19755,6 +19755,24 @@ def ui_preview_html(
                   </div>
                   <div class="operations-row-list" id="appAdminProviderPolicy"></div>
                 </section>
+                <section class="profile-dashboard-card full hidden" id="appAdminDemoLibraryCard">
+                  <div class="profile-dashboard-card-title">
+                    <span class="profile-dashboard-card-icon">""" + nav_icon("library_preferences") + """</span>
+                    <div>
+                      <h4 data-next-i18n="appAdmin.demoLibraryTitle">Demo library</h4>
+                      <p data-next-i18n="appAdmin.demoLibraryHelp">Invented films for a demo server. Offered because MobileAppReview=True is set on this server.</p>
+                    </div>
+                  </div>
+                  <div class="preference-row">
+                    <span>
+                      <strong data-next-i18n="appAdmin.demoLibrarySwitch">Show the demo films</strong>
+                      <span id="appAdminDemoLibraryStatus"></span>
+                    </span>
+                    <button type="button" class="switch" id="appAdminDemoLibraryToggle" data-next-i18n-aria="appAdmin.demoLibrarySwitch" aria-label="Show the demo films" aria-pressed="false" disabled></button>
+                  </div>
+                  <button type="button" class="secondary-button hidden" id="appAdminDemoLibraryAccountsButton" data-next-i18n="appAdmin.demoLibraryAddAccounts">Add new accounts</button>
+                  <div class="login-message" id="appAdminDemoLibraryMessage" aria-live="polite"></div>
+                </section>
                 <section class="profile-dashboard-card">
                   <div class="profile-dashboard-card-title">
                     <span class="profile-dashboard-card-icon">""" + nav_icon("api") + """</span>
@@ -24517,7 +24535,95 @@ def ui_preview_html(
         ? rows.join("")
         : `<div class="preview-empty good">${escapeHtml(tNext("appAdmin.collectionHealthClean", "No collection health issues found."))}</div>`;
     }
+    // ---- Demo library (operator opt-in, `MobileAppReview=True`) ------------
+    //
+    // The card stays hidden unless the server says the variable is set; the
+    // server enforces that and the empty-server rule on its own.
+    function demoLibraryOffered() {
+      const settings = (state && state.instanceSettings) || {};
+      return settings.demoLibraryOffered === true && ["owner", "admin"].includes(currentRole());
+    }
+    function setDemoLibraryMessage(text, kind) {
+      const node = document.getElementById("appAdminDemoLibraryMessage");
+      if (!node) return;
+      node.textContent = text || "";
+      node.className = `login-message ${kind || ""}`.trim();
+    }
+    function demoLibraryStatusText(status) {
+      const counts = status.counts || {};
+      const blockers = status.blockers || {};
+      if (status.loaded) {
+        return tNext("appAdmin.demoLibraryLoaded", "Loaded: {movies} demo films, {accounts} accounts.")
+          .replace("{movies}", formatNumber(counts.movies || 0))
+          .replace("{accounts}", formatNumber(counts.accounts || 0));
+      }
+      if (Object.keys(blockers).length) {
+        return tNext("appAdmin.demoLibraryNotEmpty", "Only a new, empty server can take the demo library. This one holds: {movies} films, {containers} containers, {wishlist} wishlist entries.")
+          .replace("{movies}", formatNumber(blockers.movies || 0))
+          .replace("{containers}", formatNumber(blockers.containers || 0))
+          .replace("{wishlist}", formatNumber(blockers.wishlist || 0));
+      }
+      return tNext("appAdmin.demoLibraryReady", "This server is empty. The demo library can be loaded.");
+    }
+    async function renderAppAdminDemoLibrary() {
+      const card = document.getElementById("appAdminDemoLibraryCard");
+      if (!card) return;
+      card.classList.toggle("hidden", !demoLibraryOffered());
+      if (!demoLibraryOffered()) return;
+      try {
+        applyDemoLibraryStatus(await authApiJson("/api/next/admin/demo-library"));
+      } catch (error) {
+        setDemoLibraryMessage(error?.message || String(error), "bad");
+      }
+    }
+    function applyDemoLibraryStatus(status) {
+      const toggle = document.getElementById("appAdminDemoLibraryToggle");
+      const accounts = document.getElementById("appAdminDemoLibraryAccountsButton");
+      const statusNode = document.getElementById("appAdminDemoLibraryStatus");
+      if (!toggle || !accounts || !statusNode) return;
+      const loaded = status.loaded === true;
+      statusNode.textContent = demoLibraryStatusText(status);
+      toggle.classList.toggle("on", loaded);
+      toggle.setAttribute("aria-pressed", loaded ? "true" : "false");
+      toggle.disabled = !loaded && Object.keys(status.blockers || {}).length > 0;
+      toggle.onclick = () => changeDemoLibrary(!loaded);
+      accounts.classList.toggle("hidden", !loaded);
+      accounts.disabled = false;
+      accounts.onclick = () => changeDemoLibrary(true, {topUp: true});
+    }
+    async function changeDemoLibrary(enabled, options = {}) {
+      if (!options.topUp) {
+        const question = enabled
+          ? tNext("appAdmin.demoLibraryLoadConfirm", "Fill this server with invented demo films?")
+          : tNext("appAdmin.demoLibraryRemoveConfirm", "Remove the demo films and everything that was added with them?");
+        if (!window.confirm(question)) return;
+      }
+      const toggle = document.getElementById("appAdminDemoLibraryToggle");
+      const accounts = document.getElementById("appAdminDemoLibraryAccountsButton");
+      if (toggle) toggle.disabled = true;
+      if (accounts) accounts.disabled = true;
+      setDemoLibraryMessage(tNext("appAdmin.demoLibraryWorking", "Working..."), "");
+      try {
+        const result = await authApiJson("/api/next/admin/demo-library", {
+          method: "PUT",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({enabled: !!enabled})
+        });
+        applyDemoLibraryStatus(result);
+        const done = options.topUp
+          ? tNext("appAdmin.demoLibraryAccountsAdded", "Accounts added: {count}.").replace("{count}", formatNumber(result.newAccounts || 0))
+          : enabled
+            ? tNext("appAdmin.demoLibraryLoadedMessage", "Demo library loaded.")
+            : tNext("appAdmin.demoLibraryRemovedMessage", "Demo library removed.");
+        setDemoLibraryMessage(done, "good");
+        await loadAppSnapshot();
+      } catch (error) {
+        setDemoLibraryMessage(error?.message || String(error), "bad");
+        await renderAppAdminDemoLibrary();
+      }
+    }
     function renderAppAdminOperations() {
+      renderAppAdminDemoLibrary();
       const operations = appAdmin.operations || {};
       const dashboard = document.getElementById("appAdminOperationsDashboard");
       const featuresNode = document.getElementById("appAdminOperationsFeatures");
