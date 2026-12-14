@@ -209,6 +209,7 @@ def ui_preview_html(
         "security": "M12 1L3 5V11C3 16.55 6.84 21.74 12 23C17.16 21.74 21 16.55 21 11V5L12 1M12 5C13.66 5 15 6.34 15 8V10H16V16H8V10H9V8C9 6.34 10.34 5 12 5M12 7C11.45 7 11 7.45 11 8V10H13V8C13 7.45 12.55 7 12 7Z",
         "devices": "M4 6H22V18H4V6M22 4H4C2.89 4 2 4.89 2 6V18C2 19.11 2.9 20 4 20H11V22H7V24H19V22H15V20H22C23.11 20 24 19.1 24 18V6C24 4.89 23.1 4 22 4Z",
         "api": "M7 7H5A2 2 0 0 0 3 9V17H5V13H7V17H9V9A2 2 0 0 0 7 7M7 11H5V9H7M14 7H10V17H12V13H14A2 2 0 0 0 16 11V9A2 2 0 0 0 14 7M14 11H12V9H14M20 9V15H21V17H17V15H18V9H17V7H21V9Z",
+        "aiapps": "M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6Z",
         "about": "M13 9H11V7H13V9M13 17H11V11H13V17M12 2C6.48 2 2 6.48 2 12S6.48 22 12 22 22 17.52 22 12 17.52 2 12 2Z",
         "statistics": "M22 21H2V3H4V19H6V10H10V19H12V6H16V19H18V14H22V21Z",
         "support": "M2,21H20V19H2M20,8H18V5H20M20,3H4V13A4,4 0 0,0 8,17H14A4,4 0 0,0 18,13V10H20A2,2 0 0,0 22,8V5C22,3.89 21.1,3 20,3Z",
@@ -11616,6 +11617,21 @@ def ui_preview_html(
       grid-template-columns: minmax(0, 1fr);
       align-items: start;
     }
+    .ai-apps-dashboard { display: grid; gap: 14px; min-width: 0; }
+    .ai-apps-dashboard .profile-dashboard-card { display: grid; gap: 10px; min-width: 0; }
+    .ai-apps-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+    .ai-apps-row input { flex: 1 1 260px; min-width: 0; }
+    .ai-apps-switch { display: flex; gap: 8px; align-items: center; }
+    .ai-apps-message { min-height: 1.2em; margin: 0; font-size: .9rem; color: var(--muted); }
+    .ai-apps-message[data-tone="good"] { color: var(--good, #1f8a4c); }
+    .ai-apps-message[data-tone="bad"] { color: var(--bad, #c0392b); }
+    .ai-apps-guides details { border: 1px solid var(--line); border-radius: 11px; padding: 8px 12px; margin-top: 8px; }
+    .ai-apps-guides summary { cursor: pointer; font-weight: 700; }
+    .ai-apps-guides pre { overflow-x: auto; padding: 10px; border-radius: 8px; background: color-mix(in srgb, var(--panel) 70%, transparent); border: 1px solid var(--line); margin: 8px 0 0; }
+    .ai-apps-tools, .ai-apps-connected { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .ai-apps-tools li, .ai-apps-connected li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 9px 11px; border: 1px solid var(--line); border-radius: 11px; }
+    .ai-apps-badge { font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+    .ai-apps-pointer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
     .profile-api-summary-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -18547,6 +18563,7 @@ def ui_preview_html(
                 """ + profile_tab("groups", "groups.memberGroups", "Groups") + """
                 """ + profile_tab("structure", "profile.tabStructure", "Structure") + """
                 """ + profile_tab("security", "profile.security", "Security") + """
+                """ + profile_tab("aiapps", "aiApps.tab", "AI apps") + """
                 """ + profile_tab("api", "profile.apiMcp", "API & MCP") + """
                 """ + profile_tab("about", "profile.about", "About") + """
               </nav>
@@ -19071,6 +19088,64 @@ def ui_preview_html(
                 </div>
               </div>
             </div>
+                <div id="profilePanelAiapps" class="detail-subpanel profile-panel hidden" role="tabpanel" aria-labelledby="profileTabAiapps" tabindex="0" data-profile-panel="aiapps">
+                  <div class="profile-dashboard ai-apps-dashboard">
+                    <header class="profile-dashboard-intro">
+                      <span class="profile-dashboard-symbol">""" + nav_icon("aiapps") + """</span>
+                      <div class="profile-dashboard-copy">
+                        <h4 data-next-i18n="aiApps.title">AI apps</h4>
+                        <p data-next-i18n="aiApps.intro">Let AI assistants such as Claude or ChatGPT work with your DiscVault, as you and with your permission.</p>
+                      </div>
+                    </header>
+                    <p id="aiAppsLoadMessage" class="ai-apps-message" role="status" aria-live="polite"></p>
+                    <p id="aiAppsUnavailable" class="ai-apps-message hidden" role="status"></p>
+                    <section class="profile-dashboard-card hidden" id="aiAppsSettingsCard" aria-labelledby="aiAppsSettingsTitle">
+                      <div class="profile-dashboard-card-head"><div class="profile-dashboard-card-title"><div>
+                        <h4 id="aiAppsSettingsTitle" data-next-i18n="aiApps.settingsTitle">Settings</h4>
+                      </div></div></div>
+                      <label class="ai-apps-switch"><input type="checkbox" id="aiAppsEnabled"> <span data-next-i18n="aiApps.enable">Allow AI apps to connect</span></label>
+                      <p id="aiAppsEnabledMessage" class="ai-apps-message" role="status" aria-live="polite"></p>
+                      <label for="aiAppsUrl"><strong data-next-i18n="aiApps.publicAddress">Public address of this server</strong></label>
+                      <p class="muted" data-next-i18n="aiApps.publicAddressHelp">AI assistants reach DiscVault through this address. It has to be reachable from the internet over HTTPS.</p>
+                      <div class="ai-apps-row">
+                        <input type="url" id="aiAppsUrl" autocomplete="off" spellcheck="false" placeholder="https://discvault.example.com">
+                        <button type="button" class="primary-button" id="aiAppsSaveUrl" data-next-i18n="aiApps.save">Save</button>
+                        <button type="button" class="secondary-button" id="aiAppsAutoUrl" data-next-i18n="aiApps.automatic">Automatic</button>
+                      </div>
+                      <p id="aiAppsSource" class="muted"></p>
+                      <p class="muted" data-next-i18n="aiApps.changeWarning">Changing the address disconnects every connected app. They will ask permission again.</p>
+                      <p id="aiAppsUrlMessage" class="ai-apps-message" role="status" aria-live="polite"></p>
+                    </section>
+                    <section class="profile-dashboard-card hidden" id="aiAppsConnectCard" aria-labelledby="aiAppsConnectTitle">
+                      <div class="profile-dashboard-card-head"><div class="profile-dashboard-card-title"><div>
+                        <h4 id="aiAppsConnectTitle" data-next-i18n="aiApps.connectTitle">Connect AI assistants</h4>
+                        <p data-next-i18n="aiApps.connectHelp">Add this address as a connector or MCP server in your assistant. It will ask you to sign in and give permission.</p>
+                      </div></div></div>
+                      <label for="aiAppsMcpUrl"><strong data-next-i18n="aiApps.mcpAddress">MCP address</strong></label>
+                      <div class="ai-apps-row">
+                        <input type="text" id="aiAppsMcpUrl" readonly>
+                        <button type="button" class="secondary-button" id="aiAppsCopyUrl" data-next-i18n="aiApps.copy">Copy</button>
+                      </div>
+                      <p id="aiAppsHttpsWarning" class="ai-apps-message hidden" data-tone="bad" data-next-i18n="aiApps.httpsWarning">This address is not HTTPS. Claude and ChatGPT only connect to a public HTTPS address.</p>
+                      <div id="aiAppsGuides" class="ai-apps-guides"></div>
+                    </section>
+                    <section class="profile-dashboard-card hidden" id="aiAppsCanCard" aria-labelledby="aiAppsCanTitle">
+                      <div class="profile-dashboard-card-head"><div class="profile-dashboard-card-title"><div>
+                        <h4 id="aiAppsCanTitle" data-next-i18n="aiApps.canTitle">What the assistant can do</h4>
+                        <p data-next-i18n="aiApps.canHelp">Assistants only get what is listed here, and never more than you can do yourself.</p>
+                      </div></div></div>
+                      <ul id="aiAppsTools" class="ai-apps-tools"></ul>
+                      <p class="muted" data-next-i18n="aiApps.cannotDelete">Assistants cannot delete anything.</p>
+                    </section>
+                    <section class="profile-dashboard-card hidden" id="aiAppsAppsCard" aria-labelledby="aiAppsAppsTitle">
+                      <div class="profile-dashboard-card-head"><div class="profile-dashboard-card-title"><div>
+                        <h4 id="aiAppsAppsTitle" data-next-i18n="aiApps.appsTitle">Connected apps</h4>
+                      </div></div></div>
+                      <ul id="aiAppsConnected" class="ai-apps-connected"></ul>
+                      <p id="aiAppsRevokeMessage" class="ai-apps-message" role="status" aria-live="polite"></p>
+                    </section>
+                  </div>
+                </div>
                 <div id="profilePanelApi" class="detail-subpanel profile-panel hidden" role="tabpanel" aria-labelledby="profileTabApi" tabindex="0" data-profile-panel="api">
               <div class="profile-dashboard api-dashboard">
                 <header class="profile-dashboard-intro">
@@ -19080,6 +19155,7 @@ def ui_preview_html(
                     <p data-next-i18n="profile.apiMcpHelp">Create scoped access tokens for external API clients and the DiscVault MCP server.</p>
                   </div>
                 </header>
+                <p class="ai-apps-pointer"><span data-next-i18n="aiApps.tokenPointer">Connecting Claude, ChatGPT or another assistant? The AI apps tab does it without a token.</span> <button type="button" class="secondary-button" id="profileOpenAiApps" data-next-i18n="aiApps.openAiApps">Open AI apps</button></p>
                 <div class="detail-submenu profile-dashboard-tabs profile-api-submenu" role="tablist" aria-label="API and MCP sections">
                   <button type="button" class="active" id="profileApiTabGeneral" role="tab" aria-selected="true" aria-controls="profileApiPanelGeneral" tabindex="0" data-profile-api-tab="general">""" + nav_icon("api") + """<span class="profile-dashboard-tab-label" data-next-i18n="profile.apiTabGeneral">General</span></button>
                   <button type="button" id="profileApiTabCreate" role="tab" aria-selected="false" aria-controls="profileApiPanelCreate" tabindex="-1" data-profile-api-tab="create">""" + nav_icon("security") + """<span class="profile-dashboard-tab-label" data-next-i18n="profile.apiTabCreate">Create key</span></button>
@@ -51543,6 +51619,7 @@ def ui_preview_html(
         panel.setAttribute("aria-hidden", active ? "false" : "true");
       });
       if (selected === "api") setProfileApiTab(activeProfileApiTab);
+      if (selected === "aiapps") loadAiApps();
     }
     function handleProfileTabKeydown(button, event) {
       if (!["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End"].includes(event.key)) return;
@@ -54625,6 +54702,178 @@ def ui_preview_html(
         if (button) button.disabled = false;
       }
     }
+    let aiAppsState = null;
+    let aiAppsWired = false;
+    const AI_APPS_TOOL_TITLES = {
+      search_collection: "Search your collection",
+      get_collection_stats: "Collection statistics",
+      get_movie_details: "Film details",
+      add_movie: "Add a film",
+      lookup_barcode: "Look up a barcode",
+      list_all_movies: "List all films",
+      get_watchlist: "Your watchlist",
+      get_watch_history: "Your watch history",
+      get_groups: "Your groups",
+      get_collection_stats_detailed: "Detailed statistics",
+      get_top_formats: "Top formats",
+      get_top_genres: "Top genres",
+      get_top_directors: "Top directors",
+      get_top_actors: "Top actors"
+    };
+    function aiAppsSet(id, text, tone) {
+      const node = document.getElementById(id);
+      if (!node) return;
+      node.textContent = text || "";
+      if (tone) node.dataset.tone = tone; else delete node.dataset.tone;
+    }
+    function aiAppsDate(value) {
+      if (!value) return "";
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? "" : date.toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"});
+    }
+    function aiAppsToolTitle(name) {
+      return tNext("aiApps.tool." + name, AI_APPS_TOOL_TITLES[name] || name);
+    }
+    function aiAppsGuides(url) {
+      const safe = escapeHtml(url);
+      const vscode = escapeHtml(JSON.stringify({servers: {discvault: {type: "http", url: url}}}, null, 2));
+      const guide = (title, text, code) => `<details><summary>${escapeHtml(title)}</summary><p>${escapeHtml(text)}</p>${code ? `<pre><code>${code}</code></pre>` : ""}</details>`;
+      return [
+        guide("Claude", tNext("aiApps.guideClaude", "Open Customize, then Connectors, and choose Add custom connector (menu names differ per plan). Enter the MCP address above and sign in to DiscVault when asked."), ""),
+        guide("Claude Code", tNext("aiApps.guideClaudeCode", "Run this command in your terminal, then type /mcp inside Claude Code to sign in:"), `claude mcp add --transport http discvault ${safe}`),
+        guide("ChatGPT", tNext("aiApps.guideChatGpt", "Turn on Developer mode under Settings, Apps, Advanced settings (availability depends on your plan). Choose Create app, enter the MCP address above, pick OAuth and sign in to DiscVault when asked."), ""),
+        guide("GitHub Copilot / VS Code", tNext("aiApps.guideCopilot", "Save this as .vscode/mcp.json, start the server from the editor and sign in to DiscVault when asked:"), vscode)
+      ].join("");
+    }
+    function renderAiApps() {
+      const state = aiAppsState;
+      if (!state) return;
+      const on = state.state === "on";
+      const reason = state.state === "no_login"
+        ? tNext("aiApps.unavailableNoLogin", "AI apps need login to be switched on. Without login there is nobody to give permission.")
+        : state.state === "off"
+          ? tNext("aiApps.unavailableOff", "AI apps are switched off by the owner of this server.")
+          : "";
+      aiAppsSet("aiAppsLoadMessage", "");
+      aiAppsSet("aiAppsUnavailable", reason);
+      document.getElementById("aiAppsUnavailable")?.classList.toggle("hidden", on);
+      document.getElementById("aiAppsSettingsCard")?.classList.toggle("hidden", !state.isOwner);
+      ["aiAppsConnectCard", "aiAppsCanCard", "aiAppsAppsCard"].forEach((id) => document.getElementById(id)?.classList.toggle("hidden", !on));
+      if (state.isOwner) {
+        const enabled = document.getElementById("aiAppsEnabled");
+        if (enabled) enabled.checked = !!state.enabled;
+        const input = document.getElementById("aiAppsUrl");
+        if (input) {
+          input.value = state.storedUrl || "";
+          input.placeholder = state.detectedUrl || "https://discvault.example.com";
+        }
+        const sources = {
+          setting: tNext("aiApps.sourceSetting", "set here"),
+          environment: tNext("aiApps.sourceEnvironment", "from the server configuration"),
+          detected: tNext("aiApps.sourceDetected", "detected from this request")
+        };
+        aiAppsSet("aiAppsSource", tNext("aiApps.sourceLabel", "In use: {address} ({source})")
+          .replace("{address}", state.publicUrl).replace("{source}", sources[state.publicUrlSource] || state.publicUrlSource));
+      }
+      if (!on) return;
+      const mcp = document.getElementById("aiAppsMcpUrl");
+      if (mcp) mcp.value = state.mcpUrl;
+      document.getElementById("aiAppsHttpsWarning")?.classList.toggle("hidden", !!state.https);
+      const guides = document.getElementById("aiAppsGuides");
+      if (guides && guides.dataset.url !== state.mcpUrl) {
+        guides.innerHTML = aiAppsGuides(state.mcpUrl);
+        guides.dataset.url = state.mcpUrl;
+      }
+      const tools = document.getElementById("aiAppsTools");
+      if (tools) {
+        tools.innerHTML = (state.tools || []).map((tool) => {
+          const badge = tool.kind === "creates"
+            ? tNext("aiApps.badgeCreates", "Creates something")
+            : tNext("aiApps.badgeRead", "Reads");
+          return `<li><span>${escapeHtml(aiAppsToolTitle(tool.name))}</span><span class="ai-apps-badge">${escapeHtml(badge)}</span></li>`;
+        }).join("");
+      }
+      const apps = document.getElementById("aiAppsConnected");
+      if (apps) {
+        apps.innerHTML = (state.apps || []).length ? state.apps.map((app) => {
+          const used = app.lastUsedAt
+            ? tNext("aiApps.lastUsed", "Last used {date}").replace("{date}", aiAppsDate(app.lastUsedAt))
+            : tNext("aiApps.neverUsed", "Never used");
+          const connected = tNext("aiApps.connectedOn", "Connected {date}").replace("{date}", aiAppsDate(app.connectedAt));
+          return `<li><span><strong>${escapeHtml(app.name)}</strong><br><span class="muted">${escapeHtml(connected)} · ${escapeHtml(used)}</span></span>`
+            + `<button type="button" class="secondary-button" data-ai-app-revoke="${escapeHtml(app.id)}" data-ai-app-name="${escapeHtml(app.name)}">${escapeHtml(tNext("aiApps.revoke", "Disconnect"))}</button></li>`;
+        }).join("") : `<li class="muted">${escapeHtml(tNext("aiApps.noApps", "No apps are connected yet."))}</li>`;
+      }
+    }
+    function wireAiApps() {
+      if (aiAppsWired) return;
+      const panel = document.getElementById("profilePanelAiapps");
+      if (!panel) return;
+      aiAppsWired = true;
+      panel.addEventListener("click", async (event) => {
+        const target = event.target.closest("button");
+        if (!target) return;
+        if (target.id === "aiAppsCopyUrl") {
+          const value = document.getElementById("aiAppsMcpUrl")?.value || "";
+          try {
+            await navigator.clipboard.writeText(value);
+            target.textContent = tNext("aiApps.copied", "Copied.");
+            window.setTimeout(() => { target.textContent = tNext("aiApps.copy", "Copy"); }, 1800);
+          } catch (_) {
+            document.getElementById("aiAppsMcpUrl")?.select();
+          }
+        } else if (target.id === "aiAppsSaveUrl" || target.id === "aiAppsAutoUrl") {
+          const value = target.id === "aiAppsAutoUrl" ? "" : (document.getElementById("aiAppsUrl")?.value || "").trim();
+          try {
+            await apiJson("/api/next/mcp/oauth/settings", {method: "PUT", headers: authHeaders({"Content-Type": "application/json"}), body: JSON.stringify({publicBaseUrl: value})});
+            aiAppsSet("aiAppsUrlMessage", tNext("aiApps.saved", "Saved."), "good");
+            await loadAiApps();
+          } catch (error) {
+            aiAppsSet("aiAppsUrlMessage", error.message, "bad");
+          }
+        } else if (target.dataset.aiAppRevoke) {
+          const question = tNext("aiApps.revokeConfirm", "Disconnect {app}? It will have to ask permission again.").replace("{app}", target.dataset.aiAppName || "");
+          if (!window.confirm(question)) return;
+          try {
+            await apiJson("/api/next/mcp/oauth/apps/" + encodeURIComponent(target.dataset.aiAppRevoke), {method: "DELETE", headers: authHeaders()});
+            aiAppsSet("aiAppsRevokeMessage", tNext("aiApps.revoked", "Disconnected."), "good");
+            await loadAiApps();
+          } catch (error) {
+            aiAppsSet("aiAppsRevokeMessage", error.message, "bad");
+          }
+        }
+      });
+      panel.addEventListener("change", async (event) => {
+        if (event.target.id !== "aiAppsEnabled") return;
+        try {
+          await apiJson("/api/next/mcp/oauth/settings", {method: "PUT", headers: authHeaders({"Content-Type": "application/json"}), body: JSON.stringify({enabled: !!event.target.checked})});
+          aiAppsSet("aiAppsEnabledMessage", tNext("aiApps.saved", "Saved."), "good");
+          await loadAiApps();
+        } catch (error) {
+          aiAppsSet("aiAppsEnabledMessage", error.message, "bad");
+          event.target.checked = !event.target.checked;
+        }
+      });
+    }
+    document.addEventListener("click", (event) => {
+      if (event.target.closest && event.target.closest("#profileOpenAiApps")) setProfileTab("aiapps");
+    });
+    async function loadAiApps() {
+      wireAiApps();
+      try {
+        aiAppsState = await apiJson("/api/next/mcp/oauth/status", {headers: authHeaders()});
+        renderAiApps();
+      } catch (error) {
+        aiAppsSet("aiAppsLoadMessage", tNext("aiApps.loadFailed", "Could not load AI apps: {error}").replace("{error}", error.message), "bad");
+      }
+    }
+    function oauthResumeTarget() {
+      try {
+        const next = new URLSearchParams(window.location.search).get("next") || "";
+        if (/^[/]oauth[/]authorize([?][^#]*)?$/.test(next)) return next;
+      } catch (_) { /* no usable next */ }
+      return "";
+    }
     async function loadProfileApiAccess() {
       const query = profileApiShowRevoked ? "?includeRevoked=1" : "";
       const payload = await authApiJson(`/api/next/profile/api-tokens${query}`);
@@ -54792,6 +55041,11 @@ def ui_preview_html(
         setLoginMessage("");
         setGate("auth");
         renderOidcCallbackFeedback(false);
+        return;
+      }
+      const resumeTarget = auth.authenticated ? oauthResumeTarget() : "";
+      if (resumeTarget) {
+        window.location.replace(resumeTarget);
         return;
       }
       const startupPayload = await apiJson("/api/next/startup/status", {headers: authHeaders()});

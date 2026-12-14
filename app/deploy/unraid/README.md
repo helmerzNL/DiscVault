@@ -21,4 +21,8 @@ This folder contains a starter Unraid CA template for the all-in-one DiscVault c
 - This template assumes the all-in-one image listens on:
   - `80` for Web UI/API (`/api/*`) and MCP endpoint (`/mcp`)
   - `6090` for optional direct MCP access
+    (API-token only: the OAuth connection of AI apps always goes through the Web UI port, because it
+    needs the public address)
+  - To let Claude, ChatGPT or Copilot connect themselves (Profile > AI apps), the reverse proxy in
+    front must forward `/mcp`, `/oauth/*` and `/.well-known/oauth-*` to the Web UI port, and login must be on
 - Persistent data is stored at `/data`.

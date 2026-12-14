@@ -461,7 +461,7 @@ def register_mcp_oauth_routes(
                 f"<p class=\"muted\">{html.escape(t('mcpOauth.consent.asUser', 'Signed in as {user}', user=user.get('display_name') or user.get('username') or ''))}</p>"
                 f"<p><strong>{name}</strong> {html.escape(t('mcpOauth.consent.mayDo', 'will be able to, on your behalf:'))}</p><ul>{bullets}</ul>"
                 f"<p>{html.escape(t('mcpOauth.consent.cannot', 'It cannot delete anything, and it never gets more than you can do yourself.'))}</p>"
-                f"<p class=\"muted\">{html.escape(t('mcpOauth.consent.revoke', 'You can disconnect it at any time under Profile → AI apps.'))}</p>"
+                f"<p class=\"muted\">{html.escape(t('mcpOauth.consent.revoke', 'You can disconnect it at any time under Profile, AI apps.'))}</p>"
                 "<form method=\"post\" action=\"/oauth/authorize\">"
                 f"<input type=\"hidden\" name=\"request\" value=\"{html.escape(blob, quote=True)}\">"
                 "<div class=\"row\">"
