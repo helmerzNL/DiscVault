@@ -243,6 +243,9 @@ class McpOauthHttp(unittest.TestCase):
         self.assertIn("form-action 'self' https://claude.ai", csp, "only the validated callback joins the policy")
         self.assertNotIn("*", csp)
         self.assertEqual(r.headers["X-Frame-Options"], "DENY")
+        # "no-referrer" makes Chromium send `Origin: null` on the consent POST,
+        # which the Origin check refuses: found by the real-browser e2e.
+        self.assertEqual(r.headers["Referrer-Policy"], "same-origin")
         self.assertIn("no-store", r.headers["Cache-Control"])
         text = r.get_data(as_text=True)
         self.assertNotIn("<b>x</b>", text, "client name is escaped")

@@ -245,7 +245,10 @@ def _page(title: str, body: str, *, form_action: str = "'self'", status: int = 2
     resp = Response(doc, status=status, mimetype="text/html")
     resp.headers["Cache-Control"] = "no-store"
     resp.headers["X-Frame-Options"] = "DENY"
-    resp.headers["Referrer-Policy"] = "no-referrer"
+    # Not "no-referrer": Chromium then sends `Origin: null` on the same-origin
+    # consent POST, and the Origin check (rightly) refuses it. same-origin keeps
+    # the real Origin here and still sends no Referer to the callback.
+    resp.headers["Referrer-Policy"] = "same-origin"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Content-Security-Policy"] = (
         "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; "
