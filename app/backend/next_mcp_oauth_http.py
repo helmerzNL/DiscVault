@@ -160,6 +160,28 @@ def www_authenticate(base: str, *, invalid_token: bool = False) -> str:
 # /mcp bearer check (called by the proxy)
 
 
+def audit_oauth_failure(conn, summary: str, **metadata: Any) -> None:
+    """Record a refused OAuth step where the owner already looks for MCP trouble
+    (Profile > API & MCP > Activity). Without this a connector that "signed in
+    but was refused" leaves nothing to read: the refusal happened in a request
+    no screen shows. Never records a code, token or verifier."""
+
+    try:
+        from .next_audit import audit_event
+    except ImportError:  # pragma: no cover
+        from next_audit import audit_event
+    try:
+        audit_event(
+            conn,
+            event_type="mcp.oauth_failed",
+            category="mcp",
+            summary=summary[:300],
+            metadata={"category": "mcp", "oauth": True, **{k: v for k, v in metadata.items() if v}},
+        )
+    except Exception:  # diagnostics must never break the flow
+        pass
+
+
 def classify_mcp_bearer(token: str) -> str:
     if token.startswith("dvapi_"):
         return "api_token"
@@ -195,6 +217,9 @@ def mcp_oauth_proxy_decision(conn, bearer: str, table_exists) -> dict[str, Any]:
             return {"action": "assertion", "assertion": oauth.mint_assertion(grant["id"], grant["user_id"])}
     # An unknown, expired or revoked OAuth token, OAuth switched off, or a bearer
     # of a kind /mcp never accepted (a session JWT).
+    audit_oauth_failure(
+        conn, f"/mcp refused a {kind} bearer", reason="oauth_off" if not challenge else "token_not_valid", bearerKind=kind
+    )
     if challenge:
         return {"action": "deny", "response": mcp_challenge_response(base, invalid_token=True)}
     return {
@@ -420,9 +445,17 @@ def register_mcp_oauth_routes(
             if client is None or not p["redirect_uri"] or not oauth.redirect_uri_matches(
                 list(client["redirect_uris"] or []), p["redirect_uri"]
             ):
+                audit_oauth_failure(
+                    conn, "authorize refused: unknown client or redirect_uri not registered",
+                    clientId=p["client_id"], redirectUri=p["redirect_uri"][:200],
+                )
                 return _error_page(t, t("mcpOauth.consent.badClient", "The app that sent you here is not registered, or its return address is not allowed."))
 
             def fail(error: str, description: str):
+                audit_oauth_failure(
+                    conn, f"authorize refused: {error}", error=error, description=description,
+                    clientName=client["client_name"], resource=p["resource"][:200], scope=p["scope"][:100],
+                )
                 params = {"error": error, "error_description": description, "iss": base}
                 if p["state"]:
                     params["state"] = p["state"]
@@ -489,13 +522,19 @@ def register_mcp_oauth_routes(
             if state != "on":
                 return _error_page(t, t("mcpOauth.consent.unavailable", "AI apps are not available on this server."))
             if not _same_origin_post(base):
+                audit_oauth_failure(
+                    conn, "consent POST refused: origin check",
+                    origin=request.headers.get("Origin", "")[:200], expected=base,
+                )
                 return _error_page(t, t("mcpOauth.consent.forged", "This request did not come from DiscVault."))
             try:
                 data = _consent_serializer().loads(request.form.get("request", ""), max_age=oauth.CONSENT_TTL_SECONDS)
             except BadSignature:
+                audit_oauth_failure(conn, "consent POST refused: request expired or invalid")
                 return _error_page(t, t("mcpOauth.consent.expired", "This permission request expired. Start the connection again from the app."))
             user = next_auth_current_session_user(conn)
             if user is None or str(user["id"]) != data.get("u"):
+                audit_oauth_failure(conn, "consent POST refused: not the user who was shown the page")
                 return _error_page(t, t("mcpOauth.consent.otherUser", "You are signed in as someone else than when this page was shown. Start again."))
             client = oauth.get_client(conn, data.get("c"))
             if client is None or not oauth.redirect_uri_matches(list(client["redirect_uris"] or []), data.get("r", "")):
@@ -555,6 +594,12 @@ def register_mcp_oauth_routes(
                 else:
                     raise oauth.OAuthError("unsupported_grant_type", "grant_type must be authorization_code or refresh_token")
             except oauth.OAuthError as exc:
+                conn.commit()
+                audit_oauth_failure(
+                    conn, f"token request refused: {exc.error}", error=exc.error, description=exc.description,
+                    grantType=str(data.get("grant_type") or "")[:40], clientId=client_id[:60],
+                    resource=str(data.get("resource") or "")[:200], expected=expected,
+                )
                 conn.commit()
                 return _oauth_error(exc)
         return _json(tokens)

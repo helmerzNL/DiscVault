@@ -316,6 +316,17 @@ def grant_permission_keys() -> list[str]:
 # PKCE, codes, tokens
 
 
+def resource_matches(presented: str, stored: str) -> bool:
+    """RFC 8707 ``resource`` at the token endpoint: the MCP URL it was issued
+    for, or that URL's origin. /oauth/authorize accepts both spellings, so the
+    token endpoint must too -- a client that named the origin there would
+    otherwise be refused with invalid_target when it redeems the code."""
+
+    parts = urlsplit(stored)
+    origin = f"{parts.scheme}://{parts.netloc}"
+    return presented.rstrip("/") in {stored.rstrip("/"), origin}
+
+
 def pkce_s256(verifier: str) -> str:
     return _b64url(hashlib.sha256(verifier.encode("ascii")).digest())
 
@@ -420,7 +431,7 @@ def exchange_code(
             pkce_s256(code_verifier), row["code_challenge"]
         ):
             raise OAuthError("invalid_grant", "PKCE verification failed")
-        if resource and resource.rstrip("/") != row["resource"].rstrip("/"):
+        if resource and not resource_matches(resource, row["resource"]):
             raise OAuthError("invalid_target", "resource does not match the authorization request")
         if row["resource"].rstrip("/") != expected_resource.rstrip("/"):
             raise OAuthError("invalid_target", "The server address changed since consent; ask permission again")
