@@ -20,11 +20,15 @@ from flask import Flask, Response, request
 import requests as http_requests
 
 try:  # pragma: no cover - exercised indirectly by both layouts
+    from .next_mcp_oauth import resolve_assertion_actor
+    from .next_mcp_oauth_http import mcp_oauth_proxy_decision
     from .next_audit import api_audit_metadata, audit_event, redact_sensitive_payload, request_ip_details
     from .next_auth import next_auth_current_api_token_user
     from .next_common import parse_int_arg, response, table_exists
     from .next_import import clean_text
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
+    from next_mcp_oauth import resolve_assertion_actor
+    from next_mcp_oauth_http import mcp_oauth_proxy_decision
     from next_audit import api_audit_metadata, audit_event, redact_sensitive_payload, request_ip_details
     from next_auth import next_auth_current_api_token_user
     from next_common import parse_int_arg, response, table_exists
@@ -469,7 +473,20 @@ def register_next_mcp_routes(flask_app: Flask, *, connect) -> None:  # pragma: n
         body_json = request.get_json(silent=True) if body_bytes else None
         bearer_actor: dict[str, Any] | None = None
         api_token = mcp_request_api_token_value()
-        if api_token:
+        # Who may speak MCP: a dvapi_ API token (unchanged) or an AI app that
+        # holds an OAuth access token. Anything else -- a session JWT in
+        # particular -- is refused here, before the bridge is reached.
+        assertion = ""
+        if path != "/health":
+            with connect() as conn:
+                decision = mcp_oauth_proxy_decision(conn, api_token, table_exists)
+            if decision["action"] == "deny":
+                return decision["response"]
+            assertion = decision.get("assertion") or ""
+        if assertion:
+            with connect() as conn:
+                bearer_actor = resolve_assertion_actor(conn, assertion)
+        elif api_token:
             with connect() as conn:
                 bearer_actor = next_auth_current_api_token_user(conn, api_token)
         headers = {
@@ -483,6 +500,10 @@ def register_next_mcp_routes(flask_app: Flask, *, connect) -> None:  # pragma: n
                 "mcp-session-id",
             }
         }
+        if assertion:
+            for key in [k for k in headers if k.lower() == "authorization"]:
+                del headers[key]
+            headers["Authorization"] = f"Bearer {assertion}"
         headers.update(mcp_proxy_forward_headers())
         try:
             proxied = http_requests.request(
@@ -562,7 +583,7 @@ def register_next_mcp_routes(flask_app: Flask, *, connect) -> None:  # pragma: n
                     event_type="mcp.request",
                     category="mcp",
                     actor=bearer_actor,
-                    target_type="api_access_token",
+                    target_type="mcp_oauth_grant" if assertion else "api_access_token",
                     target_id=(bearer_actor.get("apiToken") or {}).get("id"),
                     summary=f"MCP {command} -> {proxied.status_code}",
                     metadata=metadata,

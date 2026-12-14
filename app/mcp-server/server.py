@@ -26,6 +26,7 @@ import requests as http_requests
 
 API_BASE = os.environ.get("DISCVAULT_API", "http://localhost:5000")
 MCP_API_KEY = os.environ.get("MCP_API_KEY", "")
+ACCEPTED_BEARER_PREFIXES = ("dvapi_", "dvmcp_")
 SERVER_VERSION = os.environ.get("DISCVAULT_MCP_VERSION", "26.0.0")
 MCP_FORWARD_HEADER_NAMES = (
     "X-DiscVault-Client-IP",
@@ -535,7 +536,7 @@ def _execute_tool_inner(name: str, args: dict, bearer: str | None = None) -> str
     except http_requests.exceptions.HTTPError as exc:
         response = exc.response
         if response is not None and response.status_code == 401:
-            return "Authentication failed. Check your DiscVault API token in Profile -> API & MCP."
+            return "Authentication failed. Reconnect the app under Profile -> AI apps, or check your DiscVault API token there."
         if response is not None and response.status_code == 403:
             return "Permission denied. This token or user role does not allow the requested MCP tool."
         body = ""
@@ -650,7 +651,14 @@ def run_http(host: str, port: int) -> None:
     def get_bearer() -> str | None:
         auth = request.headers.get("Authorization", "")
         if auth.startswith("Bearer "):
-            return auth[7:]
+            token = auth[7:].strip()
+            # Only the two credentials this server is meant to carry on to the
+            # REST API: a dvapi_ API token, or a dvmcp_ assertion minted by the
+            # backend's /mcp proxy for an OAuth grant. Anything else -- a
+            # session JWT above all -- would otherwise be forwarded as-is and
+            # accepted by the REST API as the user's login.
+            if token.startswith(ACCEPTED_BEARER_PREFIXES):
+                return token
         return None
 
     @app.route("/mcp", methods=["POST"])

@@ -469,6 +469,28 @@ jobs:
       - name: Show migration status
         run: python next_database.py status
 
+      # AI apps: OAuth 2.1 for the MCP endpoint. Listed by hand like the rest.
+      # The ceiling test pins the destructive tool set; the other two need the
+      # migrated schema because the rules they check are SQL (single-use codes,
+      # refresh reuse revoking a family, binding to user + credential epoch)
+      # and because the two credentials -- API token and OAuth token -- must be
+      # shown not to be accepted on each other's endpoints.
+      - name: Test MCP OAuth (AI apps)
+        run: >-
+          python -m unittest
+          tests.test_next_mcp_oauth_ceiling
+          tests.test_next_mcp_oauth
+          tests.test_next_mcp_oauth_http
+
+      # The real flow in a real browser: starts logged out, clicks Allow and
+      # Cancel with the callback on another origin, checks for CSP violations,
+      # then drives the real /mcp proxy and bridge. Mocks cannot show any of it.
+      - name: Test MCP OAuth in a real browser (Playwright)
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python tests/e2e_mcp_oauth_playwright.py
+
       # The half of the installation count a dict cannot stand in for. "One
       # report a day across workers" and "the owner is told once" are both
       # claims about what a second connection sees: that it waits for the

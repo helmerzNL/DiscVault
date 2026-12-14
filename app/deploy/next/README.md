@@ -692,6 +692,14 @@ it.
   if you rename `next-mcp` or move it off container port `6090` — not when you change
   `DISCVAULT_NEXT_MCP_PORT`. `GET /mcp-health` on the API port separates a broken
   proxy from a broken MCP server.
+- **AI apps (OAuth for Claude, ChatGPT, Copilot).** The public reverse proxy must forward
+  `/mcp`, `/oauth/*` and `/.well-known/oauth-*` to `next-api` (a proxy that forwards the
+  whole site already does). A proxy that forwards only `/api/*` and `/mcp` breaks
+  discovery: the assistant is handed the web app for `/.well-known/oauth-authorization-server`
+  and reports "connection failed". Keep the public `Host` and `X-Forwarded-Proto` intact,
+  or set the address under Profile > AI apps (or `DISCVAULT_PUBLIC_URL`, optional, empty by
+  default). It only works with login switched on. `dvapi_` API tokens keep working
+  unchanged; the OAuth connection is additional.
 - The Docker network name is `${DISCVAULT_NEXT_NETWORK_NAME:-discvault-next}`. Change
   `DISCVAULT_NEXT_NETWORK_NAME` in `.env` to run multiple stacks side by side without
   network name collisions. This is the actual Docker network name; no Compose project
