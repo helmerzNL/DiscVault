@@ -919,6 +919,19 @@ def _bearer_api_token() -> str:
     return token if token.startswith(API_TOKEN_PREFIX) else ""
 
 
+def _bearer_mcp_assertion() -> str:
+    token = _bearer_token()
+    return token if token.startswith("dvmcp_") else ""
+
+
+def _resolve_mcp_assertion(conn, token: str) -> dict[str, Any] | None:
+    try:
+        from .next_mcp_oauth import resolve_assertion_actor
+    except ImportError:  # pragma: no cover - supports gunicorn next_app:app
+        from next_mcp_oauth import resolve_assertion_actor
+    return resolve_assertion_actor(conn, token)
+
+
 def _session_cookie_token() -> str:
     return str(request.cookies.get(SESSION_COOKIE_NAME) or "").strip()
 
@@ -1173,6 +1186,15 @@ def next_auth_current_user(conn) -> dict[str, Any] | None:
     payload = _current_user_payload()
     user_id = payload.get("sub") if payload else None
     if not user_id:
+        assertion = _bearer_mcp_assertion()
+        if assertion:
+            # An AI app's OAuth grant, carried by the /mcp proxy. The OAuth
+            # access token itself (dvoa_) is not recognised here at all.
+            actor = _resolve_mcp_assertion(conn, assertion)
+            if actor is not None:
+                _remember_request_actor(actor)
+                return dict(actor)
+            return None
         api_token = _bearer_api_token()
         if api_token:
             actor = next_auth_current_api_token_user(conn, api_token)

@@ -261,6 +261,7 @@ try:
     from .next_mcp_activity import MCP_TOOL_NAMES
     from .next_mcp_activity import mcp_request_api_token_value
     from .next_mcp_activity import register_next_mcp_routes
+    from .next_mcp_oauth_http import register_mcp_oauth_routes
     from .next_audit import audit_api_interaction
     from .next_audit import audit_event
     from .next_audit import audit_event_counts
@@ -610,6 +611,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_mcp_activity import MCP_TOOL_NAMES
     from next_mcp_activity import mcp_request_api_token_value
     from next_mcp_activity import register_next_mcp_routes
+    from next_mcp_oauth_http import register_mcp_oauth_routes
     from next_audit import audit_api_interaction
     from next_audit import audit_event
     from next_audit import audit_event_counts
@@ -10635,6 +10637,37 @@ def require_next_admin_user(conn) -> dict[str, Any]:
     user["role"] = role
     deny_api_token_actor(conn, user, surface="administrative")
     return user
+
+
+def require_next_owner_user(conn) -> dict[str, Any]:
+    """The owner, and only the owner -- not an admin, and never a bearer token."""
+    if not next_auth_effective_enabled(conn, table_exists):
+        return {"id": None, "username": "system", "role": "owner"}
+    user = next_auth_current_user(conn)
+    if not user:
+        raise NextApiError("Unauthorized", 401)
+    if next_user_primary_role(conn, user["id"]) != "owner":
+        raise NextApiError("Owner access required", 403)
+    user["role"] = "owner"
+    deny_api_token_actor(conn, user, surface="administrative")
+    return user
+
+
+def _require_ai_apps_user(conn) -> dict[str, Any]:
+    """Any signed-in person, as a session -- AI apps manage their own connections."""
+    if not next_auth_effective_enabled(conn, table_exists):
+        return {"id": None, "username": "system"}
+    user = next_auth_current_user(conn)
+    if not user:
+        raise NextApiError("Unauthorized", 401)
+    deny_api_token_actor(conn, user, surface="ai_apps")
+    return user
+
+
+def _request_locale() -> str:
+    codes = [item["locale"] for item in NEXT_I18N_LOCALES]
+    best = request.accept_languages.best_match(codes, default=NEXT_I18N_DEFAULT_LOCALE)
+    return normalize_next_locale(best)
 
 
 ADMIN_GATE_TOKEN_DENIAL = "API tokens cannot be used for administrative actions"
@@ -28377,6 +28410,15 @@ def register_routes(flask_app: Flask) -> None:
         next_api_error=NextApiError,
     )
     register_next_mcp_routes(flask_app, connect=connect)
+    register_mcp_oauth_routes(
+        flask_app,
+        connect=connect,
+        table_exists=table_exists,
+        translate=next_translate,
+        pick_locale=_request_locale,
+        require_user=_require_ai_apps_user,
+        require_owner=require_next_owner_user,
+    )
     register_next_profile_routes(flask_app, connect=connect)
     register_next_audit_routes(flask_app, connect=connect)
     register_next_people_routes(flask_app, connect=connect)
