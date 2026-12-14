@@ -680,7 +680,8 @@ def process_metadata_refresh(payload: dict[str, Any], worker_id: str) -> dict[st
         actor = {}
     with connect() as conn:
         result = refresh_movie_metadata(conn, movie_id, dry_run=dry_run, actor=actor, force=force)
-        if refresh_people:
+        # A demo film's cast is invented too.
+        if refresh_people and result.get("skipped") != "demo_library":
             try:
                 from .next_app import refresh_movie_person_metadata_cascade
             except ImportError:  # pragma: no cover - supports python next_worker.py

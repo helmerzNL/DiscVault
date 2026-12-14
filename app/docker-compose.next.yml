@@ -49,6 +49,9 @@ services:
       DISCVAULT_OIDC_PROVIDER_NAME: ${DISCVAULT_OIDC_PROVIDER_NAME:-}
       DISCVAULT_OIDC_INSECURE_BACKCHANNEL_ORIGINS: ${DISCVAULT_OIDC_INSECURE_BACKCHANNEL_ORIGINS:-}
       DISCVAULT_BLOCK_CRAWLERS: ${DISCVAULT_BLOCK_CRAWLERS:-true}
+      # Demo server for Apple App Review only: "True" offers admins the demo
+      # library on a new, empty server. Leave empty everywhere else.
+      MobileAppReview: ${MobileAppReview:-}
       # Read here only to show the owner that the operator switched the count
       # off; next-worker is what sends it. Mirrors app/deploy/next.
       DISCVAULT_INSTALLATION_COUNT: ${DISCVAULT_INSTALLATION_COUNT:-on}

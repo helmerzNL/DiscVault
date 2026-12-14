@@ -975,6 +975,8 @@ def run_price_alert_sweep(conn, *, limit: int = _SWEEP_BATCH_LIMIT) -> dict[str,
                    last_price_checked_at, last_alerted_at, movievault_id
             FROM wishlist_items
             WHERE alert_enabled = true
+              -- Demo wishlist entries are invented: nothing to price.
+              AND snapshot->>'demo_library' IS DISTINCT FROM 'true'
               AND (
                   last_price_checked_at IS NULL
                   OR last_price_checked_at < now() - interval '{interval} hours'

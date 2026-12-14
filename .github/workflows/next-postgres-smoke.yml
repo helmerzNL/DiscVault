@@ -71,7 +71,7 @@ jobs:
         run: python -m pip install -r requirements.txt
 
       - name: Compile Next tooling
-        run: python -m py_compile dedup_identity.py identity_fixture_contract.py next_metadata.py scripts/sync_dedup_merge.py scripts/validate_identity_ladder_fixture.py next_database.py next_import.py next_app.py next_auth.py next_crawlers.py next_legacy_auth.py next_runtime_secrets.py next_settings_store.py next_plugin_runtime.py next_movievault_v2.py next_movievault_v2_contributions.py next_artwork_trash.py next_installation_count.py next_worker.py
+        run: python -m py_compile dedup_identity.py identity_fixture_contract.py next_metadata.py scripts/sync_dedup_merge.py scripts/validate_identity_ladder_fixture.py next_database.py next_import.py next_app.py next_auth.py next_crawlers.py next_legacy_auth.py next_runtime_secrets.py next_settings_store.py next_plugin_runtime.py next_movievault_v2.py next_movievault_v2_contributions.py next_artwork_trash.py next_installation_count.py next_worker.py next_demo_library.py
 
       # `py_compile` above proves these modules parse; it cannot prove a line
       # can run. Every bulk "add to box-set" returned `name 'actor' is not
@@ -395,6 +395,11 @@ jobs:
       # a user agent -- so it runs up here.
       - name: Test crawler and AI-scraper exclusion
         run: python -m unittest tests.test_next_crawlers
+
+      # The demo library for App Review: the environment gate, the shipped data
+      # and the rule that no source is ever asked about an invented film.
+      - name: Test the demo library gate and data
+        run: python -m unittest tests.test_next_demo_library
 
       # Plugins run from a writable install directory that is seeded once, not
       # from the image, so "removed from the bundle" only became an uninstall
@@ -855,6 +860,11 @@ jobs:
           python -m unittest
           tests.test_next_export
           tests.test_next_genres
+
+      # Load, reload and removal of the demo library against a real database.
+      # Removal deletes rows, so "exactly what it added" is what these hold.
+      - name: Test loading and removing the demo library
+        run: python -m unittest tests.test_next_demo_library_postgres
 
       # The series detail page. The PostgreSQL half is the one that matters: it
       # pins that series artwork really is stored with entity_type='series', a
