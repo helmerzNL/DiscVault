@@ -27,6 +27,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+import threading
 import uuid
 import unicodedata
 import zipfile
@@ -11813,6 +11814,101 @@ def movievault_v2_release_details_settings(conn) -> dict[str, Any]:
         row = cur.fetchone()
     settings = row.get("settings") if row else None
     return dict(settings) if isinstance(settings, dict) else {}
+
+
+# The MovieVault title search answers asynchronously and can take a while the
+# first time a title is asked about; the server then caches the resolution. A
+# picker that fires on every pause in typing cannot afford to pay that twice,
+# so repeats are answered here from a short-lived cache, and the wait for a
+# first answer is bounded well below the Add flow's -- a search that is still
+# pending is reported as such and is instant when asked again.
+MOVIEVAULT_IDENTIFIER_SEARCH_POLL_ATTEMPTS = 6
+MOVIEVAULT_IDENTIFIER_SEARCH_LIMIT = 8
+MOVIEVAULT_IDENTIFIER_SEARCH_TTL_SECONDS = 600
+MOVIEVAULT_IDENTIFIER_SEARCH_CACHE_MAX = 128
+_movievault_identifier_search_cache: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
+_movievault_identifier_search_lock = threading.Lock()
+
+
+def search_movievault_identifier_candidates(conn, title: str, year: str = "") -> dict[str, Any]:
+    """Catalogue releases for a title, ready to pick a MovieVault id from.
+
+    The id a movie carries for `movievault_v2` is the *canonical release id* (see
+    the plugin's `_identifiers`), so only canonical releases are offered: an
+    external candidate's `releaseRef` is a provider reference, not an id, and
+    storing it would link the movie to nothing. The film's own TMDb and IMDb ids
+    travel with each candidate so picking one can fill them too, and the film's
+    title and year are what MovieVault calls the work. MovieVault states no
+    original title, so that is left to the edit panel to keep as it is.
+    """
+    title = re.sub(r"\s+", " ", str(title or "")).strip()[:200]
+    year = str(year or "").strip()
+    year = year if re.fullmatch(r"(19|20)\d{2}", year) else ""
+    if not title:
+        return {"status": "skipped", "provider": "movievault", "items": []}
+    key = (title.casefold(), year)
+    now = time.monotonic()
+    with _movievault_identifier_search_lock:
+        cached = _movievault_identifier_search_cache.get(key)
+    if cached and now - cached[0] < MOVIEVAULT_IDENTIFIER_SEARCH_TTL_SECONDS:
+        return cached[1]
+    settings = {
+        **movievault_v2_release_details_settings(conn),
+        "releaseDetailsPollAttempts": MOVIEVAULT_IDENTIFIER_SEARCH_POLL_ATTEMPTS,
+    }
+    request_payload: dict[str, Any] = {"title": title}
+    if year:
+        request_payload["year"] = int(year)
+    try:
+        result = search_release_details(settings, request_payload)
+    except MovieVaultV2Error as exc:
+        status = "pending" if exc.code == "release_details_poll_timeout" else "error"
+        return {"status": status, "provider": "movievault", "source": MOVIEVAULT_V2_PLUGIN_ID, "items": []}
+    payload = release_details_search_payload(result, entrypoint="search")
+    if payload.get("status") == "failed":
+        return {"status": "error", "provider": "movievault", "source": MOVIEVAULT_V2_PLUGIN_ID, "items": []}
+    film = payload.get("film") if isinstance(payload.get("film"), dict) else {}
+    film_year = str(film.get("year") or "").strip()[:4]
+    items = []
+    for release in payload.get("releases") or []:
+        ref = clean_text(release.get("releaseRef")) or ""
+        if release.get("source") != "canonical" or not ref:
+            continue
+        detail = " \u00b7 ".join(
+            part
+            for part in (
+                clean_text(release.get("edition")),
+                clean_text(release.get("format")),
+                clean_text(release.get("countryCode")),
+                clean_text(release.get("releaseDate")),
+            )
+            if part
+        )
+        items.append(
+            {
+                "identifier": ref,
+                "title": clean_text(film.get("title")) or clean_text(release.get("title")) or "",
+                "originalTitle": "",
+                "year": film_year,
+                "detail": detail,
+                "tmdbId": clean_text(film.get("tmdbMovieId")) or "",
+                "imdbId": clean_text(film.get("imdbId")) or "",
+                "posterUrl": "",
+            }
+        )
+    out = {
+        "status": "hit" if items else "miss",
+        "provider": "movievault",
+        "source": MOVIEVAULT_V2_PLUGIN_ID,
+        "items": items[:MOVIEVAULT_IDENTIFIER_SEARCH_LIMIT],
+    }
+    # Only answers worth remembering: an empty or failed one is retried.
+    if items:
+        with _movievault_identifier_search_lock:
+            if len(_movievault_identifier_search_cache) >= MOVIEVAULT_IDENTIFIER_SEARCH_CACHE_MAX:
+                _movievault_identifier_search_cache.clear()
+            _movievault_identifier_search_cache[key] = (now, out)
+    return out
 
 
 def release_details_summary_from_release(release: dict[str, Any], *, source: str) -> dict[str, Any]:
@@ -34985,13 +35081,16 @@ def register_routes(flask_app: Flask) -> None:
         provider = (clean_text(request.args.get("provider")) or "").lower()
         title = clean_text(request.args.get("title")) or ""
         year = clean_text(request.args.get("year")) or ""
-        if provider not in {"tmdb", "imdb"}:
-            raise NextApiError("provider must be tmdb or imdb", 400)
+        if provider not in {"tmdb", "imdb", "movievault"}:
+            raise NextApiError("provider must be tmdb, imdb or movievault", 400)
         if not title:
             raise NextApiError("title is required", 400)
         with connect() as conn:
             actor = require_any_next_permission(conn, ("collection.edit_all", "metadata.search"))
-            result = search_movie_identifier_candidates(conn, provider, title, year, actor)
+            if provider == "movievault":
+                result = search_movievault_identifier_candidates(conn, title, year)
+            else:
+                result = search_movie_identifier_candidates(conn, provider, title, year, actor)
         return response({"status": "ok", "search": result})
 
     @flask_app.get("/api/next/movies/<movie_id>/identifiers")

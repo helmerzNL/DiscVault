@@ -74,12 +74,79 @@ class IdentifierSearchTests(unittest.TestCase):
         self.assertEqual(run.call_args.args[3], {"title": "Heat", "year": ""})
 
 
+def _movievault_search(result=None, error=None, title="Heat", year="1995"):
+    from app.backend import next_app
+
+    next_app._movievault_identifier_search_cache.clear()
+    patches = [
+        mock.patch.object(next_app, "movievault_v2_release_details_settings", return_value={}),
+        mock.patch.object(
+            next_app,
+            "search_release_details",
+            side_effect=error,
+            return_value=result,
+        ),
+    ]
+    with patches[0], patches[1] as call:
+        out = next_app.search_movievault_identifier_candidates(None, title, year)
+        again = next_app.search_movievault_identifier_candidates(None, title, year)
+    return out, again, call
+
+
+CANDIDATES = {
+    "contractVersion": "release-technical-1",
+    "status": "candidates",
+    "film": {
+        "title": "Heat",
+        "year": 1995,
+        "identifiers": {"tmdbMovieId": "949", "imdbId": "tt0113277"},
+        "links": {},
+    },
+    "releases": [
+        {"releaseRef": "11111111-1111-4111-8111-111111111111", "source": "canonical",
+         "title": "Heat", "edition": "Steelbook", "format": "4K UHD", "countryCode": "NL"},
+        {"releaseRef": "provider:abc", "source": "external", "title": "Heat"},
+    ],
+}
+
+
+class MovieVaultIdentifierSearchTests(unittest.TestCase):
+    def test_only_canonical_releases_are_offered_with_the_films_ids(self):
+        out, _, _ = _movievault_search(CANDIDATES)
+        self.assertEqual(out["status"], "hit")
+        self.assertEqual(len(out["items"]), 1)
+        item = out["items"][0]
+        self.assertEqual(item["identifier"], "11111111-1111-4111-8111-111111111111")
+        self.assertEqual((item["title"], item["year"]), ("Heat", "1995"))
+        self.assertEqual((item["tmdbId"], item["imdbId"]), ("949", "tt0113277"))
+        self.assertIn("Steelbook", item["detail"])
+
+    def test_a_repeated_search_is_answered_from_the_cache(self):
+        _, again, call = _movievault_search(CANDIDATES)
+        self.assertEqual(again["status"], "hit")
+        self.assertEqual(call.call_count, 1)
+
+    def test_a_search_that_is_still_pending_is_not_an_error_and_not_cached(self):
+        from app.backend import next_app
+
+        out, _, call = _movievault_search(
+            error=next_app.MovieVaultV2Error("release_details_poll_timeout")
+        )
+        self.assertEqual(out["status"], "pending")
+        self.assertEqual(call.call_count, 2)
+
+    def test_a_failed_answer_is_an_error(self):
+        out, _, _ = _movievault_search({"contractVersion": "release-technical-1", "status": "failed", "errorCode": "x"})
+        self.assertEqual(out["status"], "error")
+
+
 class EditPanelWiringTests(unittest.TestCase):
     def test_each_id_has_a_search_button_and_an_embedded_results_area(self):
         path = os.path.join(os.path.dirname(__file__), "..", "next_views_ui.py")
         source = open(path, encoding="utf-8").read()
-        for provider in ("tmdb", "imdb"):
+        for provider in ("tmdb", "imdb", "movievault"):
             self.assertIn(f'data-source-id-search="{provider}"', source)
+        self.assertIn('provider: "movievault_v2"', source)
         self.assertIn('id="movieEditSourceIdSearchResults"', source)
         self.assertIn("/api/next/movies/identifier-search", source)
 

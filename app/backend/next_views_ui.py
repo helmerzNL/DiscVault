@@ -17359,6 +17359,13 @@ def ui_preview_html(
                             <button type="button" class="ghost-button" data-source-id-search="imdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
                           </span>
                         </label>
+                        <label for="movieEditMovievaultId">
+                          <span data-next-i18n="movieDetail.movievaultId">MovieVault id</span>
+                          <span class="movie-edit-source-id-input">
+                            <input id="movieEditMovievaultId" maxlength="160" autocomplete="off" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+                            <button type="button" class="ghost-button" data-source-id-search="movievault" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
+                          </span>
+                        </label>
                       </div>
                       <!-- Embedded rather than a dialog: the panel opens under the
                            ids it fills in, the way the poster picker does, and the
@@ -34411,6 +34418,16 @@ def ui_preview_html(
         valid: /^tt\\d{7,10}$/,
         invalidKey: "movieDetail.idImdbFormat",
         invalidText: "An IMDb id looks like tt0123456."
+      },
+      {
+        // The catalogue release id the movievault_v2 plugin stores: what a
+        // refresh looks the movie up by.
+        inputId: "movieEditMovievaultId",
+        provider: "movievault_v2",
+        patterns: [],
+        valid: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+        invalidKey: "movieDetail.idMovievaultFormat",
+        invalidText: "A MovieVault id is a UUID, like 123e4567-e89b-12d3-a456-426614174000."
       }
     ];
     const MOVIE_SERIES_ID_FIELDS = [
@@ -34542,7 +34559,10 @@ def ui_preview_html(
       box.appendChild(note);
     }
     function movieEditSourceIdSearchPick(provider, item) {
-      const field = MOVIE_SOURCE_ID_FIELDS.find((entry) => entry.provider === provider);
+      // The search names its sources by catalogue ("movievault"); the stored
+      // provider for that one is the plugin's id.
+      const storedProvider = provider === "movievault" ? "movievault_v2" : provider;
+      const field = MOVIE_SOURCE_ID_FIELDS.find((entry) => entry.provider === storedProvider);
       const set = (id, value) => {
         const input = document.getElementById(id);
         if (!input || !value) return;
@@ -34550,6 +34570,12 @@ def ui_preview_html(
         input.dispatchEvent(new Event("input", {bubbles: true}));
       };
       if (field) set(field.inputId, item.identifier);
+      // A MovieVault release names its film's TMDb and IMDb ids as well. Only
+      // filled when it states them, never blanked.
+      if (provider === "movievault") {
+        set("movieEditTmdbId", item.tmdbId);
+        set("movieEditImdbId", item.imdbId);
+      }
       set("movieEditTitle", item.title);
       set("movieEditOriginalTitle", item.originalTitle);
       set("movieEditYear", item.year);
@@ -34564,6 +34590,8 @@ def ui_preview_html(
         movieEditSourceIdSearchSet(
           status === "needs_configuration" || status === "unavailable"
             ? tNext("movieDetail.sourceIdSearchUnavailable", "This source is not set up, so it cannot be searched.")
+            : status === "pending"
+              ? tNext("movieDetail.sourceIdSearchPending", "This source is still looking it up. Try again in a moment.")
             : status === "error"
               ? tNext("movieDetail.sourceIdSearchError", "The search failed. Try again in a moment.")
               : tNext("movieDetail.sourceIdSearchEmpty", "Nothing found. Try a shorter title or leave the year out.")
@@ -34593,7 +34621,7 @@ def ui_preview_html(
         text.appendChild(name);
         const detail = document.createElement("small");
         const original = item.originalTitle && item.originalTitle !== item.title ? `${item.originalTitle} \u00b7 ` : "";
-        detail.textContent = `${original}${item.identifier}`;
+        detail.textContent = `${original}${item.detail || item.identifier}`;
         text.appendChild(detail);
         button.appendChild(text);
         button.addEventListener("click", () => movieEditSourceIdSearchPick(provider, item));
