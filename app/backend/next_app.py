@@ -124,6 +124,7 @@ try:
     from .next_metadata import push_receiver_payload_to_receivers
     from .next_metadata import external_metadata_barcode
     from .next_metadata import metadata_receiver_plugins
+    from .next_metadata import search_movie_identifier_candidates
     from .next_metadata import record_sync_change
     from .next_metadata import apply_season_poster_inheritance
     from .next_metadata import clear_orphaned_season_poster
@@ -474,6 +475,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_metadata import push_receiver_payload_to_receivers
     from next_metadata import external_metadata_barcode
     from next_metadata import metadata_receiver_plugins
+    from next_metadata import search_movie_identifier_candidates
     from next_metadata import record_sync_change
     from next_metadata import apply_season_poster_inheritance
     from next_metadata import clear_orphaned_season_poster
@@ -34972,6 +34974,25 @@ def register_routes(flask_app: Flask) -> None:
     # patch runs the receiver-proposal machinery over public fields, and a
     # side-table replacement has neither a lock nor a merge and would have to be
     # threaded through as an exception. Its own route, like `field-locks`.
+
+    @flask_app.get("/api/next/movies/identifier-search")
+    def search_movie_identifier():
+        """Catalogue records for a title, so an id can be picked instead of typed.
+
+        Registered before `/movies/<movie_id>` would swallow it; the converter
+        there is a string, so the literal segment has to win by being static.
+        """
+        provider = (clean_text(request.args.get("provider")) or "").lower()
+        title = clean_text(request.args.get("title")) or ""
+        year = clean_text(request.args.get("year")) or ""
+        if provider not in {"tmdb", "imdb"}:
+            raise NextApiError("provider must be tmdb or imdb", 400)
+        if not title:
+            raise NextApiError("title is required", 400)
+        with connect() as conn:
+            actor = require_any_next_permission(conn, ("collection.edit_all", "metadata.search"))
+            result = search_movie_identifier_candidates(conn, provider, title, year, actor)
+        return response({"status": "ok", "search": result})
 
     @flask_app.get("/api/next/movies/<movie_id>/identifiers")
     def movie_product_identifiers_route(movie_id: str):

@@ -8140,6 +8140,65 @@ def ui_preview_html(
       gap: 12px;
       margin: 6px 0 4px;
     }
+    .movie-edit-source-id-input {
+      display: flex;
+      gap: 6px;
+      align-items: stretch;
+    }
+    .movie-edit-source-id-input input {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .movie-edit-source-id-search {
+      margin-top: 8px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px;
+    }
+    .movie-edit-source-id-search-query {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 90px auto;
+      gap: 6px;
+    }
+    .movie-edit-source-id-results {
+      display: grid;
+      gap: 4px;
+      margin-top: 8px;
+    }
+    .movie-edit-source-id-results .hint {
+      margin: 4px 2px;
+    }
+    .movie-edit-source-id-result {
+      display: grid;
+      grid-template-columns: 36px minmax(0, 1fr);
+      gap: 10px;
+      align-items: center;
+      text-align: left;
+      padding: 6px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+      font: inherit;
+      color: inherit;
+    }
+    .movie-edit-source-id-result:hover,
+    .movie-edit-source-id-result:focus-visible {
+      border-color: var(--line);
+      background: var(--surface-2, rgba(127, 127, 127, 0.1));
+    }
+    .movie-edit-source-id-result img,
+    .movie-edit-source-id-result .movie-edit-source-id-nothumb {
+      width: 36px;
+      height: 54px;
+      object-fit: cover;
+      border-radius: 4px;
+      background: rgba(127, 127, 127, 0.15);
+    }
+    .movie-edit-source-id-result small {
+      display: block;
+      opacity: 0.7;
+    }
     .movie-edit-lock {
       margin-left: auto;
       border: 1px solid var(--line);
@@ -14906,6 +14965,9 @@ def ui_preview_html(
       .movie-edit-source-id-grid {
         grid-template-columns: 1fr;
       }
+      .movie-edit-source-id-search-query {
+        grid-template-columns: 1fr 80px auto;
+      }
       .movie-edit-track-row,
       .movie-edit-track-row.movie-edit-subtitle-row {
         grid-template-columns: 1fr;
@@ -17285,12 +17347,29 @@ def ui_preview_html(
                       <div class="movie-edit-source-id-grid">
                         <label for="movieEditTmdbId">
                           <span data-next-i18n="movieDetail.tmdbId">TMDb id</span>
-                          <input id="movieEditTmdbId" maxlength="160" autocomplete="off" inputmode="numeric" data-next-i18n-placeholder="importCenter.tmdbIdPlaceholder" placeholder="e.g. 12345">
+                          <span class="movie-edit-source-id-input">
+                            <input id="movieEditTmdbId" maxlength="160" autocomplete="off" inputmode="numeric" data-next-i18n-placeholder="importCenter.tmdbIdPlaceholder" placeholder="e.g. 12345">
+                            <button type="button" class="ghost-button" data-source-id-search="tmdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
+                          </span>
                         </label>
                         <label for="movieEditImdbId">
                           <span data-next-i18n="movieDetail.imdbId">IMDb id</span>
-                          <input id="movieEditImdbId" maxlength="160" autocomplete="off" data-next-i18n-placeholder="importCenter.imdbIdPlaceholder" placeholder="tt0123456">
+                          <span class="movie-edit-source-id-input">
+                            <input id="movieEditImdbId" maxlength="160" autocomplete="off" data-next-i18n-placeholder="importCenter.imdbIdPlaceholder" placeholder="tt0123456">
+                            <button type="button" class="ghost-button" data-source-id-search="imdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
+                          </span>
                         </label>
+                      </div>
+                      <!-- Embedded rather than a dialog: the panel opens under the
+                           ids it fills in, the way the poster picker does, and the
+                           film's own title and year are already in it. -->
+                      <div id="movieEditSourceIdSearch" class="movie-edit-source-id-search hidden">
+                        <div class="movie-edit-source-id-search-query">
+                          <input id="movieEditSourceIdSearchTitle" maxlength="200" autocomplete="off" data-next-i18n-placeholder="movieDetail.sourceIdSearchTitle" placeholder="Title">
+                          <input id="movieEditSourceIdSearchYear" maxlength="4" autocomplete="off" inputmode="numeric" data-next-i18n-placeholder="movieDetail.sourceIdSearchYear" placeholder="Year">
+                          <button type="button" class="ghost-button" id="movieEditSourceIdSearchClose" data-next-i18n="movieDetail.sourceIdSearchClose">Close</button>
+                        </div>
+                        <div id="movieEditSourceIdSearchResults" class="movie-edit-source-id-results" role="listbox" aria-live="polite"></div>
                       </div>
                       <p class="hint" data-next-i18n="movieDetail.sourceIdsHint">What TMDb and IMDb call this film. Filling one in lets the metadata sources find it; pasting the page's address works too, the id is taken from it.</p>
                     </div>
@@ -34441,6 +34520,144 @@ def ui_preview_html(
         changes.push({field, value});
       }
       return changes;
+    }
+    // Picking an id instead of typing it. Embedded under the ids, not a dialog.
+    //
+    // Selecting a record fills the id *and* what the catalogue calls the film:
+    // its title, original title and release year. The searches are answered
+    // from the server's lookup cache when repeated, a debounce keeps typing from
+    // asking on every keystroke, and a newer query aborts the one in flight so a
+    // slow answer can never overwrite a fresher one.
+    let movieEditSourceIdSearchProvider = "";
+    let movieEditSourceIdSearchTimer = 0;
+    let movieEditSourceIdSearchAbort = null;
+    function movieEditSourceIdSearchSet(message) {
+      const box = document.getElementById("movieEditSourceIdSearchResults");
+      if (!box) return;
+      box.replaceChildren();
+      if (!message) return;
+      const note = document.createElement("p");
+      note.className = "hint";
+      note.textContent = message;
+      box.appendChild(note);
+    }
+    function movieEditSourceIdSearchPick(provider, item) {
+      const field = MOVIE_SOURCE_ID_FIELDS.find((entry) => entry.provider === provider);
+      const set = (id, value) => {
+        const input = document.getElementById(id);
+        if (!input || !value) return;
+        input.value = value;
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+      };
+      if (field) set(field.inputId, item.identifier);
+      set("movieEditTitle", item.title);
+      set("movieEditOriginalTitle", item.originalTitle);
+      set("movieEditYear", item.year);
+      document.getElementById("movieEditSourceIdSearch")?.classList.add("hidden");
+    }
+    function movieEditSourceIdSearchRender(provider, search) {
+      const box = document.getElementById("movieEditSourceIdSearchResults");
+      if (!box) return;
+      const items = (search && search.items) || [];
+      if (!items.length) {
+        const status = (search && search.status) || "miss";
+        movieEditSourceIdSearchSet(
+          status === "needs_configuration" || status === "unavailable"
+            ? tNext("movieDetail.sourceIdSearchUnavailable", "This source is not set up, so it cannot be searched.")
+            : status === "error"
+              ? tNext("movieDetail.sourceIdSearchError", "The search failed. Try again in a moment.")
+              : tNext("movieDetail.sourceIdSearchEmpty", "Nothing found. Try a shorter title or leave the year out.")
+        );
+        return;
+      }
+      box.replaceChildren();
+      items.forEach((item) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "movie-edit-source-id-result";
+        button.setAttribute("role", "option");
+        if (item.posterUrl && /^https:/i.test(item.posterUrl)) {
+          const image = document.createElement("img");
+          image.src = item.posterUrl;
+          image.alt = "";
+          image.loading = "lazy";
+          button.appendChild(image);
+        } else {
+          const blank = document.createElement("span");
+          blank.className = "movie-edit-source-id-nothumb";
+          button.appendChild(blank);
+        }
+        const text = document.createElement("span");
+        const name = document.createElement("strong");
+        name.textContent = item.year ? `${item.title} (${item.year})` : item.title;
+        text.appendChild(name);
+        const detail = document.createElement("small");
+        const original = item.originalTitle && item.originalTitle !== item.title ? `${item.originalTitle} \u00b7 ` : "";
+        detail.textContent = `${original}${item.identifier}`;
+        text.appendChild(detail);
+        button.appendChild(text);
+        button.addEventListener("click", () => movieEditSourceIdSearchPick(provider, item));
+        box.appendChild(button);
+      });
+    }
+    async function runMovieEditSourceIdSearch() {
+      const provider = movieEditSourceIdSearchProvider;
+      const title = String(document.getElementById("movieEditSourceIdSearchTitle")?.value || "").trim();
+      const year = String(document.getElementById("movieEditSourceIdSearchYear")?.value || "").trim();
+      if (movieEditSourceIdSearchAbort) movieEditSourceIdSearchAbort.abort();
+      if (!provider || !title) {
+        movieEditSourceIdSearchSet(tNext("movieDetail.sourceIdSearchPrompt", "Type a title to search."));
+        return;
+      }
+      const controller = new AbortController();
+      movieEditSourceIdSearchAbort = controller;
+      movieEditSourceIdSearchSet(tNext("movieDetail.sourceIdSearchBusy", "Searching\u2026"));
+      const query = new URLSearchParams({provider, title});
+      if (/^(19|20)\d{2}$/.test(year)) query.set("year", year);
+      try {
+        const payload = await authApiJson(`/api/next/movies/identifier-search?${query.toString()}`, {signal: controller.signal});
+        if (controller.signal.aborted) return;
+        movieEditSourceIdSearchRender(provider, payload && payload.search);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        movieEditSourceIdSearchSet(error && error.message
+          ? error.message
+          : tNext("movieDetail.sourceIdSearchError", "The search failed. Try again in a moment."));
+      }
+    }
+    function openMovieEditSourceIdSearch(provider) {
+      const panel = document.getElementById("movieEditSourceIdSearch");
+      if (!panel) return;
+      movieEditSourceIdSearchProvider = provider;
+      const valueOf = (id) => String(document.getElementById(id)?.value || "").trim();
+      const titleInput = document.getElementById("movieEditSourceIdSearchTitle");
+      const yearInput = document.getElementById("movieEditSourceIdSearchYear");
+      if (titleInput) titleInput.value = valueOf("movieEditTitle") || valueOf("movieEditOriginalTitle");
+      const yearMatch = valueOf("movieEditYear").match(/(19|20)\d{2}/);
+      if (yearInput) yearInput.value = yearMatch ? yearMatch[0] : "";
+      panel.classList.remove("hidden");
+      runMovieEditSourceIdSearch();
+    }
+    function bindMovieEditSourceIdSearch() {
+      document.querySelectorAll("[data-source-id-search]").forEach((button) => {
+        button.addEventListener("click", () => openMovieEditSourceIdSearch(button.getAttribute("data-source-id-search")));
+      });
+      const queue = () => {
+        window.clearTimeout(movieEditSourceIdSearchTimer);
+        movieEditSourceIdSearchTimer = window.setTimeout(runMovieEditSourceIdSearch, 250);
+      };
+      document.getElementById("movieEditSourceIdSearchTitle")?.addEventListener("input", queue);
+      document.getElementById("movieEditSourceIdSearchYear")?.addEventListener("input", queue);
+      document.getElementById("movieEditSourceIdSearchTitle")?.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          window.clearTimeout(movieEditSourceIdSearchTimer);
+          runMovieEditSourceIdSearch();
+        }
+      });
+      document.getElementById("movieEditSourceIdSearchClose")?.addEventListener("click", () => {
+        document.getElementById("movieEditSourceIdSearch")?.classList.add("hidden");
+      });
     }
     async function saveMovieSourceIds() {
       if (!activeDetailMovieId) return null;
@@ -56481,6 +56698,7 @@ def ui_preview_html(
         if (section && section.classList.contains("hidden")) activateDetailTab("movieEditSections", section.id);
       }, true);
       document.getElementById("movieEditIdentifierAdd")?.addEventListener("click", () => addMovieIdentifierRow(null));
+      bindMovieEditSourceIdSearch();
       document.getElementById("movieEditMediaType")?.addEventListener("change", () => syncMovieEditSeriesVisibility([]));
       document.getElementById("movieEditSeries")?.addEventListener("change", () => syncMovieEditSeriesVisibility([]));
       document.getElementById("movieDeleteButton")?.addEventListener("click", () => deleteActiveMovie());
