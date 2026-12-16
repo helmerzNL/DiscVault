@@ -16,6 +16,7 @@ if repo_root not in sys.path:
     sys.path.insert(0, repo_root)
 
 from app.backend.next_plugins.movievault_v2 import plugin as movievault
+from app.backend.next_plugins.omdb import plugin as omdb
 from app.backend.next_plugins.tmdb import plugin as tmdb
 from app.backend.next_plugins.tvdb import plugin as tvdb
 from app.backend.next_series import (
@@ -140,6 +141,38 @@ class TvdbResolutionTests(unittest.TestCase):
         result, calls = self._run({"tvdb": "81189", "imdb": "tt0903747"}, {})
         self.assertEqual(calls, ["/series/81189/extended"])
         self.assertNotIn("seriesIdentifiers", result)
+
+
+class SearchBySeriesTitleTests(unittest.TestCase):
+    """A person typing a show's title gets the ids to pick from, as for films."""
+
+    def test_omdb_asks_for_series_only_and_names_the_namespace(self):
+        calls = []
+
+        def fake_request(context, **params):
+            calls.append(params)
+            return {"Search": [
+                {"Title": "Breaking Bad", "Year": "2008\u20132013", "imdbID": "tt0903747", "Poster": "N/A"},
+                {"Title": "No id", "Year": "2000", "imdbID": ""},
+            ]}
+
+        original, omdb._request = omdb._request, fake_request
+        try:
+            result = omdb.search_series({"title": "Breaking Bad", "year": "2008"}, {})
+        finally:
+            omdb._request = original
+        self.assertEqual(calls[0]["type"], "series")
+        self.assertEqual(len(result["items"]), 1)
+        item = result["items"][0]
+        self.assertEqual((item["identifierType"], item["identifier"], item["year"]), ("imdb", "tt0903747", "2008"))
+
+    def test_an_empty_title_is_skipped(self):
+        self.assertEqual(omdb.search_series({"title": " "}, {})["status"], "skipped")
+
+    def test_the_candidate_search_refuses_an_unknown_provider(self):
+        from app.backend.next_metadata import search_series_identifier_candidates
+
+        self.assertEqual(search_series_identifier_candidates(None, "tmdb", "Fargo")["status"], "unsupported")
 
 
 class MovieVaultSeriesTests(unittest.TestCase):

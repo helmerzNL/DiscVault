@@ -273,6 +273,15 @@ class SeriesIdentityRouteTests(unittest.TestCase):
                 "no series identifier",
             )
 
+    def test_the_id_search_wants_a_known_provider_and_a_title(self):
+        with self.connect() as conn:
+            self._series(conn)
+        for query in ("provider=tmdb&title=Fargo", "provider=imdb", "title=Fargo"):
+            with self.subTest(query=query):
+                self.assertEqual(
+                    self.client.get(f"/api/next/series/identifier-search?{query}").status_code, 400
+                )
+
     def test_searching_writes_nothing(self):
         """A search is an offer. If it stored anything, a typo in the box would
         become the series' identity."""

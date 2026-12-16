@@ -5029,6 +5029,76 @@ def search_movie_identifier_candidates(
     }
 
 
+# Which source answers "what does this catalogue call this series" for each id the
+# series page can fill in. The film table above, with TheTVDB in place of TMDb:
+# a series' TMDb id is picked through the identity picker, and IMDb's ids still
+# come from OMDb because that is the source keyed on them.
+SERIES_IDENTIFIER_SEARCH_SOURCES = {"tvdb": "tvdb", "imdb": "omdb"}
+
+
+def search_series_identifier_candidates(
+    conn,
+    provider: str,
+    title: str,
+    year: str = "",
+    actor: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Catalogue records for a series title, ready to pick an id from.
+
+    The television twin of `search_movie_identifier_candidates`, with the same
+    shape of answer so one panel can render both. It is a person's act, like the
+    identity search: it offers and writes nothing, and a candidate in any other
+    namespace than the one asked for is dropped rather than relabelled.
+    """
+    source_id = SERIES_IDENTIFIER_SEARCH_SOURCES.get(str(provider or "").strip().lower())
+    if not source_id:
+        return {"status": "unsupported", "provider": provider, "items": []}
+    title = re.sub(r"\s+", " ", str(title or "")).strip()[:200]
+    year = str(year or "").strip()
+    year = year if re.fullmatch(r"(19|20)\d{2}", year) else ""
+    if not title:
+        return {"status": "skipped", "provider": provider, "items": []}
+    plugin = next(
+        (item for item in metadata_source_plugins(conn) if str(item.get("id")) == source_id),
+        None,
+    )
+    if not plugin or SERIES_SEARCH_CAPABILITY not in plugin_capabilities(plugin):
+        return {"status": "unavailable", "provider": provider, "source": source_id, "items": []}
+    config = plugin_config_from_db(conn, source_id)
+    if plugin_requires_config(plugin, config, SERIES_SEARCH_CAPABILITY):
+        return {"status": "needs_configuration", "provider": provider, "source": source_id, "items": []}
+    context = plugin_execution_context(conn, plugin, config, actor)
+    execution = run_cached_plugin_entrypoint(
+        conn, source_id, SERIES_SEARCH_CAPABILITY, {"title": title, "year": year}, context
+    )
+    if execution.get("status") != "ok":
+        return {"status": "error", "provider": provider, "source": source_id, "items": []}
+    result = execution.get("result") if isinstance(execution.get("result"), dict) else {}
+    items = []
+    for raw in result.get("items") or []:
+        if not isinstance(raw, dict) or clean_text(raw.get("identifierType")) != provider:
+            continue
+        identifier = normalize_series_identifier(provider, raw.get("identifier"))
+        if not identifier:
+            continue
+        items.append(
+            {
+                "identifier": identifier,
+                "title": str(raw.get("title") or "").strip(),
+                "originalTitle": str(raw.get("originalTitle") or "").strip(),
+                "year": str(raw.get("year") or "").strip()[:4],
+                "overview": str(raw.get("overview") or "").strip()[:300],
+                "posterUrl": str(raw.get("posterUrl") or "").strip(),
+            }
+        )
+    return {
+        "status": "hit" if items else "miss",
+        "provider": provider,
+        "source": source_id,
+        "items": items[:IDENTIFIER_SEARCH_LIMIT],
+    }
+
+
 def plugin_receiver_optional_detail(
     plugin: dict[str, Any],
     entrypoint: str,

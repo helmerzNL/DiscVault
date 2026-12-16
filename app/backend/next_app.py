@@ -134,6 +134,7 @@ try:
     from .next_metadata import refresh_season_episodes
     from .next_metadata import available_series_seasons
     from .next_metadata import search_series_candidates
+    from .next_metadata import search_series_identifier_candidates
     from .next_metadata import (
         normalize_audio_tracks,
         normalize_movie_field_locks,
@@ -486,6 +487,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_metadata import refresh_season_episodes
     from next_metadata import available_series_seasons
     from next_metadata import search_series_candidates
+    from next_metadata import search_series_identifier_candidates
     from next_metadata import (
         normalize_audio_tracks,
         normalize_movie_field_locks,
@@ -35008,6 +35010,26 @@ def register_routes(flask_app: Flask) -> None:
         with connect() as conn:
             actor = require_any_next_permission(conn, ("collection.edit_all", "metadata.search"))
             result = search_movie_identifier_candidates(conn, provider, title, year, actor)
+        return response({"status": "ok", "search": result})
+
+    @flask_app.get("/api/next/series/identifier-search")
+    def search_series_identifier():
+        """Catalogue records for a series title, so an id can be picked, not typed.
+
+        The television twin of `/movies/identifier-search`, with TheTVDB and IMDb
+        as the two ids the series page can fill in. Static segment, so it wins over
+        `/series/<series_id>`.
+        """
+        provider = (clean_text(request.args.get("provider")) or "").lower()
+        title = clean_text(request.args.get("title")) or ""
+        year = clean_text(request.args.get("year")) or ""
+        if provider not in {"tvdb", "imdb"}:
+            raise NextApiError("provider must be tvdb or imdb", 400)
+        if not title:
+            raise NextApiError("title is required", 400)
+        with connect() as conn:
+            actor = require_next_permission(conn, "containers.edit")
+            result = search_series_identifier_candidates(conn, provider, title, year, actor)
         return response({"status": "ok", "search": result})
 
     @flask_app.get("/api/next/movies/<movie_id>/identifiers")
