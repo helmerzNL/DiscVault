@@ -5030,10 +5030,12 @@ def search_movie_identifier_candidates(
 
 
 # Which source answers "what does this catalogue call this series" for each id the
-# series page can fill in. The film table above, with TheTVDB in place of TMDb:
-# a series' TMDb id is picked through the identity picker, and IMDb's ids still
-# come from OMDb because that is the source keyed on them.
-SERIES_IDENTIFIER_SEARCH_SOURCES = {"tvdb": "tvdb", "imdb": "omdb"}
+# series page can fill in. The film table above, plus TheTVDB: IMDb's ids still
+# come from OMDb because that is the source keyed on them. TMDb's television
+# namespace is stored as `tmdb_tv`, so the namespace a candidate must carry is
+# not always the provider's own name.
+SERIES_IDENTIFIER_SEARCH_SOURCES = {"tmdb": "tmdb", "tvdb": "tvdb", "imdb": "omdb"}
+SERIES_IDENTIFIER_SEARCH_TYPES = {"tmdb": "tmdb_tv", "tvdb": "tvdb", "imdb": "imdb"}
 
 
 def search_series_identifier_candidates(
@@ -5076,9 +5078,10 @@ def search_series_identifier_candidates(
     result = execution.get("result") if isinstance(execution.get("result"), dict) else {}
     items = []
     for raw in result.get("items") or []:
-        if not isinstance(raw, dict) or clean_text(raw.get("identifierType")) != provider:
+        identifier_type = SERIES_IDENTIFIER_SEARCH_TYPES[str(provider).strip().lower()]
+        if not isinstance(raw, dict) or clean_text(raw.get("identifierType")) != identifier_type:
             continue
-        identifier = normalize_series_identifier(provider, raw.get("identifier"))
+        identifier = normalize_series_identifier(identifier_type, raw.get("identifier"))
         if not identifier:
             continue
         items.append(

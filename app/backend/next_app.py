@@ -35016,15 +35016,15 @@ def register_routes(flask_app: Flask) -> None:
     def search_series_identifier():
         """Catalogue records for a series title, so an id can be picked, not typed.
 
-        The television twin of `/movies/identifier-search`, with TheTVDB and IMDb
-        as the two ids the series page can fill in. Static segment, so it wins over
+        The television twin of `/movies/identifier-search`, with TMDb, TheTVDB and
+        IMDb as the ids the series page can fill in. Static segment, so it wins over
         `/series/<series_id>`.
         """
         provider = (clean_text(request.args.get("provider")) or "").lower()
         title = clean_text(request.args.get("title")) or ""
         year = clean_text(request.args.get("year")) or ""
-        if provider not in {"tvdb", "imdb"}:
-            raise NextApiError("provider must be tvdb or imdb", 400)
+        if provider not in {"tmdb", "tvdb", "imdb"}:
+            raise NextApiError("provider must be tmdb, tvdb or imdb", 400)
         if not title:
             raise NextApiError("title is required", 400)
         with connect() as conn:

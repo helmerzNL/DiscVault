@@ -172,7 +172,25 @@ class SearchBySeriesTitleTests(unittest.TestCase):
     def test_the_candidate_search_refuses_an_unknown_provider(self):
         from app.backend.next_metadata import search_series_identifier_candidates
 
-        self.assertEqual(search_series_identifier_candidates(None, "tmdb", "Fargo")["status"], "unsupported")
+        self.assertEqual(search_series_identifier_candidates(None, "fanart", "Fargo")["status"], "unsupported")
+
+
+class TmdbSeriesIdFieldTests(unittest.TestCase):
+    """The series page has a TMDb field, stored in the television namespace."""
+
+    def test_the_page_has_a_tmdb_field_and_search_button(self):
+        from app.backend import next_views_ui
+
+        source = open(next_views_ui.__file__, encoding="utf-8").read()
+        self.assertIn('id="seriesTmdbIdInput"', source)
+        self.assertIn('data-series-id-search="tmdb"', source)
+        self.assertIn('identifierType: "tmdb_tv"', source)
+
+    def test_tmdb_is_searched_in_the_television_namespace(self):
+        from app.backend import next_metadata
+
+        self.assertEqual(next_metadata.SERIES_IDENTIFIER_SEARCH_SOURCES["tmdb"], "tmdb")
+        self.assertEqual(next_metadata.SERIES_IDENTIFIER_SEARCH_TYPES["tmdb"], "tmdb_tv")
 
 
 class MovieVaultSeriesTests(unittest.TestCase):
