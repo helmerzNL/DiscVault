@@ -55,7 +55,8 @@ try:
     from .next_series import SEASON_TEXT_LIMITS, SERIES_IDENTIFIER_TYPE, SERIES_TEXT_LIMITS
     from .next_series import ensure_seasons, ensure_series, provider_series_payload
     from .next_series import series_id_for_identifiers
-    from .next_series import TVDB_IDENTIFIER_TYPE, add_missing_series_identifiers
+    from .next_series import IMDB_IDENTIFIER_TYPE, TVDB_IDENTIFIER_TYPE, add_missing_series_identifiers
+    from .next_series import normalize_series_identifier
 except ImportError:  # pragma: no cover - supports direct module execution
     from dedup_identity import MOVIEVAULT_IDENTIFIER_PROVIDERS
     from dedup_identity import extract_identity_identifiers
@@ -80,7 +81,8 @@ except ImportError:  # pragma: no cover - supports direct module execution
     from next_series import SEASON_TEXT_LIMITS, SERIES_IDENTIFIER_TYPE, SERIES_TEXT_LIMITS
     from next_series import ensure_seasons, ensure_series, provider_series_payload
     from next_series import series_id_for_identifiers
-    from next_series import TVDB_IDENTIFIER_TYPE, add_missing_series_identifiers
+    from next_series import IMDB_IDENTIFIER_TYPE, TVDB_IDENTIFIER_TYPE, add_missing_series_identifiers
+    from next_series import normalize_series_identifier
 
 
 logger = logging.getLogger(__name__)
@@ -7472,8 +7474,8 @@ def merge_series_details(results: list[tuple[str, dict[str, Any]]]) -> dict[str,
         stated_ids = result.get("seriesIdentifiers")
         if isinstance(stated_ids, dict):
             for identifier_type in SERIES_FILLABLE_IDENTIFIER_TYPES:
-                value = clean_text(stated_ids.get(identifier_type))
-                if value and value.isdigit() and identifier_type not in identifiers:
+                value = normalize_series_identifier(identifier_type, stated_ids.get(identifier_type))
+                if value and identifier_type not in identifiers:
                     identifiers[identifier_type] = {"identifier": value, "source": plugin_id}
         candidate = clean_text(stated.get("overview"))
         if candidate and not overview:
@@ -7536,10 +7538,12 @@ def merge_series_details(results: list[tuple[str, dict[str, Any]]]) -> dict[str,
     }
 
 
-# The series namespaces a describing source may *add* to a series. Only
-# TheTVDB's: a TMDB television id is what a TMDB source was asked by, and an
-# IMDb id is stored on discs, not on series (§7n).
-SERIES_FILLABLE_IDENTIFIER_TYPES = (TVDB_IDENTIFIER_TYPE,)
+# The series namespaces a describing source may *add* to a series, fill-only and
+# never replacing one a person or the feed already set (§7r). TheTVDB's and IMDb's
+# because sources state them as cross-references; the TMDB television id because a
+# source asked by an IMDb or TheTVDB id resolves it (§7t) -- which is what lets a
+# series a person typed an IMDb id on be found by the feed later.
+SERIES_FILLABLE_IDENTIFIER_TYPES = (SERIES_IDENTIFIER_TYPE, TVDB_IDENTIFIER_TYPE, IMDB_IDENTIFIER_TYPE)
 
 
 SEASON_EPISODES_CAPABILITY = "season_episodes"

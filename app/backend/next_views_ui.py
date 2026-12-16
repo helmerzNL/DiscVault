@@ -9352,6 +9352,23 @@ def ui_preview_html(
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 14px;
     }
+    .series-external-ids {
+      display: grid;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .series-external-ids-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-end;
+    }
+    .series-external-ids-row label {
+      display: grid;
+      gap: 4px;
+      flex: 1 1 140px;
+      font-size: 0.85rem;
+    }
     .series-identity-search {
       display: flex;
       gap: 8px;
@@ -18352,6 +18369,20 @@ def ui_preview_html(
               <h3 data-next-i18n="containerDetail.identifiers">Identifiers</h3>
               <div class="detail-grid" id="seriesDetailIdentifiers"></div>
               <p class="import-source-meta" data-next-i18n="seriesDetail.identityHelp">Without an identifier no source can be asked about this series, so it stays without a synopsis or artwork.</p>
+              <div class="series-external-ids" id="seriesExternalIds">
+                <p class="import-source-meta" data-next-i18n="seriesDetail.externalIdsHelp">Know the TheTVDB or IMDb id? Enter it to fetch this series from MovieVault and your enabled plugins.</p>
+                <div class="series-external-ids-row">
+                  <label>
+                    <span data-next-i18n="movieDetail.tvdbId">TheTVDB id</span>
+                    <input type="text" id="seriesTvdbIdInput" inputmode="numeric" autocomplete="off" maxlength="160" placeholder="81189">
+                  </label>
+                  <label>
+                    <span data-next-i18n="movieDetail.imdbId">IMDb id</span>
+                    <input type="text" id="seriesImdbIdInput" autocomplete="off" maxlength="160" placeholder="tt0903747">
+                  </label>
+                  <button type="button" class="secondary-button" id="seriesExternalIdsSave" data-next-i18n="seriesDetail.externalIdsSave">Save and fetch details</button>
+                </div>
+              </div>
               <div class="series-identity-search">
                 <input type="search" id="seriesIdentitySearchInput" data-next-i18n-placeholder="seriesDetail.identitySearchPlaceholder" placeholder="Search by title">
                 <button type="button" class="secondary-button" id="seriesIdentitySearchButton" data-next-i18n="seriesDetail.identitySearch">Search</button>
@@ -37795,6 +37826,7 @@ def ui_preview_html(
         || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noIdentifiers", "No identifiers yet."))}</div>`;
       // The search box is only useful to somebody who may change the series, and
       // only honest while it can actually do something.
+      renderSeriesExternalIds(detail);
       const identityBox = document.querySelector(".series-identity-search");
       if (identityBox) identityBox.classList.toggle("hidden", !hasPermission("containers.edit"));
       const identityInput = document.getElementById("seriesIdentitySearchInput");
@@ -38033,6 +38065,111 @@ def ui_preview_html(
           status === "ok"
             ? tNext("seriesDetail.metadataRefreshed", "Series metadata refreshed.")
             : seriesRefreshExplanation(payload.result || {}),
+          status === "ok" ? "good" : "info"
+        );
+      } catch (error) {
+        setSeriesDetailMessage(error.message || String(error), "bad");
+      }
+    }
+    // The ids a person may type on a series by hand, and the shape each must have
+    // before it is sent. Checked here as well as on the server so a typo is told
+    // to the person looking at the field rather than as a failed request.
+    const SERIES_EXTERNAL_ID_FIELDS = [
+      {
+        inputId: "seriesTvdbIdInput",
+        identifierType: "tvdb",
+        provider: "tvdb",
+        patterns: [/thetvdb\\.com\\/.*[?&]id=(\\d+)/i],
+        valid: /^\\d+$/,
+        invalidKey: "movieDetail.idDigitsOnly",
+        invalidText: "This id is a number, with no letters or punctuation."
+      },
+      {
+        inputId: "seriesImdbIdInput",
+        identifierType: "imdb",
+        provider: "imdb",
+        patterns: [/imdb\\.com\\/(?:[a-z]{2}\\/)?title\\/(tt\\d+)/i],
+        valid: /^tt\\d{5,12}$/i,
+        invalidKey: "movieDetail.idImdbFormat",
+        invalidText: "An IMDb id looks like tt0123456."
+      }
+    ];
+    function seriesExternalIdValue(field, raw) {
+      const text = String(raw || "").trim();
+      if (!text) return "";
+      for (const pattern of field.patterns) {
+        const match = text.match(pattern);
+        if (match) return match[1].toLowerCase();
+      }
+      return text.toLowerCase();
+    }
+    function renderSeriesExternalIds(detail) {
+      const box = document.getElementById("seriesExternalIds");
+      if (!box) return;
+      box.classList.toggle("hidden", !hasPermission("containers.edit"));
+      const stored = {};
+      (detail.identifiers || []).forEach((item) => {
+        if (item.identifier_type && !stored[item.identifier_type]) stored[item.identifier_type] = item.identifier;
+      });
+      SERIES_EXTERNAL_ID_FIELDS.forEach((field) => {
+        const input = document.getElementById(field.inputId);
+        if (!input) return;
+        input.value = stored[field.identifierType] || "";
+        input.dataset.baseline = input.value;
+      });
+    }
+    async function saveSeriesExternalIds() {
+      if (!activeSeriesId || !hasPermission("containers.edit")) return;
+      const entries = [];
+      for (const field of SERIES_EXTERNAL_ID_FIELDS) {
+        const input = document.getElementById(field.inputId);
+        if (!input) continue;
+        const value = seriesExternalIdValue(field, input.value);
+        if (value && !field.valid.test(value)) {
+          setSeriesDetailMessage(tNext(field.invalidKey, field.invalidText), "bad");
+          input.focus();
+          return;
+        }
+        entries.push({field, value, changed: value !== (input.dataset.baseline || "")});
+      }
+      // Only a set, never a removal: a series with no identifier is one no source
+      // can be asked about, so an emptied field must not be a way to reach that.
+      const changed = entries.filter((entry) => entry.value && entry.changed);
+      const held = entries.some((entry) => entry.value);
+      if (!held) {
+        setSeriesDetailMessage(tNext("seriesDetail.externalIdsEmpty", "Enter a TheTVDB or IMDb id first."), "info");
+        return;
+      }
+      setSeriesDetailMessage(tNext("seriesDetail.identitySaving", "Linking series and fetching details..."));
+      try {
+        let payload = null;
+        for (let index = 0; index < changed.length; index += 1) {
+          const {field, value} = changed[index];
+          // Every id but the last is stored without consulting the sources, so
+          // they are asked once with all of them in hand.
+          payload = await authApiJson(`/api/next/series/${encodeURIComponent(activeSeriesId)}/identifiers`, {
+            method: "PUT",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+              identifierType: field.identifierType,
+              identifier: value,
+              providerId: field.provider,
+              refresh: index === changed.length - 1
+            })
+          });
+        }
+        if (!changed.length) {
+          // Nothing new typed: the person is asking again for the ids already held.
+          payload = await authApiJson(`/api/next/series/${encodeURIComponent(activeSeriesId)}/metadata/refresh`, {method: "POST"});
+        }
+        seriesIdentityCandidates = [];
+        renderSeriesDetail((payload && payload.detail) || {});
+        await loadAppSnapshot();
+        const status = ((payload && payload.result) || {}).status;
+        setSeriesDetailMessage(
+          status === "ok"
+            ? tNext("seriesDetail.metadataRefreshed", "Series metadata refreshed.")
+            : seriesRefreshExplanation((payload && payload.result) || {}),
           status === "ok" ? "good" : "info"
         );
       } catch (error) {
@@ -56611,6 +56748,7 @@ def ui_preview_html(
       document.getElementById("seriesMetadataRefreshButton")?.addEventListener("click", () => refreshActiveSeriesMetadata());
       document.getElementById("seriesDeleteButton")?.addEventListener("click", () => deleteActiveSeries());
       document.getElementById("seriesIdentitySearchButton")?.addEventListener("click", () => searchSeriesIdentity());
+      document.getElementById("seriesExternalIdsSave")?.addEventListener("click", () => saveSeriesExternalIds());
       document.getElementById("seriesSeasonPickerButton")?.addEventListener("click", () => openSeriesSeasonPicker());
       document.getElementById("seriesContributeSeasonsButton")?.addEventListener("click", () => openSeriesContributeDialog());
       // Delegated: the save button is rendered by the picker, so it does not

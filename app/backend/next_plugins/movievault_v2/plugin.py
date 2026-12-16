@@ -684,6 +684,84 @@ def movie_details(payload, context=None):
     return {"status": "miss", "provider": PROVIDER_ID} if not records else {"status": "hit", **_release(records[0])}
 
 
+def series_details(payload, context=None):
+    """What MovieVault's catalogue states about a television show a person named.
+
+    Identity and structure, and nothing else, which is MovieVault's whole remit:
+    it is not licensed to redistribute provider prose, so no synopsis and no
+    artwork comes from here. What it can say is which other ids the show is known
+    by (a show typed in by its TheTVDB id learns its TMDB television id and IMDb
+    id from a release MovieVault has catalogued) and which seasons the catalogue
+    has seen -- the latter being the only answer for a show no other source covers.
+
+    Looked up by id against the synced index and never by title, like every other
+    series source (§7b of the media-type document). A release the catalogue links
+    to a *different* show under any namespace the series already holds is
+    discarded: matching on one id must not let a neighbour's ids in under another.
+    """
+    callback = _callback(context, "movievaultV2Lookup")
+    if callback is None:
+        return _error()
+    stored = (payload or {}).get("seriesIdentifiers")
+    stored = {
+        key: str(stored.get(key) or "").strip()
+        for key in ("tvdb", "tmdb_tv", "imdb")
+        if isinstance(stored, dict) and str(stored.get(key) or "").strip()
+    }
+    if not stored:
+        return {"status": "miss", "provider": PROVIDER_ID}
+    try:
+        records = (callback({"kind": "series", "identifiers": stored, "limit": 50}) or {}).get("results") or []
+    except Exception:
+        # Unconfigured or mid-resync: a miss, not a failure of the whole refresh.
+        return {"status": "miss", "provider": PROVIDER_ID}
+    stated = {}
+    seasons = {}
+    title = ""
+    first_release = ""
+    for record in records:
+        if not isinstance(record, dict) or record.get("workType") != "tv":
+            continue
+        provider_ids = record.get("providerIds") if isinstance(record.get("providerIds"), dict) else {}
+        record_ids = {}
+        for key in ("tvdb", "tmdb_tv"):
+            value = str(provider_ids.get(key) or "").strip()
+            if value.isdigit():
+                record_ids[key] = value
+        imdb_id = str(provider_ids.get("imdb") or "").strip()
+        if imdb_id.startswith("tt") and imdb_id[2:].isdigit():
+            record_ids["imdb"] = imdb_id
+        if any(key in stored and stored[key] != value for key, value in record_ids.items()):
+            continue
+        for key, value in record_ids.items():
+            if key not in stored:
+                stated.setdefault(key, value)
+        if not title:
+            title = str(record.get("canonicalTitle") or "").strip()
+            first_release = str(record.get("releaseId") or "").strip()
+        for season in record.get("seasons") or []:
+            number = season.get("seasonNumber") if isinstance(season, dict) else None
+            if not isinstance(number, int) or isinstance(number, bool) or number in seasons:
+                continue
+            seasons[number] = {key: value for key, value in {
+                "seasonNumber": number,
+                "title": season.get("title"),
+                "year": season.get("releaseYear"),
+                "episodeCount": season.get("episodeCount"),
+            }.items() if value is not None}
+    if not title:
+        return {"status": "miss", "provider": PROVIDER_ID}
+    return {
+        "status": "hit",
+        "provider": PROVIDER_ID,
+        "sourceLabel": "MovieVault",
+        "sourceRef": f"movievault:release:{first_release}" if first_release else "movievault:series",
+        "series": {"title": title},
+        "seasons": [seasons[number] for number in sorted(seasons)],
+        "seriesIdentifiers": stated,
+    }
+
+
 def box_set_candidates(payload, context=None):
     records = _lookup(payload, context)
     if records is None:

@@ -221,6 +221,58 @@ class SeriesIdentityRouteTests(unittest.TestCase):
                     400,
                 )
 
+    def test_a_typed_imdb_or_tvdb_id_is_checked_and_a_page_address_reduced(self):
+        """A typo stored as an id surfaces only as a source that quietly answers
+        nothing, so the route refuses what does not fit the namespace and takes
+        the id out of a pasted page address."""
+        with self.connect() as conn:
+            series_id = self._series(conn)
+        url = f"/api/next/series/{series_id}/identifiers"
+        for body in (
+            {"identifierType": "imdb", "identifier": "0903747"},
+            {"identifierType": "imdb", "identifier": "nm0000001"},
+            {"identifierType": "tvdb", "identifier": "tt0903747"},
+            {"identifierType": "tvdb", "identifier": "81189x"},
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(self.client.put(url, json=body).status_code, 400)
+
+        ok = self.client.put(
+            url,
+            json={
+                "identifierType": "imdb",
+                "identifier": "https://www.imdb.com/title/tt0903747/",
+                "providerId": "imdb",
+                "refresh": False,
+            },
+        )
+        self.assertEqual(ok.status_code, 200, ok.data[:300])
+        self.assertEqual(ok.get_json()["result"], {"status": "deferred"})
+        with self.connect() as conn:
+            from app.backend import next_metadata
+
+            self.assertEqual(next_metadata.series_identifier_map(conn, series_id), {"imdb": "tt0903747"})
+
+    def test_an_imdb_id_alone_makes_the_series_enrichable(self):
+        """The id a person typed is a lookup key the sources resolve, so a series
+        carrying only it is no longer the dead end 'no series identifier' is."""
+        from app.backend import next_metadata
+
+        with self.connect() as conn:
+            series_id = self._series(conn)
+        self.assertEqual(
+            self.client.put(
+                f"/api/next/series/{series_id}/identifiers",
+                json={"identifierType": "imdb", "identifier": "tt0903747", "refresh": False},
+            ).status_code,
+            200,
+        )
+        with self.connect() as conn:
+            self.assertNotEqual(
+                next_metadata.refresh_series_metadata(conn, series_id).get("reason"),
+                "no series identifier",
+            )
+
     def test_searching_writes_nothing(self):
         """A search is an offer. If it stored anything, a typo in the box would
         become the series' identity."""
