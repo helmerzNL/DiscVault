@@ -34,7 +34,7 @@ jobs:
         # Authenticated pulls: an anonymous pull from a shared runner is
         # rate-limited or refused. The token is read-only on public images.
         credentials:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          username: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           POSTGRES_DB: discvault_next
