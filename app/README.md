@@ -77,6 +77,8 @@ python -m unittest discover -s tests -t . -p "test_*.py"
 
 CI keeps the pre-migration and PostgreSQL test groups separate. `python -m tests.smoke`
 records each group's test IDs and skips in `backend-tests.jsonl` under `RUNNER_TEMP`.
+The smoke runner fails on skips. For CI parity, install the test-only YAML parser
+(`python -m pip install PyYAML==6.0.3`) and use the workflow's per-step fixtures.
 After migration, `python -m tests.smoke --remaining` runs any backend modules not yet
 represented in that inventory. Give each run an empty temporary directory. The
 worker restore rehearsal requires `DISCVAULT_TEST_CREATE_DATABASES=1` and a disposable

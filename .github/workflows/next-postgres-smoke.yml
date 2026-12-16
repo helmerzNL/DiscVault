@@ -77,6 +77,9 @@ jobs:
           python -m pip install -r runtime.lock -r requirements.txt -r ../mcp-server/requirements.txt
           python -m pip check
 
+      - name: Install the workflow parser for the pipeline tests
+        run: python -m pip install PyYAML==6.0.3
+
       - name: Compile Next tooling
         run: python -m py_compile dedup_identity.py identity_fixture_contract.py next_metadata.py scripts/sync_dedup_merge.py scripts/validate_identity_ladder_fixture.py next_database.py next_import.py next_app.py next_auth.py next_crawlers.py next_legacy_auth.py next_runtime_secrets.py next_settings_store.py next_plugin_runtime.py next_movievault_v2.py next_movievault_v2_contributions.py next_artwork_trash.py next_installation_count.py next_worker.py next_demo_library.py next_film_grouping.py next_film_grouping_store.py
 

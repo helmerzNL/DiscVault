@@ -10,16 +10,17 @@ import unittest
 class InventoryResult(unittest.TextTestResult):
     def startTest(self, test):
         super().startTest(test)
-        self.run_ids.append(test.id())
+        self.run_ids[test.id()] = None
 
     def startTestRun(self):
-        self.run_ids = []
+        self.run_ids = {}
 
     def stopTestRun(self):
-        skipped = {case.id(): reason for case, reason in self.skipped}
+        # setUpClass and setUpModule skips do not call startTest.
+        self.run_ids.update((case.id(), reason) for case, reason in self.skipped)
         with inventory_path().open("a", encoding="utf-8") as output:
-            for case_id in self.run_ids:
-                print(json.dumps({"id": case_id, "skip": skipped.get(case_id)}), file=output)
+            for case_id, reason in self.run_ids.items():
+                print(json.dumps({"id": case_id, "skip": reason}), file=output)
 
 
 def inventory_path():
@@ -49,6 +50,10 @@ def main():
     result = unittest.TextTestRunner(resultclass=InventoryResult).run(suite)
     if not result.wasSuccessful():
         sys.exit(1)
+    if result.skipped:
+        for case, reason in result.skipped:
+            print(f"Skipped {case.id()}: {reason}", file=sys.stderr)
+        sys.exit("Backend smoke tests must run. Provide the missing dependency or fixture.")
     if remaining:
         missing = modules - covered_modules()
         if missing:
