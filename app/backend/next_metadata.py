@@ -7275,6 +7275,97 @@ def queue_movievault_identity_refreshes(
     return summary
 
 
+MOVIEVAULT_REMOTE_POSTER_REFRESH_LIMIT = 50
+
+
+def queue_movievault_remote_poster_refreshes(
+    conn,
+    *,
+    limit: int = MOVIEVAULT_REMOTE_POSTER_REFRESH_LIMIT,
+) -> dict[str, Any]:
+    """Move discs that still show MovieVault's remote poster URL onto the local copy.
+
+    Until the poster fix, a lookup that arrived before the download had finished
+    stored MovieVault's anonymous asset URL as the film's `poster_url`. Every
+    client then loaded it from MovieVault directly, and it stayed that way after
+    the cache filled; a refresh by hand was the only way out.
+
+    Only discs whose release poster is already cached (`status = 'ready'`) are
+    queued, so the refresh can only end on the local URL and never asks MovieVault
+    for anything. Paced by `limit` per sync; the rest follow on the next one.
+    Best effort, like the identity refreshes: the sync has already succeeded."""
+    summary: dict[str, Any] = {"queued": 0, "alreadyQueued": 0}
+    needed = ("movie_identifiers", "background_jobs", "movievault_v2_poster_cache")
+    if not all(table_exists(conn, name) for name in needed):
+        return summary
+    try:
+        try:
+            from .next_app import create_background_job
+        except ImportError:  # pragma: no cover - supports direct module execution
+            from next_app import create_background_job
+
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT DISTINCT m.id::text AS movie_id,
+                       EXISTS (
+                           SELECT 1 FROM background_jobs j
+                           WHERE j.job_type = %(job)s
+                             AND j.status IN ('pending', 'running')
+                             AND j.payload ->> 'movieId' = m.id::text
+                       ) AS pending
+                FROM movies m
+                JOIN movie_identifiers mi
+                  ON mi.movie_id = m.id
+                 AND mi.provider_id = %(plugin)s
+                 AND mi.identifier_type = 'movie_id'
+                JOIN movievault_v2_sync_state s ON s.plugin_id = %(plugin)s
+                JOIN movievault_v2_releases r
+                  ON r.generation = s.active_generation
+                 AND r.release_id::text = mi.identifier
+                JOIN movievault_v2_poster_cache pc
+                  ON pc.asset_id = r.poster->>'assetId'
+                 AND pc.variant = 'display'
+                 AND pc.checksum = r.poster->'display'->>'checksum'
+                 AND pc.status = 'ready'
+                 AND pc.media_asset_id IS NOT NULL
+                WHERE m.deleted_at IS NULL
+                  AND r.poster IS NOT NULL
+                  AND (m.metadata ->> 'poster_url') LIKE '%%/v2/assets/%%'
+                ORDER BY 1
+                LIMIT %(limit)s
+                """,
+                {"job": METADATA_REFRESH_JOB_TYPE, "plugin": MOVIEVAULT_V2_PLUGIN_ID, "limit": int(limit) * 4},
+            )
+            rows = cur.fetchall()
+        for row in rows:
+            if row["pending"]:
+                summary["alreadyQueued"] += 1
+                continue
+            if summary["queued"] >= limit:
+                break
+            create_background_job(
+                conn,
+                job_type=METADATA_REFRESH_JOB_TYPE,
+                payload={
+                    "movieId": row["movie_id"],
+                    "dryRun": False,
+                    "reason": "movievault_remote_poster_to_local",
+                    "source": f"{MOVIEVAULT_V2_PLUGIN_ID}.sync_index",
+                },
+            )
+            summary["queued"] += 1
+    except Exception:
+        logger.warning("MovieVault remote-poster refreshes could not be queued", exc_info=True)
+        try:
+            conn.rollback()
+        except Exception:  # pragma: no cover
+            pass
+        summary["error"] = "queue_unavailable"
+        summary["queued"] = 0
+    return summary
+
+
 SERIES_DETAILS_CAPABILITY = "series_details"
 SERIES_SEARCH_CAPABILITY = "search_series"
 
