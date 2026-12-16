@@ -18284,6 +18284,7 @@ def ui_preview_html(
             <form id="seriesEditForm" class="profile-form movie-edit-layout" autocomplete="off">
               <nav class="detail-submenu movie-edit-nav" role="tablist" aria-label="Edit series" data-next-i18n-aria="seriesDetail.editSeries">
                 <button type="button" class="active" id="seriesEditTabRelease" role="tab" aria-controls="seriesEditSectionRelease" aria-selected="true" data-detail-tab="seriesEditSections" data-detail-panel="seriesEditSectionRelease" aria-label="Release" title="Release" data-next-i18n-aria="movieDetail.release" data-next-i18n-title="movieDetail.release">""" + nav_icon("edit_release") + """<span class="profile-tab-label" data-next-i18n="movieDetail.release">Release</span></button>
+                <button type="button" id="seriesEditTabSeasons" role="tab" aria-controls="seriesEditSectionSeasons" aria-selected="false" data-detail-tab="seriesEditSections" data-detail-panel="seriesEditSectionSeasons" aria-label="Seasons" title="Seasons" data-next-i18n-aria="movieDetail.seasons" data-next-i18n-title="movieDetail.seasons">""" + nav_icon("library") + """<span class="profile-tab-label" data-next-i18n="movieDetail.seasons">Seasons</span></button>
                 <button type="button" id="seriesEditTabIdentifiers" role="tab" aria-controls="seriesEditSectionIdentifiers" aria-selected="false" data-detail-tab="seriesEditSections" data-detail-panel="seriesEditSectionIdentifiers" aria-label="Identifiers" title="Identifiers" data-next-i18n-aria="containerDetail.identifiers" data-next-i18n-title="containerDetail.identifiers">""" + nav_icon("edit_technical") + """<span class="profile-tab-label" data-next-i18n="containerDetail.identifiers">Identifiers</span></button>
                 <button type="button" id="seriesEditTabText" role="tab" aria-controls="seriesEditSectionText" aria-selected="false" data-detail-tab="seriesEditSections" data-detail-panel="seriesEditSectionText" aria-label="Overview &amp; notes" title="Overview &amp; notes" data-next-i18n-aria="movieDetail.editSectionText" data-next-i18n-title="movieDetail.editSectionText">""" + nav_icon("edit_notes") + """<span class="profile-tab-label" data-next-i18n="movieDetail.editSectionText">Overview &amp; notes</span></button>
               </nav>
@@ -18312,6 +18313,9 @@ def ui_preview_html(
                       <input id="seriesEditEndYear" name="endYear" maxlength="20">
                     </label>
                   </div>
+                </div>
+                <div class="detail-subsection hidden" id="seriesEditSectionSeasons" role="tabpanel" aria-labelledby="seriesEditTabSeasons" data-detail-panel-group="seriesEditSections">
+                  <div id="seriesEditSeasonsSlot"></div>
                 </div>
                 <div class="detail-subsection hidden" id="seriesEditSectionIdentifiers" role="tabpanel" aria-labelledby="seriesEditTabIdentifiers" data-detail-panel-group="seriesEditSections">
                   <h4 class="detail-subsection-title" data-next-i18n="containerDetail.identifiers">Identifiers</h4>
@@ -18368,7 +18372,7 @@ def ui_preview_html(
             </form>
           </div>
           <div class="detail-subpanel series-detail-panel series-view-only" data-detail-panel-group="seriesDetail" id="seriesDetailDiscsPanel">
-            <div class="detail-card full container-content-card">
+            <div class="detail-card full container-content-card" id="seriesDetailDiscsCard">
               <div class="detail-card-head">
                 <div>
                   <h3 data-next-i18n="seriesDetail.discs">Discs</h3>
@@ -18382,7 +18386,7 @@ def ui_preview_html(
               </div>
               <div class="container-member-grid" id="seriesDetailDiscs"></div>
             </div>
-            <div class="detail-card full">
+            <div class="detail-card full" id="seriesDetailSeasonsCard">
               <div class="detail-card-head">
                 <div>
                   <h3 data-next-i18n="movieDetail.seasons">Seasons</h3>
@@ -37275,6 +37279,16 @@ def ui_preview_html(
         !!show
       );
       setElementVisible(document.getElementById("seriesEditCancelTopButton"), show);
+      // The discs and seasons are the same two cards the read-only page shows,
+      // moved rather than copied: they are drawn by id, so one set of nodes keeps
+      // one set of listeners and cannot drift from the page it came from.
+      const home = document.getElementById("seriesDetailDiscsPanel");
+      const slot = document.getElementById("seriesEditSeasonsSlot");
+      ["seriesDetailDiscsCard", "seriesDetailSeasonsCard"].forEach((id) => {
+        const node = document.getElementById(id);
+        const target = show ? slot : home;
+        if (node && target && node.parentNode !== target) target.appendChild(node);
+      });
       if (show) activateDetailTab("seriesEditSections", "seriesEditSectionRelease");
     }
     function seriesDiscSeasonLabel(detail, movieId) {
