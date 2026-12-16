@@ -193,6 +193,35 @@ class TmdbSeriesIdFieldTests(unittest.TestCase):
         self.assertEqual(next_metadata.SERIES_IDENTIFIER_SEARCH_TYPES["tmdb"], "tmdb_tv")
 
 
+class SeriesEditScreenLayoutTests(unittest.TestCase):
+    """The series edit screen is sectioned like the container one."""
+
+    @staticmethod
+    def _source():
+        from app.backend import next_views_ui
+
+        return open(next_views_ui.__file__, encoding="utf-8").read()
+
+    def test_the_edit_screen_has_release_seasons_identifiers_and_text_sections(self):
+        source = self._source()
+        card = source.index('id="seriesEditCard"')
+        end = source.index('id="seriesDetailDiscsPanel"')
+        for section in (
+            "seriesEditSectionRelease",
+            "seriesEditSectionSeasons",
+            "seriesEditSectionIdentifiers",
+            "seriesEditSectionText",
+        ):
+            self.assertIn(f'id="{section}"', source[card:end], section)
+        self.assertIn('id="seriesExternalIds"', source[card:end])
+
+    def test_the_discs_and_seasons_cards_are_moved_into_the_edit_screen_not_copied(self):
+        source = self._source()
+        self.assertEqual(source.count('id="seriesDetailDiscs"'), 1)
+        self.assertEqual(source.count('id="seriesDetailSeasons"'), 1)
+        self.assertIn('["seriesDetailDiscsCard", "seriesDetailSeasonsCard"]', source)
+
+
 class MovieVaultSeriesTests(unittest.TestCase):
     """MovieVault states identity and structure, never prose."""
 
