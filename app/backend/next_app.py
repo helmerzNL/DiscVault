@@ -304,6 +304,9 @@ try:
     from .next_people import person_entity
     from .next_series import normalize_season_ids
     from .next_series import normalize_series_identifier
+    from .next_series import add_missing_series_identifiers
+    from .next_series import ensure_series
+    from .next_series import series_id_for_identifiers
     from .next_series import season_payload
     from .next_series import series_payload
     from .next_discs import DISC_COLUMNS
@@ -657,6 +660,9 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_people import person_entity
     from next_series import normalize_season_ids
     from next_series import normalize_series_identifier
+    from next_series import add_missing_series_identifiers
+    from next_series import ensure_series
+    from next_series import series_id_for_identifiers
     from next_series import season_payload
     from next_series import series_payload
     from next_discs import DISC_COLUMNS
@@ -21881,6 +21887,76 @@ def container_entity(conn, container_id: UUID) -> dict[str, Any] | None:
         return with_legacy_metadata_media_urls(cur.fetchone())
 
 
+CONTAINER_SERIES_ID_FIELDS = (
+    # (body key, series identifier type, provider recorded with it)
+    ("tmdbTvId", "tmdb_tv", "tmdb"),
+    ("tvdbId", "tvdb", "tvdb"),
+    ("imdbId", "imdb", "imdb"),
+)
+
+
+def container_series_summary(conn, container_id: UUID) -> dict[str, Any] | None:
+    """The series a container is linked to, as the container page shows it."""
+    if not table_exists(conn, "containers") or not series_tables_available(conn):
+        return None
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT s.id, s.title
+            FROM containers c
+            JOIN series s ON s.id = c.series_id AND s.deleted_at IS NULL
+            WHERE c.id = %s
+            """,
+            (container_id,),
+        )
+        row = cur.fetchone()
+        if not row:
+            return None
+        cur.execute(
+            "SELECT identifier_type, identifier FROM series_identifiers WHERE series_id = %s",
+            (row["id"],),
+        )
+        identifiers = {item["identifier_type"]: item["identifier"] for item in cur.fetchall()}
+    return {"id": str(row["id"]), "title": row["title"], "identifiers": identifiers}
+
+
+def link_container_to_series(
+    conn,
+    container_uuid: UUID,
+    series_uuid: UUID,
+) -> list[UUID]:
+    """Point a container at a series and fill the series on its member discs.
+
+    Returns the discs that were changed, so the caller can tell clients.
+
+    Fill-only on the discs: a member that is a SHOW with no series gains it, one
+    already linked to a series -- the same or another -- is left alone, because
+    re-pointing a disc is a decision about that disc (the rule
+    `apply_movie_series_link` keeps for a refresh). A MOVIE member is skipped,
+    since `movies_series_requires_show` forbids a series on one.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE containers SET series_id = %s WHERE id = %s",
+            (series_uuid, container_uuid),
+        )
+        cur.execute(
+            """
+            UPDATE movies m
+            SET series_id = %s, updated_at = now()
+            FROM container_movies cm
+            WHERE cm.container_id = %s
+              AND cm.movie_id = m.id
+              AND m.deleted_at IS NULL
+              AND m.media_type = 'SHOW'
+              AND m.series_id IS NULL
+            RETURNING m.id
+            """,
+            (series_uuid, container_uuid),
+        )
+        return [row["id"] for row in cur.fetchall()]
+
+
 def container_identifier_entities(conn, container_id: UUID) -> list[dict[str, Any]]:
     if not table_exists(conn, "container_identifiers"):
         return []
@@ -23129,6 +23205,7 @@ def container_detail_entity(conn, container_id: UUID, actor: dict[str, Any] | No
     return {
         "container": container,
         "identifiers": container_identifier_entities(conn, container_id),
+        "series": container_series_summary(conn, container_id),
         "memberMovies": container_member_movie_entities(conn, container_id, actor=actor),
         "collectionItems": collection_item_entities(conn, container_id, actor=actor),
         "mediaAssets": entity_media_asset_entities(conn, "container", container_id),
@@ -31641,6 +31718,119 @@ def register_routes(flask_app: Flask) -> None:
                 }
             )
 
+    @flask_app.put("/api/next/containers/<container_id>/series")
+    def link_container_series(container_id: str):
+        """Link a container to a TV series by the ids a person gave, then describe it.
+
+        The ids are the lookup, never a title: the series is found by any of them
+        (`series_id_for_identifiers`), or created once when none names one, and the
+        ids it lacks are added fill-only. The details are then fetched from the
+        enabled sources exactly as the series page does, so a container linked here
+        and a series identified there end up the same way.
+        """
+        container_uuid = parse_uuid(container_id, "containerId")
+        if not container_uuid:
+            raise NextApiError("containerId is required", 400)
+        body = request.get_json(silent=True) or {}
+        if not isinstance(body, dict):
+            raise NextApiError("Series link body must be an object", 400)
+        stated: list[dict[str, str]] = []
+        providers: dict[str, str] = {}
+        for key, identifier_type, provider in CONTAINER_SERIES_ID_FIELDS:
+            raw = clean_text(body.get(key))
+            if not raw:
+                continue
+            value = normalize_series_identifier(identifier_type, raw)
+            if value is None:
+                raise NextApiError(f"{key} is not a valid {identifier_type} identifier", 400)
+            stated.append({"identifier_type": identifier_type, "identifier": value})
+            providers[identifier_type] = provider
+        if not stated:
+            raise NextApiError("tmdbTvId, tvdbId or imdbId is required", 400)
+        with connect() as conn:
+            actor = require_next_permission(conn, "containers.edit")
+            if not series_tables_available(conn):
+                raise NextApiError("Series tables are not available", 503)
+            container = container_entity(conn, container_uuid)
+            if not container:
+                raise NextApiError("Container not found", 404)
+            title = clean_text(body.get("title")) or container.get("title") or "Untitled series"
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    series_uuid = series_id_for_identifiers(cur, stated)
+                    created = series_uuid is None
+                    if created:
+                        series_uuid = ensure_series(
+                            cur,
+                            provider_id=providers[stated[0]["identifier_type"]],
+                            identifier=stated[0]["identifier"],
+                            identifier_type=stated[0]["identifier_type"],
+                            title=title[:300],
+                        )
+                    # Fill-only per namespace, with its own provider recorded: a
+                    # series already carrying a tvdb id keeps it, and an id another
+                    # series holds is skipped rather than moved.
+                    for entry in stated:
+                        add_missing_series_identifiers(
+                            cur, series_uuid, [entry], provider_id=providers[entry["identifier_type"]]
+                        )
+                changed_discs = link_container_to_series(conn, container_uuid, series_uuid)
+                audit_event(
+                    conn,
+                    event_type="container.series_linked",
+                    category="admin",
+                    actor=actor,
+                    target_type="container",
+                    target_id=container_uuid,
+                    summary=f"Linked container to series {title}",
+                    metadata={
+                        "seriesId": str(series_uuid),
+                        "created": created,
+                        "discsLinked": len(changed_discs),
+                    },
+                )
+                if created:
+                    emit_series_change(conn, series_uuid, operation="upsert")
+                for movie_uuid in changed_discs:
+                    emit_movie_change(conn, movie_uuid)
+            # Outside the transaction, like the series page: the sources are asked
+            # over the network and the ids written above must already be committed.
+            result = refresh_series_metadata(conn, series_uuid)
+            detail = container_detail_entity(conn, container_uuid, actor=actor)
+        return response(
+            {
+                "status": "ok",
+                "result": result,
+                "discsLinked": len(changed_discs),
+                "detail": detail,
+            }
+        )
+
+    @flask_app.delete("/api/next/containers/<container_id>/series")
+    def unlink_container_series(container_id: str):
+        """Detach a container from its series. The series and the discs stay as they are."""
+        container_uuid = parse_uuid(container_id, "containerId")
+        if not container_uuid:
+            raise NextApiError("containerId is required", 400)
+        with connect() as conn:
+            actor = require_next_permission(conn, "containers.edit")
+            if not container_entity(conn, container_uuid):
+                raise NextApiError("Container not found", 404)
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.execute("UPDATE containers SET series_id = NULL WHERE id = %s", (container_uuid,))
+                audit_event(
+                    conn,
+                    event_type="container.series_unlinked",
+                    category="admin",
+                    actor=actor,
+                    target_type="container",
+                    target_id=container_uuid,
+                    summary="Unlinked container from its series",
+                )
+            detail = container_detail_entity(conn, container_uuid, actor=actor)
+        return response({"status": "ok", "detail": detail})
+
     @flask_app.patch("/api/next/containers/<container_id>")
     def update_container(container_id: str):
         container_uuid = parse_uuid(container_id, "containerId")
@@ -35023,8 +35213,8 @@ def register_routes(flask_app: Flask) -> None:
         provider = (clean_text(request.args.get("provider")) or "").lower()
         title = clean_text(request.args.get("title")) or ""
         year = clean_text(request.args.get("year")) or ""
-        if provider not in {"tvdb", "imdb"}:
-            raise NextApiError("provider must be tvdb or imdb", 400)
+        if provider not in {"tmdb", "tvdb", "imdb"}:
+            raise NextApiError("provider must be tmdb, tvdb or imdb", 400)
         if not title:
             raise NextApiError("title is required", 400)
         with connect() as conn:

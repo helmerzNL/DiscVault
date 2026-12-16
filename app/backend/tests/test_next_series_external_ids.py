@@ -172,7 +172,7 @@ class SearchBySeriesTitleTests(unittest.TestCase):
     def test_the_candidate_search_refuses_an_unknown_provider(self):
         from app.backend.next_metadata import search_series_identifier_candidates
 
-        self.assertEqual(search_series_identifier_candidates(None, "tmdb", "Fargo")["status"], "unsupported")
+        self.assertEqual(search_series_identifier_candidates(None, "fanart", "Fargo")["status"], "unsupported")
 
 
 class MovieVaultSeriesTests(unittest.TestCase):

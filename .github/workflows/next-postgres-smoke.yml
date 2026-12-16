@@ -908,6 +908,10 @@ jobs:
       - name: Test series identity
         run: python -m unittest tests.test_next_series_identity
 
+      # A container (box set) pointing at the series it holds, by id.
+      - name: Test container series link
+        run: python -m unittest tests.test_next_container_series
+
       # Layer 4. The PostgreSQL half is what matters: whether the bootstrap and
       # the delta agree about a disc's seasons is a fact about two SELECT lists,
       # and the drift they can develop is invisible until somebody reinstalls.
