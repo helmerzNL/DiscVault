@@ -18277,36 +18277,93 @@ def ui_preview_html(
           </nav>
           <div class="detail-card full series-edit-card" id="seriesEditCard" hidden>
             <div class="detail-card-head movie-edit-head">
-              <h3 data-next-i18n="seriesDetail.editSeries">Edit series</h3>
+              <div>
+                <h3 data-next-i18n="seriesDetail.editSeries">Edit series</h3>
+              </div>
             </div>
-            <form id="seriesEditForm" class="movie-edit-grid" autocomplete="off">
-              <label for="seriesEditTitle">
-                <span data-next-i18n="seriesDetail.fieldTitle">Title</span>
-                <input id="seriesEditTitle" name="title" maxlength="160" required>
-              </label>
-              <label for="seriesEditSortTitle">
-                <span data-next-i18n="seriesDetail.fieldSortTitle">Sort title</span>
-                <input id="seriesEditSortTitle" name="sortTitle" maxlength="160">
-              </label>
-              <label for="seriesEditOriginalTitle">
-                <span data-next-i18n="seriesDetail.fieldOriginalTitle">Original title</span>
-                <input id="seriesEditOriginalTitle" name="originalTitle" maxlength="160">
-              </label>
-              <label for="seriesEditStartYear">
-                <span data-next-i18n="seriesDetail.fieldStartYear">First year</span>
-                <input id="seriesEditStartYear" name="startYear" maxlength="20">
-              </label>
-              <label for="seriesEditEndYear">
-                <span data-next-i18n="seriesDetail.fieldEndYear">Last year</span>
-                <input id="seriesEditEndYear" name="endYear" maxlength="20">
-              </label>
-              <label for="seriesEditOverview" class="wide">
-                <span data-next-i18n="movieDetail.overview">Overview</span>
-                <textarea id="seriesEditOverview" name="overview" maxlength="4000"></textarea>
-              </label>
-              <div class="button-row compact wide">
-                <button type="submit" class="primary-button" data-next-i18n="common.save">Save</button>
-                <button type="button" class="secondary-button" id="seriesEditCancelButton" data-next-i18n="common.cancel">Cancel</button>
+            <form id="seriesEditForm" class="profile-form movie-edit-layout" autocomplete="off">
+              <nav class="detail-submenu movie-edit-nav" role="tablist" aria-label="Edit series" data-next-i18n-aria="seriesDetail.editSeries">
+                <button type="button" class="active" id="seriesEditTabRelease" role="tab" aria-controls="seriesEditSectionRelease" aria-selected="true" data-detail-tab="seriesEditSections" data-detail-panel="seriesEditSectionRelease" aria-label="Release" title="Release" data-next-i18n-aria="movieDetail.release" data-next-i18n-title="movieDetail.release">""" + nav_icon("edit_release") + """<span class="profile-tab-label" data-next-i18n="movieDetail.release">Release</span></button>
+                <button type="button" id="seriesEditTabIdentifiers" role="tab" aria-controls="seriesEditSectionIdentifiers" aria-selected="false" data-detail-tab="seriesEditSections" data-detail-panel="seriesEditSectionIdentifiers" aria-label="Identifiers" title="Identifiers" data-next-i18n-aria="containerDetail.identifiers" data-next-i18n-title="containerDetail.identifiers">""" + nav_icon("edit_technical") + """<span class="profile-tab-label" data-next-i18n="containerDetail.identifiers">Identifiers</span></button>
+                <button type="button" id="seriesEditTabText" role="tab" aria-controls="seriesEditSectionText" aria-selected="false" data-detail-tab="seriesEditSections" data-detail-panel="seriesEditSectionText" aria-label="Overview &amp; notes" title="Overview &amp; notes" data-next-i18n-aria="movieDetail.editSectionText" data-next-i18n-title="movieDetail.editSectionText">""" + nav_icon("edit_notes") + """<span class="profile-tab-label" data-next-i18n="movieDetail.editSectionText">Overview &amp; notes</span></button>
+              </nav>
+              <div class="movie-edit-sections">
+                <div class="detail-subsection" id="seriesEditSectionRelease" role="tabpanel" aria-labelledby="seriesEditTabRelease" data-detail-panel-group="seriesEditSections">
+                  <h4 class="detail-subsection-title" data-next-i18n="movieDetail.release">Release</h4>
+                  <div class="movie-edit-grid">
+                    <label for="seriesEditTitle">
+                      <span data-next-i18n="seriesDetail.fieldTitle">Title</span>
+                      <input id="seriesEditTitle" name="title" maxlength="160" required>
+                    </label>
+                    <label for="seriesEditSortTitle">
+                      <span data-next-i18n="seriesDetail.fieldSortTitle">Sort title</span>
+                      <input id="seriesEditSortTitle" name="sortTitle" maxlength="160">
+                    </label>
+                    <label for="seriesEditOriginalTitle">
+                      <span data-next-i18n="seriesDetail.fieldOriginalTitle">Original title</span>
+                      <input id="seriesEditOriginalTitle" name="originalTitle" maxlength="160">
+                    </label>
+                    <label for="seriesEditStartYear">
+                      <span data-next-i18n="seriesDetail.fieldStartYear">First year</span>
+                      <input id="seriesEditStartYear" name="startYear" maxlength="20">
+                    </label>
+                    <label for="seriesEditEndYear">
+                      <span data-next-i18n="seriesDetail.fieldEndYear">Last year</span>
+                      <input id="seriesEditEndYear" name="endYear" maxlength="20">
+                    </label>
+                  </div>
+                </div>
+                <div class="detail-subsection hidden" id="seriesEditSectionIdentifiers" role="tabpanel" aria-labelledby="seriesEditTabIdentifiers" data-detail-panel-group="seriesEditSections">
+                  <h4 class="detail-subsection-title" data-next-i18n="containerDetail.identifiers">Identifiers</h4>
+                  <div class="series-external-ids" id="seriesExternalIds">
+                    <p class="import-source-meta" data-next-i18n="seriesDetail.externalIdsHelp">Know the TheTVDB or IMDb id? Enter it to fetch this series from MovieVault and your enabled plugins.</p>
+                    <div class="series-external-ids-row">
+                      <label>
+                        <span data-next-i18n="movieDetail.tmdbId">TMDb id</span>
+                        <span class="movie-edit-source-id-input">
+                          <input type="text" id="seriesTmdbIdInput" inputmode="numeric" autocomplete="off" maxlength="160" placeholder="1396">
+                          <button type="button" class="ghost-button" data-series-id-search="tmdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
+                        </span>
+                      </label>
+                      <label>
+                        <span data-next-i18n="movieDetail.tvdbId">TheTVDB id</span>
+                        <span class="movie-edit-source-id-input">
+                          <input type="text" id="seriesTvdbIdInput" inputmode="numeric" autocomplete="off" maxlength="160" placeholder="81189">
+                          <button type="button" class="ghost-button" data-series-id-search="tvdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
+                        </span>
+                      </label>
+                      <label>
+                        <span data-next-i18n="movieDetail.imdbId">IMDb id</span>
+                        <span class="movie-edit-source-id-input">
+                          <input type="text" id="seriesImdbIdInput" autocomplete="off" maxlength="160" placeholder="tt0903747">
+                          <button type="button" class="ghost-button" data-series-id-search="imdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
+                        </span>
+                      </label>
+                      <button type="button" class="secondary-button" id="seriesExternalIdsSave" data-next-i18n="seriesDetail.externalIdsSave">Save and fetch details</button>
+                    </div>
+                    <div id="seriesIdSearch" class="movie-edit-source-id-search hidden">
+                      <div class="movie-edit-source-id-search-query">
+                        <input id="seriesIdSearchTitle" maxlength="200" autocomplete="off" data-next-i18n-placeholder="movieDetail.sourceIdSearchTitle" placeholder="Title">
+                        <input id="seriesIdSearchYear" maxlength="4" autocomplete="off" inputmode="numeric" data-next-i18n-placeholder="movieDetail.sourceIdSearchYear" placeholder="Year">
+                        <button type="button" class="ghost-button" id="seriesIdSearchClose" data-next-i18n="movieDetail.sourceIdSearchClose">Close</button>
+                      </div>
+                      <div id="seriesIdSearchResults" class="movie-edit-source-id-results" role="listbox" aria-live="polite"></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="detail-subsection hidden" id="seriesEditSectionText" role="tabpanel" aria-labelledby="seriesEditTabText" data-detail-panel-group="seriesEditSections">
+                  <h4 class="detail-subsection-title" data-next-i18n="movieDetail.editSectionText">Overview &amp; notes</h4>
+                  <div class="movie-edit-grid">
+                    <label for="seriesEditOverview" class="wide">
+                      <span data-next-i18n="movieDetail.overview">Overview</span>
+                      <textarea id="seriesEditOverview" name="overview" maxlength="4000"></textarea>
+                    </label>
+                  </div>
+                </div>
+                <div class="button-row compact wide">
+                  <button type="submit" class="primary-button" data-next-i18n="common.save">Save</button>
+                  <button type="button" class="secondary-button" id="seriesEditCancelButton" data-next-i18n="common.cancel">Cancel</button>
+                </div>
               </div>
             </form>
           </div>
@@ -18369,41 +18426,6 @@ def ui_preview_html(
               <h3 data-next-i18n="containerDetail.identifiers">Identifiers</h3>
               <div class="detail-grid" id="seriesDetailIdentifiers"></div>
               <p class="import-source-meta" data-next-i18n="seriesDetail.identityHelp">Without an identifier no source can be asked about this series, so it stays without a synopsis or artwork.</p>
-              <div class="series-external-ids" id="seriesExternalIds">
-                <p class="import-source-meta" data-next-i18n="seriesDetail.externalIdsHelp">Know the TheTVDB or IMDb id? Enter it to fetch this series from MovieVault and your enabled plugins.</p>
-                <div class="series-external-ids-row">
-                  <label>
-                    <span data-next-i18n="movieDetail.tmdbId">TMDb id</span>
-                    <span class="movie-edit-source-id-input">
-                      <input type="text" id="seriesTmdbIdInput" inputmode="numeric" autocomplete="off" maxlength="160" placeholder="1396">
-                      <button type="button" class="ghost-button" data-series-id-search="tmdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
-                    </span>
-                  </label>
-                  <label>
-                    <span data-next-i18n="movieDetail.tvdbId">TheTVDB id</span>
-                    <span class="movie-edit-source-id-input">
-                      <input type="text" id="seriesTvdbIdInput" inputmode="numeric" autocomplete="off" maxlength="160" placeholder="81189">
-                      <button type="button" class="ghost-button" data-series-id-search="tvdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
-                    </span>
-                  </label>
-                  <label>
-                    <span data-next-i18n="movieDetail.imdbId">IMDb id</span>
-                    <span class="movie-edit-source-id-input">
-                      <input type="text" id="seriesImdbIdInput" autocomplete="off" maxlength="160" placeholder="tt0903747">
-                      <button type="button" class="ghost-button" data-series-id-search="imdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
-                    </span>
-                  </label>
-                  <button type="button" class="secondary-button" id="seriesExternalIdsSave" data-next-i18n="seriesDetail.externalIdsSave">Save and fetch details</button>
-                </div>
-                <div id="seriesIdSearch" class="movie-edit-source-id-search hidden">
-                  <div class="movie-edit-source-id-search-query">
-                    <input id="seriesIdSearchTitle" maxlength="200" autocomplete="off" data-next-i18n-placeholder="movieDetail.sourceIdSearchTitle" placeholder="Title">
-                    <input id="seriesIdSearchYear" maxlength="4" autocomplete="off" inputmode="numeric" data-next-i18n-placeholder="movieDetail.sourceIdSearchYear" placeholder="Year">
-                    <button type="button" class="ghost-button" id="seriesIdSearchClose" data-next-i18n="movieDetail.sourceIdSearchClose">Close</button>
-                  </div>
-                  <div id="seriesIdSearchResults" class="movie-edit-source-id-results" role="listbox" aria-live="polite"></div>
-                </div>
-              </div>
               <div class="series-identity-search">
                 <input type="search" id="seriesIdentitySearchInput" data-next-i18n-placeholder="seriesDetail.identitySearchPlaceholder" placeholder="Search by title">
                 <button type="button" class="secondary-button" id="seriesIdentitySearchButton" data-next-i18n="seriesDetail.identitySearch">Search</button>
@@ -37253,6 +37275,7 @@ def ui_preview_html(
         !!show
       );
       setElementVisible(document.getElementById("seriesEditCancelTopButton"), show);
+      if (show) activateDetailTab("seriesEditSections", "seriesEditSectionRelease");
     }
     function seriesDiscSeasonLabel(detail, movieId) {
       const rows = (detail.seasonCoverage || []).filter((row) => String(row.movieId) === String(movieId));
@@ -37996,6 +38019,14 @@ def ui_preview_html(
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify(body)
         });
+        // Ids typed in the Identifiers section are stored with the rest, so Save
+        // is one act and a typed id is never lost by pressing the wrong button.
+        const idsTyped = SERIES_EXTERNAL_ID_FIELDS.some((field) => {
+          const input = document.getElementById(field.inputId);
+          const value = input ? seriesExternalIdValue(field, input.value) : "";
+          return value && value !== (input.dataset.baseline || "");
+        });
+        if (idsTyped && !(await saveSeriesExternalIds())) return;
         const payload = await authApiJson(`/api/next/series/${encodeURIComponent(activeSeriesId)}/detail`);
         renderSeriesDetail(payload.detail || {});
         setSeriesEditPanelVisible(false);
@@ -38278,7 +38309,7 @@ def ui_preview_html(
       });
     }
     async function saveSeriesExternalIds() {
-      if (!activeSeriesId || !hasPermission("containers.edit")) return;
+      if (!activeSeriesId || !hasPermission("containers.edit")) return false;
       const entries = [];
       for (const field of SERIES_EXTERNAL_ID_FIELDS) {
         const input = document.getElementById(field.inputId);
@@ -38287,7 +38318,7 @@ def ui_preview_html(
         if (value && !field.valid.test(value)) {
           setSeriesDetailMessage(tNext(field.invalidKey, field.invalidText), "bad");
           input.focus();
-          return;
+          return false;
         }
         entries.push({field, value, changed: value !== (input.dataset.baseline || "")});
       }
@@ -38297,7 +38328,7 @@ def ui_preview_html(
       const held = entries.some((entry) => entry.value);
       if (!held) {
         setSeriesDetailMessage(tNext("seriesDetail.externalIdsEmpty", "Enter a TheTVDB or IMDb id first."), "info");
-        return;
+        return false;
       }
       setSeriesDetailMessage(tNext("seriesDetail.identitySaving", "Linking series and fetching details..."));
       try {
@@ -38333,7 +38364,9 @@ def ui_preview_html(
         );
       } catch (error) {
         setSeriesDetailMessage(error.message || String(error), "bad");
+        return false;
       }
+      return true;
     }
     let seriesSeasonOffer = [];
     async function openSeriesSeasonPicker() {
