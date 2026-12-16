@@ -110,6 +110,21 @@ ADVERTISED_CONTRACT = [
     ("GET", "/api/next/sync/user/bootstrap"),
     ("GET", "/api/next/sync/user/delta"),
     ("GET", "/api/next/stats/personal"),
+    ("GET", "/api/next/series"),
+    ("GET", "/api/next/series/<series_id>"),
+    ("POST", "/api/next/series"),
+    ("GET", "/api/next/series/<series_id>/seasons/available"),
+    ("POST", "/api/next/series/<series_id>/seasons"),
+    ("GET", "/api/next/series/seasons/<season_id>/episodes"),
+    ("POST", "/api/next/series/seasons/<season_id>/episodes/refresh"),
+    ("POST", "/api/next/series/episodes/<episode_id>/watched"),
+    ("DELETE", "/api/next/series/episodes/<episode_id>/watched"),
+    ("POST", "/api/next/series/seasons/<season_id>/watched"),
+    ("DELETE", "/api/next/series/seasons/<season_id>/watched"),
+    ("POST", "/api/next/series/episodes/<episode_id>/watchlist"),
+    ("DELETE", "/api/next/series/episodes/<episode_id>/watchlist"),
+    ("POST", "/api/next/series/seasons/<season_id>/watchlist"),
+    ("DELETE", "/api/next/series/seasons/<season_id>/watchlist"),
 ]
 
 
