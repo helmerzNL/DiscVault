@@ -221,6 +221,13 @@ REVIEW_LOGIN_TOKEN_PERMISSIONS = (
 # not to read one. That went unnoticed while a token's keys were merely added to
 # the role's; it stops being harmless the moment they have to agree.
 #
+# containers.edit is what lets a native client create a series and add seasons to
+# it, the two steps a disc-to-season link needs when the series is not there yet.
+# The key is not series-specific: it opens every route behind it, including
+# editing and deleting series and editing box-sets, vaults, collections and
+# locations. Deleting a container stays behind containers.delete, which is not
+# here. As with every key, the holder's role has to allow it too.
+#
 # sync.replace_library is the one key here that a user cannot grant a token by
 # hand (it is deliberately absent from API_TOKEN_GRANTABLE_PERMISSION_KEYS): it
 # is what the link wizard's snapshot and retain routes ask for, and those routes
@@ -240,6 +247,7 @@ MOBILE_AUTH_TOKEN_PERMISSIONS = (
     "collection.import",
     "collection.edit_all",
     "containers.view",
+    "containers.edit",
     "lending.request",
     "watchlist.manage",
     "sync.replace_library",
