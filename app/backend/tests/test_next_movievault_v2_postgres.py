@@ -1134,6 +1134,33 @@ class MovieVaultV2PostgresTests(unittest.TestCase):
         self.assertFalse(duplicate)
         self.assertTrue(skipped)
 
+    def _collection_movie(self, release_id="10000000-0000-0000-0000-000000000001"):
+        """A live disc in the collection that carries a MovieVault release id."""
+        movie_id = uuid.uuid4()
+        with self.connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO movies (id, public_id, title, media_type) VALUES (%s, %s, %s, 'MOVIE')",
+                    (movie_id, f"next-movie-{movie_id.hex[:12]}", f"Poster sweep {movie_id.hex[:6]}"),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO movie_identifiers (movie_id, provider_id, identifier_type, identifier)
+                    VALUES (%s, %s, 'movie_id', %s)
+                    """,
+                    (movie_id, next_movievault_v2.MOVIEVAULT_V2_PLUGIN_ID, release_id),
+                )
+            conn.commit()
+        self.addCleanup(self._drop_movie, movie_id)
+        return movie_id
+
+    def _drop_movie(self, movie_id):
+        with self.connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM movie_identifiers WHERE movie_id = %s", (movie_id,))
+                cur.execute("DELETE FROM movies WHERE id = %s", (movie_id,))
+            conn.commit()
+
     def test_v4_full_sync_persists_poster_and_enqueues_pending_jobs_without_fetching(self):
         settings = {"origin": "https://movievault.example"}
         v4_full = V4_FULL_PATH.read_bytes()
@@ -1166,6 +1193,20 @@ class MovieVaultV2PostgresTests(unittest.TestCase):
         self.assertEqual(result["mode"], "full")
         fetch.assert_not_called()  # index sync never itself fetches remote poster bytes
 
+        # The sync mirrors the whole catalogue and must not queue a download for
+        # every poster in it: nothing is in the collection yet, so nothing is queued.
+        with self.connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT count(*) AS n FROM movievault_v2_poster_cache")
+                self.assertEqual(cur.fetchone()["n"], 0)
+
+        # A disc in the collection that carries release 1 is what asks for a poster.
+        self._collection_movie()
+        with self.connect() as conn:
+            swept = next_movievault_v2.enqueue_collection_poster_cache(conn)
+            conn.commit()
+        self.assertEqual(swept["releases"], 1)
+
         with self.connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -1186,11 +1227,18 @@ class MovieVaultV2PostgresTests(unittest.TestCase):
                 {"kind": "release", "releaseId": "10000000-0000-0000-0000-000000000002", "limit": 1},
             )["results"][0]
 
-        # Two posters (release + box_set) each carry a thumbnail + display
-        # variant -> exactly 4 distinct cache identities, all still pending.
-        self.assertEqual(len(cache_rows), 4)
+        # Only the collection's release poster is queued: a thumbnail + display
+        # variant -> 2 cache identities, all still pending. The box set's poster
+        # belongs to no container here, so it is left for a lookup to ask for.
+        self.assertEqual(len(cache_rows), 2)
         self.assertTrue(all(row["status"] == "pending" for row in cache_rows))
-        self.assertEqual(job_count, 4)
+        self.assertEqual(job_count, 2)
+
+        # Running the sweep again queues nothing new.
+        with self.connect() as conn:
+            again = next_movievault_v2.enqueue_collection_poster_cache(conn)
+            conn.commit()
+        self.assertEqual(again, {"releases": 0, "boxSets": 0})
         self.assertEqual(release_with_poster["posterStatus"], "pending")
         self.assertIsNone(release_with_poster["posterUrl"])
         # A record whose poster is required-but-null persists and reports as
@@ -1810,6 +1858,11 @@ class MovieVaultV2PostgresTests(unittest.TestCase):
         ):
             next_movievault_v2.run_sync(self.connect, settings, contract_version="distribution-4")
 
+        self._collection_movie()
+        with self.connect() as conn:
+            next_movievault_v2.enqueue_collection_poster_cache(conn)
+            conn.commit()
+
         with self.connect() as conn:
             with conn.transaction():
                 with conn.cursor() as cur:
@@ -1827,7 +1880,7 @@ class MovieVaultV2PostgresTests(unittest.TestCase):
                 cur.execute("SELECT count(*) AS n FROM movievault_v2_poster_cache")
                 remaining = cur.fetchone()["n"]
         self.assertEqual(cleanup_result["removed"], 0)
-        self.assertEqual(remaining, 4)
+        self.assertEqual(remaining, 2)
 
     def test_movievault_poster_route_requires_auth_and_rejects_unlinked_generic_media(self):
         content = _png_bytes()

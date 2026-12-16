@@ -50,6 +50,8 @@ try:
     from .next_product_identifiers import add_movie_identifiers
     from .next_metadata import refresh_movie_metadata
     from .next_metadata import queue_movievault_identity_refreshes
+    from .next_metadata import queue_movievault_remote_poster_refreshes
+    from .next_movievault_v2 import enqueue_collection_poster_cache
     from .next_backup import BACKUP_RESTORE_JOB_TYPE
     from .next_scheduled_jobs import SCHEDULED_BACKUP_JOB_TYPE
     from .next_scheduled_jobs import enqueue_due_jobs as enqueue_due_scheduled_jobs
@@ -119,6 +121,8 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_product_identifiers import add_movie_identifiers
     from next_metadata import refresh_movie_metadata
     from next_metadata import queue_movievault_identity_refreshes
+    from next_metadata import queue_movievault_remote_poster_refreshes
+    from next_movievault_v2 import enqueue_collection_poster_cache
     from next_backup import BACKUP_RESTORE_JOB_TYPE
     from next_scheduled_jobs import SCHEDULED_BACKUP_JOB_TYPE
     from next_scheduled_jobs import enqueue_due_jobs as enqueue_due_scheduled_jobs
@@ -1227,7 +1231,11 @@ def process_plugin_execute(payload: dict[str, Any], worker_id: str) -> dict[str,
                     sync_result.get("identityChangedReleaseIds")
                     if isinstance(sync_result, dict)
                     else None,
-                )
+                ),
+                # Posters are queued for the collection only, never for the
+                # whole mirrored catalogue (see enqueue_collection_poster_cache).
+                "posterCache": enqueue_collection_poster_cache(conn),
+                "remotePosterRefresh": queue_movievault_remote_poster_refreshes(conn),
             }
             conn.commit()
     elif entrypoint == "import_source":
