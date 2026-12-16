@@ -28941,7 +28941,7 @@ def ui_preview_html(
     // nobody's to guess -- but a negative floor is meaningless and becomes 0,
     // which has its own meaning ("the count is known") rather than being dropped.
     function normalizeVoteFloor(value) {
-      const raw = String(value ?? "").trim().replace(/[\s,.\u00a0\u202f']/g, "");
+      const raw = String(value ?? "").trim().replace(/[\\s,.\u00a0\u202f']/g, "");
       if (!raw) return "";
       const parsed = Number.parseInt(raw, 10);
       if (!Number.isFinite(parsed)) return "";
@@ -29924,7 +29924,7 @@ def ui_preview_html(
     function movieVoteCount(movie) {
       const raw = movie?.rating_votes ?? movie?.ratingVotes ?? movie?.metadata?.rating_votes;
       if (raw === null || raw === undefined || raw === "") return null;
-      const value = Number.parseInt(String(raw).trim().replace(/[\s,.\u00a0\u202f']/g, ""), 10);
+      const value = Number.parseInt(String(raw).trim().replace(/[\\s,.\u00a0\u202f']/g, ""), 10);
       return Number.isFinite(value) && value >= 0 ? value : null;
     }
     function movieDigitalSourceNames(movie) {
@@ -34691,7 +34691,7 @@ def ui_preview_html(
       movieEditSourceIdSearchAbort = controller;
       movieEditSourceIdSearchSet(tNext("movieDetail.sourceIdSearchBusy", "Searching\u2026"));
       const query = new URLSearchParams({provider, title});
-      if (/^(19|20)\d{2}$/.test(year)) query.set("year", year);
+      if (/^(19|20)\\d{2}$/.test(year)) query.set("year", year);
       try {
         const payload = await authApiJson(`/api/next/movies/identifier-search?${query.toString()}`, {signal: controller.signal});
         if (controller.signal.aborted) return;
@@ -34711,7 +34711,7 @@ def ui_preview_html(
       const titleInput = document.getElementById("movieEditSourceIdSearchTitle");
       const yearInput = document.getElementById("movieEditSourceIdSearchYear");
       if (titleInput) titleInput.value = valueOf("movieEditTitle") || valueOf("movieEditOriginalTitle");
-      const yearMatch = valueOf("movieEditYear").match(/(19|20)\d{2}/);
+      const yearMatch = valueOf("movieEditYear").match(/(19|20)\\d{2}/);
       if (yearInput) yearInput.value = yearMatch ? yearMatch[0] : "";
       panel.classList.remove("hidden");
       runMovieEditSourceIdSearch();
@@ -38276,7 +38276,7 @@ def ui_preview_html(
       seriesIdSearchAbort = controller;
       seriesIdSearchSet(tNext("movieDetail.sourceIdSearchBusy", "Searching\u2026"));
       const query = new URLSearchParams({provider, title});
-      if (/^(19|20)\d{2}$/.test(year)) query.set("year", year);
+      if (/^(19|20)\\d{2}$/.test(year)) query.set("year", year);
       try {
         const payload = await authApiJson(`/api/next/series/identifier-search?${query.toString()}`, {signal: controller.signal});
         if (controller.signal.aborted) return;
@@ -38296,7 +38296,7 @@ def ui_preview_html(
       const titleInput = document.getElementById("seriesIdSearchTitle");
       const yearInput = document.getElementById("seriesIdSearchYear");
       if (titleInput) titleInput.value = series.title || series.originalTitle || "";
-      const yearMatch = String(series.startYear || "").match(/(19|20)\d{2}/);
+      const yearMatch = String(series.startYear || "").match(/(19|20)\\d{2}/);
       if (yearInput) yearInput.value = yearMatch ? yearMatch[0] : "";
       panel.classList.remove("hidden");
       runSeriesIdSearch();

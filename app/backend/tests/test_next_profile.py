@@ -750,11 +750,13 @@ class NextProfileUiTests(unittest.TestCase):
             "Audit",
         ):
             self.assertIn(f'id="appAdminTab{tab}" role="tab"', self.html)
-        # 11 since scheduled tasks joined (10 when custom fields did). Every tab carries both an icon and a
-        # label so the submenu can collapse to icons on a narrow screen; a tab
-        # added with only one of the two would break that silently.
-        self.assertEqual(self.html.count('class="app-admin-tab-icon"'), 11)
-        self.assertEqual(self.html.count('class="app-admin-tab-label"'), 11)
+        submenu = self.html.split('class="app-admin-submenu detail-submenu"', 1)[1].split("</nav>", 1)[0]
+        tabs = submenu.split('role="tab"')[1:]
+        self.assertTrue(tabs)
+        for tab in tabs:
+            button = tab.split("</button>", 1)[0]
+            self.assertIn('class="app-admin-tab-icon"', button)
+            self.assertIn('class="app-admin-tab-label"', button)
         self.assertIn(
             'html[data-profile-menu-style="icon_only"] .app-admin-workspace {',
             self.html,

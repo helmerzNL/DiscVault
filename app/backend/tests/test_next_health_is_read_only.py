@@ -25,9 +25,11 @@ the purge still deletes exactly what it did.
 
 import os
 import sys
+import tempfile
 import unittest
 import uuid
 from pathlib import Path
+from unittest.mock import patch
 
 
 repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -197,7 +199,8 @@ class ArtworkTrashFileRemovalTests(unittest.TestCase):
 
     @unittest.skipIf(next_artwork_trash is None, "backend dependencies are unavailable")
     def setUp(self):
-        self.data_dir = Path(os.environ.get("DISCVAULT_LEGACY_DATA_DIR") or "/data")
+        self.data_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict(os.environ, DISCVAULT_LEGACY_DATA_DIR=str(self.data_dir)))
 
     def test_a_remote_asset_is_never_unlinked(self):
         self.assertFalse(
@@ -223,12 +226,8 @@ class ArtworkTrashFileRemovalTests(unittest.TestCase):
 
     def test_a_local_file_inside_the_data_directory_is_unlinked(self):
         target = self.data_dir / "media" / f"purge-probe-{uuid.uuid4().hex}.jpg"
-        try:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(b"poster")
-        except OSError:  # pragma: no cover - read-only data dir in this environment
-            self.skipTest("the data directory is not writable here")
-        self.addCleanup(lambda: target.unlink(missing_ok=True))
+        target.parent.mkdir()
+        target.write_bytes(b"poster")
         self.assertTrue(
             next_artwork_trash.delete_local_media_asset_file(
                 {

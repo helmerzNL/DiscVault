@@ -22,8 +22,9 @@ RUN apt-get update \
 
 COPY backend/requirements.txt /tmp/requirements-backend.txt
 COPY mcp-server/requirements.txt /tmp/requirements-mcp.txt
-RUN pip install -r /tmp/requirements-backend.txt \
-    && pip install -r /tmp/requirements-mcp.txt
+COPY backend/runtime.lock /tmp/runtime.lock
+RUN pip install -r /tmp/runtime.lock -r /tmp/requirements-backend.txt -r /tmp/requirements-mcp.txt \
+    && pip check
 
 COPY VERSION /opt/discvault/VERSION
 COPY backend /opt/discvault/backend
