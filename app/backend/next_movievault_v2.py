@@ -3470,7 +3470,12 @@ def _enqueue_poster_cache(cur: Any, origin: str, poster: dict[str, Any] | None) 
     idempotent background caching job for each variant. Keyed by (asset_id, variant,
     checksum) so unchanged posters never re-enqueue and no remote MovieVault URL or
     request telemetry is persisted anywhere other than the transient job payload
-    needed to perform the anonymous, bounded fetch."""
+    needed to perform the anonymous, bounded fetch.
+
+    A row that ended at 'error' for a transient reason (rate limit, network, 5xx)
+    and never got a cover is re-armed when the poster shows up in a sync again, so
+    covers stranded by an earlier rate limit heal on the next sync instead of
+    waiting for a manual metadata refresh."""
     if poster is None:
         return
     asset_id = poster["assetId"]
@@ -3483,7 +3488,16 @@ def _enqueue_poster_cache(cur: Any, origin: str, poster: dict[str, Any] | None) 
                 asset_id, variant, checksum, status, created_at, checked_at
             )
             VALUES (%s, %s, %s, 'pending', now(), now())
-            ON CONFLICT (asset_id, variant, checksum) DO NOTHING
+            ON CONFLICT (asset_id, variant, checksum) DO UPDATE
+                SET status = 'pending', attempts = 0, checked_at = now()
+                WHERE movievault_v2_poster_cache.status = 'error'
+                  AND movievault_v2_poster_cache.media_asset_id IS NULL
+                  AND (
+                        movievault_v2_poster_cache.last_error IN
+                            ('rate_limited', 'network_error', 'http_error')
+                     OR movievault_v2_poster_cache.last_error LIKE 'http_status_5%%'
+                     OR movievault_v2_poster_cache.last_error LIKE 'storage_error:%%'
+                  )
             RETURNING id
             """,
             (asset_id, variant_name, checksum),
