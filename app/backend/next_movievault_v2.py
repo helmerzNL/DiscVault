@@ -4529,6 +4529,42 @@ def local_lookup(conn: Any, request: dict[str, Any]) -> dict[str, Any]:
             )
             if result:
                 results.append(result)
+    elif kind == "series":
+        # The releases of a television show, found by any id the show is known
+        # by. Matched on the ids and never on a title: the caller holds an
+        # identity and is asking what the catalogue states about it, which is
+        # the one thing that stays exact when the same show is titled
+        # differently per region.
+        stated = request.get("identifiers")
+        if not isinstance(stated, dict):
+            raise MovieVaultV2Error("lookup_invalid")
+        wanted = [
+            (key, str(stated.get(key)).strip())
+            for key in ("tvdb", "tmdb_tv", "imdb")
+            if stated.get(key) is not None and 0 < len(str(stated.get(key)).strip()) <= 40
+        ]
+        if wanted:
+            conditions = " OR ".join("provider_ids ->> %s = %s" for _ in wanted)
+            params: list[Any] = [generation]
+            for key, value in wanted:
+                params.extend([key, value])
+            params.append(limit)
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"""
+                    SELECT release_id
+                    FROM movievault_v2_releases
+                    WHERE generation = %s AND work_type = 'tv' AND ({conditions})
+                    ORDER BY revision DESC, release_id
+                    LIMIT %s
+                    """,
+                    params,
+                )
+                matches = cur.fetchall()
+            for match in matches:
+                result = _entity_payload(conn, generation, "release", match["release_id"])
+                if result:
+                    results.append(result)
     elif kind in {"release", "box_set"}:
         entity_key = "releaseId" if kind == "release" else "boxSetId"
         entity_id = _uuid(request.get(entity_key))

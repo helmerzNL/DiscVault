@@ -55,7 +55,8 @@ try:
     from .next_series import SEASON_TEXT_LIMITS, SERIES_IDENTIFIER_TYPE, SERIES_TEXT_LIMITS
     from .next_series import ensure_seasons, ensure_series, provider_series_payload
     from .next_series import series_id_for_identifiers
-    from .next_series import TVDB_IDENTIFIER_TYPE, add_missing_series_identifiers
+    from .next_series import IMDB_IDENTIFIER_TYPE, TVDB_IDENTIFIER_TYPE, add_missing_series_identifiers
+    from .next_series import normalize_series_identifier
 except ImportError:  # pragma: no cover - supports direct module execution
     from dedup_identity import MOVIEVAULT_IDENTIFIER_PROVIDERS
     from dedup_identity import extract_identity_identifiers
@@ -80,7 +81,8 @@ except ImportError:  # pragma: no cover - supports direct module execution
     from next_series import SEASON_TEXT_LIMITS, SERIES_IDENTIFIER_TYPE, SERIES_TEXT_LIMITS
     from next_series import ensure_seasons, ensure_series, provider_series_payload
     from next_series import series_id_for_identifiers
-    from next_series import TVDB_IDENTIFIER_TYPE, add_missing_series_identifiers
+    from next_series import IMDB_IDENTIFIER_TYPE, TVDB_IDENTIFIER_TYPE, add_missing_series_identifiers
+    from next_series import normalize_series_identifier
 
 
 logger = logging.getLogger(__name__)
@@ -5027,6 +5029,76 @@ def search_movie_identifier_candidates(
     }
 
 
+# Which source answers "what does this catalogue call this series" for each id the
+# series page can fill in. The film table above, with TheTVDB in place of TMDb:
+# a series' TMDb id is picked through the identity picker, and IMDb's ids still
+# come from OMDb because that is the source keyed on them.
+SERIES_IDENTIFIER_SEARCH_SOURCES = {"tvdb": "tvdb", "imdb": "omdb"}
+
+
+def search_series_identifier_candidates(
+    conn,
+    provider: str,
+    title: str,
+    year: str = "",
+    actor: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Catalogue records for a series title, ready to pick an id from.
+
+    The television twin of `search_movie_identifier_candidates`, with the same
+    shape of answer so one panel can render both. It is a person's act, like the
+    identity search: it offers and writes nothing, and a candidate in any other
+    namespace than the one asked for is dropped rather than relabelled.
+    """
+    source_id = SERIES_IDENTIFIER_SEARCH_SOURCES.get(str(provider or "").strip().lower())
+    if not source_id:
+        return {"status": "unsupported", "provider": provider, "items": []}
+    title = re.sub(r"\s+", " ", str(title or "")).strip()[:200]
+    year = str(year or "").strip()
+    year = year if re.fullmatch(r"(19|20)\d{2}", year) else ""
+    if not title:
+        return {"status": "skipped", "provider": provider, "items": []}
+    plugin = next(
+        (item for item in metadata_source_plugins(conn) if str(item.get("id")) == source_id),
+        None,
+    )
+    if not plugin or SERIES_SEARCH_CAPABILITY not in plugin_capabilities(plugin):
+        return {"status": "unavailable", "provider": provider, "source": source_id, "items": []}
+    config = plugin_config_from_db(conn, source_id)
+    if plugin_requires_config(plugin, config, SERIES_SEARCH_CAPABILITY):
+        return {"status": "needs_configuration", "provider": provider, "source": source_id, "items": []}
+    context = plugin_execution_context(conn, plugin, config, actor)
+    execution = run_cached_plugin_entrypoint(
+        conn, source_id, SERIES_SEARCH_CAPABILITY, {"title": title, "year": year}, context
+    )
+    if execution.get("status") != "ok":
+        return {"status": "error", "provider": provider, "source": source_id, "items": []}
+    result = execution.get("result") if isinstance(execution.get("result"), dict) else {}
+    items = []
+    for raw in result.get("items") or []:
+        if not isinstance(raw, dict) or clean_text(raw.get("identifierType")) != provider:
+            continue
+        identifier = normalize_series_identifier(provider, raw.get("identifier"))
+        if not identifier:
+            continue
+        items.append(
+            {
+                "identifier": identifier,
+                "title": str(raw.get("title") or "").strip(),
+                "originalTitle": str(raw.get("originalTitle") or "").strip(),
+                "year": str(raw.get("year") or "").strip()[:4],
+                "overview": str(raw.get("overview") or "").strip()[:300],
+                "posterUrl": str(raw.get("posterUrl") or "").strip(),
+            }
+        )
+    return {
+        "status": "hit" if items else "miss",
+        "provider": provider,
+        "source": source_id,
+        "items": items[:IDENTIFIER_SEARCH_LIMIT],
+    }
+
+
 def plugin_receiver_optional_detail(
     plugin: dict[str, Any],
     entrypoint: str,
@@ -7472,8 +7544,8 @@ def merge_series_details(results: list[tuple[str, dict[str, Any]]]) -> dict[str,
         stated_ids = result.get("seriesIdentifiers")
         if isinstance(stated_ids, dict):
             for identifier_type in SERIES_FILLABLE_IDENTIFIER_TYPES:
-                value = clean_text(stated_ids.get(identifier_type))
-                if value and value.isdigit() and identifier_type not in identifiers:
+                value = normalize_series_identifier(identifier_type, stated_ids.get(identifier_type))
+                if value and identifier_type not in identifiers:
                     identifiers[identifier_type] = {"identifier": value, "source": plugin_id}
         candidate = clean_text(stated.get("overview"))
         if candidate and not overview:
@@ -7536,10 +7608,12 @@ def merge_series_details(results: list[tuple[str, dict[str, Any]]]) -> dict[str,
     }
 
 
-# The series namespaces a describing source may *add* to a series. Only
-# TheTVDB's: a TMDB television id is what a TMDB source was asked by, and an
-# IMDb id is stored on discs, not on series (§7n).
-SERIES_FILLABLE_IDENTIFIER_TYPES = (TVDB_IDENTIFIER_TYPE,)
+# The series namespaces a describing source may *add* to a series, fill-only and
+# never replacing one a person or the feed already set (§7r). TheTVDB's and IMDb's
+# because sources state them as cross-references; the TMDB television id because a
+# source asked by an IMDb or TheTVDB id resolves it (§7t) -- which is what lets a
+# series a person typed an IMDb id on be found by the feed later.
+SERIES_FILLABLE_IDENTIFIER_TYPES = (SERIES_IDENTIFIER_TYPE, TVDB_IDENTIFIER_TYPE, IMDB_IDENTIFIER_TYPE)
 
 
 SEASON_EPISODES_CAPABILITY = "season_episodes"

@@ -788,31 +788,61 @@ def _normalize_series(data):
     }
 
 
+def _resolve_series_tv_id(context, identifiers):
+    """The TMDB television id a series' *other* ids lead to, or "" for none.
+
+    Only ever by id, never by title (§7b of the media-type document): an IMDb or
+    TheTVDB id the person typed is an exact statement, and TMDB's `/find` turns it
+    into this namespace's id. `tv_results` only -- an IMDb id names one title of
+    either kind, so a film's id finds nothing here rather than the wrong work.
+    """
+    for key, external_source in (("imdb", "imdb_id"), ("tvdb", "tvdb_id")):
+        value = str(identifiers.get(key) or "").strip()
+        if not value:
+            continue
+        if key == "imdb" and not (value.startswith("tt") and value[2:].isdigit()):
+            continue
+        if key == "tvdb" and not value.isdigit():
+            continue
+        found = _request(context, f"/find/{value}", external_source=external_source, language=_language(context))
+        shows = (found or {}).get("tv_results") or []
+        if shows and str(shows[0].get("id") or "").isdigit():
+            return str(shows[0]["id"])
+    return ""
+
+
 def series_details(payload, context=None):
     """Describe a series DiscVault already knows the identity of.
 
-    Unlike `movie_details` this never searches. The caller holds a TMDB
-    television id -- it arrived on the distribution feed and was stored in
-    `series_identifiers` -- so there is an exact answer available, and falling
-    back to a title search would be trading it for a guess. A series without an
-    id is a miss, which is the honest answer: nothing here can establish identity
-    that the feed did not.
+    Unlike `movie_details` this never searches by title. The caller holds an id
+    -- it arrived on the distribution feed, or a person typed it -- so there is an
+    exact answer available, and falling back to a title search would be trading it
+    for a guess. A series without any usable id is a miss, which is the honest
+    answer: nothing here can establish identity that nobody stated.
 
     The caller offers every identifier the series carries and each source takes
-    the namespace it speaks; this one reads `tmdb_tv` and ignores the rest. The
+    the namespaces it speaks. This one reads `tmdb_tv` first; when the series has
+    none it resolves the IMDb or TheTVDB id through `/find`, and states the
+    television id it found under `seriesIdentifiers` so the host can file it. The
     older top-level `tmdbTvId` is still accepted so a DiscVault that has not been
     updated yet keeps getting answers from this plugin.
     """
     body = payload or {}
     identifiers = body.get("seriesIdentifiers")
-    tmdb_tv_id = ""
-    if isinstance(identifiers, dict):
-        tmdb_tv_id = str(identifiers.get("tmdb_tv") or "").strip()
+    identifiers = identifiers if isinstance(identifiers, dict) else {}
+    tmdb_tv_id = str(identifiers.get("tmdb_tv") or "").strip()
     if not tmdb_tv_id:
         tmdb_tv_id = str(body.get("tmdbTvId") or "").strip()
+    resolved = False
+    if not tmdb_tv_id.isdigit():
+        tmdb_tv_id = _resolve_series_tv_id(context or {}, identifiers)
+        resolved = bool(tmdb_tv_id)
     if not tmdb_tv_id.isdigit():
         return {"status": "miss", "provider": "tmdb"}
-    return _normalize_series(_series_details_request(context or {}, tmdb_tv_id))
+    result = _normalize_series(_series_details_request(context or {}, tmdb_tv_id))
+    if resolved and isinstance(result.get("seriesIdentifiers"), dict):
+        result["seriesIdentifiers"]["tmdb_tv"] = tmdb_tv_id
+    return result
 
 
 # TMDB numbers television genres in a space that overlaps the film one only in

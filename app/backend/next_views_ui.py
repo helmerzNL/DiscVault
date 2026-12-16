@@ -9352,6 +9352,23 @@ def ui_preview_html(
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 14px;
     }
+    .series-external-ids {
+      display: grid;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .series-external-ids-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-end;
+    }
+    .series-external-ids-row label {
+      display: grid;
+      gap: 4px;
+      flex: 1 1 140px;
+      font-size: 0.85rem;
+    }
     .series-identity-search {
       display: flex;
       gap: 8px;
@@ -18352,6 +18369,34 @@ def ui_preview_html(
               <h3 data-next-i18n="containerDetail.identifiers">Identifiers</h3>
               <div class="detail-grid" id="seriesDetailIdentifiers"></div>
               <p class="import-source-meta" data-next-i18n="seriesDetail.identityHelp">Without an identifier no source can be asked about this series, so it stays without a synopsis or artwork.</p>
+              <div class="series-external-ids" id="seriesExternalIds">
+                <p class="import-source-meta" data-next-i18n="seriesDetail.externalIdsHelp">Know the TheTVDB or IMDb id? Enter it to fetch this series from MovieVault and your enabled plugins.</p>
+                <div class="series-external-ids-row">
+                  <label>
+                    <span data-next-i18n="movieDetail.tvdbId">TheTVDB id</span>
+                    <span class="movie-edit-source-id-input">
+                      <input type="text" id="seriesTvdbIdInput" inputmode="numeric" autocomplete="off" maxlength="160" placeholder="81189">
+                      <button type="button" class="ghost-button" data-series-id-search="tvdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
+                    </span>
+                  </label>
+                  <label>
+                    <span data-next-i18n="movieDetail.imdbId">IMDb id</span>
+                    <span class="movie-edit-source-id-input">
+                      <input type="text" id="seriesImdbIdInput" autocomplete="off" maxlength="160" placeholder="tt0903747">
+                      <button type="button" class="ghost-button" data-series-id-search="imdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
+                    </span>
+                  </label>
+                  <button type="button" class="secondary-button" id="seriesExternalIdsSave" data-next-i18n="seriesDetail.externalIdsSave">Save and fetch details</button>
+                </div>
+                <div id="seriesIdSearch" class="movie-edit-source-id-search hidden">
+                  <div class="movie-edit-source-id-search-query">
+                    <input id="seriesIdSearchTitle" maxlength="200" autocomplete="off" data-next-i18n-placeholder="movieDetail.sourceIdSearchTitle" placeholder="Title">
+                    <input id="seriesIdSearchYear" maxlength="4" autocomplete="off" inputmode="numeric" data-next-i18n-placeholder="movieDetail.sourceIdSearchYear" placeholder="Year">
+                    <button type="button" class="ghost-button" id="seriesIdSearchClose" data-next-i18n="movieDetail.sourceIdSearchClose">Close</button>
+                  </div>
+                  <div id="seriesIdSearchResults" class="movie-edit-source-id-results" role="listbox" aria-live="polite"></div>
+                </div>
+              </div>
               <div class="series-identity-search">
                 <input type="search" id="seriesIdentitySearchInput" data-next-i18n-placeholder="seriesDetail.identitySearchPlaceholder" placeholder="Search by title">
                 <button type="button" class="secondary-button" id="seriesIdentitySearchButton" data-next-i18n="seriesDetail.identitySearch">Search</button>
@@ -37795,6 +37840,7 @@ def ui_preview_html(
         || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noIdentifiers", "No identifiers yet."))}</div>`;
       // The search box is only useful to somebody who may change the series, and
       // only honest while it can actually do something.
+      renderSeriesExternalIds(detail);
       const identityBox = document.querySelector(".series-identity-search");
       if (identityBox) identityBox.classList.toggle("hidden", !hasPermission("containers.edit"));
       const identityInput = document.getElementById("seriesIdentitySearchInput");
@@ -38033,6 +38079,240 @@ def ui_preview_html(
           status === "ok"
             ? tNext("seriesDetail.metadataRefreshed", "Series metadata refreshed.")
             : seriesRefreshExplanation(payload.result || {}),
+          status === "ok" ? "good" : "info"
+        );
+      } catch (error) {
+        setSeriesDetailMessage(error.message || String(error), "bad");
+      }
+    }
+    // The ids a person may type on a series by hand, and the shape each must have
+    // before it is sent. Checked here as well as on the server so a typo is told
+    // to the person looking at the field rather than as a failed request.
+    const SERIES_EXTERNAL_ID_FIELDS = [
+      {
+        inputId: "seriesTvdbIdInput",
+        identifierType: "tvdb",
+        provider: "tvdb",
+        patterns: [/thetvdb\\.com\\/.*[?&]id=(\\d+)/i],
+        valid: /^\\d+$/,
+        invalidKey: "movieDetail.idDigitsOnly",
+        invalidText: "This id is a number, with no letters or punctuation."
+      },
+      {
+        inputId: "seriesImdbIdInput",
+        identifierType: "imdb",
+        provider: "imdb",
+        patterns: [/imdb\\.com\\/(?:[a-z]{2}\\/)?title\\/(tt\\d+)/i],
+        valid: /^tt\\d{5,12}$/i,
+        invalidKey: "movieDetail.idImdbFormat",
+        invalidText: "An IMDb id looks like tt0123456."
+      }
+    ];
+    function seriesExternalIdValue(field, raw) {
+      const text = String(raw || "").trim();
+      if (!text) return "";
+      for (const pattern of field.patterns) {
+        const match = text.match(pattern);
+        if (match) return match[1].toLowerCase();
+      }
+      return text.toLowerCase();
+    }
+    function renderSeriesExternalIds(detail) {
+      const box = document.getElementById("seriesExternalIds");
+      if (!box) return;
+      box.classList.toggle("hidden", !hasPermission("containers.edit"));
+      const stored = {};
+      (detail.identifiers || []).forEach((item) => {
+        if (item.identifier_type && !stored[item.identifier_type]) stored[item.identifier_type] = item.identifier;
+      });
+      SERIES_EXTERNAL_ID_FIELDS.forEach((field) => {
+        const input = document.getElementById(field.inputId);
+        if (!input) return;
+        input.value = stored[field.identifierType] || "";
+        input.dataset.baseline = input.value;
+      });
+    }
+    // The same panel the film edit screen has, for the same reason: a person who
+    // knows the show by name should not have to leave to look its id up. The pick
+    // only fills the field; the save below is what stores it.
+    let seriesIdSearchProvider = "";
+    let seriesIdSearchTimer = 0;
+    let seriesIdSearchAbort = null;
+    function seriesIdSearchSet(message) {
+      const box = document.getElementById("seriesIdSearchResults");
+      if (!box) return;
+      box.replaceChildren();
+      if (!message) return;
+      const note = document.createElement("p");
+      note.className = "hint";
+      note.textContent = message;
+      box.appendChild(note);
+    }
+    function seriesIdSearchPick(provider, item) {
+      const field = SERIES_EXTERNAL_ID_FIELDS.find((entry) => entry.provider === provider);
+      const input = field && document.getElementById(field.inputId);
+      if (input && item.identifier) {
+        input.value = item.identifier;
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+      }
+      document.getElementById("seriesIdSearch")?.classList.add("hidden");
+    }
+    function seriesIdSearchRender(provider, search) {
+      const box = document.getElementById("seriesIdSearchResults");
+      if (!box) return;
+      const items = (search && search.items) || [];
+      if (!items.length) {
+        const status = (search && search.status) || "miss";
+        seriesIdSearchSet(
+          status === "needs_configuration" || status === "unavailable"
+            ? tNext("movieDetail.sourceIdSearchUnavailable", "This source is not set up, so it cannot be searched.")
+            : status === "error"
+              ? tNext("movieDetail.sourceIdSearchError", "The search failed. Try again in a moment.")
+              : tNext("movieDetail.sourceIdSearchEmpty", "Nothing found. Try a shorter title or leave the year out.")
+        );
+        return;
+      }
+      box.replaceChildren();
+      items.forEach((item) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "movie-edit-source-id-result";
+        button.setAttribute("role", "option");
+        if (item.posterUrl && /^https:/i.test(item.posterUrl)) {
+          const image = document.createElement("img");
+          image.src = item.posterUrl;
+          image.alt = "";
+          image.loading = "lazy";
+          button.appendChild(image);
+        } else {
+          const blank = document.createElement("span");
+          blank.className = "movie-edit-source-id-nothumb";
+          button.appendChild(blank);
+        }
+        const text = document.createElement("span");
+        const name = document.createElement("strong");
+        name.textContent = item.year ? `${item.title} (${item.year})` : item.title;
+        text.appendChild(name);
+        const detail = document.createElement("small");
+        const original = item.originalTitle && item.originalTitle !== item.title ? `${item.originalTitle} \u00b7 ` : "";
+        detail.textContent = `${original}${item.identifier}`;
+        text.appendChild(detail);
+        button.appendChild(text);
+        button.addEventListener("click", () => seriesIdSearchPick(provider, item));
+        box.appendChild(button);
+      });
+    }
+    async function runSeriesIdSearch() {
+      const provider = seriesIdSearchProvider;
+      const title = String(document.getElementById("seriesIdSearchTitle")?.value || "").trim();
+      const year = String(document.getElementById("seriesIdSearchYear")?.value || "").trim();
+      if (seriesIdSearchAbort) seriesIdSearchAbort.abort();
+      if (!provider || !title) {
+        seriesIdSearchSet(tNext("movieDetail.sourceIdSearchPrompt", "Type a title to search."));
+        return;
+      }
+      const controller = new AbortController();
+      seriesIdSearchAbort = controller;
+      seriesIdSearchSet(tNext("movieDetail.sourceIdSearchBusy", "Searching\u2026"));
+      const query = new URLSearchParams({provider, title});
+      if (/^(19|20)\d{2}$/.test(year)) query.set("year", year);
+      try {
+        const payload = await authApiJson(`/api/next/series/identifier-search?${query.toString()}`, {signal: controller.signal});
+        if (controller.signal.aborted) return;
+        seriesIdSearchRender(provider, payload && payload.search);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        seriesIdSearchSet(error && error.message
+          ? error.message
+          : tNext("movieDetail.sourceIdSearchError", "The search failed. Try again in a moment."));
+      }
+    }
+    function openSeriesIdSearch(provider) {
+      const panel = document.getElementById("seriesIdSearch");
+      if (!panel) return;
+      seriesIdSearchProvider = provider;
+      const series = (activeSeriesPayload && activeSeriesPayload.series) || {};
+      const titleInput = document.getElementById("seriesIdSearchTitle");
+      const yearInput = document.getElementById("seriesIdSearchYear");
+      if (titleInput) titleInput.value = series.title || series.originalTitle || "";
+      const yearMatch = String(series.startYear || "").match(/(19|20)\d{2}/);
+      if (yearInput) yearInput.value = yearMatch ? yearMatch[0] : "";
+      panel.classList.remove("hidden");
+      runSeriesIdSearch();
+    }
+    function bindSeriesIdSearch() {
+      document.querySelectorAll("[data-series-id-search]").forEach((button) => {
+        button.addEventListener("click", () => openSeriesIdSearch(button.getAttribute("data-series-id-search")));
+      });
+      const queue = () => {
+        window.clearTimeout(seriesIdSearchTimer);
+        seriesIdSearchTimer = window.setTimeout(runSeriesIdSearch, 250);
+      };
+      document.getElementById("seriesIdSearchTitle")?.addEventListener("input", queue);
+      document.getElementById("seriesIdSearchYear")?.addEventListener("input", queue);
+      document.getElementById("seriesIdSearchTitle")?.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          window.clearTimeout(seriesIdSearchTimer);
+          runSeriesIdSearch();
+        }
+      });
+      document.getElementById("seriesIdSearchClose")?.addEventListener("click", () => {
+        document.getElementById("seriesIdSearch")?.classList.add("hidden");
+      });
+    }
+    async function saveSeriesExternalIds() {
+      if (!activeSeriesId || !hasPermission("containers.edit")) return;
+      const entries = [];
+      for (const field of SERIES_EXTERNAL_ID_FIELDS) {
+        const input = document.getElementById(field.inputId);
+        if (!input) continue;
+        const value = seriesExternalIdValue(field, input.value);
+        if (value && !field.valid.test(value)) {
+          setSeriesDetailMessage(tNext(field.invalidKey, field.invalidText), "bad");
+          input.focus();
+          return;
+        }
+        entries.push({field, value, changed: value !== (input.dataset.baseline || "")});
+      }
+      // Only a set, never a removal: a series with no identifier is one no source
+      // can be asked about, so an emptied field must not be a way to reach that.
+      const changed = entries.filter((entry) => entry.value && entry.changed);
+      const held = entries.some((entry) => entry.value);
+      if (!held) {
+        setSeriesDetailMessage(tNext("seriesDetail.externalIdsEmpty", "Enter a TheTVDB or IMDb id first."), "info");
+        return;
+      }
+      setSeriesDetailMessage(tNext("seriesDetail.identitySaving", "Linking series and fetching details..."));
+      try {
+        let payload = null;
+        for (let index = 0; index < changed.length; index += 1) {
+          const {field, value} = changed[index];
+          // Every id but the last is stored without consulting the sources, so
+          // they are asked once with all of them in hand.
+          payload = await authApiJson(`/api/next/series/${encodeURIComponent(activeSeriesId)}/identifiers`, {
+            method: "PUT",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+              identifierType: field.identifierType,
+              identifier: value,
+              providerId: field.provider,
+              refresh: index === changed.length - 1
+            })
+          });
+        }
+        if (!changed.length) {
+          // Nothing new typed: the person is asking again for the ids already held.
+          payload = await authApiJson(`/api/next/series/${encodeURIComponent(activeSeriesId)}/metadata/refresh`, {method: "POST"});
+        }
+        seriesIdentityCandidates = [];
+        renderSeriesDetail((payload && payload.detail) || {});
+        await loadAppSnapshot();
+        const status = ((payload && payload.result) || {}).status;
+        setSeriesDetailMessage(
+          status === "ok"
+            ? tNext("seriesDetail.metadataRefreshed", "Series metadata refreshed.")
+            : seriesRefreshExplanation((payload && payload.result) || {}),
           status === "ok" ? "good" : "info"
         );
       } catch (error) {
@@ -56611,6 +56891,8 @@ def ui_preview_html(
       document.getElementById("seriesMetadataRefreshButton")?.addEventListener("click", () => refreshActiveSeriesMetadata());
       document.getElementById("seriesDeleteButton")?.addEventListener("click", () => deleteActiveSeries());
       document.getElementById("seriesIdentitySearchButton")?.addEventListener("click", () => searchSeriesIdentity());
+      document.getElementById("seriesExternalIdsSave")?.addEventListener("click", () => saveSeriesExternalIds());
+      bindSeriesIdSearch();
       document.getElementById("seriesSeasonPickerButton")?.addEventListener("click", () => openSeriesSeasonPicker());
       document.getElementById("seriesContributeSeasonsButton")?.addEventListener("click", () => openSeriesContributeDialog());
       // Delegated: the save button is rendered by the picker, so it does not

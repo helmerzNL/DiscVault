@@ -366,6 +366,12 @@ jobs:
       - name: Test the TheTVDB series mapping
         run: python -m unittest tests.test_next_tvdb_series
 
+      # A series identified by an id a person typed (TheTVDB, IMDb): the format
+      # rules, the by-id-only resolution in each source, and MovieVault stating
+      # identity and structure without prose. No database, no network.
+      - name: Test series identification by external id
+        run: python -m unittest tests.test_next_series_external_ids
+
       # Attribution is a licence obligation: the wording belongs to the source
       # and is rendered as the source's manifest states it. These tests are the
       # guard against that being "improved" into composed or translated copy,

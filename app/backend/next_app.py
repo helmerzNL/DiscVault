@@ -134,6 +134,7 @@ try:
     from .next_metadata import refresh_season_episodes
     from .next_metadata import available_series_seasons
     from .next_metadata import search_series_candidates
+    from .next_metadata import search_series_identifier_candidates
     from .next_metadata import (
         normalize_audio_tracks,
         normalize_movie_field_locks,
@@ -302,6 +303,7 @@ try:
     from .next_people import people_list_entities
     from .next_people import person_entity
     from .next_series import normalize_season_ids
+    from .next_series import normalize_series_identifier
     from .next_series import season_payload
     from .next_series import series_payload
     from .next_discs import DISC_COLUMNS
@@ -485,6 +487,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_metadata import refresh_season_episodes
     from next_metadata import available_series_seasons
     from next_metadata import search_series_candidates
+    from next_metadata import search_series_identifier_candidates
     from next_metadata import (
         normalize_audio_tracks,
         normalize_movie_field_locks,
@@ -653,6 +656,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_people import people_list_entities
     from next_people import person_entity
     from next_series import normalize_season_ids
+    from next_series import normalize_series_identifier
     from next_series import season_payload
     from next_series import series_payload
     from next_discs import DISC_COLUMNS
@@ -30346,6 +30350,13 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("identifierType and identifier are required", 400)
         if len(identifier_type) > 64 or len(identifier) > 160:
             raise NextApiError("identifierType or identifier is too long", 400)
+        # A typed id is checked against the namespace it was typed into, and a
+        # pasted page address is reduced to the id. Without this a typo is stored
+        # and surfaces only as a source that quietly answers nothing.
+        canonical = normalize_series_identifier(identifier_type, identifier)
+        if canonical is None:
+            raise NextApiError(f"{identifier} is not a valid {identifier_type} identifier", 400)
+        identifier = canonical
 
         with connect() as conn:
             actor = require_next_permission(conn, "containers.edit")
@@ -30414,6 +30425,13 @@ def register_routes(flask_app: Flask) -> None:
                 # the path anyone testing by hand exercises, so the gap only shows
                 # up on a fresh install.
                 emit_series_change(conn, series_uuid, operation="upsert")
+            # A caller setting several ids in a row says `refresh: false` on all
+            # but the last, so the sources are consulted once with every id in
+            # hand instead of once per id -- each consultation is a round of
+            # requests to sources that ask for restraint.
+            if body.get("refresh") is False:
+                detail = series_detail_entity(conn, series_uuid, actor=actor)
+                return response({"status": "ok", "result": {"status": "deferred"}, "detail": detail})
             # Refreshed in the same request. The identifier exists to be used, and
             # a separate "now press refresh" step is a way to leave a series that
             # was just identified still looking empty.
@@ -34992,6 +35010,26 @@ def register_routes(flask_app: Flask) -> None:
         with connect() as conn:
             actor = require_any_next_permission(conn, ("collection.edit_all", "metadata.search"))
             result = search_movie_identifier_candidates(conn, provider, title, year, actor)
+        return response({"status": "ok", "search": result})
+
+    @flask_app.get("/api/next/series/identifier-search")
+    def search_series_identifier():
+        """Catalogue records for a series title, so an id can be picked, not typed.
+
+        The television twin of `/movies/identifier-search`, with TheTVDB and IMDb
+        as the two ids the series page can fill in. Static segment, so it wins over
+        `/series/<series_id>`.
+        """
+        provider = (clean_text(request.args.get("provider")) or "").lower()
+        title = clean_text(request.args.get("title")) or ""
+        year = clean_text(request.args.get("year")) or ""
+        if provider not in {"tvdb", "imdb"}:
+            raise NextApiError("provider must be tvdb or imdb", 400)
+        if not title:
+            raise NextApiError("title is required", 400)
+        with connect() as conn:
+            actor = require_next_permission(conn, "containers.edit")
+            result = search_series_identifier_candidates(conn, provider, title, year, actor)
         return response({"status": "ok", "search": result})
 
     @flask_app.get("/api/next/movies/<movie_id>/identifiers")
