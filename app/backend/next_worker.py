@@ -87,6 +87,8 @@ try:
         submit_release_technical,
     )
     from .next_movievault_v2_posters import POSTER_CACHE_JOB_TYPE
+    from .next_movievault_v2_posters import POSTER_RETRY_BACKOFF_MINUTES
+    from .next_movievault_v2_posters import is_transient_poster_error
     from .next_movievault_v2_posters import POSTER_CLEANUP_JOB_TYPE
     from .next_movievault_v2_posters import link_box_set_poster_to_containers
     from .next_movievault_v2_posters import run_poster_cache_job
@@ -154,6 +156,8 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
         submit_release_technical,
     )
     from next_movievault_v2_posters import POSTER_CACHE_JOB_TYPE
+    from next_movievault_v2_posters import POSTER_RETRY_BACKOFF_MINUTES
+    from next_movievault_v2_posters import is_transient_poster_error
     from next_movievault_v2_posters import POSTER_CLEANUP_JOB_TYPE
     from next_movievault_v2_posters import link_box_set_poster_to_containers
     from next_movievault_v2_posters import run_poster_cache_job
@@ -602,7 +606,7 @@ def process_job(job: dict[str, Any], worker_id: str) -> dict[str, Any]:
         return process_movievault_v2_contribution_status(job, payload, worker_id)
 
     if job_type == POSTER_CACHE_JOB_TYPE:
-        return process_movievault_v2_poster_cache(payload, worker_id)
+        return process_movievault_v2_poster_cache(job, payload, worker_id)
 
     if job_type == POSTER_CLEANUP_JOB_TYPE:
         return process_movievault_v2_poster_cleanup(payload, worker_id)
@@ -1124,9 +1128,27 @@ def notify_contribution_settled(conn, settled: dict[str, Any]) -> None:
         pass
 
 
-def process_movievault_v2_poster_cache(payload: dict[str, Any], worker_id: str) -> dict[str, Any]:
+def process_movievault_v2_poster_cache(
+    job: dict[str, Any], payload: dict[str, Any], worker_id: str
+) -> dict[str, Any]:
     with connect() as conn:
         summary = run_poster_cache_job(conn, payload)
+    attempts = int(job.get("attempts") or 0)
+    error = str(summary.get("error") or "")
+    if (
+        summary.get("outcome") == "failed"
+        and is_transient_poster_error(error)
+        and attempts < len(POSTER_RETRY_BACKOFF_MINUTES)
+    ):
+        # The cache row already says 'error'/'degraded'; the job goes back to the
+        # queue rather than finishing, so a rate limit that outlasts the in-job
+        # wait is retried later instead of stranding the cover.
+        raise JobRetry(
+            error,
+            delay_seconds=POSTER_RETRY_BACKOFF_MINUTES[attempts] * 60,
+            result={**summary, "attempt": attempts + 1},
+        )
+    with connect() as conn:
         # Auto-link ready display posters to matching DiscVault containers.
         if summary.get("outcome") == "ready" and str(payload.get("variant", "")) == "display":
             asset_id = str(summary.get("assetId") or payload.get("assetId") or "")
