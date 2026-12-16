@@ -75,6 +75,13 @@ cd backend
 python -m unittest discover -s tests -t . -p "test_*.py"
 ```
 
+CI keeps the pre-migration and PostgreSQL test groups separate. `python -m tests.smoke`
+records each group's test IDs and skips in `backend-tests.jsonl` under `RUNNER_TEMP`.
+After migration, `python -m tests.smoke --remaining` runs any backend modules not yet
+represented in that inventory. Give each run an empty temporary directory. The
+worker restore rehearsal requires `DISCVAULT_TEST_CREATE_DATABASES=1` and a disposable
+PostgreSQL service with permission to create and drop a separate test database.
+
 Services:
 
 - Web UI / API: http://localhost:6180
@@ -94,6 +101,15 @@ docker compose -f docker-compose.next.yml down
 - MCP server exposes a streamable HTTP endpoint and calls the backend API
 
 ## Production image (DiscVault Next stack)
+
+The API and MCP server share one Python environment. When changing either set of
+requirements, regenerate the Linux Python 3.12 pins from `app/`:
+
+```bash
+uv pip compile backend/requirements.txt mcp-server/requirements.txt --python-version 3.12 --python-platform x86_64-unknown-linux-gnu --no-annotate -o backend/runtime.lock
+python -m pip install -r backend/runtime.lock -r backend/requirements.txt -r mcp-server/requirements.txt
+python -m pip check
+```
 
 Build from `app/` using the v26 Dockerfile:
 
