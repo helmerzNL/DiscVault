@@ -23181,6 +23181,37 @@ def series_disc_entities(conn, series_id: UUID, actor: dict[str, Any] | None = N
     """
     if not table_exists(conn, "movies"):
         return []
+    # A database without the media tables has no stored posters to prefer.
+    media_join = table_exists(conn, "entity_media") and table_exists(conn, "media_assets")
+    poster_columns = (
+        """,
+                poster_asset.id AS poster_asset_id,
+                poster_asset.storage_backend AS poster_asset_storage_backend,
+                poster_asset.storage_key AS poster_asset_storage_key,
+                poster_asset.source_url AS poster_asset_source_url,
+                poster_asset.kind AS poster_asset_kind,
+                poster_asset.provider_id AS poster_asset_provider_id"""
+        if media_join
+        else ""
+    )
+    poster_join = (
+        """
+            LEFT JOIN LATERAL (
+                SELECT ma.id, ma.storage_backend, ma.storage_key, ma.source_url, ma.kind, ma.provider_id
+                FROM entity_media em
+                JOIN media_assets ma ON ma.id = em.media_id
+                WHERE em.entity_type='movie'
+                  AND em.entity_id=m.id
+                  AND em.deleted_at IS NULL
+                  AND em.hidden_at IS NULL
+                  AND ma.kind='poster'
+                ORDER BY em.is_primary DESC, em.sort_order, ma.created_at
+                LIMIT 1
+            ) poster_asset ON true
+"""
+        if media_join
+        else ""
+    )
     visibility_where, visibility_params = visible_movie_where_sql(conn, actor, "m") if actor else ("TRUE", [])
     with conn.cursor() as cur:
         cur.execute(
@@ -23207,15 +23238,32 @@ def series_disc_entities(conn, series_id: UUID, actor: dict[str, Any] | None = N
                 m.created_at,
                 m.updated_at,
                 m.metadata->>'poster_url' AS poster_url,
-                m.metadata->>'backdrop_url' AS backdrop_url
+                m.metadata->>'backdrop_url' AS backdrop_url{poster_columns}
             FROM movies m
-            WHERE m.series_id=%s
+{poster_join}            WHERE m.series_id=%s
               AND {visibility_where}
             ORDER BY lower(COALESCE(m.sort_title, m.title)), m.year NULLS LAST
             """,
             (series_id, *visibility_params),
         )
-        return cur.fetchall()
+        rows = cur.fetchall()
+    # The disc's own page serves the poster stored for it; metadata.poster_url is
+    # only the address a source once gave, which may no longer load. A card must
+    # show what the page it opens shows, so the stored poster wins and the
+    # metadata address is the fallback for a disc that has none.
+    for row in rows:
+        asset = {
+            "id": row.pop("poster_asset_id", None),
+            "storage_backend": row.pop("poster_asset_storage_backend", None),
+            "storage_key": row.pop("poster_asset_storage_key", None),
+            "source_url": row.pop("poster_asset_source_url", None),
+            "kind": row.pop("poster_asset_kind", None),
+            "provider_id": row.pop("poster_asset_provider_id", None),
+        }
+        stored = media_asset_public_url(asset) if asset["id"] else ""
+        if stored:
+            row["poster_url"] = stored
+    return rows
 
 
 def series_detail_entity(

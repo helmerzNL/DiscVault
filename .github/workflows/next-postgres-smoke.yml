@@ -913,6 +913,10 @@ jobs:
       - name: Test series identity
         run: python -m unittest tests.test_next_series_identity
 
+      # The discs on a series page show the poster the disc's own page shows.
+      - name: Test series disc posters
+        run: python -m unittest tests.test_next_series_disc_posters
+
       # Layer 4. The PostgreSQL half is what matters: whether the bootstrap and
       # the delta agree about a disc's seasons is a fact about two SELECT lists,
       # and the drift they can develop is invisible until somebody reinstalls.
