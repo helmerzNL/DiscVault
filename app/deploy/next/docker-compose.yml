@@ -47,6 +47,7 @@ services:
       RP_ID: ${RP_ID}
       RP_NAME: ${RP_NAME}
       RP_ORIGINS: ${RP_ORIGINS}
+      DISCVAULT_PUBLIC_URL: ${DISCVAULT_PUBLIC_URL:-}
       LEGACY_AUTH_ENABLED: ${LEGACY_AUTH_ENABLED:-false}
       DISCVAULT_OIDC_ISSUER: ${DISCVAULT_OIDC_ISSUER:-}
       DISCVAULT_OIDC_CLIENT_ID: ${DISCVAULT_OIDC_CLIENT_ID:-}
@@ -60,6 +61,9 @@ services:
       # known search-engine and AI-crawler user agents get a 403, every response
       # carries X-Robots-Tag: noindex, and /robots.txt disallows everything.
       DISCVAULT_BLOCK_CRAWLERS: ${DISCVAULT_BLOCK_CRAWLERS:-true}
+      # Demo server for Apple App Review only: "True" offers admins the demo
+      # library on a new, empty server. Leave empty everywhere else.
+      MobileAppReview: ${MobileAppReview:-}
       # The anonymous installation count is sent by next-worker. next-api only
       # reads this to show the owner that the operator switched it off, so set
       # it on both or the owner's switch looks like it is the one in charge.

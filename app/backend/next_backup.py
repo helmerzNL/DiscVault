@@ -243,6 +243,10 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
          "value_boolean", "created_at", "updated_at"),
     ),
     TableSpec(
+        "series_suggestion_answers",
+        ("user_id", "series_id", "film_id", "answer", "answered_at"),
+    ),
+    TableSpec(
         "container_identifiers",
         ("container_id", "provider_id", "identifier_type", "identifier", "created_at"),
     ),
@@ -427,6 +431,7 @@ CONFLICT_KEYS: dict[str, tuple[str, ...]] = {
     "containers": ("id",),
     "container_custom_field_values": ("container_id", "field_id"),
     "container_identifiers": ("container_id", "provider_id", "identifier_type", "identifier"),
+    "series_suggestion_answers": ("user_id", "series_id", "film_id"),
     "container_movies": ("container_id", "movie_id"),
     "collection_items": ("collection_id", "item_type", "item_id"),
     "entity_media": ("entity_type", "entity_id", "media_id", "role"),
@@ -470,6 +475,7 @@ SCOPE_TABLES: dict[str, tuple[str, ...]] = {
         "container_identifiers",
         "container_movies",
         "collection_items",
+        "series_suggestion_answers",
     ),
     SCOPE_PEOPLE: ("people", "person_identifiers", "person_localizations", "movie_credits"),
     SCOPE_MEDIA_GROUPS: ("media_groups", "media_group_movies", "media_group_members"),
@@ -525,6 +531,7 @@ COLLECTION_TABLES_ADDED_AFTER_V2: tuple[str, ...] = (
     "custom_field_definitions",
     "movie_custom_field_values",
     "container_custom_field_values",
+    "series_suggestion_answers",
 )
 
 # Tables that older (v1) backups always omitted, plus the new scope-gated tables, are
@@ -547,6 +554,7 @@ RESTORE_DELETE_ORDER = (
     "collection_items",
     "container_movies",
     "container_identifiers",
+    "series_suggestion_answers",
     "container_custom_field_values",
     "containers",
     "movie_credits",
@@ -1904,6 +1912,7 @@ COLLECTION_UPSERT_ORDER = (
     "container_identifiers",
     "container_movies",
     "collection_items",
+    "series_suggestion_answers",
     "entity_media",
 )
 

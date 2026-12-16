@@ -36,6 +36,8 @@ try:
     from .dedup_identity import extract_identity_identifiers
     from .dedup_identity import MEDIA_TYPE_SHOW
     from .dedup_identity import normalize_media_type
+    from .next_demo_library import is_demo_metadata
+    from .next_demo_library import is_demo_payload
     from .next_import import clean_text
     from .next_genres import genre_keys_from_tmdb_ids
     from .next_genres import normalize_genre_keys
@@ -59,6 +61,8 @@ except ImportError:  # pragma: no cover - supports direct module execution
     from dedup_identity import extract_identity_identifiers
     from dedup_identity import MEDIA_TYPE_SHOW
     from dedup_identity import normalize_media_type
+    from next_demo_library import is_demo_metadata
+    from next_demo_library import is_demo_payload
     from next_import import clean_text
     from next_genres import genre_keys_from_tmdb_ids
     from next_genres import normalize_genre_keys
@@ -4952,6 +4956,77 @@ def run_cached_plugin_entrypoint(
     return execution
 
 
+# Which source answers "what does this catalogue call this film" for each id
+# the edit panel can fill in. IMDb has no public search of its own, so its ids
+# come from OMDb, which is keyed on them.
+IDENTIFIER_SEARCH_SOURCES = {"tmdb": "tmdb", "imdb": "omdb"}
+IDENTIFIER_SEARCH_LIMIT = 8
+
+
+def search_movie_identifier_candidates(
+    conn,
+    provider: str,
+    title: str,
+    year: str = "",
+    actor: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """A handful of catalogue records for a title (and year), ready to pick from.
+
+    Goes through `run_cached_plugin_entrypoint`, so typing the same query twice
+    -- or reopening the panel on the same film -- is answered from the lookup
+    cache instead of a second round trip. Each candidate carries what selecting
+    it should fill in: the id, the canonical title, the original title and the
+    release year.
+    """
+    source_id = IDENTIFIER_SEARCH_SOURCES.get(str(provider or "").strip().lower())
+    if not source_id:
+        return {"status": "unsupported", "provider": provider, "items": []}
+    title = re.sub(r"\s+", " ", str(title or "")).strip()[:200]
+    year = str(year or "").strip()
+    year = year if re.fullmatch(r"(19|20)\d{2}", year) else ""
+    if not title:
+        return {"status": "skipped", "provider": provider, "items": []}
+    plugin = next(
+        (item for item in metadata_source_plugins(conn) if str(item.get("id")) == source_id),
+        None,
+    )
+    if not plugin or "search_title" not in plugin_capabilities(plugin):
+        return {"status": "unavailable", "provider": provider, "source": source_id, "items": []}
+    config = plugin_config_from_db(conn, source_id)
+    if plugin_requires_config(plugin, config, "search_title"):
+        return {"status": "needs_configuration", "provider": provider, "source": source_id, "items": []}
+    context = plugin_execution_context(conn, plugin, config, actor)
+    execution = run_cached_plugin_entrypoint(
+        conn, source_id, "search_title", {"title": title, "year": year}, context
+    )
+    if execution.get("status") != "ok":
+        return {"status": "error", "provider": provider, "source": source_id, "items": []}
+    result = execution.get("result") if isinstance(execution.get("result"), dict) else {}
+    items = []
+    for raw in result.get("items") or []:
+        if not isinstance(raw, dict):
+            continue
+        identifier = str((raw.get("imdbId") if provider == "imdb" else raw.get("tmdbId")) or "").strip()
+        if not identifier:
+            continue
+        items.append(
+            {
+                "identifier": identifier,
+                "title": str(raw.get("title") or "").strip(),
+                "originalTitle": str(raw.get("originalTitle") or "").strip(),
+                "year": str(raw.get("year") or "").strip()[:4],
+                "overview": str(raw.get("overview") or "").strip()[:300],
+                "posterUrl": str(raw.get("posterUrl") or "").strip(),
+            }
+        )
+    return {
+        "status": "hit" if items else "miss",
+        "provider": provider,
+        "source": source_id,
+        "items": items[:IDENTIFIER_SEARCH_LIMIT],
+    }
+
+
 def plugin_receiver_optional_detail(
     plugin: dict[str, Any],
     entrypoint: str,
@@ -5001,6 +5076,8 @@ def push_receiver_payload_to_receivers(
         for plugin in metadata_receiver_plugins(conn)
         if "receive_metadata" in set(plugin.get("capabilities") or (plugin.get("manifest") or {}).get("capabilities") or [])
     ]
+    if receivers and is_demo_payload(conn, payload):
+        receivers = []
     executions: list[dict[str, Any]] = []
     for plugin in receivers:
         config = plugin_config_from_db(conn, plugin["id"])
@@ -5549,6 +5626,19 @@ def preview_movie_metadata(
 ) -> dict[str, Any]:
     movie_uuid = UUID(str(movie_id))
     context = movie_lookup_context(conn, movie_uuid)
+    if is_demo_metadata(context["movie"].get("metadata")):
+        # An invented title can match a real film, so nothing is asked at all.
+        return {
+            "movie": context["movie"],
+            "technicalSpecs": context["technicalSpecs"],
+            "demoLibrary": True,
+            "sourceOrder": [],
+            "executions": [],
+            "sourceSummary": [],
+            "releaseCandidates": [],
+            "results": [],
+            "proposal": {},
+        }
     pipeline = run_metadata_source_pipeline(
         conn,
         query=context["query"],
@@ -8085,6 +8175,14 @@ def refresh_movie_metadata(
     done; nothing between here and there does anything but read.
     """
     preview = preview_movie_metadata(conn, movie_id, actor, force=force)
+    if preview.get("demoLibrary"):
+        # A quiet result rather than an error: opening a film page queues this.
+        return {
+            "dryRun": dry_run,
+            "preview": preview,
+            "applied": {"changed": False, "revision": 0, "applied": {}},
+            "skipped": "demo_library",
+        }
     if dry_run:
         insert_metadata_audit_event(
             conn,

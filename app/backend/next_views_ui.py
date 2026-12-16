@@ -209,6 +209,7 @@ def ui_preview_html(
         "security": "M12 1L3 5V11C3 16.55 6.84 21.74 12 23C17.16 21.74 21 16.55 21 11V5L12 1M12 5C13.66 5 15 6.34 15 8V10H16V16H8V10H9V8C9 6.34 10.34 5 12 5M12 7C11.45 7 11 7.45 11 8V10H13V8C13 7.45 12.55 7 12 7Z",
         "devices": "M4 6H22V18H4V6M22 4H4C2.89 4 2 4.89 2 6V18C2 19.11 2.9 20 4 20H11V22H7V24H19V22H15V20H22C23.11 20 24 19.1 24 18V6C24 4.89 23.1 4 22 4Z",
         "api": "M7 7H5A2 2 0 0 0 3 9V17H5V13H7V17H9V9A2 2 0 0 0 7 7M7 11H5V9H7M14 7H10V17H12V13H14A2 2 0 0 0 16 11V9A2 2 0 0 0 14 7M14 11H12V9H14M20 9V15H21V17H17V15H18V9H17V7H21V9Z",
+        "aiapps": "M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6Z",
         "about": "M13 9H11V7H13V9M13 17H11V11H13V17M12 2C6.48 2 2 6.48 2 12S6.48 22 12 22 22 17.52 22 12 17.52 2 12 2Z",
         "statistics": "M22 21H2V3H4V19H6V10H10V19H12V6H16V19H18V14H22V21Z",
         "support": "M2,21H20V19H2M20,8H18V5H20M20,3H4V13A4,4 0 0,0 8,17H14A4,4 0 0,0 18,13V10H20A2,2 0 0,0 22,8V5C22,3.89 21.1,3 20,3Z",
@@ -8139,6 +8140,65 @@ def ui_preview_html(
       gap: 12px;
       margin: 6px 0 4px;
     }
+    .movie-edit-source-id-input {
+      display: flex;
+      gap: 6px;
+      align-items: stretch;
+    }
+    .movie-edit-source-id-input input {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .movie-edit-source-id-search {
+      margin-top: 8px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px;
+    }
+    .movie-edit-source-id-search-query {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 90px auto;
+      gap: 6px;
+    }
+    .movie-edit-source-id-results {
+      display: grid;
+      gap: 4px;
+      margin-top: 8px;
+    }
+    .movie-edit-source-id-results .hint {
+      margin: 4px 2px;
+    }
+    .movie-edit-source-id-result {
+      display: grid;
+      grid-template-columns: 36px minmax(0, 1fr);
+      gap: 10px;
+      align-items: center;
+      text-align: left;
+      padding: 6px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+      font: inherit;
+      color: inherit;
+    }
+    .movie-edit-source-id-result:hover,
+    .movie-edit-source-id-result:focus-visible {
+      border-color: var(--line);
+      background: var(--surface-2, rgba(127, 127, 127, 0.1));
+    }
+    .movie-edit-source-id-result img,
+    .movie-edit-source-id-result .movie-edit-source-id-nothumb {
+      width: 36px;
+      height: 54px;
+      object-fit: cover;
+      border-radius: 4px;
+      background: rgba(127, 127, 127, 0.15);
+    }
+    .movie-edit-source-id-result small {
+      display: block;
+      opacity: 0.7;
+    }
     .movie-edit-lock {
       margin-left: auto;
       border: 1px solid var(--line);
@@ -11616,6 +11676,21 @@ def ui_preview_html(
       grid-template-columns: minmax(0, 1fr);
       align-items: start;
     }
+    .ai-apps-dashboard { display: grid; gap: 14px; min-width: 0; }
+    .ai-apps-dashboard .profile-dashboard-card { display: grid; gap: 10px; min-width: 0; }
+    .ai-apps-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+    .ai-apps-row input { flex: 1 1 260px; min-width: 0; }
+    .ai-apps-switch { display: flex; gap: 8px; align-items: center; }
+    .ai-apps-message { min-height: 1.2em; margin: 0; font-size: .9rem; color: var(--muted); }
+    .ai-apps-message[data-tone="good"] { color: var(--good, #1f8a4c); }
+    .ai-apps-message[data-tone="bad"] { color: var(--bad, #c0392b); }
+    .ai-apps-guides details { border: 1px solid var(--line); border-radius: 11px; padding: 8px 12px; margin-top: 8px; }
+    .ai-apps-guides summary { cursor: pointer; font-weight: 700; }
+    .ai-apps-guides pre { overflow-x: auto; padding: 10px; border-radius: 8px; background: color-mix(in srgb, var(--panel) 70%, transparent); border: 1px solid var(--line); margin: 8px 0 0; }
+    .ai-apps-tools, .ai-apps-connected { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .ai-apps-tools li, .ai-apps-connected li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 9px 11px; border: 1px solid var(--line); border-radius: 11px; }
+    .ai-apps-badge { font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+    .ai-apps-pointer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
     .profile-api-summary-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -13039,6 +13114,9 @@ def ui_preview_html(
     .operations-row .tag {
       justify-self: end;
       white-space: nowrap;
+    }
+    .operations-row .operations-row-line {
+      display: block;
     }
     .command-palette-backdrop {
       position: fixed;
@@ -14887,6 +14965,9 @@ def ui_preview_html(
       .movie-edit-source-id-grid {
         grid-template-columns: 1fr;
       }
+      .movie-edit-source-id-search-query {
+        grid-template-columns: 1fr 80px auto;
+      }
       .movie-edit-track-row,
       .movie-edit-track-row.movie-edit-subtitle-row {
         grid-template-columns: 1fr;
@@ -16237,6 +16318,10 @@ def ui_preview_html(
             <span data-next-i18n="metadataJobs.toggle">Metadata jobs</span>
             <span class="metadata-job-badge" id="libraryMetadataJobBadge">0</span>
           </button>
+          <button type="button" class="icon-button metadata-job-toggle has-active hidden" id="librarySeriesSuggestionsToggleButton" aria-controls="librarySeriesSuggestionsPanel" aria-expanded="false">
+            <span data-next-i18n="seriesSuggestions.toggle">Series suggestions</span>
+            <span class="metadata-job-badge" id="librarySeriesSuggestionsBadge">0</span>
+          </button>
         </div>
         <div class="filter-row">
           <span class="bulk-count" id="librarySummary">""" + h(counts.get("movies", 0)) + """ movies</span>
@@ -16341,6 +16426,16 @@ def ui_preview_html(
           <button type="button" class="secondary-button" id="libraryMetadataJobsRefreshButton" data-next-i18n="common.refresh">Refresh</button>
         </div>
         <div class="metadata-job-list" id="libraryMetadataJobList"></div>
+      </section>
+      <section class="metadata-job-panel" id="librarySeriesSuggestionsPanel" aria-live="polite">
+        <div class="metadata-job-head">
+          <div>
+            <span class="eyebrow" data-next-i18n="seriesSuggestions.eyebrow">Collections</span>
+            <h3 data-next-i18n="seriesSuggestions.title">Complete your film series</h3>
+          </div>
+        </div>
+        <div class="login-message" id="librarySeriesSuggestionsMessage" aria-live="polite"></div>
+        <div class="metadata-job-list" id="librarySeriesSuggestionsList"></div>
       </section>
       <section class="preview-layout">
         <div class="preview-panel">
@@ -17252,12 +17347,29 @@ def ui_preview_html(
                       <div class="movie-edit-source-id-grid">
                         <label for="movieEditTmdbId">
                           <span data-next-i18n="movieDetail.tmdbId">TMDb id</span>
-                          <input id="movieEditTmdbId" maxlength="160" autocomplete="off" inputmode="numeric" data-next-i18n-placeholder="importCenter.tmdbIdPlaceholder" placeholder="e.g. 12345">
+                          <span class="movie-edit-source-id-input">
+                            <input id="movieEditTmdbId" maxlength="160" autocomplete="off" inputmode="numeric" data-next-i18n-placeholder="importCenter.tmdbIdPlaceholder" placeholder="e.g. 12345">
+                            <button type="button" class="ghost-button" data-source-id-search="tmdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
+                          </span>
                         </label>
                         <label for="movieEditImdbId">
                           <span data-next-i18n="movieDetail.imdbId">IMDb id</span>
-                          <input id="movieEditImdbId" maxlength="160" autocomplete="off" data-next-i18n-placeholder="importCenter.imdbIdPlaceholder" placeholder="tt0123456">
+                          <span class="movie-edit-source-id-input">
+                            <input id="movieEditImdbId" maxlength="160" autocomplete="off" data-next-i18n-placeholder="importCenter.imdbIdPlaceholder" placeholder="tt0123456">
+                            <button type="button" class="ghost-button" data-source-id-search="imdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
+                          </span>
                         </label>
+                      </div>
+                      <!-- Embedded rather than a dialog: the panel opens under the
+                           ids it fills in, the way the poster picker does, and the
+                           film's own title and year are already in it. -->
+                      <div id="movieEditSourceIdSearch" class="movie-edit-source-id-search hidden">
+                        <div class="movie-edit-source-id-search-query">
+                          <input id="movieEditSourceIdSearchTitle" maxlength="200" autocomplete="off" data-next-i18n-placeholder="movieDetail.sourceIdSearchTitle" placeholder="Title">
+                          <input id="movieEditSourceIdSearchYear" maxlength="4" autocomplete="off" inputmode="numeric" data-next-i18n-placeholder="movieDetail.sourceIdSearchYear" placeholder="Year">
+                          <button type="button" class="ghost-button" id="movieEditSourceIdSearchClose" data-next-i18n="movieDetail.sourceIdSearchClose">Close</button>
+                        </div>
+                        <div id="movieEditSourceIdSearchResults" class="movie-edit-source-id-results" role="listbox" aria-live="polite"></div>
                       </div>
                       <p class="hint" data-next-i18n="movieDetail.sourceIdsHint">What TMDb and IMDb call this film. Filling one in lets the metadata sources find it; pasting the page's address works too, the id is taken from it.</p>
                     </div>
@@ -18530,6 +18642,7 @@ def ui_preview_html(
                 """ + profile_tab("groups", "groups.memberGroups", "Groups") + """
                 """ + profile_tab("structure", "profile.tabStructure", "Structure") + """
                 """ + profile_tab("security", "profile.security", "Security") + """
+                """ + profile_tab("aiapps", "aiApps.tab", "AI apps") + """
                 """ + profile_tab("api", "profile.apiMcp", "API & MCP") + """
                 """ + profile_tab("about", "profile.about", "About") + """
               </nav>
@@ -19054,6 +19167,64 @@ def ui_preview_html(
                 </div>
               </div>
             </div>
+                <div id="profilePanelAiapps" class="detail-subpanel profile-panel hidden" role="tabpanel" aria-labelledby="profileTabAiapps" tabindex="0" data-profile-panel="aiapps">
+                  <div class="profile-dashboard ai-apps-dashboard">
+                    <header class="profile-dashboard-intro">
+                      <span class="profile-dashboard-symbol">""" + nav_icon("aiapps") + """</span>
+                      <div class="profile-dashboard-copy">
+                        <h4 data-next-i18n="aiApps.title">AI apps</h4>
+                        <p data-next-i18n="aiApps.intro">Let AI assistants such as Claude or ChatGPT work with your DiscVault, as you and with your permission.</p>
+                      </div>
+                    </header>
+                    <p id="aiAppsLoadMessage" class="ai-apps-message" role="status" aria-live="polite"></p>
+                    <p id="aiAppsUnavailable" class="ai-apps-message hidden" role="status"></p>
+                    <section class="profile-dashboard-card hidden" id="aiAppsSettingsCard" aria-labelledby="aiAppsSettingsTitle">
+                      <div class="profile-dashboard-card-head"><div class="profile-dashboard-card-title"><div>
+                        <h4 id="aiAppsSettingsTitle" data-next-i18n="aiApps.settingsTitle">Settings</h4>
+                      </div></div></div>
+                      <label class="ai-apps-switch"><input type="checkbox" id="aiAppsEnabled"> <span data-next-i18n="aiApps.enable">Allow AI apps to connect</span></label>
+                      <p id="aiAppsEnabledMessage" class="ai-apps-message" role="status" aria-live="polite"></p>
+                      <label for="aiAppsUrl"><strong data-next-i18n="aiApps.publicAddress">Public address of this server</strong></label>
+                      <p class="muted" data-next-i18n="aiApps.publicAddressHelp">AI assistants reach DiscVault through this address. It has to be reachable from the internet over HTTPS.</p>
+                      <div class="ai-apps-row">
+                        <input type="url" id="aiAppsUrl" autocomplete="off" spellcheck="false" placeholder="https://discvault.example.com">
+                        <button type="button" class="primary-button" id="aiAppsSaveUrl" data-next-i18n="aiApps.save">Save</button>
+                        <button type="button" class="secondary-button" id="aiAppsAutoUrl" data-next-i18n="aiApps.automatic">Automatic</button>
+                      </div>
+                      <p id="aiAppsSource" class="muted"></p>
+                      <p class="muted" data-next-i18n="aiApps.changeWarning">Changing the address disconnects every connected app. They will ask permission again.</p>
+                      <p id="aiAppsUrlMessage" class="ai-apps-message" role="status" aria-live="polite"></p>
+                    </section>
+                    <section class="profile-dashboard-card hidden" id="aiAppsConnectCard" aria-labelledby="aiAppsConnectTitle">
+                      <div class="profile-dashboard-card-head"><div class="profile-dashboard-card-title"><div>
+                        <h4 id="aiAppsConnectTitle" data-next-i18n="aiApps.connectTitle">Connect AI assistants</h4>
+                        <p data-next-i18n="aiApps.connectHelp">Add this address as a connector or MCP server in your assistant. It will ask you to sign in and give permission.</p>
+                      </div></div></div>
+                      <label for="aiAppsMcpUrl"><strong data-next-i18n="aiApps.mcpAddress">MCP address</strong></label>
+                      <div class="ai-apps-row">
+                        <input type="text" id="aiAppsMcpUrl" readonly>
+                        <button type="button" class="secondary-button" id="aiAppsCopyUrl" data-next-i18n="aiApps.copy">Copy</button>
+                      </div>
+                      <p id="aiAppsHttpsWarning" class="ai-apps-message hidden" data-tone="bad" data-next-i18n="aiApps.httpsWarning">This address is not HTTPS. Claude and ChatGPT only connect to a public HTTPS address.</p>
+                      <div id="aiAppsGuides" class="ai-apps-guides"></div>
+                    </section>
+                    <section class="profile-dashboard-card hidden" id="aiAppsCanCard" aria-labelledby="aiAppsCanTitle">
+                      <div class="profile-dashboard-card-head"><div class="profile-dashboard-card-title"><div>
+                        <h4 id="aiAppsCanTitle" data-next-i18n="aiApps.canTitle">What the assistant can do</h4>
+                        <p data-next-i18n="aiApps.canHelp">Assistants only get what is listed here, and never more than you can do yourself.</p>
+                      </div></div></div>
+                      <ul id="aiAppsTools" class="ai-apps-tools"></ul>
+                      <p class="muted" data-next-i18n="aiApps.cannotDelete">Assistants cannot delete anything.</p>
+                    </section>
+                    <section class="profile-dashboard-card hidden" id="aiAppsAppsCard" aria-labelledby="aiAppsAppsTitle">
+                      <div class="profile-dashboard-card-head"><div class="profile-dashboard-card-title"><div>
+                        <h4 id="aiAppsAppsTitle" data-next-i18n="aiApps.appsTitle">Connected apps</h4>
+                      </div></div></div>
+                      <ul id="aiAppsConnected" class="ai-apps-connected"></ul>
+                      <p id="aiAppsRevokeMessage" class="ai-apps-message" role="status" aria-live="polite"></p>
+                    </section>
+                  </div>
+                </div>
                 <div id="profilePanelApi" class="detail-subpanel profile-panel hidden" role="tabpanel" aria-labelledby="profileTabApi" tabindex="0" data-profile-panel="api">
               <div class="profile-dashboard api-dashboard">
                 <header class="profile-dashboard-intro">
@@ -19063,6 +19234,7 @@ def ui_preview_html(
                     <p data-next-i18n="profile.apiMcpHelp">Create scoped access tokens for external API clients and the DiscVault MCP server.</p>
                   </div>
                 </header>
+                <p class="ai-apps-pointer"><span data-next-i18n="aiApps.tokenPointer">Connecting Claude, ChatGPT or another assistant? The AI apps tab does it without a token.</span> <button type="button" class="secondary-button" id="profileOpenAiApps" data-next-i18n="aiApps.openAiApps">Open AI apps</button></p>
                 <div class="detail-submenu profile-dashboard-tabs profile-api-submenu" role="tablist" aria-label="API and MCP sections">
                   <button type="button" class="active" id="profileApiTabGeneral" role="tab" aria-selected="true" aria-controls="profileApiPanelGeneral" tabindex="0" data-profile-api-tab="general">""" + nav_icon("api") + """<span class="profile-dashboard-tab-label" data-next-i18n="profile.apiTabGeneral">General</span></button>
                   <button type="button" id="profileApiTabCreate" role="tab" aria-selected="false" aria-controls="profileApiPanelCreate" tabindex="-1" data-profile-api-tab="create">""" + nav_icon("security") + """<span class="profile-dashboard-tab-label" data-next-i18n="profile.apiTabCreate">Create key</span></button>
@@ -19720,6 +19892,26 @@ def ui_preview_html(
                   <div class="operations-row-list" id="appAdminDuplicateCenter"></div>
                   <div id="appAdminDedupWizardArea"></div>
                 </section>
+                <section class="profile-dashboard-card full hidden" id="appAdminEditionVaultsCard">
+                  <div class="profile-dashboard-card-title">
+                    <span class="profile-dashboard-card-icon">""" + nav_icon("library_preferences") + """</span>
+                    <div>
+                      <h4 data-next-i18n="editionVaults.title">Edition Vaults</h4>
+                      <p data-next-i18n="editionVaults.help">Group the discs of one film (4K, Blu-ray, DVD) in a Vault. Films already in a box set or Vault stay where they are.</p>
+                    </div>
+                  </div>
+                  <div class="preference-row">
+                    <span>
+                      <strong data-next-i18n="editionVaults.switch">Group new discs automatically</strong>
+                      <span id="appAdminEditionVaultsStatus"></span>
+                    </span>
+                    <button type="button" class="switch" id="appAdminEditionVaultsToggle" data-next-i18n-aria="editionVaults.switch" aria-label="Group new discs automatically" aria-pressed="false" disabled></button>
+                  </div>
+                  <button type="button" class="secondary-button" id="appAdminEditionVaultsPreviewButton" data-next-i18n="editionVaults.preview">Preview existing duplicates</button>
+                  <div class="operations-row-list" id="appAdminEditionVaultsPreview"></div>
+                  <button type="button" class="primary-button hidden" id="appAdminEditionVaultsGroupAllButton" data-next-i18n="editionVaults.groupAll">Group all</button>
+                  <div class="login-message" id="appAdminEditionVaultsMessage" aria-live="polite"></div>
+                </section>
               </div>
             </div>
             <div class="app-admin-operations-panel" id="appAdminOperationsPanelReadiness" role="tabpanel" aria-labelledby="appAdminOperationsTabReadiness" aria-hidden="true" data-app-admin-operations-panel="readiness">
@@ -19754,6 +19946,24 @@ def ui_preview_html(
                     </div>
                   </div>
                   <div class="operations-row-list" id="appAdminProviderPolicy"></div>
+                </section>
+                <section class="profile-dashboard-card full hidden" id="appAdminDemoLibraryCard">
+                  <div class="profile-dashboard-card-title">
+                    <span class="profile-dashboard-card-icon">""" + nav_icon("library_preferences") + """</span>
+                    <div>
+                      <h4 data-next-i18n="appAdmin.demoLibraryTitle">Demo library</h4>
+                      <p data-next-i18n="appAdmin.demoLibraryHelp">Invented films for a demo server. Offered because MobileAppReview=True is set on this server.</p>
+                    </div>
+                  </div>
+                  <div class="preference-row">
+                    <span>
+                      <strong data-next-i18n="appAdmin.demoLibrarySwitch">Show the demo films</strong>
+                      <span id="appAdminDemoLibraryStatus"></span>
+                    </span>
+                    <button type="button" class="switch" id="appAdminDemoLibraryToggle" data-next-i18n-aria="appAdmin.demoLibrarySwitch" aria-label="Show the demo films" aria-pressed="false" disabled></button>
+                  </div>
+                  <button type="button" class="secondary-button hidden" id="appAdminDemoLibraryAccountsButton" data-next-i18n="appAdmin.demoLibraryAddAccounts">Add new accounts</button>
+                  <div class="login-message" id="appAdminDemoLibraryMessage" aria-live="polite"></div>
                 </section>
                 <section class="profile-dashboard-card">
                   <div class="profile-dashboard-card-title">
@@ -24517,7 +24727,96 @@ def ui_preview_html(
         ? rows.join("")
         : `<div class="preview-empty good">${escapeHtml(tNext("appAdmin.collectionHealthClean", "No collection health issues found."))}</div>`;
     }
+    // ---- Demo library (operator opt-in, `MobileAppReview=True`) ------------
+    //
+    // The card stays hidden unless the server says the variable is set; the
+    // server enforces that and the empty-server rule on its own.
+    function demoLibraryOffered() {
+      const settings = (state && state.instanceSettings) || {};
+      return settings.demoLibraryOffered === true && ["owner", "admin"].includes(currentRole());
+    }
+    function setDemoLibraryMessage(text, kind) {
+      const node = document.getElementById("appAdminDemoLibraryMessage");
+      if (!node) return;
+      node.textContent = text || "";
+      node.className = `login-message ${kind || ""}`.trim();
+    }
+    function demoLibraryStatusText(status) {
+      const counts = status.counts || {};
+      const blockers = status.blockers || {};
+      if (status.loaded) {
+        return tNext("appAdmin.demoLibraryLoaded", "Loaded: {movies} demo films, {accounts} accounts.")
+          .replace("{movies}", formatNumber(counts.movies || 0))
+          .replace("{accounts}", formatNumber(counts.accounts || 0));
+      }
+      if (Object.keys(blockers).length) {
+        return tNext("appAdmin.demoLibraryNotEmpty", "Only a new, empty server can take the demo library. This one holds: {movies} films, {containers} containers, {wishlist} wishlist entries.")
+          .replace("{movies}", formatNumber(blockers.movies || 0))
+          .replace("{containers}", formatNumber(blockers.containers || 0))
+          .replace("{wishlist}", formatNumber(blockers.wishlist || 0));
+      }
+      return tNext("appAdmin.demoLibraryReady", "This server is empty. The demo library can be loaded.");
+    }
+    async function renderAppAdminDemoLibrary() {
+      const card = document.getElementById("appAdminDemoLibraryCard");
+      if (!card) return;
+      card.classList.toggle("hidden", !demoLibraryOffered());
+      if (!demoLibraryOffered()) return;
+      try {
+        applyDemoLibraryStatus(await authApiJson("/api/next/admin/demo-library"));
+      } catch (error) {
+        setDemoLibraryMessage(error?.message || String(error), "bad");
+      }
+    }
+    function applyDemoLibraryStatus(status) {
+      const toggle = document.getElementById("appAdminDemoLibraryToggle");
+      const accounts = document.getElementById("appAdminDemoLibraryAccountsButton");
+      const statusNode = document.getElementById("appAdminDemoLibraryStatus");
+      if (!toggle || !accounts || !statusNode) return;
+      const loaded = status.loaded === true;
+      statusNode.textContent = demoLibraryStatusText(status);
+      toggle.classList.toggle("on", loaded);
+      toggle.setAttribute("aria-pressed", loaded ? "true" : "false");
+      toggle.disabled = !loaded && Object.keys(status.blockers || {}).length > 0;
+      toggle.onclick = () => changeDemoLibrary(!loaded);
+      accounts.classList.toggle("hidden", !loaded);
+      accounts.disabled = false;
+      accounts.onclick = () => changeDemoLibrary(true, {topUp: true});
+    }
+    async function changeDemoLibrary(enabled, options = {}) {
+      if (!options.topUp) {
+        const question = enabled
+          ? tNext("appAdmin.demoLibraryLoadConfirm", "Fill this server with invented demo films?")
+          : tNext("appAdmin.demoLibraryRemoveConfirm", "Remove the demo films and everything that was added with them?");
+        if (!window.confirm(question)) return;
+      }
+      const toggle = document.getElementById("appAdminDemoLibraryToggle");
+      const accounts = document.getElementById("appAdminDemoLibraryAccountsButton");
+      if (toggle) toggle.disabled = true;
+      if (accounts) accounts.disabled = true;
+      setDemoLibraryMessage(tNext("appAdmin.demoLibraryWorking", "Working..."), "");
+      try {
+        const result = await authApiJson("/api/next/admin/demo-library", {
+          method: "PUT",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({enabled: !!enabled})
+        });
+        applyDemoLibraryStatus(result);
+        const done = options.topUp
+          ? tNext("appAdmin.demoLibraryAccountsAdded", "Accounts added: {count}.").replace("{count}", formatNumber(result.newAccounts || 0))
+          : enabled
+            ? tNext("appAdmin.demoLibraryLoadedMessage", "Demo library loaded.")
+            : tNext("appAdmin.demoLibraryRemovedMessage", "Demo library removed.");
+        setDemoLibraryMessage(done, "good");
+        await loadAppSnapshot();
+      } catch (error) {
+        setDemoLibraryMessage(error?.message || String(error), "bad");
+        await renderAppAdminDemoLibrary();
+      }
+    }
     function renderAppAdminOperations() {
+      renderAppAdminDemoLibrary();
+      renderAppAdminEditionVaults();
       const operations = appAdmin.operations || {};
       const dashboard = document.getElementById("appAdminOperationsDashboard");
       const featuresNode = document.getElementById("appAdminOperationsFeatures");
@@ -34221,6 +34520,144 @@ def ui_preview_html(
         changes.push({field, value});
       }
       return changes;
+    }
+    // Picking an id instead of typing it. Embedded under the ids, not a dialog.
+    //
+    // Selecting a record fills the id *and* what the catalogue calls the film:
+    // its title, original title and release year. The searches are answered
+    // from the server's lookup cache when repeated, a debounce keeps typing from
+    // asking on every keystroke, and a newer query aborts the one in flight so a
+    // slow answer can never overwrite a fresher one.
+    let movieEditSourceIdSearchProvider = "";
+    let movieEditSourceIdSearchTimer = 0;
+    let movieEditSourceIdSearchAbort = null;
+    function movieEditSourceIdSearchSet(message) {
+      const box = document.getElementById("movieEditSourceIdSearchResults");
+      if (!box) return;
+      box.replaceChildren();
+      if (!message) return;
+      const note = document.createElement("p");
+      note.className = "hint";
+      note.textContent = message;
+      box.appendChild(note);
+    }
+    function movieEditSourceIdSearchPick(provider, item) {
+      const field = MOVIE_SOURCE_ID_FIELDS.find((entry) => entry.provider === provider);
+      const set = (id, value) => {
+        const input = document.getElementById(id);
+        if (!input || !value) return;
+        input.value = value;
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+      };
+      if (field) set(field.inputId, item.identifier);
+      set("movieEditTitle", item.title);
+      set("movieEditOriginalTitle", item.originalTitle);
+      set("movieEditYear", item.year);
+      document.getElementById("movieEditSourceIdSearch")?.classList.add("hidden");
+    }
+    function movieEditSourceIdSearchRender(provider, search) {
+      const box = document.getElementById("movieEditSourceIdSearchResults");
+      if (!box) return;
+      const items = (search && search.items) || [];
+      if (!items.length) {
+        const status = (search && search.status) || "miss";
+        movieEditSourceIdSearchSet(
+          status === "needs_configuration" || status === "unavailable"
+            ? tNext("movieDetail.sourceIdSearchUnavailable", "This source is not set up, so it cannot be searched.")
+            : status === "error"
+              ? tNext("movieDetail.sourceIdSearchError", "The search failed. Try again in a moment.")
+              : tNext("movieDetail.sourceIdSearchEmpty", "Nothing found. Try a shorter title or leave the year out.")
+        );
+        return;
+      }
+      box.replaceChildren();
+      items.forEach((item) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "movie-edit-source-id-result";
+        button.setAttribute("role", "option");
+        if (item.posterUrl && /^https:/i.test(item.posterUrl)) {
+          const image = document.createElement("img");
+          image.src = item.posterUrl;
+          image.alt = "";
+          image.loading = "lazy";
+          button.appendChild(image);
+        } else {
+          const blank = document.createElement("span");
+          blank.className = "movie-edit-source-id-nothumb";
+          button.appendChild(blank);
+        }
+        const text = document.createElement("span");
+        const name = document.createElement("strong");
+        name.textContent = item.year ? `${item.title} (${item.year})` : item.title;
+        text.appendChild(name);
+        const detail = document.createElement("small");
+        const original = item.originalTitle && item.originalTitle !== item.title ? `${item.originalTitle} \u00b7 ` : "";
+        detail.textContent = `${original}${item.identifier}`;
+        text.appendChild(detail);
+        button.appendChild(text);
+        button.addEventListener("click", () => movieEditSourceIdSearchPick(provider, item));
+        box.appendChild(button);
+      });
+    }
+    async function runMovieEditSourceIdSearch() {
+      const provider = movieEditSourceIdSearchProvider;
+      const title = String(document.getElementById("movieEditSourceIdSearchTitle")?.value || "").trim();
+      const year = String(document.getElementById("movieEditSourceIdSearchYear")?.value || "").trim();
+      if (movieEditSourceIdSearchAbort) movieEditSourceIdSearchAbort.abort();
+      if (!provider || !title) {
+        movieEditSourceIdSearchSet(tNext("movieDetail.sourceIdSearchPrompt", "Type a title to search."));
+        return;
+      }
+      const controller = new AbortController();
+      movieEditSourceIdSearchAbort = controller;
+      movieEditSourceIdSearchSet(tNext("movieDetail.sourceIdSearchBusy", "Searching\u2026"));
+      const query = new URLSearchParams({provider, title});
+      if (/^(19|20)\d{2}$/.test(year)) query.set("year", year);
+      try {
+        const payload = await authApiJson(`/api/next/movies/identifier-search?${query.toString()}`, {signal: controller.signal});
+        if (controller.signal.aborted) return;
+        movieEditSourceIdSearchRender(provider, payload && payload.search);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        movieEditSourceIdSearchSet(error && error.message
+          ? error.message
+          : tNext("movieDetail.sourceIdSearchError", "The search failed. Try again in a moment."));
+      }
+    }
+    function openMovieEditSourceIdSearch(provider) {
+      const panel = document.getElementById("movieEditSourceIdSearch");
+      if (!panel) return;
+      movieEditSourceIdSearchProvider = provider;
+      const valueOf = (id) => String(document.getElementById(id)?.value || "").trim();
+      const titleInput = document.getElementById("movieEditSourceIdSearchTitle");
+      const yearInput = document.getElementById("movieEditSourceIdSearchYear");
+      if (titleInput) titleInput.value = valueOf("movieEditTitle") || valueOf("movieEditOriginalTitle");
+      const yearMatch = valueOf("movieEditYear").match(/(19|20)\d{2}/);
+      if (yearInput) yearInput.value = yearMatch ? yearMatch[0] : "";
+      panel.classList.remove("hidden");
+      runMovieEditSourceIdSearch();
+    }
+    function bindMovieEditSourceIdSearch() {
+      document.querySelectorAll("[data-source-id-search]").forEach((button) => {
+        button.addEventListener("click", () => openMovieEditSourceIdSearch(button.getAttribute("data-source-id-search")));
+      });
+      const queue = () => {
+        window.clearTimeout(movieEditSourceIdSearchTimer);
+        movieEditSourceIdSearchTimer = window.setTimeout(runMovieEditSourceIdSearch, 250);
+      };
+      document.getElementById("movieEditSourceIdSearchTitle")?.addEventListener("input", queue);
+      document.getElementById("movieEditSourceIdSearchYear")?.addEventListener("input", queue);
+      document.getElementById("movieEditSourceIdSearchTitle")?.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          window.clearTimeout(movieEditSourceIdSearchTimer);
+          runMovieEditSourceIdSearch();
+        }
+      });
+      document.getElementById("movieEditSourceIdSearchClose")?.addEventListener("click", () => {
+        document.getElementById("movieEditSourceIdSearch")?.classList.add("hidden");
+      });
     }
     async function saveMovieSourceIds() {
       if (!activeDetailMovieId) return null;
@@ -51399,6 +51836,7 @@ def ui_preview_html(
         panel.setAttribute("aria-hidden", active ? "false" : "true");
       });
       if (selected === "api") setProfileApiTab(activeProfileApiTab);
+      if (selected === "aiapps") loadAiApps();
     }
     function handleProfileTabKeydown(button, event) {
       if (!["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End"].includes(event.key)) return;
@@ -53037,6 +53475,187 @@ def ui_preview_html(
         message.className = `startup-message ${ownerPasskeyMessage ? "bad" : ""}`.trim();
       }
     }
+    let seriesSuggestions = {items: [], pending: 0, visible: false};
+    function setInlineMessage(id, message, tone) {
+      const node = document.getElementById(id);
+      if (!node) return;
+      node.textContent = message || "";
+      node.className = `login-message ${tone || ""}`.trim();
+    }
+    async function refreshSeriesSuggestions() {
+      if (!hasPermission("containers.edit")) {
+        seriesSuggestions = {items: [], pending: 0, visible: false};
+        renderSeriesSuggestions();
+        return;
+      }
+      try {
+        const payload = await authApiJson("/api/next/collection-suggestions");
+        seriesSuggestions.items = payload.suggestions || [];
+        seriesSuggestions.pending = Number(payload.pendingFilms || 0);
+      } catch (error) {
+        seriesSuggestions.items = [];
+      }
+      renderSeriesSuggestions();
+    }
+    function renderSeriesSuggestions() {
+      const toggle = document.getElementById("librarySeriesSuggestionsToggleButton");
+      const panel = document.getElementById("librarySeriesSuggestionsPanel");
+      const list = document.getElementById("librarySeriesSuggestionsList");
+      const badge = document.getElementById("librarySeriesSuggestionsBadge");
+      if (!toggle || !panel || !list) return;
+      const items = seriesSuggestions.items || [];
+      if (!items.length) seriesSuggestions.visible = false;
+      setElementVisible(toggle, items.length > 0);
+      toggle.classList.toggle("active", seriesSuggestions.visible);
+      toggle.setAttribute("aria-expanded", seriesSuggestions.visible ? "true" : "false");
+      panel.classList.toggle("visible", seriesSuggestions.visible);
+      if (badge) badge.textContent = formatNumber(items.length);
+      const pending = seriesSuggestions.pending
+        ? `<div class="preview-empty">${escapeHtml(tNext("seriesSuggestions.pending", "Still looking up series for {count} films.").replace("{count}", formatNumber(seriesSuggestions.pending)))}</div>`
+        : "";
+      list.innerHTML = items.map((item, index) => {
+        const create = item.kind === "create";
+        const help = create
+          ? tNext("seriesSuggestions.createHelp", "Create a Collection for these films:")
+          : tNext("seriesSuggestions.addHelp", "Add these films to {collection}:").replace("{collection}", item.collectionTitle || item.seriesName);
+        const films = (item.films || []).map((film) => `<li>${escapeHtml(film.title || "")}${film.year ? ` (${escapeHtml(film.year)})` : ""}</li>`).join("");
+        return `
+          <article class="metadata-job-card">
+            <strong>${escapeHtml(item.seriesName || "")}</strong>
+            <span>${escapeHtml(help)}</span>
+            <ul>${films}</ul>
+            <div class="metadata-job-row">
+              <button type="button" class="primary-button small" data-series-accept="${index}">${escapeHtml(create ? tNext("seriesSuggestions.create", "Create Collection") : tNext("seriesSuggestions.add", "Add to Collection"))}</button>
+              <button type="button" class="secondary-button small" data-series-dismiss="${index}">${escapeHtml(tNext("seriesSuggestions.dismiss", "Dismiss"))}</button>
+            </div>
+          </article>`;
+      }).join("") + pending;
+      list.querySelectorAll("[data-series-accept]").forEach((button) => {
+        button.onclick = () => answerSeriesSuggestion(items[Number(button.dataset.seriesAccept)], "accept", button);
+      });
+      list.querySelectorAll("[data-series-dismiss]").forEach((button) => {
+        button.onclick = () => answerSeriesSuggestion(items[Number(button.dataset.seriesDismiss)], "dismiss", button);
+      });
+    }
+    async function answerSeriesSuggestion(item, answer, button) {
+      if (!item) return;
+      button.disabled = true;
+      setInlineMessage("librarySeriesSuggestionsMessage", "", "");
+      const body = {filmIds: (item.films || []).map((film) => film.filmId)};
+      if (answer === "dismiss") body.kind = item.kind;
+      try {
+        await authApiJson(`/api/next/collection-suggestions/${encodeURIComponent(item.seriesId)}/${answer}`, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(body)
+        });
+        if (answer === "accept") {
+          await loadAppSnapshot();
+        } else {
+          await refreshSeriesSuggestions();
+        }
+      } catch (error) {
+        setInlineMessage("librarySeriesSuggestionsMessage", error?.message || String(error), "bad");
+        await refreshSeriesSuggestions();
+      }
+    }
+    async function renderAppAdminEditionVaults() {
+      const card = document.getElementById("appAdminEditionVaultsCard");
+      if (!card) return;
+      if (!hasPermission("containers.edit")) {
+        card.classList.add("hidden");
+        return;
+      }
+      try {
+        applyEditionVaultStatus(await authApiJson("/api/next/edition-vaults"));
+        card.classList.remove("hidden");
+      } catch (error) {
+        card.classList.add("hidden");
+      }
+    }
+    function applyEditionVaultStatus(status) {
+      const toggle = document.getElementById("appAdminEditionVaultsToggle");
+      const statusNode = document.getElementById("appAdminEditionVaultsStatus");
+      if (!toggle || !statusNode) return;
+      const enabled = status.enabled === true;
+      statusNode.textContent = enabled
+        ? tNext("editionVaults.on", "New discs of the same film are grouped automatically.")
+        : tNext("editionVaults.off", "Off. Nothing is grouped automatically.");
+      toggle.classList.toggle("on", enabled);
+      toggle.setAttribute("aria-pressed", enabled ? "true" : "false");
+      toggle.disabled = status.canChange !== true;
+      toggle.onclick = () => changeEditionVaults(!enabled);
+    }
+    async function changeEditionVaults(enabled) {
+      const toggle = document.getElementById("appAdminEditionVaultsToggle");
+      if (toggle) toggle.disabled = true;
+      setInlineMessage("appAdminEditionVaultsMessage", "", "");
+      try {
+        applyEditionVaultStatus(await authApiJson("/api/next/edition-vaults", {
+          method: "PUT",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({enabled: !!enabled})
+        }));
+      } catch (error) {
+        setInlineMessage("appAdminEditionVaultsMessage", error?.message || String(error), "bad");
+        await renderAppAdminEditionVaults();
+      }
+    }
+    async function previewEditionVaults() {
+      const list = document.getElementById("appAdminEditionVaultsPreview");
+      const all = document.getElementById("appAdminEditionVaultsGroupAllButton");
+      if (!list || !all) return;
+      let groups = [];
+      try {
+        groups = (await authApiJson("/api/next/edition-vaults/preview")).groups || [];
+      } catch (error) {
+        setInlineMessage("appAdminEditionVaultsMessage", error?.message || String(error), "bad");
+        return;
+      }
+      list.innerHTML = groups.length ? groups.map((group, index) => {
+        const target = group.action === "add"
+          ? tNext("editionVaults.addTo", "Add to {vault}").replace("{vault}", group.vaultTitle || group.title || "")
+          : tNext("editionVaults.newVault", "New Vault");
+        const discs = (group.discs || []).map((disc) => [disc.title, disc.format, disc.edition, disc.barcode].filter(Boolean).join(" · "));
+        return `
+          <div class="operations-row">
+            <div>
+              <strong>${escapeHtml(group.title || group.vaultTitle || "")}</strong>
+              <span>${escapeHtml(target)}</span>
+              ${discs.map((line) => `<span class="operations-row-line">${escapeHtml(line)}</span>`).join("")}
+            </div>
+            <button type="button" class="secondary-button small" data-edition-group="${index}">${escapeHtml(tNext("editionVaults.group", "Group"))}</button>
+          </div>`;
+      }).join("") : `<div class="preview-empty">${escapeHtml(tNext("editionVaults.none", "Nothing to group."))}</div>`;
+      list.querySelectorAll("[data-edition-group]").forEach((button) => {
+        button.onclick = () => applyEditionVaultGroups([groups[Number(button.dataset.editionGroup)]], button);
+      });
+      all.classList.toggle("hidden", groups.length < 2);
+      all.disabled = false;
+      all.onclick = () => {
+        if (window.confirm(tNext("editionVaults.groupAllConfirm", "Group these discs into Vaults?"))) applyEditionVaultGroups(groups, all);
+      };
+    }
+    async function applyEditionVaultGroups(groups, button) {
+      button.disabled = true;
+      setInlineMessage("appAdminEditionVaultsMessage", "", "");
+      try {
+        const result = await authApiJson("/api/next/edition-vaults/apply", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({filmIds: groups.map((group) => group.filmId)})
+        });
+        setInlineMessage(
+          "appAdminEditionVaultsMessage",
+          tNext("editionVaults.grouped", "Vaults updated: {count}.").replace("{count}", formatNumber((result.vaultIds || []).length)),
+          "good"
+        );
+        await loadAppSnapshot();
+      } catch (error) {
+        setInlineMessage("appAdminEditionVaultsMessage", error?.message || String(error), "bad");
+      }
+      await previewEditionVaults();
+    }
     async function loadAppSnapshot() {
       const payload = await apiJson("/api/next/app/snapshot", {headers: authHeaders()});
       state = payload.snapshot || {};
@@ -53064,6 +53683,7 @@ def ui_preview_html(
       if (canViewMetadataJobs()) {
         refreshLibraryMetadataJobs();
       }
+      refreshSeriesSuggestions();
       updateListsCounts((state.counts || {}).personalLists || {});
       updateNotificationCounts((state.counts || {}).notifications || {});
       renderInstallationCountNotice();
@@ -54299,6 +54919,178 @@ def ui_preview_html(
         if (button) button.disabled = false;
       }
     }
+    let aiAppsState = null;
+    let aiAppsWired = false;
+    const AI_APPS_TOOL_TITLES = {
+      search_collection: "Search your collection",
+      get_collection_stats: "Collection statistics",
+      get_movie_details: "Film details",
+      add_movie: "Add a film",
+      lookup_barcode: "Look up a barcode",
+      list_all_movies: "List all films",
+      get_watchlist: "Your watchlist",
+      get_watch_history: "Your watch history",
+      get_groups: "Your groups",
+      get_collection_stats_detailed: "Detailed statistics",
+      get_top_formats: "Top formats",
+      get_top_genres: "Top genres",
+      get_top_directors: "Top directors",
+      get_top_actors: "Top actors"
+    };
+    function aiAppsSet(id, text, tone) {
+      const node = document.getElementById(id);
+      if (!node) return;
+      node.textContent = text || "";
+      if (tone) node.dataset.tone = tone; else delete node.dataset.tone;
+    }
+    function aiAppsDate(value) {
+      if (!value) return "";
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? "" : date.toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"});
+    }
+    function aiAppsToolTitle(name) {
+      return tNext("aiApps.tool." + name, AI_APPS_TOOL_TITLES[name] || name);
+    }
+    function aiAppsGuides(url) {
+      const safe = escapeHtml(url);
+      const vscode = escapeHtml(JSON.stringify({servers: {discvault: {type: "http", url: url}}}, null, 2));
+      const guide = (title, text, code) => `<details><summary>${escapeHtml(title)}</summary><p>${escapeHtml(text)}</p>${code ? `<pre><code>${code}</code></pre>` : ""}</details>`;
+      return [
+        guide("Claude", tNext("aiApps.guideClaude", "Open Customize, then Connectors, and choose Add custom connector (menu names differ per plan). Enter the MCP address above and sign in to DiscVault when asked."), ""),
+        guide("Claude Code", tNext("aiApps.guideClaudeCode", "Run this command in your terminal, then type /mcp inside Claude Code to sign in:"), `claude mcp add --transport http discvault ${safe}`),
+        guide("ChatGPT", tNext("aiApps.guideChatGpt", "Turn on Developer mode under Settings, Apps, Advanced settings (availability depends on your plan). Choose Create app, enter the MCP address above, pick OAuth and sign in to DiscVault when asked."), ""),
+        guide("GitHub Copilot / VS Code", tNext("aiApps.guideCopilot", "Save this as .vscode/mcp.json, start the server from the editor and sign in to DiscVault when asked:"), vscode)
+      ].join("");
+    }
+    function renderAiApps() {
+      const state = aiAppsState;
+      if (!state) return;
+      const on = state.state === "on";
+      const reason = state.state === "no_login"
+        ? tNext("aiApps.unavailableNoLogin", "AI apps need login to be switched on. Without login there is nobody to give permission.")
+        : state.state === "off"
+          ? tNext("aiApps.unavailableOff", "AI apps are switched off by the owner of this server.")
+          : "";
+      aiAppsSet("aiAppsLoadMessage", "");
+      aiAppsSet("aiAppsUnavailable", reason);
+      document.getElementById("aiAppsUnavailable")?.classList.toggle("hidden", on);
+      document.getElementById("aiAppsSettingsCard")?.classList.toggle("hidden", !state.isOwner);
+      ["aiAppsConnectCard", "aiAppsCanCard", "aiAppsAppsCard"].forEach((id) => document.getElementById(id)?.classList.toggle("hidden", !on));
+      if (state.isOwner) {
+        const enabled = document.getElementById("aiAppsEnabled");
+        if (enabled) enabled.checked = !!state.enabled;
+        const input = document.getElementById("aiAppsUrl");
+        if (input) {
+          input.value = state.storedUrl || "";
+          input.placeholder = state.detectedUrl || "https://discvault.example.com";
+        }
+        const sources = {
+          setting: tNext("aiApps.sourceSetting", "set here"),
+          environment: tNext("aiApps.sourceEnvironment", "from the server configuration"),
+          detected: tNext("aiApps.sourceDetected", "detected from this request")
+        };
+        aiAppsSet("aiAppsSource", tNext("aiApps.sourceLabel", "In use: {address} ({source})")
+          .replace("{address}", state.publicUrl).replace("{source}", sources[state.publicUrlSource] || state.publicUrlSource));
+      }
+      if (!on) return;
+      const mcp = document.getElementById("aiAppsMcpUrl");
+      if (mcp) mcp.value = state.mcpUrl;
+      document.getElementById("aiAppsHttpsWarning")?.classList.toggle("hidden", !!state.https);
+      const guides = document.getElementById("aiAppsGuides");
+      if (guides && guides.dataset.url !== state.mcpUrl) {
+        guides.innerHTML = aiAppsGuides(state.mcpUrl);
+        guides.dataset.url = state.mcpUrl;
+      }
+      const tools = document.getElementById("aiAppsTools");
+      if (tools) {
+        tools.innerHTML = (state.tools || []).map((tool) => {
+          const badge = tool.kind === "creates"
+            ? tNext("aiApps.badgeCreates", "Creates something")
+            : tNext("aiApps.badgeRead", "Reads");
+          return `<li><span>${escapeHtml(aiAppsToolTitle(tool.name))}</span><span class="ai-apps-badge">${escapeHtml(badge)}</span></li>`;
+        }).join("");
+      }
+      const apps = document.getElementById("aiAppsConnected");
+      if (apps) {
+        apps.innerHTML = (state.apps || []).length ? state.apps.map((app) => {
+          const used = app.lastUsedAt
+            ? tNext("aiApps.lastUsed", "Last used {date}").replace("{date}", aiAppsDate(app.lastUsedAt))
+            : tNext("aiApps.neverUsed", "Never used");
+          const connected = tNext("aiApps.connectedOn", "Connected {date}").replace("{date}", aiAppsDate(app.connectedAt));
+          return `<li><span><strong>${escapeHtml(app.name)}</strong><br><span class="muted">${escapeHtml(connected)} · ${escapeHtml(used)}</span></span>`
+            + `<button type="button" class="secondary-button" data-ai-app-revoke="${escapeHtml(app.id)}" data-ai-app-name="${escapeHtml(app.name)}">${escapeHtml(tNext("aiApps.revoke", "Disconnect"))}</button></li>`;
+        }).join("") : `<li class="muted">${escapeHtml(tNext("aiApps.noApps", "No apps are connected yet."))}</li>`;
+      }
+    }
+    function wireAiApps() {
+      if (aiAppsWired) return;
+      const panel = document.getElementById("profilePanelAiapps");
+      if (!panel) return;
+      aiAppsWired = true;
+      panel.addEventListener("click", async (event) => {
+        const target = event.target.closest("button");
+        if (!target) return;
+        if (target.id === "aiAppsCopyUrl") {
+          const value = document.getElementById("aiAppsMcpUrl")?.value || "";
+          try {
+            await navigator.clipboard.writeText(value);
+            target.textContent = tNext("aiApps.copied", "Copied.");
+            window.setTimeout(() => { target.textContent = tNext("aiApps.copy", "Copy"); }, 1800);
+          } catch (_) {
+            document.getElementById("aiAppsMcpUrl")?.select();
+          }
+        } else if (target.id === "aiAppsSaveUrl" || target.id === "aiAppsAutoUrl") {
+          const value = target.id === "aiAppsAutoUrl" ? "" : (document.getElementById("aiAppsUrl")?.value || "").trim();
+          try {
+            await apiJson("/api/next/mcp/oauth/settings", {method: "PUT", headers: authHeaders({"Content-Type": "application/json"}), body: JSON.stringify({publicBaseUrl: value})});
+            aiAppsSet("aiAppsUrlMessage", tNext("aiApps.saved", "Saved."), "good");
+            await loadAiApps();
+          } catch (error) {
+            aiAppsSet("aiAppsUrlMessage", error.message, "bad");
+          }
+        } else if (target.dataset.aiAppRevoke) {
+          const question = tNext("aiApps.revokeConfirm", "Disconnect {app}? It will have to ask permission again.").replace("{app}", target.dataset.aiAppName || "");
+          if (!window.confirm(question)) return;
+          try {
+            await apiJson("/api/next/mcp/oauth/apps/" + encodeURIComponent(target.dataset.aiAppRevoke), {method: "DELETE", headers: authHeaders()});
+            aiAppsSet("aiAppsRevokeMessage", tNext("aiApps.revoked", "Disconnected."), "good");
+            await loadAiApps();
+          } catch (error) {
+            aiAppsSet("aiAppsRevokeMessage", error.message, "bad");
+          }
+        }
+      });
+      panel.addEventListener("change", async (event) => {
+        if (event.target.id !== "aiAppsEnabled") return;
+        try {
+          await apiJson("/api/next/mcp/oauth/settings", {method: "PUT", headers: authHeaders({"Content-Type": "application/json"}), body: JSON.stringify({enabled: !!event.target.checked})});
+          aiAppsSet("aiAppsEnabledMessage", tNext("aiApps.saved", "Saved."), "good");
+          await loadAiApps();
+        } catch (error) {
+          aiAppsSet("aiAppsEnabledMessage", error.message, "bad");
+          event.target.checked = !event.target.checked;
+        }
+      });
+    }
+    document.addEventListener("click", (event) => {
+      if (event.target.closest && event.target.closest("#profileOpenAiApps")) setProfileTab("aiapps");
+    });
+    async function loadAiApps() {
+      wireAiApps();
+      try {
+        aiAppsState = await apiJson("/api/next/mcp/oauth/status", {headers: authHeaders()});
+        renderAiApps();
+      } catch (error) {
+        aiAppsSet("aiAppsLoadMessage", tNext("aiApps.loadFailed", "Could not load AI apps: {error}").replace("{error}", error.message), "bad");
+      }
+    }
+    function oauthResumeTarget() {
+      try {
+        const next = new URLSearchParams(window.location.search).get("next") || "";
+        if (/^[/]oauth[/]authorize([?][^#]*)?$/.test(next)) return next;
+      } catch (_) { /* no usable next */ }
+      return "";
+    }
     async function loadProfileApiAccess() {
       const query = profileApiShowRevoked ? "?includeRevoked=1" : "";
       const payload = await authApiJson(`/api/next/profile/api-tokens${query}`);
@@ -54466,6 +55258,11 @@ def ui_preview_html(
         setLoginMessage("");
         setGate("auth");
         renderOidcCallbackFeedback(false);
+        return;
+      }
+      const resumeTarget = auth.authenticated ? oauthResumeTarget() : "";
+      if (resumeTarget) {
+        window.location.replace(resumeTarget);
         return;
       }
       const startupPayload = await apiJson("/api/next/startup/status", {headers: authHeaders()});
@@ -54786,6 +55583,11 @@ def ui_preview_html(
       });
       document.getElementById("libraryMetadataJobsToggleButton")?.addEventListener("click", () => toggleLibraryMetadataJobs());
       document.getElementById("libraryMetadataJobsRefreshButton")?.addEventListener("click", () => refreshLibraryMetadataJobs({open: true}));
+      document.getElementById("librarySeriesSuggestionsToggleButton")?.addEventListener("click", () => {
+        seriesSuggestions.visible = !seriesSuggestions.visible;
+        renderSeriesSuggestions();
+      });
+      document.getElementById("appAdminEditionVaultsPreviewButton")?.addEventListener("click", () => previewEditionVaults());
       window.addEventListener("resize", syncLibraryAdaptiveGroups);
       syncLibraryAdaptiveGroups();
       document.getElementById("sidebarCollapseToggle")?.addEventListener("click", () => {
@@ -55896,6 +56698,7 @@ def ui_preview_html(
         if (section && section.classList.contains("hidden")) activateDetailTab("movieEditSections", section.id);
       }, true);
       document.getElementById("movieEditIdentifierAdd")?.addEventListener("click", () => addMovieIdentifierRow(null));
+      bindMovieEditSourceIdSearch();
       document.getElementById("movieEditMediaType")?.addEventListener("change", () => syncMovieEditSeriesVisibility([]));
       document.getElementById("movieEditSeries")?.addEventListener("change", () => syncMovieEditSeriesVisibility([]));
       document.getElementById("movieDeleteButton")?.addEventListener("click", () => deleteActiveMovie());

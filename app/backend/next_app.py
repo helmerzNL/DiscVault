@@ -24,6 +24,7 @@ import re
 import secrets
 import shutil
 import sqlite3
+import sys
 import tempfile
 import time
 import uuid
@@ -50,6 +51,14 @@ import jwt
 
 try:
     from .next_database import discover_migrations
+    from .next_demo_library import offered as demo_library_offered
+    from .next_demo_library import is_demo_container
+    from .next_demo_library import is_demo_metadata
+    from .next_demo_library import is_demo_movie
+    from .next_demo_library import is_demo_payload
+    from .next_demo_library import register_demo_library_routes
+    from .next_film_grouping_store import register_film_grouping_routes
+    from .next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
     from .next_import import CLIENT_SYNC_SETTING_KEYS
     from .next_import import apply_legacy_metadata_plugin_plan
     from .next_import import clean_text
@@ -115,6 +124,7 @@ try:
     from .next_metadata import push_receiver_payload_to_receivers
     from .next_metadata import external_metadata_barcode
     from .next_metadata import metadata_receiver_plugins
+    from .next_metadata import search_movie_identifier_candidates
     from .next_metadata import record_sync_change
     from .next_metadata import apply_season_poster_inheritance
     from .next_metadata import clear_orphaned_season_poster
@@ -252,6 +262,7 @@ try:
     from .next_mcp_activity import MCP_TOOL_NAMES
     from .next_mcp_activity import mcp_request_api_token_value
     from .next_mcp_activity import register_next_mcp_routes
+    from .next_mcp_oauth_http import register_mcp_oauth_routes
     from .next_audit import audit_api_interaction
     from .next_audit import audit_event
     from .next_audit import audit_event_counts
@@ -391,6 +402,14 @@ try:
     from .next_packaging import split_packaging
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_database import discover_migrations
+    from next_demo_library import offered as demo_library_offered
+    from next_demo_library import is_demo_container
+    from next_demo_library import is_demo_metadata
+    from next_demo_library import is_demo_movie
+    from next_demo_library import is_demo_payload
+    from next_demo_library import register_demo_library_routes
+    from next_film_grouping_store import register_film_grouping_routes
+    from next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
     from next_import import CLIENT_SYNC_SETTING_KEYS
     from next_import import apply_legacy_metadata_plugin_plan
     from next_import import clean_text
@@ -456,6 +475,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_metadata import push_receiver_payload_to_receivers
     from next_metadata import external_metadata_barcode
     from next_metadata import metadata_receiver_plugins
+    from next_metadata import search_movie_identifier_candidates
     from next_metadata import record_sync_change
     from next_metadata import apply_season_poster_inheritance
     from next_metadata import clear_orphaned_season_poster
@@ -593,6 +613,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_mcp_activity import MCP_TOOL_NAMES
     from next_mcp_activity import mcp_request_api_token_value
     from next_mcp_activity import register_next_mcp_routes
+    from next_mcp_oauth_http import register_mcp_oauth_routes
     from next_audit import audit_api_interaction
     from next_audit import audit_event
     from next_audit import audit_event_counts
@@ -778,6 +799,9 @@ TEST_DATABASE_RESET_TABLES = (
     "collection_items",
     "container_movies",
     "container_identifiers",
+    "tmdb_film_series",
+    "series_suggestion_answers",
+    "edition_vault_discs",
     "movie_credits",
     "movie_technical_specs",
     "movie_localizations",
@@ -6494,6 +6518,9 @@ def collection_dashboard_snapshot(conn, user: dict[str, Any] | None = None) -> d
         "priceDisplay": price_display_context(preferences),
         "instanceSettings": {
             "loansSystemEnabled": loans_system_enabled(conn),
+            # Present only where the operator set `MobileAppReview=True`, so no
+            # other install ever shows the switch.
+            **({"demoLibraryOffered": True} if demo_library_offered() else {}),
         },
         "user": {
             "id": user.get("id"),
@@ -7146,6 +7173,10 @@ def container_payload(
     if badge_label and len(badge_label) > 80:
         raise NextApiError("Container badge must be 80 characters or fewer", 400)
     metadata = body.get("metadata") if isinstance(body.get("metadata"), dict) else existing.get("metadata") or {}
+    # An edit replaces the blob, and a box set that lost its demo marker would
+    # be open to lookups again.
+    if is_demo_metadata(existing.get("metadata")):
+        metadata = {**metadata, "demo_library": True}
     if "locationId" in body or "location_id" in body:
         raw_location = body.get("locationId", body.get("location_id"))
         location_id = parse_uuid(raw_location, "locationId") if raw_location else None
@@ -10608,6 +10639,37 @@ def require_next_admin_user(conn) -> dict[str, Any]:
     user["role"] = role
     deny_api_token_actor(conn, user, surface="administrative")
     return user
+
+
+def require_next_owner_user(conn) -> dict[str, Any]:
+    """The owner, and only the owner -- not an admin, and never a bearer token."""
+    if not next_auth_effective_enabled(conn, table_exists):
+        return {"id": None, "username": "system", "role": "owner"}
+    user = next_auth_current_user(conn)
+    if not user:
+        raise NextApiError("Unauthorized", 401)
+    if next_user_primary_role(conn, user["id"]) != "owner":
+        raise NextApiError("Owner access required", 403)
+    user["role"] = "owner"
+    deny_api_token_actor(conn, user, surface="administrative")
+    return user
+
+
+def _require_ai_apps_user(conn) -> dict[str, Any]:
+    """Any signed-in person, as a session -- AI apps manage their own connections."""
+    if not next_auth_effective_enabled(conn, table_exists):
+        return {"id": None, "username": "system"}
+    user = next_auth_current_user(conn)
+    if not user:
+        raise NextApiError("Unauthorized", 401)
+    deny_api_token_actor(conn, user, surface="ai_apps")
+    return user
+
+
+def _request_locale() -> str:
+    codes = [item["locale"] for item in NEXT_I18N_LOCALES]
+    best = request.accept_languages.best_match(codes, default=NEXT_I18N_DEFAULT_LOCALE)
+    return normalize_next_locale(best)
 
 
 ADMIN_GATE_TOKEN_DENIAL = "API tokens cannot be used for administrative actions"
@@ -22734,6 +22796,9 @@ def refresh_container_metadata(
     container = container_entity(conn, container_id)
     if not container:
         raise NextApiError("Container not found", 404)
+    if is_demo_metadata(container.get("metadata")):
+        # An invented box set can match a real one by title.
+        raise NextApiError("Demo library records are not looked up.", 409, "demo_library")
     movies = container_aggregate_movie_entities(conn, container_id)
     assets = container_aggregate_media_asset_entities(conn, movies)
     videos = container_aggregate_video_entities(movies)
@@ -25287,6 +25352,35 @@ def attach_container_sync_artwork(
             app.logger.warning("Could not attach pushed container %s artwork", kind)
 
 
+def store_container_identifier(
+    conn,
+    container_id,
+    *,
+    container_type: str | None,
+    identifier_type: str | None,
+    identifier: str | None,
+) -> None:
+    """Persist what sync contract §2b tier 3 matches on.
+
+    Only the pairs the contract names: a series' Collection and an edition
+    Vault. A standalone app sends them so that linking adopts its container
+    instead of making a second one.
+    """
+    if CONTAINER_IDENTIFIER_TYPES.get(identifier_type or "") != container_type:
+        return
+    if not str(identifier or "").isdigit() or not table_exists(conn, "container_identifiers"):
+        return
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO container_identifiers (container_id, provider_id, identifier_type, identifier)
+            VALUES (%s, 'tmdb', %s, %s)
+            ON CONFLICT DO NOTHING
+            """,
+            (container_id, identifier_type, identifier),
+        )
+
+
 def apply_container_upsert(
     conn,
     *,
@@ -25484,11 +25578,13 @@ def apply_container_upsert(
                 (entity_id,),
             )
 
-    # No write path into container_identifiers yet: contract §2b tier 3 is
-    # "structurally defined, may have zero live producers initially" -- there
-    # is no confirmed provider/identifier scheme for containers to persist,
-    # unlike movies' tmdb_id. find_container_by_identifier reads whatever a
-    # future producer eventually writes there; nothing writes it today.
+    store_container_identifier(
+        conn,
+        entity_id,
+        container_type=container_type,
+        identifier_type=incoming_identifier_type,
+        identifier=incoming_identifier,
+    )
 
     attach_container_sync_artwork(
         conn,
@@ -26863,6 +26959,8 @@ def queue_receiver_payload_to_receivers(
         for plugin in metadata_receiver_plugins(conn)
         if "receive_metadata" in set(plugin.get("capabilities") or (plugin.get("manifest") or {}).get("capabilities") or [])
     ]
+    if receivers and is_demo_payload(conn, payload):
+        receivers = []
     jobs: list[dict[str, Any]] = []
     if not receivers:
         return {
@@ -28314,6 +28412,15 @@ def register_routes(flask_app: Flask) -> None:
         next_api_error=NextApiError,
     )
     register_next_mcp_routes(flask_app, connect=connect)
+    register_mcp_oauth_routes(
+        flask_app,
+        connect=connect,
+        table_exists=table_exists,
+        translate=next_translate,
+        pick_locale=_request_locale,
+        require_user=_require_ai_apps_user,
+        require_owner=require_next_owner_user,
+    )
     register_next_profile_routes(flask_app, connect=connect)
     register_next_audit_routes(flask_app, connect=connect)
     register_next_people_routes(flask_app, connect=connect)
@@ -28324,6 +28431,8 @@ def register_routes(flask_app: Flask) -> None:
     register_next_static_routes(flask_app, connect=connect)
     register_next_library_data_routes(flask_app, connect=connect)
     register_next_export_routes(flask_app, connect=connect)
+    register_demo_library_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_film_grouping_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_photo_recognition_routes(
         flask_app,
         connect=connect,
@@ -30931,6 +31040,8 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("Movie not found", 404)
             if not actor_can_edit_visible_movie(conn, actor, existing):
                 raise NextApiError("Permission required: collection.edit_all", 403)
+            if is_demo_metadata(existing.get("metadata")):
+                raise NextApiError("Demo library records are never sent to MovieVault.", 409, "demo_library")
             return existing, existing.get("metadata") or {}
         container_uuid = parse_uuid(entity_id, "containerId")
         if not container_uuid:
@@ -30942,6 +31053,8 @@ def register_routes(flask_app: Flask) -> None:
             # A Vault and a Collection are personal organisation, not catalogue
             # facts. There is nothing upstream for them to correct.
             raise NextApiError("Only a box set can be corrected", 409)
+        if is_demo_metadata(existing.get("metadata")):
+            raise NextApiError("Demo library records are never sent to MovieVault.", 409, "demo_library")
         return existing, existing.get("metadata") or {}
 
     def _correction_entity(value: Any) -> str:
@@ -34717,7 +34830,11 @@ def register_routes(flask_app: Flask) -> None:
             # MovieVault outage cannot reach this request, and gated by the
             # owner setting and the user's own sharing preference.
             release_contribution_job = None
-            if release_candidate and release_contribution_enabled(conn, actor.get("id") if actor else None):
+            if (
+                release_candidate
+                and not is_demo_movie(conn, movie_uuid)
+                and release_contribution_enabled(conn, actor.get("id") if actor else None)
+            ):
                 contribution_payload = release_technical_contribution_payload(
                     release_candidate,
                     scanned_barcode=payload.get("barcode") or "",
@@ -34857,6 +34974,25 @@ def register_routes(flask_app: Flask) -> None:
     # patch runs the receiver-proposal machinery over public fields, and a
     # side-table replacement has neither a lock nor a merge and would have to be
     # threaded through as an exception. Its own route, like `field-locks`.
+
+    @flask_app.get("/api/next/movies/identifier-search")
+    def search_movie_identifier():
+        """Catalogue records for a title, so an id can be picked instead of typed.
+
+        Registered before `/movies/<movie_id>` would swallow it; the converter
+        there is a string, so the literal segment has to win by being static.
+        """
+        provider = (clean_text(request.args.get("provider")) or "").lower()
+        title = clean_text(request.args.get("title")) or ""
+        year = clean_text(request.args.get("year")) or ""
+        if provider not in {"tmdb", "imdb"}:
+            raise NextApiError("provider must be tmdb or imdb", 400)
+        if not title:
+            raise NextApiError("title is required", 400)
+        with connect() as conn:
+            actor = require_any_next_permission(conn, ("collection.edit_all", "metadata.search"))
+            result = search_movie_identifier_candidates(conn, provider, title, year, actor)
+        return response({"status": "ok", "search": result})
 
     @flask_app.get("/api/next/movies/<movie_id>/identifiers")
     def movie_product_identifiers_route(movie_id: str):
@@ -39315,7 +39451,11 @@ def register_routes(flask_app: Flask) -> None:
                 movie_id = upsert["entityId"]
                 import_action = "created"
                 decision_counts["created"] += 1
-            applied = apply_metadata_proposal(conn, movie_id, box_set_member_metadata_proposal(member), actor=actor)
+            applied = (
+                {"changed": False, "revision": 0, "applied": {}}
+                if is_demo_movie(conn, movie_id)
+                else apply_metadata_proposal(conn, movie_id, box_set_member_metadata_proposal(member), actor=actor)
+            )
             with conn.cursor() as cur:
                 cur.execute(
                     """
@@ -40162,7 +40302,14 @@ def register_routes(flask_app: Flask) -> None:
                     },
                 )
                 movie_id = upsert["entityId"]
-                applied = apply_metadata_proposal(conn, movie_id, proposal, actor=actor)
+                # The import can land on a demo film, which is never filled
+                # from a source or offered to MovieVault.
+                demo_movie = is_demo_movie(conn, movie_id)
+                applied = (
+                    {"changed": False, "revision": 0, "applied": {}}
+                    if demo_movie
+                    else apply_metadata_proposal(conn, movie_id, proposal, actor=actor)
+                )
                 detail = movie_detail_entity(conn, movie_id)
                 metadata_refresh_job = None if photo_review_mode else queue_movie_metadata_refresh_job(
                     conn,
@@ -40183,7 +40330,11 @@ def register_routes(flask_app: Flask) -> None:
                 # preference, and queued so a MovieVault outage cannot reach
                 # this request.
                 release_contribution_job = None
-                if not photo_review_mode and release_contribution_enabled(conn, actor.get("id") if actor else None):
+                if (
+                    not photo_review_mode
+                    and not demo_movie
+                    and release_contribution_enabled(conn, actor.get("id") if actor else None)
+                ):
                     contribution_payload = release_technical_contribution_payload(
                         release_candidate
                         or (
@@ -41093,7 +41244,7 @@ def register_routes(flask_app: Flask) -> None:
             )
             result["personRefresh"] = (
                 refresh_movie_person_metadata_cascade(conn, movie_uuid, dry_run=dry_run, actor=actor, scope=person_refresh_scope, force=force)
-                if refresh_people
+                if refresh_people and result.get("skipped") != "demo_library"
                 else movie_metadata_person_refresh_empty(requested=False, dry_run=dry_run, scope=person_refresh_scope)
             )
             audit_event(
@@ -41361,6 +41512,8 @@ def register_routes(flask_app: Flask) -> None:
                 proposal = metadata_box_set_proposal(metadata_result)
                 return box_set_proposal_members(proposal) if proposal else []
 
+            if is_demo_container(conn, container_uuid):
+                raise NextApiError("Demo library records are not looked up.", 409, "demo_library")
             result = refresh_box_set_members(
                 conn,
                 container_uuid,

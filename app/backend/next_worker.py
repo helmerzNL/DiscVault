@@ -53,6 +53,7 @@ try:
     from .next_backup import BACKUP_RESTORE_JOB_TYPE
     from .next_scheduled_jobs import SCHEDULED_BACKUP_JOB_TYPE
     from .next_scheduled_jobs import enqueue_due_jobs as enqueue_due_scheduled_jobs
+    from .next_film_grouping_store import run_worker_pass as run_film_grouping_pass
     from .next_scheduled_jobs import run_scheduled_backup
     from .next_backup import BackupError as NextBackupError
     from .next_backup import backup_storage_dir
@@ -119,6 +120,7 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_backup import BACKUP_RESTORE_JOB_TYPE
     from next_scheduled_jobs import SCHEDULED_BACKUP_JOB_TYPE
     from next_scheduled_jobs import enqueue_due_jobs as enqueue_due_scheduled_jobs
+    from next_film_grouping_store import run_worker_pass as run_film_grouping_pass
     from next_scheduled_jobs import run_scheduled_backup
     from next_backup import BackupError as NextBackupError
     from next_backup import backup_storage_dir
@@ -680,7 +682,8 @@ def process_metadata_refresh(payload: dict[str, Any], worker_id: str) -> dict[st
         actor = {}
     with connect() as conn:
         result = refresh_movie_metadata(conn, movie_id, dry_run=dry_run, actor=actor, force=force)
-        if refresh_people:
+        # A demo film's cast is invented too.
+        if refresh_people and result.get("skipped") != "demo_library":
             try:
                 from .next_app import refresh_movie_person_metadata_cascade
             except ImportError:  # pragma: no cover - supports python next_worker.py
@@ -3396,6 +3399,36 @@ def _maybe_report_installation_count() -> None:
         pass
 
 
+FILM_GROUPING_INTERVAL_SECONDS = 60.0
+_film_grouping_due = 0.0
+
+
+def _application_module():
+    try:
+        from . import next_app
+    except ImportError:  # pragma: no cover - supports python next_worker.py
+        import next_app
+    return next_app
+
+
+def _maybe_run_film_grouping() -> None:
+    """Edition Vaults for new discs, and the TMDB series of films, once a minute.
+
+    Not a background job: both are a sweep over whatever is outstanding, so a
+    queue would only hold copies of the same question.
+    """
+    global _film_grouping_due
+    if time.monotonic() < _film_grouping_due:
+        return
+    _film_grouping_due = time.monotonic() + FILM_GROUPING_INTERVAL_SECONDS
+    try:
+        with connect() as conn:
+            if table_exists(conn, "tmdb_film_series"):
+                run_film_grouping_pass(conn, _application_module)
+    except Exception as exc:  # noqa: BLE001 - never crash the poll loop
+        print(json.dumps({"status": "error", "source": "film_grouping", "error": str(exc)}))
+
+
 def work_loop(worker_id: str, poll_interval: float) -> int:
     while not STOP:
         _maybe_enqueue_price_sweep(worker_id)
@@ -3410,6 +3443,7 @@ def work_loop(worker_id: str, poll_interval: float) -> int:
         except Exception as exc:  # noqa: BLE001 - never crash the poll loop
             print(json.dumps({"status": "error", "source": "movievault_v2_sync_scheduler", "error": str(exc)}))
         _maybe_report_installation_count()
+        _maybe_run_film_grouping()
         try:
             run_once(worker_id, quiet_idle=True)
         except Exception as exc:  # noqa: BLE001 - a single bad iteration (e.g. the
