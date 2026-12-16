@@ -500,6 +500,23 @@ def mobile_endpoint_contract_payload() -> dict[str, Any]:
             "refreshContainer": "/api/next/containers/{containerId}/metadata/refresh",
             "jobs": "/api/next/metadata/jobs",
         },
+        # Reading a series needs no permission key beyond the sign-in; creating
+        # one and adding seasons is containers.edit. Linking a disc to seasons
+        # is a PATCH of the movie.
+        "series": {
+            "list": "/api/next/series",
+            "detail": "/api/next/series/{seriesId}",
+            "create": "/api/next/series",
+            "availableSeasons": "/api/next/series/{seriesId}/seasons/available",
+            "addSeason": "/api/next/series/{seriesId}/seasons",
+            "episodes": "/api/next/series/seasons/{seasonId}/episodes",
+            "refreshEpisodes": "/api/next/series/seasons/{seasonId}/episodes/refresh",
+            "episodeWatched": "/api/next/series/episodes/{episodeId}/watched",
+            "seasonWatched": "/api/next/series/seasons/{seasonId}/watched",
+            "episodeWatchlist": "/api/next/series/episodes/{episodeId}/watchlist",
+            "seasonWatchlist": "/api/next/series/seasons/{seasonId}/watchlist",
+            "linkMovie": "/api/next/movies/{movieId}",
+        },
         "loans": {
             "list": "/api/next/loans",
             "borrowed": "/api/next/loans/borrowed",
