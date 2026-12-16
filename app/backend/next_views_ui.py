@@ -18373,6 +18373,13 @@ def ui_preview_html(
                 <p class="import-source-meta" data-next-i18n="seriesDetail.externalIdsHelp">Know the TheTVDB or IMDb id? Enter it to fetch this series from MovieVault and your enabled plugins.</p>
                 <div class="series-external-ids-row">
                   <label>
+                    <span data-next-i18n="movieDetail.tmdbId">TMDb id</span>
+                    <span class="movie-edit-source-id-input">
+                      <input type="text" id="seriesTmdbIdInput" inputmode="numeric" autocomplete="off" maxlength="160" placeholder="1396">
+                      <button type="button" class="ghost-button" data-series-id-search="tmdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
+                    </span>
+                  </label>
+                  <label>
                     <span data-next-i18n="movieDetail.tvdbId">TheTVDB id</span>
                     <span class="movie-edit-source-id-input">
                       <input type="text" id="seriesTvdbIdInput" inputmode="numeric" autocomplete="off" maxlength="160" placeholder="81189">
@@ -38089,6 +38096,15 @@ def ui_preview_html(
     // before it is sent. Checked here as well as on the server so a typo is told
     // to the person looking at the field rather than as a failed request.
     const SERIES_EXTERNAL_ID_FIELDS = [
+      {
+        inputId: "seriesTmdbIdInput",
+        identifierType: "tmdb_tv",
+        provider: "tmdb",
+        patterns: [/themoviedb\\.org\\/tv\\/(\\d+)/i],
+        valid: /^\\d+$/,
+        invalidKey: "movieDetail.idDigitsOnly",
+        invalidText: "This id is a number, with no letters or punctuation."
+      },
       {
         inputId: "seriesTvdbIdInput",
         identifierType: "tvdb",
