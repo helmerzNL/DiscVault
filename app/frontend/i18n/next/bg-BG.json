@@ -882,6 +882,8 @@
   "collection.sortAddedDesc": "Най-новите добавени първо",
   "collection.sortAddedNewest": "Добавени (най-нови)",
   "collection.sortAddedOldest": "Добавени (най-стари)",
+  "collection.sortAscending": "{column} (възходящо)",
+  "collection.sortDescending": "{column} (низходящо)",
   "collection.sortNameAsc": "Заглавие (А–Я)",
   "collection.sortNameDesc": "Заглавие (Я–А)",
   "collection.sortTitleAsc": "Заглавие A-Z",

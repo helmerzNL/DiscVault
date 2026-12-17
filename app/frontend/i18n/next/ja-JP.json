@@ -882,6 +882,8 @@
   "collection.sortAddedDesc": "追加が新しい順",
   "collection.sortAddedNewest": "追加日（新しい順）",
   "collection.sortAddedOldest": "追加日（古い順）",
+  "collection.sortAscending": "{column}（昇順）",
+  "collection.sortDescending": "{column}（降順）",
   "collection.sortNameAsc": "タイトル（A–Z）",
   "collection.sortNameDesc": "タイトル（Z–A）",
   "collection.sortTitleAsc": "タイトル A-Z",

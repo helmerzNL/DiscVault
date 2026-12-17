@@ -882,6 +882,8 @@
   "collection.sortAddedDesc": "Najpierw najnowsze dodane",
   "collection.sortAddedNewest": "Dodano (najnowsze)",
   "collection.sortAddedOldest": "Dodano (najstarsze)",
+  "collection.sortAscending": "{column} (rosnąco)",
+  "collection.sortDescending": "{column} (malejąco)",
   "collection.sortNameAsc": "Nazwa (A–Z)",
   "collection.sortNameDesc": "Nazwa (Z–A)",
   "collection.sortTitleAsc": "Tytuł A-Z",

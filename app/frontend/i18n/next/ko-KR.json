@@ -882,6 +882,8 @@
   "collection.sortAddedDesc": "최근 추가순",
   "collection.sortAddedNewest": "추가일(최신순)",
   "collection.sortAddedOldest": "추가일(오래된순)",
+  "collection.sortAscending": "{column} (오름차순)",
+  "collection.sortDescending": "{column} (내림차순)",
   "collection.sortNameAsc": "제목(A–Z)",
   "collection.sortNameDesc": "제목(Z–A)",
   "collection.sortTitleAsc": "제목 A-Z",

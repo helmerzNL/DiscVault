@@ -882,6 +882,8 @@
   "collection.sortAddedDesc": "En yeni eklenen önce",
   "collection.sortAddedNewest": "Eklenme (en yeni)",
   "collection.sortAddedOldest": "Eklenme (en eski)",
+  "collection.sortAscending": "{column} (artan)",
+  "collection.sortDescending": "{column} (azalan)",
   "collection.sortNameAsc": "Başlık (A–Z)",
   "collection.sortNameDesc": "Başlık (Z–A)",
   "collection.sortTitleAsc": "Başlık A-Z",

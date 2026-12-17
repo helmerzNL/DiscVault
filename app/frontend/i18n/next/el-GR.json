@@ -882,6 +882,8 @@
   "collection.sortAddedDesc": "Πιο πρόσφατα προστιθέμενα πρώτα",
   "collection.sortAddedNewest": "Προστέθηκαν (νεότερα)",
   "collection.sortAddedOldest": "Προστέθηκαν (παλαιότερα)",
+  "collection.sortAscending": "{column} (αύξουσα σειρά)",
+  "collection.sortDescending": "{column} (φθίνουσα σειρά)",
   "collection.sortNameAsc": "Τίτλος (Α–Ω)",
   "collection.sortNameDesc": "Τίτλος (Ω–Α)",
   "collection.sortTitleAsc": "Τίτλος A-Z",
