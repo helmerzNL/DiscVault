@@ -20,6 +20,8 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_common import NextApiError, json_ready, parse_bool_value, parse_uuid, response, table_exists
 
 
+BOX_SET_ORDER_PREFIX = "box_set_order:"
+
 APP_PREFERENCE_DEFAULTS: dict[str, Any] = {
     "theme": "system",
     "accent": "bluray",
@@ -214,9 +216,9 @@ def app_user_preferences(conn, user_id: UUID | str | None) -> dict[str, Any]:
             """
             SELECT key, value
             FROM user_preferences
-            WHERE user_id=%s
+            WHERE user_id=%s AND NOT starts_with(key, %s)
             """,
-            (user_id,),
+            (user_id, BOX_SET_ORDER_PREFIX),
         )
         rows = cur.fetchall()
     values: dict[str, Any] = {}
@@ -326,15 +328,11 @@ def user_delete_removes_watch_history(conn, user_id: Any) -> bool:
     return bool(app_effective_preferences(conn, user_id).get("delete_removes_watch_history"))
 
 
-def set_app_user_preferences(conn, user_id: UUID | str, updates: dict[str, Any]) -> dict[str, Any]:
+def _save_user_preferences(conn, user_id: UUID | str, values: dict[str, Any]) -> None:
     if not table_exists(conn, "user_preferences"):
         raise NextApiError("User preferences table is not available", 503)
-    normalized: dict[str, Any] = {}
-    for raw_key, raw_value in updates.items():
-        key = normalized_app_preference_key(raw_key)
-        normalized[key] = validate_app_preference(key, raw_value)
     with conn.cursor() as cur:
-        for key, value in normalized.items():
+        for key, value in values.items():
             cur.execute(
                 """
                 INSERT INTO user_preferences (user_id, key, value, updated_at)
@@ -345,6 +343,30 @@ def set_app_user_preferences(conn, user_id: UUID | str, updates: dict[str, Any])
                 """,
                 (user_id, key, Jsonb(json_ready(value))),
             )
+
+
+def set_box_set_movie_order(conn, user_id: UUID | str, container_id: UUID, movie_ids: list[UUID]) -> None:
+    _save_user_preferences(conn, user_id, {f"{BOX_SET_ORDER_PREFIX}{container_id}": movie_ids})
+
+
+def box_set_movie_order(conn, user_id: UUID | str, container_id: UUID) -> list[str]:
+    if not table_exists(conn, "user_preferences"):
+        return []
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT value FROM user_preferences WHERE user_id=%s AND key=%s",
+            (user_id, f"{BOX_SET_ORDER_PREFIX}{container_id}"),
+        )
+        row = cur.fetchone()
+    return row["value"] if row else []
+
+
+def set_app_user_preferences(conn, user_id: UUID | str, updates: dict[str, Any]) -> dict[str, Any]:
+    normalized: dict[str, Any] = {}
+    for raw_key, raw_value in updates.items():
+        key = normalized_app_preference_key(raw_key)
+        normalized[key] = validate_app_preference(key, raw_value)
+    _save_user_preferences(conn, user_id, normalized)
     return app_effective_preferences(conn, user_id)
 
 
