@@ -1436,31 +1436,49 @@ jobs:
           assert plex["orderIndex"] == 105, update_payload
           print("/api/next/plugins/plex", "admin-update-ok")
 
+          from unittest.mock import Mock, patch
+
+          # A .example server only reports configuration, never a completed
+          # snapshot. Exercise the real Plex sync with local XML responses.
+          plex_url = "https://plex.example.test"
+
+          def plex_response(url, params, timeout):
+              pages = {
+                  ("/", None): '<MediaContainer machineIdentifier="ci-server"/>',
+                  ("/identity", None): '<MediaContainer machineIdentifier="ci-server"/>',
+                  ("/library/sections", None): '<MediaContainer size="1"><Directory key="7" type="show" title="TV"/></MediaContainer>',
+                  ("/library/sections/7/all", "2"): '<MediaContainer totalSize="1"><Directory type="show" ratingKey="80" title="CI Series"><Guid id="tmdb://123"/></Directory></MediaContainer>',
+                  ("/library/sections/7/all", "4"): '<MediaContainer totalSize="1"><Video type="episode" ratingKey="92" grandparentRatingKey="80" parentIndex="1" index="2"/></MediaContainer>',
+              }
+              return Mock(text=pages[url.removeprefix(plex_url), params.get("type")])
+
           config = client.patch(
               "/api/next/plugins/plex/config",
               json={
-                  "settings": {"baseUrl": "https://plex.example"},
+                  "settings": {"baseUrl": plex_url},
                   "secrets": {"token": "ci-secret-token"},
               },
           )
           assert config.status_code == 200, config.data[:500]
           config_payload = config.get_json()
-          assert config_payload["config"]["settings"]["baseUrl"] == "https://plex.example", config_payload
+          assert config_payload["config"]["settings"]["baseUrl"] == plex_url, config_payload
           assert config_payload["config"]["secretsConfigured"] is True, config_payload
           assert "token" in config_payload["config"]["secretNames"], config_payload
           assert "ci-secret-token" not in config.get_data(as_text=True), config_payload
           print("/api/next/plugins/plex/config", "admin-config-ok")
 
-          health = client.get("/api/next/plugins/plex/health")
+          with patch("requests.get", side_effect=plex_response):
+              health = client.get("/api/next/plugins/plex/health")
           assert health.status_code == 200, health.data[:500]
           health_payload = health.get_json()
           assert health_payload["health"]["state"] in {"available", "configured"}, health_payload
           print("/api/next/plugins/plex/health", "admin-health-ok")
 
-          execute = client.post(
-              "/api/next/plugins/plex/execute",
-              json={"entrypoint": "discover_library", "payload": {"dryRun": True}},
-          )
+          with patch("requests.get", side_effect=plex_response):
+              execute = client.post(
+                  "/api/next/plugins/plex/execute",
+                  json={"entrypoint": "discover_library", "payload": {"dryRun": True}},
+              )
           assert execute.status_code == 200, execute.data[:500]
           execute_payload = execute.get_json()
           assert execute_payload["execution"]["status"] == "ok", execute_payload
@@ -1469,7 +1487,7 @@ jobs:
 
           queued = client.post(
               "/api/next/plugins/plex/jobs",
-              json={"entrypoint": "sync_library", "payload": {"dryRun": True}},
+              json={"entrypoint": "sync_library", "payload": {}},
           )
           assert queued.status_code == 201, queued.data[:500]
           queued_payload = queued.get_json()
@@ -1479,13 +1497,15 @@ jobs:
 
           from next_worker import run_once
 
-          assert run_once("ci-worker") == 0
+          with patch("requests.get", side_effect=plex_response):
+              assert run_once("ci-worker") == 0
           digital_sources = client.get("/api/next/digital-sources")
           assert digital_sources.status_code == 200, digital_sources.data[:500]
           digital_payload = digital_sources.get_json()
           plex_source = next((item for item in digital_payload["items"] if item["plugin_id"] == "plex"), None)
           assert plex_source is not None, digital_payload
-          assert plex_source["last_status"] == "configured", digital_payload
+          assert plex_source["last_status"] == "completed", digital_payload
+          assert plex_source["itemCount"] == 1, digital_payload
           print("/api/next/digital-sources", "worker-persistence-ok")
 
           with connect() as conn:
@@ -1502,6 +1522,15 @@ jobs:
                       duplicate_movie_id = cur.fetchone()["id"]
                       cur.execute("SELECT id FROM digital_media_sources WHERE plugin_id='plex'")
                       source_id = cur.fetchone()["id"]
+                      cur.execute(
+                          """
+                          SELECT ep.external_id FROM digital_media_episodes ep
+                          JOIN digital_media_items d ON d.id = ep.show_item_id
+                          WHERE d.source_id=%s AND d.external_id='80'
+                          """,
+                          (source_id,),
+                      )
+                      assert cur.fetchone()["external_id"] == "92"
                       cur.execute("DELETE FROM digital_media_items WHERE source_id=%s", (source_id,))
                       for index in (1, 2):
                           cur.execute(
