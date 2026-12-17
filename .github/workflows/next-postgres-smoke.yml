@@ -742,6 +742,13 @@ jobs:
           tests.test_next_movievault_poster_precedence
           tests.test_next_movievault_poster_postgres
 
+      # TMDb artwork is downloaded once and served from DiscVault. The half worth a
+      # database: a converted row has to be found again by ensure_remote_media_asset
+      # (it keeps the old key in metadata, or the same deterministic id is inserted
+      # twice), and the sweep has to pick exactly what is due.
+      - name: Test downloaded provider artwork
+        run: python -m tests.smoke tests.test_next_remote_artwork
+
       # Below the migrations, unlike the pure-function conversions near the top:
       # these read through the real readers, so they need the tables to exist.
       # Placed above them first, where every case died on a missing relation --

@@ -64,6 +64,7 @@ try:
     from .next_price_alerts import PRICE_ALERT_JOB_TYPE
     from .next_price_alerts import run_price_alert_sweep
     from .next_artwork_trash import ARTWORK_TRASH_PURGE_JOB_TYPE
+    from . import next_remote_artwork
     from .next_artwork_trash import purge_expired_artwork_trash
     from .next_artwork_trash import purge_interval_hours
     from .next_sync_republish import SYNC_CATALOG_REPUBLISH_JOB_TYPE
@@ -135,6 +136,7 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_price_alerts import PRICE_ALERT_JOB_TYPE
     from next_price_alerts import run_price_alert_sweep
     from next_artwork_trash import ARTWORK_TRASH_PURGE_JOB_TYPE
+    import next_remote_artwork
     from next_artwork_trash import purge_expired_artwork_trash
     from next_artwork_trash import purge_interval_hours
     from next_sync_republish import SYNC_CATALOG_REPUBLISH_JOB_TYPE
@@ -597,6 +599,12 @@ def process_job(job: dict[str, Any], worker_id: str) -> dict[str, Any]:
     if job_type == ARTWORK_TRASH_PURGE_JOB_TYPE:
         return process_artwork_trash_purge(payload, worker_id)
 
+    if job_type == next_remote_artwork.REMOTE_CACHE_JOB_TYPE:
+        return process_remote_artwork_cache(job, payload, worker_id)
+
+    if job_type == next_remote_artwork.REMOTE_CACHE_SWEEP_JOB_TYPE:
+        return process_remote_artwork_sweep(payload, worker_id)
+
     if job_type == SYNC_CATALOG_REPUBLISH_JOB_TYPE:
         return process_sync_catalog_republish(payload, worker_id)
 
@@ -839,6 +847,81 @@ def process_artwork_trash_purge(payload: dict[str, Any], worker_id: str) -> dict
         "jobType": ARTWORK_TRASH_PURGE_JOB_TYPE,
         **summary,
     }
+
+
+def process_remote_artwork_cache(job: dict[str, Any], payload: dict[str, Any], worker_id: str) -> dict[str, Any]:
+    """Download one provider image and keep it, retrying what deserves a retry."""
+    media_id = payload.get("mediaId")
+    if not media_id:
+        raise RuntimeError("Remote artwork job carries no mediaId")
+    attempts = int(job.get("attempts") or 0)
+    try:
+        with connect() as conn:
+            summary = next_remote_artwork.cache_remote_media_asset(conn, media_id)
+            if summary.get("status") == "cached":
+                summary["syncEmitted"] = next_remote_artwork.notify_sync_clients(conn, media_id)
+    except next_remote_artwork.RemoteArtworkError as exc:
+        if exc.transient and attempts < len(next_remote_artwork.RETRY_BACKOFF_MINUTES):
+            raise JobRetry(
+                exc.code,
+                delay_seconds=next_remote_artwork.RETRY_BACKOFF_MINUTES[attempts] * 60,
+                result={"jobType": next_remote_artwork.REMOTE_CACHE_JOB_TYPE, "attempt": attempts + 1},
+            ) from exc
+        # Out of attempts: the reference stays as it was and the next sweep asks again.
+        return {"workerId": worker_id, "handled": True, "status": "failed", "error": exc.code}
+    return {"workerId": worker_id, "handled": True, "jobType": next_remote_artwork.REMOTE_CACHE_JOB_TYPE, **summary}
+
+
+def process_remote_artwork_sweep(payload: dict[str, Any], worker_id: str) -> dict[str, Any]:
+    """Queue downloads for remote artwork that has none yet and for copies past their
+    date, in bounded batches. A large library is converted over several runs; while
+    there is more to do the sweep schedules the next run a minute out."""
+    with connect() as conn:
+        summary = next_remote_artwork.run_remote_cache_sweep(conn)
+        if summary.get("more"):
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO background_jobs (job_type, payload, run_after)
+                    VALUES (%s, %s, now() + make_interval(secs => %s))
+                    """,
+                    (
+                        next_remote_artwork.REMOTE_CACHE_SWEEP_JOB_TYPE,
+                        Jsonb({"source": "continue", "workerId": worker_id}),
+                        next_remote_artwork.SWEEP_CONTINUE_SECONDS,
+                    ),
+                )
+    return {"workerId": worker_id, "handled": True, "jobType": next_remote_artwork.REMOTE_CACHE_SWEEP_JOB_TYPE, **summary}
+
+
+def _maybe_enqueue_remote_artwork_sweep(worker_id: str) -> None:
+    """Queue the sweep at most once a day; it is what converts existing TMDb
+    references on first run and refreshes copies as they come due."""
+    try:
+        with connect() as conn:
+            if not table_exists(conn, "background_jobs"):
+                return
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT 1 FROM background_jobs
+                    WHERE job_type = %s
+                      AND (status IN ('pending', 'running') OR created_at >= now() - interval '1 day')
+                    LIMIT 1
+                    """,
+                    (next_remote_artwork.REMOTE_CACHE_SWEEP_JOB_TYPE,),
+                )
+                if cur.fetchone():
+                    return
+                cur.execute(
+                    "INSERT INTO background_jobs (job_type, payload) VALUES (%s, %s)",
+                    (
+                        next_remote_artwork.REMOTE_CACHE_SWEEP_JOB_TYPE,
+                        Jsonb(json_ready({"source": "scheduler", "workerId": worker_id})),
+                    ),
+                )
+    except Exception:  # noqa: BLE001 - never crash the poll loop
+        pass
 
 
 def process_sync_catalog_republish(payload: dict[str, Any], worker_id: str) -> dict[str, Any]:
@@ -3463,6 +3546,7 @@ def work_loop(worker_id: str, poll_interval: float) -> int:
     while not STOP:
         _maybe_enqueue_price_sweep(worker_id)
         _maybe_enqueue_artwork_trash_purge(worker_id)
+        _maybe_enqueue_remote_artwork_sweep(worker_id)
         try:
             with connect() as conn:
                 enqueue_due_scheduled_jobs(conn, worker_id)
