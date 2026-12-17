@@ -357,6 +357,7 @@ def ui_preview_html(
           root.dataset.uiStyle = button.dataset.uiStyleChoice;
           syncChoices();
           window.syncModernToolbar?.();
+          window.syncModernLocations?.();
           try {
             localStorage.setItem(styleKey, root.dataset.uiStyle);
             warning.hidden = true;
@@ -23064,6 +23065,7 @@ def ui_preview_html(
         const first = allowedAppAdminTabs()[0];
         if (first) setAppAdminTab(first);
       }
+""" + ("      syncModernLocations();" if ui_style_trial else "") + """
     }
     function renderAppRegistrationMode(auth) {
       if (auth) currentAuthStatus = auth || {};
@@ -28861,6 +28863,72 @@ def ui_preview_html(
       }
     }
 """ + ("""
+    function modernLocationHtml(location) {
+      // Free-text release locations and provider metadata are not storage assignments.
+      if (!location || typeof location !== "object") return "";
+      const path = Array.isArray(location.path) ? location.path.filter(Boolean).join(" · ") : "";
+      return locationRouteLinkHtml(location, path);
+    }
+    function modernLocationRows(kind, detail, canViewMovies) {
+      const rows = [];
+      const own = detail.movie || detail.container;
+      if (own) {
+        const location = modernLocationHtml(own.location || (own.location_id && locationById(own.location_id)));
+        const label = detail.container ? containerTypeLabel(own.container_type) : own.edition;
+        if (location) rows.push(`<li class="modern-location-row">${label ? `<span>${escapeHtml(label)}</span>` : ""}<strong>${location}</strong></li>`);
+      }
+      // A movie can itself link to a series. Its discs are parts of that
+      // release, not the movie records returned by a series detail.
+      if (kind === "movie" || !canViewMovies) return rows;
+      const members = kind === "series" ? detail.discs : detail.memberMovies;
+      if (!members?.length) return rows;
+      const byId = new Map(movies.map((movie) => [String(movie.id), movie]));
+      // A rename, move or deletion refreshes the tree but not the library rows.
+      const tree = new Map(locations.map((location) => [String(location.id), location]));
+      for (const member of members) {
+        const id = String(member.id || "");
+        const movie = byId.get(id);
+        if (!id || !movie || !movieMatchesGroup(movie)) continue;
+        // Member payloads omit locations. A library page still in flight is
+        // not evidence of an unassigned release.
+        const location = modernLocationHtml(movie.location_id ? tree.get(String(movie.location_id)) : movie.location);
+        if (!location) continue;
+        const label = [
+          member.title || movie.title || tNext("common.untitled", "Untitled"),
+          physicalFormatLabel(member.format || movie.format),
+          member.edition || movie.edition,
+          kind === "series" ? seriesDiscSeasonLabel(detail, id) : ""
+        ].filter(Boolean).join(" · ");
+        rows.push(`<li class="modern-location-row"><a href="/movies/${encodeURIComponent(id)}" data-open-movie="${escapeHtml(id)}">${escapeHtml(label)}</a><strong>${location}</strong></li>`);
+      }
+      return rows;
+    }
+    function syncModernLocations() {
+      const previous = document.getElementById("modernLocations");
+      const modern = document.documentElement.dataset.uiStyle === "modern";
+      const canViewMovies = modern && hasAnyPermission(["collection.view", "collection.view_own", "collection.view_group", "collection.view_all"]);
+      const [kind, detail] = (modern && [
+        ["movie", canViewMovies && activeDetailPayload],
+        ["container", collectorsModeEnabled() && (canViewMovies || hasPermission("containers.view")) && activeContainerPayload],
+        ["series", hasPermission("collection.view") && activeSeriesPayload]
+      ].find(([key, payload]) => payload && !document.getElementById(`${key}DetailPage`).classList.contains("hidden"))) || [];
+      const rows = detail ? modernLocationRows(kind, detail, canViewMovies) : [];
+      if (!rows.length) {
+        previous?.remove();
+        return;
+      }
+      const tags = document.getElementById(`${kind}DetailTags`);
+      const panel = previous || document.createElement("div");
+      panel.id = "modernLocations";
+      panel.className = "modern-locations";
+      const label = escapeHtml(tNext("locations.assign", "Storage location"));
+      const html = `<strong id="modernLocationsLabel">${label}</strong><ul aria-labelledby="modernLocationsLabel">${rows.join("")}</ul>`;
+      if (tags.nextElementSibling !== panel) tags.after(panel);
+      if (panel.innerHTML !== html) {
+        panel.innerHTML = html;
+        bindContainerDetailLinks(panel.id);
+      }
+    }
     function modernSortLabel() {
       if (libraryViewMode !== "list") {
         const panel = document.getElementById("collectionSortPanel");
@@ -36994,6 +37062,7 @@ def ui_preview_html(
       let loadedMovieDetail = false;
       try {
         const payload = await authApiJson(`/api/next/movies/${encodeURIComponent(movieId)}`);
+""" + ('        if (document.documentElement.dataset.uiStyle === "modern" && activeDetailMovieId !== movieId) return;' if ui_style_trial else "") + """
         renderMovieDetail(payload.detail || {});
         loadedMovieDetail = true;
       } catch (error) {
@@ -38175,6 +38244,7 @@ def ui_preview_html(
       }
       try {
         const payload = await authApiJson(`/api/next/series/${encodeURIComponent(seriesId)}/detail`);
+""" + ('        if (document.documentElement.dataset.uiStyle === "modern" && activeSeriesId !== seriesId) return;' if ui_style_trial else "") + """
         renderSeriesDetail(payload.detail || {});
       } catch (error) {
         setSeriesDetailMessage(error.message || String(error), "bad");
@@ -38827,6 +38897,7 @@ def ui_preview_html(
       }
       try {
         const payload = await authApiJson(`/api/next/containers/${encodeURIComponent(containerId)}`);
+""" + ('        if (document.documentElement.dataset.uiStyle === "modern" && activeContainerId !== containerId) return;' if ui_style_trial else "") + """
         renderContainerDetail(payload.detail || {});
       } catch (error) {
         setContainerDetailMessage(error.message || String(error), "bad");
@@ -49126,6 +49197,7 @@ def ui_preview_html(
       APP_VIEW_SURFACE_IDS.forEach((id) => {
         document.getElementById(id)?.classList.toggle("hidden", id !== activeId);
       });
+""" + ("      syncModernLocations();" if ui_style_trial else "") + """
     }
     function setActiveAppRoute(route) {
       if (route !== "import" && importScanner.running) {
@@ -51457,6 +51529,7 @@ def ui_preview_html(
         });
         if (added.length) movies = movies.concat(added);
         libraryMoviesHasMore = movies.length < libraryMovieTotal;
+""" + ("        if (added.length) syncModernLocations();" if ui_style_trial else "") + """
         return added.length;
       },
       setHydrationWarning: (message) => {

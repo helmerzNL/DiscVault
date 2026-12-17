@@ -521,6 +521,61 @@ html[data-ui-style="modern"] {
       text-wrap: balance;
       overflow-wrap: anywhere;
     }
+    & .modern-locations {
+      grid-column: 1 / -1;
+      min-width: 0;
+      margin-block-start: 12px;
+      padding: 10px 14px 4px;
+      border-inline-start: 3px solid var(--accent);
+      border-radius: 0 12px 12px 0;
+      background: rgb(4 9 18 / 72%);
+      color: white;
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+    & .movie-detail-hero.is-flat .modern-locations {
+      background: var(--surface);
+      color: var(--text);
+    }
+    & #modernLocationsLabel {
+      font-size: .85rem;
+      opacity: .85;
+    }
+    & .modern-locations ul {
+      list-style: none;
+      margin: 0;
+      padding: 0 4px;
+    }
+    & .modern-locations ul:has(li:nth-child(4)) {
+      max-height: 16rem;
+      overflow: auto;
+    }
+    & .modern-location-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 16px;
+      min-height: 44px;
+      padding-block: 4px;
+    }
+    & .modern-location-row + .modern-location-row {
+      border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+    }
+    & .modern-location-row > * {
+      flex: 1 1 15rem;
+      min-width: 0;
+    }
+    & .modern-location-row a {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+      color: inherit;
+      text-decoration: underline;
+      text-underline-offset: .2em;
+    }
+    & .modern-location-row a:hover {
+      text-decoration-thickness: 2px;
+    }
     & .movie-detail-overview {
       line-height: 1.6;
       color: var(--text);

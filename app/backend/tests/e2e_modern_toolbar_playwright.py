@@ -13,6 +13,83 @@ from unittest.mock import patch
 from playwright.sync_api import expect, sync_playwright
 
 
+def check_detail_locations(page):
+    shelf = {"id": "a", "publicId": "shelf-a", "path": ["Room", "Rack / 1", "A3"], "pathLabel": "Room / Rack / 1 / A3"}
+    long_name = "B" * 100 + " <em>2</em>"
+    first = {"id": "1", "title": "Film", "format": "DVD", "edition": "First", "location_id": "a", "location": shelf}
+    second = {"id": "5", "title": "Film", "format": "Blu-ray", "edition": "Second", "location": {"id": "b", "name": long_name}}
+    members = [{key: row[key] for key in ("id", "title", "format", "edition")} for row in (first, second)]
+    page.evaluate("""movie => {
+        preferences.collectors_mode = true;
+        locations = [movie.location];
+        movies = [movie, {id: "other", title: movie.title, location: {name: "Unrelated"}}];
+        showMovieDetailPage();
+        renderMovieDetail({movie, series: {id: "tv"}, discs: [{id: "other"}]});
+    }""", first)
+    panel = page.locator(".modern-locations")
+    expect(panel).to_have_count(0)
+    page.locator('[data-ui-style-choice="modern"]').dispatch_event("click")
+    expect(page.locator("#movieDetailHero .modern-location-row")).to_have_count(1)
+    expect(panel.locator("[data-app-location-link]")).to_have_text("Room · Rack / 1 · A3")
+    expect(panel.locator("a")).to_have_attribute("href", "/app/locations/shelf-a")
+    page.evaluate("movie => renderMovieDetail({movie: {...movie, location: null, location_id: null}})", first)
+    expect(panel).to_have_count(0)
+    page.evaluate("""members => {
+        showContainerDetailPage();
+        renderContainerDetail({container: {id: "v", container_type: "vault", title: "Film"}, memberMovies: members});
+    }""", members)
+    rows = page.locator("#containerDetailHero .modern-location-row")
+    expect(rows).to_have_count(1)
+    page.evaluate("movie => window.DiscVaultLibrary.appendMovies([movie])", second)
+    expect(rows).to_have_count(2)
+    expect(rows.first.locator("[data-open-movie]")).to_have_text("Film · DVD · First")
+    expect(rows.last.locator("[data-open-movie]")).to_have_attribute("href", "/movies/5")
+    expect(rows.last.locator("[data-app-location-link]")).to_have_text(long_name)
+    assert panel.evaluate("node => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().right <= innerWidth")
+    page.evaluate("""() => {
+        activeCollectionGroupFilter = "__ungrouped";
+        movies[0].media_groups = [{id: "private"}];
+        renderContainerDetail(activeContainerPayload);
+    }""")
+    expect(rows).to_have_count(1)
+    expect(panel).not_to_contain_text("Rack")
+    page.evaluate('activeCollectionGroupFilter = ""')
+    page.evaluate("""members => renderContainerDetail({
+        container: {id: "box", container_type: "box_set", title: "Set", location: {name: "Shelf C"}},
+        memberMovies: members
+    })""", members)
+    expect(rows).to_have_count(3)
+    expect(rows.first).to_contain_text("Shelf C")
+    expect(rows.first.locator("a")).to_have_count(0)
+    page.evaluate("""discs => {
+        showSeriesDetailPage();
+        renderSeriesDetail({series: {id: "s", title: "Show"}, discs, seasonCoverage: [{movieId: "5", seasonNumber: 2}]});
+    }""", members)
+    expect(page.locator("#seriesDetailHero .modern-location-row")).to_have_count(2)
+    expect(panel.locator('[data-open-movie="5"]')).to_contain_text("Seasons 2")
+    expect(panel).not_to_contain_text("Shelf C")
+    page.locator('[data-ui-style-choice="classic"]').dispatch_event("click")
+    expect(panel).to_have_count(0)
+    expect(page.locator("#seriesDetailDiscs [data-open-movie]").first).to_be_visible()
+    page.locator('[data-ui-style-choice="modern"]').dispatch_event("click")
+    page.evaluate("""async movie => {
+        const original = authApiJson;
+        let finish;
+        authApiJson = url => url === "/api/next/movies/slow"
+            ? new Promise(resolve => { finish = resolve; })
+            : Promise.resolve({detail: {movie}});
+        const slow = openAppMovieDetail("slow");
+        await openAppMovieDetail(movie.id);
+        finish({detail: {movie: {id: "slow", title: "Old", location: {name: "Old shelf"}}}});
+        await slow;
+        authApiJson = original;
+    }""", first)
+    expect(page.locator("#movieDetailHero [data-app-location-link]")).to_have_text("Room · Rack / 1 · A3")
+    panel.locator("[data-app-location-link]").click()
+    expect(page.locator("#locationDetailTitle")).to_have_text(shelf["pathLabel"])
+    expect(panel).to_have_count(0)
+
+
 def main():
     os.environ.setdefault("JWT_SECRET", secrets.token_urlsafe(48))
     from app.backend import next_app, next_views_ui
@@ -94,6 +171,7 @@ def main():
         expect(label).to_have_count(0)
         expect(uhd).to_have_count(0)
         expect(page.locator("#collectionSortTrigger")).to_have_accessible_name("Sort")
+        check_detail_locations(page)
         browser.close()
 
 
