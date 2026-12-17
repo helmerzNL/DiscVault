@@ -20988,6 +20988,9 @@ def ui_preview_html(
     let containerMoviesViewMode = localStorage.getItem("dv_next_container_movies_view_mode") || "poster";
     let containerItemsViewMode = localStorage.getItem("dv_next_container_items_view_mode") || "poster";
     let selectionMode = false;
+    let detailVisit = 0;
+    let detailSession = null;
+    let libraryReturnPoint = null;
     let activeDetailMovieId = "";
     let activeDetailPayload = null;
     const movieArtworkHiddenKinds = new Set();
@@ -22372,6 +22375,7 @@ def ui_preview_html(
       return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
     }
     function setGate(name) {
+      if (name !== "library") resetDetailNavigation();
       const authScreen = document.getElementById("authScreen");
       const startupScreen = document.getElementById("startupScreen");
       const shell = document.getElementById("libraryShell");
@@ -28949,6 +28953,7 @@ def ui_preview_html(
       let label = document.getElementById("collectionSortLabel");
       let formats = document.getElementById("collectionQuickFormats");
       if (document.documentElement.dataset.uiStyle !== "modern") {
+        resetDetailNavigation();
         if (label) {
           label.remove();
           trigger.removeAttribute("aria-labelledby");
@@ -31402,7 +31407,7 @@ def ui_preview_html(
         libraryDetailSort = normalizedSort;
         localStorage.setItem("dv_next_library_detail_sort", JSON.stringify(normalizedSort));
       }
-      const sorted = libraryVisibleSlice(sortLibraryListItems(items, normalizedSort));
+      const sorted = visibleLibraryRows(sortLibraryListItems(items, normalizedSort));
       return `
         <div class="library-list-scroll">
           <table class="library-list-table" aria-label="${escapeHtml(tNext("collection.viewList", "List"))}">
@@ -37056,16 +37061,19 @@ def ui_preview_html(
       if (pushUrl && appMode) {
         const nextPath = `/movies/${encodeURIComponent(movieId)}`;
         if (window.location.pathname !== nextPath) {
-          history.pushState({movieId}, "", nextPath);
+          pushDetailHistory({movieId}, nextPath);
         }
       }
+      const visit = detailVisit;
       let loadedMovieDetail = false;
       try {
         const payload = await authApiJson(`/api/next/movies/${encodeURIComponent(movieId)}`);
+        if (visit !== detailVisit) return;
 """ + ('        if (document.documentElement.dataset.uiStyle === "modern" && activeDetailMovieId !== movieId) return;' if ui_style_trial else "") + """
         renderMovieDetail(payload.detail || {});
         loadedMovieDetail = true;
       } catch (error) {
+        if (visit !== detailVisit) return;
         setMovieDetailMessage(error.message || String(error), "bad");
       }
       if (loadedMovieDetail && hasPermission("metadata.refresh_one")
@@ -37139,12 +37147,54 @@ def ui_preview_html(
         history.pushState({}, "", "/");
       }
     }
+    function resetDetailNavigation() {
+      if (modernLibraryEnabled() || detailSession || libraryReturnPoint) detailVisit++;
+      detailSession = null;
+      libraryReturnPoint = null;
+    }
+    function modernLibraryEnabled() {
+      return document.documentElement.dataset.uiStyle === "modern";
+    }
+    function detailHistoryKey() {
+      return crypto.getRandomValues(new Uint32Array(3)).join("-");
+    }
+    function pushDetailHistory(entry, path) {
+      // History length includes other sites. Only traverse entries pushed by
+      // this signed-in shell; a bookmarked detail has no known predecessor.
+      if (modernLibraryEnabled()) {
+        if (!detailSession || detailSession.user !== currentUserId()) {
+          detailSession = {user: currentUserId(), key: detailHistoryKey()};
+        }
+        entry.detailSession = detailSession.key;
+      }
+      history.pushState(entry, "", path);
+    }
     function navigatePreviousFromDetail(fallback) {
       if (window.history.length > 1) {
         history.back();
         return;
       }
       if (typeof fallback === "function") fallback();
+    }
+    function returnFromLibraryDetail(close) {
+      if (!modernLibraryEnabled()) return navigatePreviousFromDetail(close);
+      if (detailSession && detailSession.user === currentUserId() && history.state?.detailSession === detailSession.key) {
+        history.back();
+      } else {
+        close();
+      }
+    }
+    function detailDialogOpen() {
+      return document.querySelector('dialog[open], .lists-modal-overlay, [aria-modal="true"]:not(.hidden):not([hidden])');
+    }
+    function escapeModernDetail(event) {
+      if (event.defaultPrevented || event.repeat || event.isComposing || detailDialogOpen()
+          || document.getElementById("libraryShell").classList.contains("app-shell-hidden")
+          || (event.target.closest?.("input, textarea, select, [contenteditable]") && event.target.getClientRects().length)) return;
+      const page = document.querySelector("#movieDetailPage:not(.hidden), #containerDetailPage:not(.hidden), #seriesDetailPage:not(.hidden), #personDetailPage:not(.hidden)");
+      if (!page || page.matches(".movie-editing, .container-editing, .series-editing")) return;
+      event.preventDefault();
+      page.querySelector(".movie-detail-back").click();
     }
     function setContainerDetailMessage(message, tone) {
       const node = document.getElementById("containerDetailMessage");
@@ -38239,14 +38289,17 @@ def ui_preview_html(
       if (pushUrl && appMode) {
         const nextPath = `/series/${encodeURIComponent(seriesId)}`;
         if (window.location.pathname !== nextPath) {
-          history.pushState({seriesId}, "", nextPath);
+          pushDetailHistory({seriesId}, nextPath);
         }
       }
+      const visit = detailVisit;
       try {
         const payload = await authApiJson(`/api/next/series/${encodeURIComponent(seriesId)}/detail`);
+        if (visit !== detailVisit) return;
 """ + ('        if (document.documentElement.dataset.uiStyle === "modern" && activeSeriesId !== seriesId) return;' if ui_style_trial else "") + """
         renderSeriesDetail(payload.detail || {});
       } catch (error) {
+        if (visit !== detailVisit) return;
         setSeriesDetailMessage(error.message || String(error), "bad");
       }
     }
@@ -38892,14 +38945,17 @@ def ui_preview_html(
       if (pushUrl && appMode) {
         const nextPath = `/containers/${encodeURIComponent(containerId)}`;
         if (window.location.pathname !== nextPath) {
-          history.pushState({containerId}, "", nextPath);
+          pushDetailHistory({containerId}, nextPath);
         }
       }
+      const visit = detailVisit;
       try {
         const payload = await authApiJson(`/api/next/containers/${encodeURIComponent(containerId)}`);
+        if (visit !== detailVisit) return;
 """ + ('        if (document.documentElement.dataset.uiStyle === "modern" && activeContainerId !== containerId) return;' if ui_style_trial else "") + """
         renderContainerDetail(payload.detail || {});
       } catch (error) {
+        if (visit !== detailVisit) return;
         setContainerDetailMessage(error.message || String(error), "bad");
       }
     }
@@ -49194,6 +49250,22 @@ def ui_preview_html(
       "discoverDetailPage",
     ];
     function showAppSurface(activeId) {
+      // A late detail response must not reactivate a page after Back, even
+      // if the user has already opened the same title again.
+      if (modernLibraryEnabled()) {
+        detailVisit++;
+        if (activeId !== "seriesDetailPage") {
+          activeSeriesId = "";
+          activeSeriesPayload = null;
+        }
+      }
+      if (libraryReturnPoint && !["movieDetailPage", "containerDetailPage", "seriesDetailPage", "personDetailPage"].includes(activeId)) {
+        if (activeId === "libraryView" && (!appMode || history.state?.libraryEntry === libraryReturnPoint.entry)) {
+          restoreLibraryPosition();
+        } else {
+          libraryReturnPoint = null;
+        }
+      }
       APP_VIEW_SURFACE_IDS.forEach((id) => {
         document.getElementById(id)?.classList.toggle("hidden", id !== activeId);
       });
@@ -51321,6 +51393,79 @@ def ui_preview_html(
         bindLongPressActionMenu(tile, () => openMovieArtworkActionsMenu(tile));
       });
     }
+    function libraryContextKey() {
+      // The live controls remain authoritative; never replay old filters over
+      // a changed collection, or put a query or catalogue in browser history.
+      return JSON.stringify([
+        currentUserId(), state.user?.id, effectiveCollectionGroupFilter(), mergeEditionsAsTitleEnabled(),
+        libraryViewMode, collectionSortMode, libraryDetailSort, activeSearchQuery(), advancedSearch,
+        [...collectionFormatFilters], collectionTypeFilter, collectionGenreFilter, collectionLocationFilter,
+        hideWatchlist, hideWatched, collectionItemFilter, activeSmartFilterId
+      ]);
+    }
+    function rememberLibraryPosition(button, kind) {
+      if (!modernLibraryEnabled() || !button.closest("#libraryView:not(.hidden) #posterRail")) return;
+      const entry = detailHistoryKey();
+      if (appMode) history.replaceState({...history.state, libraryEntry: entry}, "");
+      libraryReturnPoint = {
+        entry, kind, id: button.getAttribute(`data-preview-${kind}`), context: libraryContextKey(),
+        title: button.classList.contains("library-list-title-target"), limit: libraryRenderLimit,
+        top: button.getBoundingClientRect().top, scrollY: window.scrollY,
+        mainTop: document.querySelector(".preview-main").scrollTop,
+        listLeft: button.closest(".library-list-scroll")?.scrollLeft || 0
+      };
+    }
+    function visibleLibraryRows(items) {
+      // A snapshot refresh resets the render limit. Expand only as far as the
+      // anchor in the *current* order, including after later pages arrive.
+      const point = libraryReturnPoint;
+      if (point && point.context !== libraryContextKey()) {
+        libraryReturnPoint = null;
+      } else if (point && items.length > libraryRenderLimit) {
+        const index = items.findIndex(item => item.kind === point.kind && itemEntityId(item) === point.id);
+        if (index >= 0) libraryRenderLimit = Math.max(libraryRenderLimit, point.limit, index + 1);
+      }
+      return libraryVisibleSlice(items);
+    }
+    function restoreLibraryPosition() {
+      const point = libraryReturnPoint;
+      if (!point) return;
+      requestAnimationFrame(() => {
+        if (point !== libraryReturnPoint || document.getElementById("libraryView").classList.contains("hidden")) return;
+        if (!modernLibraryEnabled() || point.context !== libraryContextKey() || detailDialogOpen()) {
+          libraryReturnPoint = null;
+          return;
+        }
+        const selector = point.title ? ".library-list-title-target" : ":not(.library-list-title-target)";
+        const target = document.querySelector(`#posterRail button${selector}[data-preview-${point.kind}="${CSS.escape(point.id)}"]`);
+        const active = document.activeElement;
+        if (active && active !== document.body && active !== target && active.getClientRects().length) {
+          libraryReturnPoint = null;
+          return;
+        }
+        document.querySelector(".preview-main").scrollTop = point.mainTop;
+        const list = document.querySelector("#posterRail .library-list-scroll");
+        if (list) list.scrollLeft = point.listLeft;
+        if (!target) {
+          window.scrollTo(0, point.scrollY);
+          if (!window.DiscVaultLibrary.hasMoreMovies() || libraryHydrationWarning) libraryReturnPoint = null;
+          return;
+        }
+        const rect = target.getBoundingClientRect();
+        const top = point.top < innerHeight && point.top + rect.height > 0 ? point.top : (innerHeight - rect.height) / 2;
+        window.scrollBy(0, rect.top - top);
+        target.focus({preventScroll: true});
+      });
+    }
+""" + ("""
+    // Hydration can replace a just-restored button. Stop following it as
+    // soon as the user takes control, even if the next page is still loading.
+    for (const type of ["keydown", "pointerdown", "wheel", "input"]) {
+      document.addEventListener(type, () => {
+        if (libraryReturnPoint && !document.getElementById("libraryView").classList.contains("hidden")) libraryReturnPoint = null;
+      }, {capture: true, passive: true});
+    }
+""" if ui_style_trial else "") + """
     function bindCollectionCardInteractions(root = document) {
       root.querySelectorAll("[data-preview-movie]").forEach((button) => {
         const selected = selectedMovieIds.has(button.dataset.previewMovie);
@@ -51340,6 +51485,7 @@ def ui_preview_html(
             toggleMovieSelection(button.dataset.previewMovie);
             return;
           }
+          rememberLibraryPosition(button, "movie");
           selectMovie(button.dataset.previewMovie);
           openAppMovieDetail(button.dataset.previewMovie);
         });
@@ -51360,6 +51506,7 @@ def ui_preview_html(
             toggleContainerSelection(button.dataset.previewContainer);
             return;
           }
+          rememberLibraryPosition(button, "container");
           openAppContainerDetail(button.dataset.previewContainer);
         });
       });
@@ -51371,6 +51518,7 @@ def ui_preview_html(
           // No bulk selection here: a series tile stands for its discs, and the
           // discs are what the bulk bar can act on.
           if (selectionMode) return;
+          rememberLibraryPosition(button, "series");
           openAppSeriesDetail(button.dataset.previewSeries);
         });
       });
@@ -51646,7 +51794,7 @@ def ui_preview_html(
               (
                 libraryViewMode === "list"
                   ? libraryListTableHtml(displayItems)
-                  : libraryVisibleSlice(displayItems).map((item, index) => libraryPosterCardHtml(item, index)).join("")
+                  : visibleLibraryRows(displayItems).map((item, index) => libraryPosterCardHtml(item, index)).join("")
               ) + libraryRenderSentinelHtml(displayItems.length)
             )
           : `<div class="preview-empty">${escapeHtml(tNext("collection.emptyMovies", "No movies match the current filter."))}</div>`;
@@ -51686,6 +51834,7 @@ def ui_preview_html(
       updateBulkBar();
       renderLibraryMetadataJobs();
       libraryAfterRender();
+      if (!document.getElementById("libraryView").classList.contains("hidden")) restoreLibraryPosition();
     }
     function toggleSelectMode(force) {
       selectionMode = typeof force === "boolean" ? force : !selectionMode;
@@ -54215,6 +54364,7 @@ def ui_preview_html(
     }
     async function loadAppSnapshot() {
       const payload = await apiJson("/api/next/app/snapshot", {headers: authHeaders()});
+      if (state.user?.id !== payload.snapshot?.user?.id) resetDetailNavigation();
       state = payload.snapshot || {};
       priceDisplay = state.priceDisplay || {};
       movies = state.movies || [];
@@ -57132,13 +57282,13 @@ def ui_preview_html(
       });
       document.getElementById("createContainerButton")?.addEventListener("click", () => toggleCreateContainerForm());
       document.getElementById("createContainerForm")?.addEventListener("submit", (event) => createContainer(event));
-      document.getElementById("movieDetailBackButton")?.addEventListener("click", () => navigatePreviousFromDetail(() => closeAppMovieDetail()));
+      document.getElementById("movieDetailBackButton")?.addEventListener("click", () => returnFromLibraryDetail(closeAppMovieDetail));
       document.getElementById("discoverDetailBackButton")?.addEventListener("click", () => navigatePreviousFromDetail(() => closeDiscoverDetail()));
       document.getElementById("discoverDetailWishlistButton")?.addEventListener("click", () => {
         if (activeDiscoverItem) addDiscoverItemToWishlist(activeDiscoverItem, {detail: true});
       });
-      document.getElementById("containerDetailBackButton")?.addEventListener("click", () => navigatePreviousFromDetail(() => closeAppContainerDetail()));
-      document.getElementById("seriesDetailBackButton")?.addEventListener("click", () => navigatePreviousFromDetail(() => closeAppSeriesDetail()));
+      document.getElementById("containerDetailBackButton")?.addEventListener("click", () => returnFromLibraryDetail(closeAppContainerDetail));
+      document.getElementById("seriesDetailBackButton")?.addEventListener("click", () => returnFromLibraryDetail(closeAppSeriesDetail));
       document.getElementById("seriesEditToggleButton")?.addEventListener("click", () => {
         const card = document.getElementById("seriesEditCard");
         const show = Boolean(card?.hidden);
@@ -57594,6 +57744,7 @@ def ui_preview_html(
           closeLocationQr();
           return;
         }
+        if (event.key === "Escape" && modernLibraryEnabled()) return escapeModernDetail(event);
         if (event.key === "Escape" && activeDetailMovieId) closeAppMovieDetail();
         if (event.key === "Escape" && activeContainerId) closeAppContainerDetail();
         if (event.key === "Escape" && activePersonId) closeAppPersonDetail();
