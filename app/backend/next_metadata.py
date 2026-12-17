@@ -5851,17 +5851,27 @@ def ensure_remote_media_asset(conn, *, kind: str, source_url: str, provider_id: 
     digest = media_url_fingerprint(kind, variant, source_url)
     storage_key = f"remote/{kind}/{digest}"
     with conn.cursor() as cur:
+        # A row whose bytes were downloaded (`next_remote_artwork`) no longer carries
+        # the `remote/...` key; it keeps it in `metadata.remoteKey`. Looking only by
+        # key would miss it and insert the same deterministic id a second time.
         cur.execute(
             """
-            SELECT id
+            SELECT id, storage_key, coalesce(metadata ->> 'cacheError', '') AS cache_error
             FROM media_assets
-            WHERE storage_backend='local' AND storage_key=%s
+            WHERE storage_backend='local'
+              AND (storage_key=%s OR metadata ->> 'remoteKey' = %s)
             """,
-            (storage_key,),
+            (storage_key, storage_key),
         )
         row = cur.fetchone()
         if row:
-            return row["id"] if isinstance(row, dict) else row[0]
+            existing_id = row["id"] if isinstance(row, dict) else row[0]
+            existing_key = row["storage_key"] if isinstance(row, dict) else row[1]
+            cache_error = row["cache_error"] if isinstance(row, dict) else row[2]
+            # A permanent failure (`cacheError`) is not asked again on every refresh.
+            if str(existing_key).startswith("remote/") and not cache_error:
+                _queue_remote_artwork_download(conn, existing_id, kind, source_url)
+            return existing_id
         media_id = media_asset_uuid(storage_key)
         cur.execute(
             """
@@ -5895,7 +5905,24 @@ def ensure_remote_media_asset(conn, *, kind: str, source_url: str, provider_id: 
             ),
         )
         row = cur.fetchone()
-        return row["id"] if isinstance(row, dict) else row[0]
+        created_id = row["id"] if isinstance(row, dict) else row[0]
+    _queue_remote_artwork_download(conn, created_id, kind, source_url)
+    return created_id
+
+
+def _queue_remote_artwork_download(conn, media_id, kind, source_url) -> None:
+    """Ask for the picture to be downloaded and kept, so clients stop loading it from
+    the provider on every view. Only addresses `next_remote_artwork` knows how to
+    fetch are queued; everything else stays a remote reference."""
+    try:
+        try:
+            from .next_remote_artwork import enqueue_remote_cache, is_cacheable
+        except ImportError:  # pragma: no cover - supports direct module execution
+            from next_remote_artwork import enqueue_remote_cache, is_cacheable
+        if is_cacheable(kind, source_url):
+            enqueue_remote_cache(conn, media_id)
+    except Exception:  # noqa: BLE001 - artwork must never fail a metadata write
+        logger.debug("remote artwork download could not be queued", exc_info=True)
 
 
 # Which table owns an entity that can carry artwork. Everything below differs by
