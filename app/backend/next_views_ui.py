@@ -9799,6 +9799,7 @@ def ui_preview_html(
       color: var(--muted);
       font-size: 12px;
     }
+    .series-season-links,
     .series-episode-links {
       display: flex;
       flex-wrap: wrap;
@@ -37958,6 +37959,7 @@ def ui_preview_html(
     }
     function seriesSeasonStageHtml(seasons, owned, season) {
       if (!season) return "";
+      const links = seriesDigitalLinksHtml(season);
       const index = seasons.findIndex((entry) => String(entry.id) === String(season.id));
       const isOwned = owned.has(Number.parseInt(season.seasonNumber, 10));
       const meta = [
@@ -37983,6 +37985,7 @@ def ui_preview_html(
               )}</span>
               <h4>${escapeHtml(seriesSeasonTitle(season))}</h4>
               <span class="series-season-stage-meta">${escapeHtml(meta.join(" / "))}</span>
+              ${links ? `<div class="series-season-links">${links}</div>` : ""}
               ${season.overview ? `<p class="series-season-stage-overview">${escapeHtml(season.overview)}</p>` : ""}
             </div>
           </div>

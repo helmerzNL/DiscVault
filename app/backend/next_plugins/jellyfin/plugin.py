@@ -236,6 +236,7 @@ def sync_library(payload=None, context=None):
                 continue
             episodes.append({
                 "seriesExternalId": item.get("SeriesId"),
+                "seasonExternalId": item.get("SeasonId"),
                 "externalId": external_id,
                 "seasonNumber": item.get("ParentIndexNumber"),
                 "episodeNumber": item.get("IndexNumber"),

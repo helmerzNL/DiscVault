@@ -312,6 +312,7 @@ def sync_library(payload=None, context=None):
                 continue
             episodes.append({
                 "seriesExternalId": parent,
+                "seasonExternalId": row.get("parentRatingKey"),
                 "externalId": key,
                 "seasonNumber": row.get("parentIndex"),
                 "episodeNumber": row.get("index"),

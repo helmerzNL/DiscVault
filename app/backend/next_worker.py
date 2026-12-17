@@ -3048,14 +3048,37 @@ def _digital_episode_number(value: Any) -> int | None:
     return None
 
 
-def _persist_digital_episodes(cur, shows: dict[str, UUID], episodes: list[dict[str, Any]]) -> None:
+def _digital_season_ids(plugin_id: str, shows: dict[str, UUID], episodes: list[dict[str, Any]]) -> set[str]:
+    # A server ID cannot be both an episode and a season, or name two different
+    # seasons. Check the entire source before streaming the first row to COPY.
+    parents: dict[str, tuple[str, int]] = {}
+    excluded = set(shows)
+    for episode in episodes:
+        if not isinstance(episode, dict):
+            raise ValueError("Invalid digital episode.")
+        excluded.add(clean_text(episode.get("externalId")) or "")
+        parent = episode.get("seasonExternalId")
+        if not isinstance(parent, str) or not parent.strip():
+            continue
+        parent = parent.strip()
+        if plugin_id == "plex" and not re.fullmatch(r"[1-9][0-9]*", parent):
+            continue
+        show = clean_text(episode.get("seriesExternalId"))
+        number = _digital_episode_number(episode.get("seasonNumber"))
+        if not show or show not in shows or number is None:
+            continue
+        if parents.setdefault(parent, (show, number)) != (show, number):
+            excluded.add(parent)
+    return parents.keys() - excluded
+
+
+def _persist_digital_episodes(cur, plugin_id: str, shows: dict[str, UUID], episodes: list[dict[str, Any]]) -> None:
+    season_ids = _digital_season_ids(plugin_id, shows, episodes)
     with cur.copy(
         "COPY digital_media_episodes (show_item_id, external_id, season_number, "
-        "episode_number, episode_number_end, playback_url) FROM STDIN"
+        "episode_number, episode_number_end, playback_url, season_external_id) FROM STDIN"
     ) as copy:
         for episode in episodes:
-            if not isinstance(episode, dict):
-                raise ValueError("Invalid digital episode.")
             show_id = shows.get(clean_text(episode.get("seriesExternalId")) or "")
             external_id = clean_text(episode.get("externalId"))
             url = clean_text(episode.get("playbackUrl"))
@@ -3067,7 +3090,9 @@ def _persist_digital_episodes(cur, shows: dict[str, UUID], episodes: list[dict[s
             last = first if end is None else _digital_episode_number(end)
             if season is None or first is None or last is None or last < first:
                 continue
-            copy.write_row((show_id, external_id, season, first, last, url))
+            raw_parent = episode.get("seasonExternalId")
+            parent = raw_parent.strip() if isinstance(raw_parent, str) else None
+            copy.write_row((show_id, external_id, season, first, last, url, parent if parent in season_ids else None))
 
 
 def persist_digital_sync(plugin_id: str, result: dict[str, Any]) -> dict[str, Any]:
@@ -3217,7 +3242,7 @@ def persist_digital_sync(plugin_id: str, result: dict[str, Any]) -> dict[str, An
                     if not isinstance(episodes, list):
                         raise ValueError(f"{plugin_id} library lacks an episode snapshot.")
                     if episodes:
-                        _persist_digital_episodes(cur, shows, episodes)
+                        _persist_digital_episodes(cur, plugin_id, shows, episodes)
                 cur.execute(
                     """
                     SELECT count(*) AS matched

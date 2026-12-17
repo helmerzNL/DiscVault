@@ -13532,11 +13532,13 @@ def season_entities(conn, series_id: UUID) -> list[dict[str, Any]]:
             (series_id,),
         )
         rows = cur.fetchall()
+    digital = season_digital_items(conn, series_id) if rows else {}
     return [
         {
             "id": str(row["id"]),
             "publicId": row["public_id"],
             "seasonNumber": row["season_number"],
+            "digitalItems": digital.get(row["id"], []),
             "title": row["title"],
             "year": row["year"],
             "overview": row["overview"],
@@ -17532,6 +17534,37 @@ def series_digital_items(conn, series_ids: list[UUID]) -> dict[UUID, list[dict[s
             (series_ids,),
         )
         return _digital_links_by_entity(cur.fetchall())
+
+
+def season_digital_items(conn, series_id: UUID) -> dict[UUID, list[dict[str, Any]]]:
+    """One explicit parent per source, independent of local episode metadata."""
+    if not table_exists(conn, "digital_media_episodes"):
+        return {}
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT ss.id AS entity_id, s.plugin_id, s.name AS source_name, s.machine_id, s.base_url,
+                   min(ep.season_external_id) AS external_id
+            FROM series_seasons ss
+            JOIN digital_media_matches dm ON dm.series_id = ss.series_id
+            JOIN digital_media_items d ON d.id = dm.item_id
+            JOIN digital_media_sources s ON s.id = d.source_id
+            JOIN digital_media_episodes ep ON ep.show_item_id = d.id AND ep.season_number = ss.season_number
+            WHERE ss.series_id = %s AND ss.deleted_at IS NULL AND ep.season_external_id IS NOT NULL
+                AND s.enabled AND s.plugin_id IN ('jellyfin', 'plex')
+            GROUP BY ss.id, s.id
+            HAVING count(DISTINCT ep.season_external_id) = 1
+            ORDER BY ss.id, s.plugin_id
+            """,
+            (series_id,),
+        )
+        rows = cur.fetchall()
+    for row in rows:
+        row["playback_url"] = (
+            f"plex://server/{row['machine_id']}/details?key=/library/metadata/{row['external_id']}"
+            if row["plugin_id"] == "plex" else digital_item_web_url(row)
+        )
+    return _digital_links_by_entity(rows)
 
 
 def episode_digital_items(conn, season_id: UUID) -> dict[UUID, list[dict[str, Any]]]:
