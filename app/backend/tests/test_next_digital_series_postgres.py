@@ -98,7 +98,8 @@ class DigitalSeriesTests(unittest.TestCase):
     def test_overlapping_coverage_links_to_each_episode_without_a_disc(self):
         series = self.series()
         season = self.season(series, 1)
-        jf = {"Id": "jf-1", "Type": "Episode", "SeriesId": "tv", "ParentIndexNumber": 1, "IndexNumber": 1}
+        jf = {"Id": "jf-1", "Type": "Episode", "SeriesId": "tv", "SeasonId": "jf-season",
+              "ParentIndexNumber": 1, "IndexNumber": 1}
         self.sync(self.show, episodes=[jf, dict(jf, Id="jf-3", IndexNumber=3)])
         snapshot = self.plex_snapshot(
             '<Video type="episode" ratingKey="92" grandparentRatingKey="80" parentRatingKey="85" parentIndex="1" index="2"/>'
@@ -110,6 +111,10 @@ class DigitalSeriesTests(unittest.TestCase):
         detail = next_app.series_detail_entity(self.conn, series)
         self.assertEqual(detail["discs"], [])
         self.assertEqual([item["web_url"] for item in detail["digitalItems"]], [jf_web + "tv", plex_web + "80"])
+        season_links = detail["series"]["seasons"][0]["digitalItems"]
+        self.assertEqual([item["web_url"] for item in season_links], [jf_web + "jf-season", plex_web + "85"])
+        self.assertEqual([item["playback_url"] for item in season_links],
+                         [jf_web + "jf-season", "plex://server/server-7/details?key=/library/metadata/85"])
         self.assertEqual(next_app.series_list_entities(self.conn, query=self.title)[0][0]["digitalItems"], detail["digitalItems"])
         episodes = next_app.season_episode_entities(self.conn, season)
         self.assertEqual([[link["web_url"] for link in e["digitalItems"]] for e in episodes], [
@@ -131,8 +136,50 @@ class DigitalSeriesTests(unittest.TestCase):
             next_worker.persist_digital_sync("plex", {"status": "needs_configuration", "items": []})
         remaining = next_app.season_episode_entities(self.conn, season)
         self.assertEqual([[link["external_id"] for link in e["digitalItems"]] for e in remaining], [[], ["92"], ["93"], []])
+        self.assertEqual(next_app.season_entities(self.conn, series)[0]["digitalItems"], season_links[1:])
         next_worker.persist_digital_sync("plex", self.plex_snapshot(""))
         self.assertFalse(any(e["digitalItems"] for e in next_app.season_episode_entities(self.conn, season)))
+        self.assertEqual(next_app.season_entities(self.conn, series)[0]["digitalItems"], [])
+
+    def test_season_links_require_one_available_parent_per_source_not_local_episodes(self):
+        series = self.series()
+        self.season(series, 0)
+        self.season(series, 1)
+        self.conn.execute("DELETE FROM series_episodes WHERE series_id=%s", (series,))
+
+        def ids():
+            return [[link["external_id"] for link in season["digitalItems"]]
+                    for season in next_app.series_entity(self.conn, series)["seasons"]]
+
+        jf = {"Id": "a", "Type": "Episode", "SeriesId": "tv", "ParentIndexNumber": 0, "IndexNumber": 7}
+        self.sync(self.show, episodes=[jf])
+        self.assertEqual(ids(), [[], []])
+        self.sync(self.show, episodes=[
+            dict(jf, SeasonId="shared"), dict(jf, Id="b", SeasonId="shared", ParentIndexNumber=1),
+        ])
+        self.assertEqual(ids(), [[], []])
+        self.sync(self.show, episodes=[
+            dict(jf, SeasonId="specials"), dict(jf, Id="virtual", SeasonId="missing", LocationType="Virtual"),
+            dict(jf, Id="unknown", SeasonId="other", ParentIndexNumber=None),
+            dict(jf, Id="regular", SeasonId="tv", ParentIndexNumber=1),
+            dict(jf, Id="another", SeasonId="a", ParentIndexNumber=1),
+        ])
+        next_worker.persist_digital_sync("plex", self.plex_snapshot(
+            '<Video type="episode" ratingKey="92" grandparentRatingKey="80" parentRatingKey="85" parentIndex="0" index="1"/>'
+            '<Video type="episode" ratingKey="93" grandparentRatingKey="80" parentRatingKey="86" parentIndex="1" index="2">'
+            '<Media><Part accessible="0"/></Media></Video>'
+        ))
+        self.assertEqual(ids(), [["specials", "85"], []])
+        self.sync(self.show, dict(self.show, Id="copy"), episodes=[
+            dict(jf, SeasonId="specials"), dict(jf, Id="b", SeriesId="copy", SeasonId="conflict"),
+        ])
+        self.assertEqual(ids(), [["85"], []])
+        self.sync(self.show, episodes=[dict(jf, SeasonId="new", ParentIndexNumber=1)])
+        self.assertEqual(ids(), [["85"], ["new"]])
+        self.conn.execute("UPDATE digital_media_sources SET enabled=false WHERE plugin_id='plex'")
+        self.assertEqual(ids(), [[], ["new"]])
+        self.series()
+        self.assertEqual(ids(), [[], []])
 
     def test_specials_ranges_unavailable_data_and_ambiguous_matches(self):
         series = self.series()
@@ -165,13 +212,16 @@ class DigitalSeriesTests(unittest.TestCase):
     def test_read_only_cards_use_only_their_own_web_links(self):
         series = self.series()
         season = self.season(series, 1)
+        self.season(series, 2)
         self.sync(self.show, episodes=[
-            {"Id": "jf-5", "Type": "Episode", "SeriesId": "tv", "ParentIndexNumber": 1, "IndexNumber": 1},
+            {"Id": "jf-5", "Type": "Episode", "SeriesId": "tv", "SeasonId": "season-1",
+             "ParentIndexNumber": 1, "IndexNumber": 1},
         ])
         next_worker.persist_digital_sync("plex", self.plex_snapshot(
-            '<Video type="episode" ratingKey="92" grandparentRatingKey="80" parentIndex="1" index="1"/>'
+            '<Video type="episode" ratingKey="92" grandparentRatingKey="80" parentRatingKey="85" parentIndex="1" index="1"/>'
         ))
         episodes = next_app.season_episode_entities(self.conn, season)
+        seasons = next_app.season_entities(self.conn, series)
         series_row = next_app.series_list_entities(self.conn, query=self.title)[0][0]
         html = ui_preview_html({}, app_mode=True)
 
@@ -182,8 +232,10 @@ class DigitalSeriesTests(unittest.TestCase):
         script = "\n".join(function(name) for name in (
             "escapeHtml", "pluginDisplayName", "digitalSourceLogoHtml", "digitalPlaybackLinkCard",
             "seriesDigitalLinksHtml", "seriesEpisodeCode", "seriesEpisodeCardHtml", "seriesPosterCardHtml",
+            "seriesSeasonTitle", "seriesSeasonStageHtml",
         ))
         script += f"\nconst episodes = {json.dumps(episodes)}, series = {json.dumps(series_row)};\n"
+        script += f"const seasons = {json.dumps(seasons)};\n"
         script += """
 const tNext = (_, fallback) => fallback, preferences = {};
 const itemMovieRows = () => [], itemPosterUrl = () => 'poster', itemYearLabel = () => '';
@@ -192,15 +244,20 @@ const tile = seriesPosterCardHtml({series}, 1);
 preferences.show_digital_badge_on_tiles = false;
 episodes[1].digitalItems = [{plugin_id:'plex', playback_url:'plex://server/7'}];
 console.log(JSON.stringify([tile, seriesPosterCardHtml({series}, 1),
+  ...seasons.map(s => seriesSeasonStageHtml(seasons, new Set(), s)),
   ...episodes.map(e => seriesEpisodeCardHtml(e, 1, false))]));
 """
         result = subprocess.run(["node"], input=script, capture_output=True, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stderr)
-        tile, hidden, first, *others = json.loads(result.stdout)
+        tile, hidden, stage, empty, first, *others = json.loads(result.stdout)
         self.assertLess(tile.index("</button>"), tile.index("<a "))
         self.assertIn("details?id=tv", tile)
         self.assertIn("metadata%2F80", tile)
         self.assertNotIn("<a ", hidden)
+        self.assertEqual(stage.count("<a "), 2)
+        self.assertIn('href="https://jf.local/web/index.html#!/details?id=season-1"', stage)
+        self.assertIn('href="https://app.plex.tv/desktop/#!/server/server-7/details?key=%2Flibrary%2Fmetadata%2F85"', stage)
+        self.assertNotIn("<a ", empty)
         self.assertIn('href="https://jf.local/web/index.html#!/details?id=jf-5"', first)
         self.assertIn('href="https://app.plex.tv/desktop/#!/server/server-7/details?key=%2Flibrary%2Fmetadata%2F92"', first)
         self.assertNotIn("<button", first)
@@ -293,7 +350,7 @@ console.log(JSON.stringify([tile, seriesPosterCardHtml({series}, 1),
         self.assertEqual(self.sync()["items"], 0)
         self.assertEqual(self.links(disc), [])
 
-    def test_upgrade_keeps_existing_movie_links(self):
+    def test_upgrade_preserves_movie_and_episode_links_until_resync_supplies_season_ids(self):
         migrations = ROOT / "app" / "backend" / "migrations_next"
         self.conn.execute("CREATE SCHEMA digital_upgrade_test")
         self.conn.execute("SET LOCAL search_path TO digital_upgrade_test, public")
@@ -308,6 +365,25 @@ console.log(JSON.stringify([tile, seriesPosterCardHtml({series}, 1),
         )
         self.conn.execute((migrations / "103_digital_series_links.sql").read_text(encoding="utf-8"))
         self.conn.execute((migrations / "104_digital_episode_links.sql").read_text(encoding="utf-8"))
+        series = self.series()
+        season = self.season(series, 1)
+        self.conn.execute("UPDATE digital_media_sources SET base_url='https://jf.local'")
+        self.conn.execute(
+            "INSERT INTO digital_media_items(source_id,external_id,title,media_type,tmdb_tv_id) "
+            "SELECT id,'tv','Show','show',%s FROM digital_media_sources", (self.number,)
+        )
+        self.conn.execute(
+            "INSERT INTO digital_media_episodes(show_item_id,external_id,season_number,episode_number,episode_number_end,playback_url) "
+            "SELECT id,'episode',1,1,1,'https://jf.local/episode' FROM digital_media_items WHERE external_id='tv'"
+        )
+        self.conn.execute((migrations / "105_digital_season_links.sql").read_text(encoding="utf-8"))
+        self.assertEqual(next_app.season_entities(self.conn, series)[0]["digitalItems"], [])
+        self.assertEqual(next_app.season_episode_entities(self.conn, season)[0]["digitalItems"][0]["external_id"], "episode")
         link, = self.links(film)
         self.assertEqual(link["tmdb_id"], self.number)
         self.assertIsNone(link["tmdb_tv_id"])
+        self.sync(self.show, episodes=[
+            {"Id": "episode", "Type": "Episode", "SeriesId": "tv", "SeasonId": "parent",
+             "ParentIndexNumber": 1, "IndexNumber": 1},
+        ])
+        self.assertEqual(next_app.season_entities(self.conn, series)[0]["digitalItems"][0]["external_id"], "parent")
