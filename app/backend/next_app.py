@@ -23127,7 +23127,16 @@ def container_detail_entity(conn, container_id: UUID, actor: dict[str, Any] | No
     # Barcode import builds an unscoped detail; it must not read user values.
     if actor is not None:
         attach_custom_values(conn, [container], target="container", actor=actor)
+    member_movies = container_member_movie_entities(conn, container_id, actor=actor)
     aggregate_movies = container_aggregate_movie_entities(conn, container_id, actor=actor)
+    if container["container_type"] == "box_set" and actor and actor.get("id"):
+        order = _next_preferences.box_set_movie_order(conn, actor["id"], container_id)
+        if order:
+            # Sort only the visible detail rows. Unranked additions keep their source
+            # order, and MovieVault matching and sync still read the original links.
+            rank = {movie_id: index for index, movie_id in enumerate(order)}
+            for rows in (member_movies, aggregate_movies):
+                rows.sort(key=lambda movie: rank.get(str(movie["id"]), len(rank)))
     aggregate_assets = container_aggregate_media_asset_entities(conn, aggregate_movies)
     aggregate_videos = container_aggregate_video_entities(aggregate_movies)
     aggregate_own_images = container_aggregate_own_image_entities(conn, aggregate_movies)
@@ -23139,7 +23148,7 @@ def container_detail_entity(conn, container_id: UUID, actor: dict[str, Any] | No
     return {
         "container": container,
         "identifiers": container_identifier_entities(conn, container_id),
-        "memberMovies": container_member_movie_entities(conn, container_id, actor=actor),
+        "memberMovies": member_movies,
         "collectionItems": collection_item_entities(conn, container_id, actor=actor),
         "mediaAssets": entity_media_asset_entities(conn, "container", container_id),
         "ownImages": entity_scan_entities(conn, "container", container_id),
@@ -31976,7 +31985,7 @@ def register_routes(flask_app: Flask) -> None:
                     },
                 )
                 emit_container_change(conn, container_uuid, operation="upsert")
-            detail = container_detail_entity(conn, container_uuid)
+            detail = container_detail_entity(conn, container_uuid, actor=actor)
         return response({"status": "ok", "detail": detail, "artworkLocks": updates})
 
     @flask_app.delete("/api/next/containers/<container_id>")
@@ -32603,7 +32612,8 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Container order request body must be an object", 400)
-        movie_ids = parse_uuid_list(body.get("movieIds") or body.get("movie_ids"), "movieIds", maximum=1000)
+        requested_ids = body.get("movieIds") or body.get("movie_ids")
+        movie_ids = parse_uuid_list(requested_ids, "movieIds", maximum=1000)
         if not movie_ids:
             raise NextApiError("movieIds must be a non-empty array", 400)
         with connect() as conn:
@@ -32613,18 +32623,20 @@ def register_routes(flask_app: Flask) -> None:
             container_type = container_type_for_id(conn, container_uuid)
             if container_type not in {"box_set", "vault"}:
                 raise NextApiError("Target container must be a box-set or vault", 400)
-            with conn.cursor() as cur:
-                cur.execute("SELECT movie_id FROM container_movies WHERE container_id=%s", (container_uuid,))
-                current = {row["movie_id"] for row in cur.fetchall()}
-            missing = [str(item) for item in movie_ids if item not in current]
-            if missing:
-                raise NextApiError(f"Movie is not linked to this container: {', '.join(missing)}", 400)
-            # The client can only echo back the members it was shown, and
-            # container_member_movie_entities hides links whose movie is
-            # tombstoned (soft delete keeps the container_movies row) or outside
-            # the actor's visibility scope. Requiring the raw link set here made
-            # such containers permanently un-reorderable, so only the members
-            # the actor can see are required; hidden links keep their order.
+            personal_order = container_type == "box_set" and actor.get("id") is not None
+            if personal_order:
+                if not actor_can_view_container(conn, actor, container_uuid):
+                    raise NextApiError("Container not found", 404)
+                if len(requested_ids) != len(movie_ids):
+                    raise NextApiError("movieIds must not contain duplicates", 400)
+            else:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT movie_id FROM container_movies WHERE container_id=%s", (container_uuid,))
+                    current = {row["movie_id"] for row in cur.fetchall()}
+                missing = [str(item) for item in movie_ids if item not in current]
+                if missing:
+                    raise NextApiError(f"Movie is not linked to this container: {', '.join(missing)}", 400)
+            # Match the detail query: a soft-deleted movie can still have a link.
             visibility_where, visibility_params = visible_movie_where_sql(conn, actor, "m")
             with conn.cursor() as cur:
                 cur.execute(
@@ -32638,18 +32650,24 @@ def register_routes(flask_app: Flask) -> None:
                     (container_uuid, *visibility_params),
                 )
                 required = {row["movie_id"] for row in cur.fetchall()}
-            omitted = [str(item) for item in required if item not in set(movie_ids)]
-            if omitted:
+            submitted = set(movie_ids)
+            if personal_order and submitted - required:
+                raise NextApiError("Movie is not linked to this container or not visible", 400)
+            if required - submitted:
                 raise NextApiError("movieIds must include every linked movie for this container", 400)
             with conn.transaction():
-                with conn.cursor() as cur:
-                    for index, movie_uuid in enumerate(movie_ids, start=1):
-                        cur.execute(
-                            "UPDATE container_movies SET sort_order=%s WHERE container_id=%s AND movie_id=%s",
-                            (index, container_uuid, movie_uuid),
-                        )
-                    cur.execute("UPDATE containers SET updated_at=now() WHERE id=%s", (container_uuid,))
-                emit_container_membership_change(conn, container_uuid)
+                if personal_order:
+                    _next_preferences.set_box_set_movie_order(conn, actor["id"], container_uuid, movie_ids)
+                else:
+                    # Vaults and auth-disabled installations retain shared ordering.
+                    with conn.cursor() as cur:
+                        for index, movie_uuid in enumerate(movie_ids, start=1):
+                            cur.execute(
+                                "UPDATE container_movies SET sort_order=%s WHERE container_id=%s AND movie_id=%s",
+                                (index, container_uuid, movie_uuid),
+                            )
+                        cur.execute("UPDATE containers SET updated_at=now() WHERE id=%s", (container_uuid,))
+                    emit_container_membership_change(conn, container_uuid)
             detail = container_detail_entity(conn, container_uuid, actor=actor)
         return response({"status": "ok", "detail": detail})
 
