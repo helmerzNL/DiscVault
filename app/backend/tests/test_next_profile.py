@@ -1,4 +1,6 @@
 import os
+import shutil
+import subprocess
 import sys
 import unittest
 from html.parser import HTMLParser
@@ -209,6 +211,71 @@ class NextProfileUiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.html = next_views_ui.ui_preview_html(app_mode=True)
+
+    def test_only_the_beta_image_offers_the_local_interface_trial(self):
+        with patch.dict(os.environ, DISCVAULT_IMAGE_CHANNEL="stable", DISCVAULT_UPDATE_CHANNEL="beta"):
+            stable = next_views_ui.ui_preview_html(app_mode=True)
+        with patch.dict(os.environ, DISCVAULT_IMAGE_CHANNEL="beta", DISCVAULT_UPDATE_CHANNEL="stable"):
+            beta = next_views_ui.ui_preview_html(app_mode=True)
+        for marker in ('data-ui-style-choice="modern"', 'data-ui-style="modern"', "dv_next_ui_style"):
+            self.assertNotIn(marker, stable)
+            self.assertIn(marker, beta)
+        parser = _ElementAncestryParser()
+        parser.feed(beta)
+        self.assertIn("preferencePanelAppearance", parser.ancestors_by_id["uiStyleLabel"])
+        # The trial must not fork any of the library, detail or editing controls.
+        def library_and_details(html):
+            return html[html.index('id="libraryShell"'):html.index('id="profileView"')]
+
+        self.assertEqual(library_and_details(stable), library_and_details(beta))
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise the appearance picker")
+    def test_interface_style_restores_before_paint_and_switches_without_touching_theme(self):
+        with patch.dict(os.environ, DISCVAULT_IMAGE_CHANNEL="beta"):
+            html = next_views_ui.ui_preview_html(app_mode=True)
+        boot = html.split("<script>", 1)[1].split("</script>", 1)[0]
+        script = """
+const assert = require("node:assert/strict");
+const window = {};
+const stored = {dv_next_theme: "dark", dv_next_accent: "teal"};
+const localStorage = {getItem: k => stored[k], setItem: (k, v) => {stored[k] = v;}};
+function load() {
+  const dataset = {};
+  const buttons = ["classic", "modern"].map(uiStyleChoice => ({
+    dataset: {uiStyleChoice}, classList: {toggle() {}},
+    setAttribute(k, v) { this[k] = v; },
+    addEventListener(k, fn) { this[k] = fn; }
+  }));
+  const warning = {hidden: true};
+  const document = {
+    documentElement: {dataset}, querySelectorAll: () => buttons, getElementById: () => warning,
+    addEventListener(k, fn) { this[k] = fn; }
+  };
+""" + boot + """
+  const initial = dataset.uiStyle;
+  document.DOMContentLoaded();
+  return {initial, dataset, buttons, warning};
+}
+assert.equal(load().initial, "classic");
+stored.dv_next_ui_style = "unknown";
+const page = load();
+assert.equal(page.initial, "classic");
+page.buttons[1].click();
+assert.equal(page.dataset.uiStyle, "modern");
+assert.deepEqual(page.buttons.map(b => b["aria-pressed"]), ["false", "true"]);
+const reloaded = load();
+assert.equal(reloaded.initial, "modern");
+reloaded.buttons[0].click();
+assert.equal(reloaded.dataset.uiStyle, "classic");
+assert.equal(load().initial, "classic");
+assert.deepEqual(stored, {dv_next_theme: "dark", dv_next_accent: "teal", dv_next_ui_style: "classic"});
+localStorage.setItem = () => { throw Error("storage unavailable"); };
+reloaded.buttons[1].click();
+assert.equal(reloaded.dataset.uiStyle, "modern");
+assert.equal(reloaded.warning.hidden, false);
+"""
+        result = subprocess.run([shutil.which("node"), "-"], input=script, text=True, capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_profile_navigation_uses_accessible_icon_tabs(self):
         tabs = {
