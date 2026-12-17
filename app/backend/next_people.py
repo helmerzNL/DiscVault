@@ -615,7 +615,7 @@ def person_digital_credit_entities(
                     m.metadata->>'backdrop_url' AS backdrop_url,
 {media_select}
                     ROW_NUMBER() OVER (
-                        PARTITION BY dms.id, dmi.matched_movie_id
+                        PARTITION BY dms.id, m.id
                         ORDER BY
                             CASE
                                 WHEN dmi.playback_url IS NULL OR dmi.playback_url = '' THEN 1
@@ -627,7 +627,8 @@ def person_digital_credit_entities(
                     ) AS source_rank
                 FROM movie_credits mc
                 JOIN movies m ON m.id = mc.movie_id
-                JOIN digital_media_items dmi ON dmi.matched_movie_id = m.id
+                JOIN digital_media_disc_links links ON links.movie_id = m.id
+                JOIN digital_media_items dmi ON dmi.id = links.item_id
                 JOIN digital_media_sources dms ON dms.id = dmi.source_id
                 {media_join_sql}
                 WHERE mc.person_id=%s
@@ -845,7 +846,7 @@ def person_filmography_entities(conn, person_metadata: dict[str, Any] | None, *,
                     dms.source_type
                 FROM digital_media_items dmi
                 JOIN digital_media_sources dms ON dms.id = dmi.source_id
-                WHERE dmi.tmdb_id = ANY(%s)
+                WHERE dmi.media_type = 'movie' AND dmi.tmdb_id = ANY(%s)
                 ORDER BY
                     dmi.tmdb_id,
                     dms.name,

@@ -52,6 +52,7 @@ from app.backend.next_worker import import_release_date
 from app.backend.next_worker import import_year
 from app.backend.next_plugins._collection_import_base import CollectionImportPlugin
 from app.backend.next_plugins._collection_import_base import parse_release_date
+from app.backend.next_plugins.jellyfin import plugin as jellyfin_plugin
 from app.backend.next_plugins.trakt import plugin as trakt_plugin
 from app.backend.next_plugin_runtime import (
     _plugin_is_active,
@@ -777,19 +778,25 @@ class NextPluginRuntimeTests(unittest.TestCase):
                         "Items": [
                             {
                                 "Id": "jf-42",
+                                "Type": "Movie",
                                 "Name": "Back to the Future",
                                 "ProductionYear": 1985,
                                 "ProviderIds": {"Imdb": "tt0088763", "Tmdb": "105"},
                                 "UserData": {"Played": True, "PlayCount": 2, "LastPlayedDate": "2026-05-31T20:15:00.0000000Z"},
-                            }
+                            },
+                            {
+                                "Id": "jf-show",
+                                "Type": "Series",
+                                "Name": "Fully watched show",
+                                "UserData": {"Played": True, "LastPlayedDate": "2026-05-31T20:15:00Z"},
+                            },
                         ]
                     }
                 )
             raise AssertionError(url)
 
         fake_requests = types.SimpleNamespace(get=Mock(side_effect=fake_get), HTTPError=FakeHTTPError)
-        with patch.dict(sys.modules, {"requests": fake_requests}):
-            jellyfin_plugin = importlib.import_module("app.backend.next_plugins.jellyfin.plugin")
+        with patch.object(jellyfin_plugin, "requests", fake_requests):
             result = jellyfin_plugin.sync_personal_lists(
                 {},
                 {"settings": {"baseUrl": "https://jellyfin.local", "userId": "user-1"}, "secrets": {"token": "jf-token"}},
@@ -805,11 +812,13 @@ class NextPluginRuntimeTests(unittest.TestCase):
 
         def fake_get(url, params=None, headers=None, timeout=None):
             calls.append((url, params, headers))
-            return FakeResponse({"Items": [{"Id": "jf-1", "Name": "Tron", "ProviderIds": {"Imdb": "tt0084827"}}]})
+            return FakeResponse({
+                "Items": [{"Id": "jf-1", "Type": "Movie", "Name": "Tron", "ProviderIds": {"Imdb": "tt0084827"}}],
+                "TotalRecordCount": 1,
+            })
 
         fake_requests = types.SimpleNamespace(get=Mock(side_effect=fake_get), HTTPError=FakeHTTPError)
-        with patch.dict(sys.modules, {"requests": fake_requests}):
-            jellyfin_plugin = importlib.import_module("app.backend.next_plugins.jellyfin.plugin")
+        with patch.object(jellyfin_plugin, "requests", fake_requests):
             result = jellyfin_plugin.sync_library(
                 {}, {"settings": {"baseUrl": "https://jellyfin.local"}, "secrets": {"token": "jf-token"}}
             )
@@ -820,6 +829,49 @@ class NextPluginRuntimeTests(unittest.TestCase):
         self.assertNotIn("api_key", params)
         self.assertEqual(headers["Authorization"], 'MediaBrowser Token="jf-token"')
         self.assertEqual(headers["X-Emby-Token"], "jf-token")
+
+    def test_jellyfin_pages_past_5000_and_keeps_series_ids_separate(self):
+        films = [
+            {"Id": str(i), "Type": "Movie", "Name": "Film", "ProviderIds": {"Tmdb": "42"}}
+            for i in range(5000)
+        ]
+        ids = {"Tmdb": "42", "Tvdb": "99", "Imdb": "tt1234567"}
+        show = {"Id": "jf-show", "Type": "Series", "Name": "TV", "ProviderIds": ids}
+        pages = [
+            {"Items": films[:4999], "TotalRecordCount": 5001},
+            {"Items": films[4999:], "TotalRecordCount": 5001},
+            {"Items": [show], "TotalRecordCount": 5001},
+        ]
+        context = {"settings": {"baseUrl": "https://jf.local"}, "secrets": {"token": "test"}}
+        with patch.object(jellyfin_plugin, "_get_json", side_effect=pages) as get:
+            result = jellyfin_plugin.sync_library({}, context)
+        discovery = jellyfin_plugin.discover_library({}, {"settings": {"baseUrl": "https://jf.example"}})
+        self.assertEqual([call.kwargs["params"]["StartIndex"] for call in get.call_args_list], ["0", "4999", "5000"])
+        self.assertEqual(discovery["libraries"], result["libraries"])
+        self.assertEqual([lib["type"] for lib in result["libraries"]], ["movie", "show"])
+        self.assertEqual(len(result["items"]), 5001)
+        film, series = result["items"][0], result["items"][-1]
+        self.assertEqual(film["tmdbId"], "42")
+        self.assertNotIn("tmdbTvId", film)
+        self.assertEqual(series["mediaType"], "show")
+        self.assertEqual(series["tmdbTvId"], "42")
+        self.assertNotIn("tmdbId", series)
+        self.assertEqual(series["metadata"]["providerIds"], ids)
+        self.assertEqual(series["playbackUrl"], "https://jf.local/web/index.html#!/details?id=jf-show")
+
+    def test_jellyfin_rejects_incomplete_snapshots_and_handles_absent_totals(self):
+        item = {"Id": "1", "Type": "Series", "Name": "TV"}
+        first = {"Items": [item], "TotalRecordCount": 2}
+        context = {"settings": {"baseUrl": "https://jf.local"}, "secrets": {"token": "test"}}
+        for second in (
+            first, {}, {"Items": []}, {"Items": [dict(item, Type="Episode")]},
+            {"Items": [], "TotalRecordCount": 1}, RuntimeError("unavailable"),
+        ):
+            with self.subTest(second=second), patch.object(jellyfin_plugin, "_get_json", side_effect=[first, second]):
+                with self.assertRaises(RuntimeError):
+                    jellyfin_plugin.sync_library({}, context)
+        with patch.object(jellyfin_plugin, "_get_json", side_effect=[{"Items": [item]}, {"Items": []}]):
+            self.assertEqual(jellyfin_plugin.sync_library({}, context)["updated"], 1)
 
     def test_jellyfin_requests_do_not_collapse_box_sets(self):
         # With "Group movies into collections" on, Jellyfin folds films that
@@ -833,13 +885,13 @@ class NextPluginRuntimeTests(unittest.TestCase):
 
         fake_requests = types.SimpleNamespace(get=Mock(side_effect=fake_get), HTTPError=FakeHTTPError)
         context = {"settings": {"baseUrl": "https://jellyfin.local", "userId": "user-1"}, "secrets": {"token": "jf-token"}}
-        with patch.dict(sys.modules, {"requests": fake_requests}):
-            jellyfin_plugin = importlib.import_module("app.backend.next_plugins.jellyfin.plugin")
+        with patch.object(jellyfin_plugin, "requests", fake_requests):
             jellyfin_plugin.sync_library({}, context)
             jellyfin_plugin.sync_personal_lists({}, context)
 
         item_calls = [(url, params) for url, params in calls if url.endswith("/Items")]
         self.assertEqual([url for url, _params in item_calls], ["https://jellyfin.local/Items", "https://jellyfin.local/Users/user-1/Items"])
+        self.assertEqual([params["IncludeItemTypes"] for _, params in item_calls], ["Movie,Series", "Movie"])
         for _url, params in item_calls:
             self.assertEqual(params["CollapseBoxSetItems"], "false")
 
@@ -847,8 +899,7 @@ class NextPluginRuntimeTests(unittest.TestCase):
         fake_requests = types.SimpleNamespace(
             get=Mock(return_value=FakeResponse({}, 401)), HTTPError=FakeHTTPError
         )
-        with patch.dict(sys.modules, {"requests": fake_requests}):
-            jellyfin_plugin = importlib.import_module("app.backend.next_plugins.jellyfin.plugin")
+        with patch.object(jellyfin_plugin, "requests", fake_requests):
             with self.assertRaisesRegex(RuntimeError, "rejected the API key"):
                 jellyfin_plugin.sync_library(
                     {}, {"settings": {"baseUrl": "https://jellyfin.local"}, "secrets": {"token": "bad"}}
