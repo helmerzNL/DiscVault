@@ -2730,6 +2730,44 @@ def ui_preview_html(
       display: block;
       transition: transform 180ms ease;
     }
+    /* Stand-in for a cover that is missing or failed to load. Same footprint as the
+       image, so a tile never changes size or shows the browser's broken-image icon. */
+    .poster-placeholder {
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 14% 10%;
+      text-align: center;
+      background:
+        radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+        linear-gradient(160deg, #2a2f3a, #151821);
+      color: rgba(255,255,255,.72);
+    }
+    .poster-placeholder svg {
+      width: 38%;
+      max-width: 64px;
+      height: auto;
+      flex: none;
+      opacity: .75;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.4;
+    }
+    .poster-placeholder-title {
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.25;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow-wrap: anywhere;
+    }
     .preview-poster:hover .preview-poster-art img,
     .preview-poster.selected .preview-poster-art img {
       transform: scale(1.035);
@@ -31639,9 +31677,29 @@ def ui_preview_html(
       if (!Number.isFinite(score) || score <= 0) return "";
       return `<span class="poster-rating-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${RATING_STAR_PATH}"></path></svg>${escapeHtml(formatRatingScore(score))}</span>`;
     }
+    const POSTER_PLACEHOLDER_ICON = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="18"></circle><circle cx="24" cy="24" r="4.5"></circle><path d="M12 15.5a16 16 0 0 1 8-6" stroke-linecap="round"></path></svg>';
+    // The stand-in for a cover that is missing or did not load: a disc and the title,
+    // never an empty box and never the browser's broken-image icon.
+    function posterPlaceholderHtml(title) {
+      const label = tNext("collection.noPoster", "No poster");
+      return `<span class="poster-placeholder" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${POSTER_PLACEHOLDER_ICON}<span class="poster-placeholder-title">${escapeHtml(title || "")}</span></span>`;
+    }
+    // An image that fails to load (a 404, a rate limit, a file that is gone) is swapped
+    // for the placeholder. `error` does not bubble, hence the capture phase; one listener
+    // covers every tile, however it was rendered.
+    document.addEventListener("error", (event) => {
+      const image = event.target;
+      if (!(image instanceof HTMLImageElement)) return;
+      const art = image.closest(".preview-poster-art");
+      if (!art) return;
+      const title = art.closest(".preview-poster")?.querySelector(".preview-poster-title")?.textContent || "";
+      const holder = document.createElement("template");
+      holder.innerHTML = posterPlaceholderHtml(title.trim());
+      image.replaceWith(holder.content.firstElementChild);
+    }, true);
     function posterCardHtml(movie, index) {
       const poster = usableImage(movie.poster_url);
-      const posterHtml = poster ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" decoding="async">` : `<span>${escapeHtml(tNext("collection.noPoster", "No poster"))}</span>`;
+      const posterHtml = poster ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" decoding="async">` : posterPlaceholderHtml(movie.title);
       const meta = movie.year || "";
       const selected = index === 0 ? " selected" : "";
       return `
@@ -31659,7 +31717,7 @@ def ui_preview_html(
       const showFormatBadge = String(container.container_type || "") !== "collection" && preferences.show_container_format_badges !== false;
       const showMemberBadge = preferences.show_container_member_badges !== false;
       const memberCount = movieIdSetForContainer(container.id).size;
-      const posterHtml = poster ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" decoding="async">` : `<span>${escapeHtml(typeLabel)}</span>`;
+      const posterHtml = poster ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" decoding="async">` : posterPlaceholderHtml(container.title || typeLabel);
       const meta = [
         typeLabel,
         showMemberBadge && memberCount ? `${memberCount} ${tNext("collection.movies", "Movies").toLowerCase()}` : "",
@@ -31686,7 +31744,7 @@ def ui_preview_html(
       const typeLabel = tNext("collection.seriesTile", "Series");
       const posterHtml = poster
         ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" decoding="async">`
-        : `<span>${escapeHtml(typeLabel)}</span>`;
+        : posterPlaceholderHtml(series.title || series.name || typeLabel);
       const meta = [
         typeLabel,
         discCount ? `${discCount} ${tNext("collection.discs", "discs")}` : "",
