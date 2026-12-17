@@ -1,4 +1,4 @@
-/* The picker is the only addition to Classic, and only ships in the beta shell. */
+/* The picker and invitation also appear in Classic on beta. */
 .preference-control-row .segmented [data-ui-style-choice] {
   flex: 1 1 0;
   min-width: 0;
@@ -14,6 +14,84 @@
 [data-ui-style-choice]:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: -4px;
+}
+
+html:has(#modernPrompt[open]), body:has(#modernPrompt[open]) {
+  overflow: hidden;
+}
+#modernPrompt {
+  width: min(480px, calc(100% - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: clamp(16px, 4vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: var(--shadow-strong);
+  background: var(--bg-solid);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+
+  &::backdrop { background: rgb(0 0 0 / 48%); backdrop-filter: blur(8px); }
+  & h2 { margin: 0; padding-right: 48px; font-size: 1.3rem; }
+  & p { margin: 16px 0; color: var(--muted); line-height: 1.5; }
+  & button { min-height: 44px; }
+  & button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  & .support-prompt-close { width: 44px; padding: 0; border: 0; font-size: 1.4rem; }
+  & .support-prompt-actions button { flex: 1 1 9rem; padding: 8px; }
+  & .modern-comparison {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 18px;
+    font-size: .85rem;
+    text-align: center;
+    container-type: inline-size;
+  }
+  & .modern-comparison > div {
+    padding: 2cqw;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg-muted);
+  }
+  & .modern-comparison > div:last-child {
+    background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+    border-color: var(--accent);
+  }
+  & .mini-toolbar, & .mini-posters {
+    display: flex;
+    gap: 1cqw;
+    margin-top: 1.5cqw;
+  }
+  & .mini-toolbar { height: 5cqw; align-items: center; }
+  & .mini-toolbar svg { width: 5cqw; }
+  & .mini-toolbar span, & .mini-toolbar b {
+    flex: auto;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+    border-radius: 6px;
+    font-size: 2.45cqw;
+    line-height: 5cqw;
+    height: 100%;
+  }
+  & .mini-toolbar b:first-child { background: var(--accent); color: var(--accent-contrast); }
+  & .mini-posters i {
+    flex: 1;
+    aspect-ratio: 2 / 3;
+    border-radius: 4px;
+    background: linear-gradient(145deg, transparent 58%, #19293e 59%),
+                radial-gradient(circle at 38% 40%, #ffe29b 18%, transparent 19%),
+                linear-gradient(#872e55, #ff9957);
+  }
+  & .mini-posters i:nth-child(2) {
+    background: linear-gradient(35deg, #0d2839 36%, transparent 37%),
+                linear-gradient(-48deg, #13616e 44%, transparent 45%),
+                linear-gradient(#3fa5b9, #e3ffcd);
+  }
+  & .mini-posters i:last-child {
+    background: radial-gradient(ellipse at 70% 80%, #14142d 36%, #efbfff 37%, transparent 43%),
+                radial-gradient(circle at 30% 25%, #ffd9cf 8%, transparent 9%),
+                linear-gradient(#29254f, #9857a6);
+  }
 }
 
 html[data-ui-style="modern"] {

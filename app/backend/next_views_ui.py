@@ -200,6 +200,7 @@ def ui_preview_html(
     build = snapshot.get("build") or {}
     # The admin's update preference need not match the image actually running.
     ui_style_trial = os.environ.get("DISCVAULT_IMAGE_CHANNEL") == "beta"
+    modern_invitation = ui_style_trial and app_mode
     mode_label_key = "uiPreview.app" if app_mode else "uiPreview.preview"
     mode_label_fallback = "Library" if app_mode else "UI Preview"
     title = "DiscVault" if app_mode else "DiscVault UI Preview"
@@ -318,6 +319,7 @@ def ui_preview_html(
   <title>""" + h(title) + """</title>
 """ + pwa_head_tags() + """
   <script>
+""" + ('    const UI_STYLE_STORAGE_KEY = "dv_next_ui_style";' if ui_style_trial else "") + """
     (function () {
       try {
         const preference = localStorage.getItem("dv_next_theme") || "system";
@@ -335,10 +337,9 @@ def ui_preview_html(
         document.documentElement.dataset.accent = "bluray";
       }
 """ + ("""
-      const styleKey = "dv_next_ui_style";
       const root = document.documentElement;
       try {
-        root.dataset.uiStyle = localStorage.getItem(styleKey) === "modern" ? "modern" : "classic";
+        root.dataset.uiStyle = localStorage.getItem(UI_STYLE_STORAGE_KEY) === "modern" ? "modern" : "classic";
       } catch (error) {
         root.dataset.uiStyle = "classic";
       }
@@ -359,7 +360,7 @@ def ui_preview_html(
           window.syncModernToolbar?.();
           window.syncModernLocations?.();
           try {
-            localStorage.setItem(styleKey, root.dataset.uiStyle);
+            localStorage.setItem(UI_STYLE_STORAGE_KEY, root.dataset.uiStyle);
             warning.hidden = true;
           } catch (error) {
             warning.hidden = false;
@@ -20873,6 +20874,31 @@ def ui_preview_html(
       <p class="support-prompt-foot" data-next-i18n="support.promptFoot">You can find this again under Profile → About.</p>
     </div>
   </section>
+""" + ("""
+  <dialog id="modernPrompt" aria-labelledby="modernPromptTitle" aria-describedby="modernPromptBody">
+    <form method="dialog">
+      <button class="icon-button support-prompt-close" id="modernPromptCloseButton" aria-label="Close" data-next-i18n-aria="common.close" autofocus>×</button>
+      <h2 id="modernPromptTitle" data-next-i18n="appearance.promptTitle">Try the new Modern view</h2>
+      <div class="modern-comparison" aria-hidden="true">
+        <div>
+          <strong data-next-i18n="appearance.classic">Classic</strong>
+          <div class="mini-toolbar"><span></span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 13H18V11H6M3 6V8H21V6M10 18H14V16H10V18Z"/></svg></div>
+          <div class="mini-posters"><i></i><i></i><i></i></div>
+        </div>
+        <div>
+          <strong data-next-i18n="appearance.modern">Modern</strong>
+          <div class="mini-toolbar"><b data-next-i18n="collection.format4k">4K UHD</b><b data-next-i18n="collection.formatBluray">Blu-ray</b><b data-next-i18n="collection.formatDvd">DVD</b></div>
+          <div class="mini-posters"><i></i><i></i><i></i></div>
+        </div>
+      </div>
+      <p id="modernPromptBody" data-next-i18n="appearance.promptBody">Filter by format faster and see where your movies are stored at a glance. Your collection stays the same. Switch back to Classic anytime under Profile → Preferences → Appearance.</p>
+      <div class="support-prompt-actions">
+        <button class="primary-button" id="modernPromptTryButton" value="modern" data-next-i18n="appearance.promptTry">Try Modern</button>
+        <button class="secondary-button" id="modernPromptClassicButton" value="classic" data-next-i18n="appearance.promptStay">Stay with Classic</button>
+      </div>
+    </form>
+  </dialog>
+""" if modern_invitation else "") + """
   <section class="location-qr-backdrop hidden" id="locationQrBackdrop" aria-modal="true" role="dialog" aria-labelledby="locationQrTitle">
     <div class="location-qr-panel">
       <div class="preferences-head location-qr-head">
@@ -53932,7 +53958,43 @@ def ui_preview_html(
         backdrop.classList.remove("hidden");
         document.getElementById("supportPromptLaterButton")?.focus();
       }, 1500);
+      return true;
     }
+""" + ("""
+    const MODERN_PROMPT_STORAGE_KEY = "dv_next_modern_prompt_seen";
+    let modernPromptConsidered = false;
+    function maybeShowModernPrompt(route, supportScheduled) {
+      // A refresh or a new login in this document is not a second visit.
+      if (modernPromptConsidered) return;
+      modernPromptConsidered = true;
+      if (supportScheduled || route.view !== "library" || location.search || location.hash) return;
+      if (!["/", "/app", "/app/", "/api/next/app", "/api/next/app/"].includes(location.pathname)) return;
+      const dialog = document.getElementById("modernPrompt");
+      if (!dialog?.showModal) return;
+      window.setTimeout(() => {
+        if (document.hidden || appRouteFromPath().view !== "library" || location.search || location.hash
+            || !document.querySelector("#libraryShell:not(.app-shell-hidden) #libraryView:not(.hidden)")
+            || detailDialogOpen() || selectionMode
+            || document.querySelector('.toolbar-menu-panel:not(.hidden), [role="dialog"]:not(.hidden):not([hidden])')
+            || document.querySelector(".movie-editing, .container-editing, .series-editing")
+            || document.activeElement?.matches("input, textarea, select, [contenteditable]")) return;
+        try {
+          if (localStorage.getItem(MODERN_PROMPT_STORAGE_KEY) === "1"
+              || ["classic", "modern"].includes(localStorage.getItem(UI_STYLE_STORAGE_KEY))) return;
+          // Only invite if the browser can remember it, even across updates.
+          localStorage.setItem(MODERN_PROMPT_STORAGE_KEY, "1");
+          if (localStorage.getItem(MODERN_PROMPT_STORAGE_KEY) !== "1") return;
+        } catch (error) {
+          return;
+        }
+        dialog.addEventListener("keydown", (event) => event.stopPropagation());
+        dialog.addEventListener("close", () => {
+          if (dialog.returnValue) document.querySelector(`[data-ui-style-choice="${dialog.returnValue}"]`).click();
+        }, {once: true});
+        dialog.showModal();
+      }, 1500);
+    }
+""" if modern_invitation else "") + """
     function closeLocationQr() {
       document.getElementById("locationQrBackdrop")?.classList.add("hidden");
       document.body.classList.remove("location-qr-print-open");
@@ -56013,7 +56075,8 @@ def ui_preview_html(
       else if (route.view === "notifications") showNotificationsPage(false);
       else if (route.view === "profile") showProfilePage(false);
       else showLibraryPage(false);
-      maybeShowSupportPrompt(route);
+      const supportScheduled = maybeShowSupportPrompt(route);
+""" + ("      maybeShowModernPrompt(route, supportScheduled);" if modern_invitation else "") + """
       renderOidcCallbackFeedback(route.view === "profile");
     }
     function movieMeta(movie) {

@@ -11,6 +11,70 @@ from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 
+def check_modern_invitation(browser, respond):
+    page = browser.new_page(viewport={"width": 320, "height": 600})
+    page.set_default_timeout(5000)
+    page.route("**/*", respond)
+    page.clock.install()
+    prompt = page.locator("#modernPrompt")
+
+    def visit(path="/", before_prompt=None):
+        page.goto("http://localhost" + path)
+        expect(page.locator("#libraryShell")).to_be_visible()
+        if before_prompt:
+            page.evaluate(before_prompt)
+        page.clock.fast_forward(2000)
+
+    visit()
+    page.locator("#supportPromptCloseButton").click()
+    page.evaluate("refreshAppFlow()")
+    page.clock.fast_forward(3000)
+    expect(prompt).not_to_be_visible()
+    visit("/movies/15")
+    expect(page.locator("#movieDetailPage")).to_be_visible()
+    expect(prompt).not_to_be_visible()
+    for action in ("openCommandPalette()", "toggleSelectMode(true)", "document.querySelector('#previewSearch').focus()"):
+        visit(before_prompt=action)
+        expect(prompt).not_to_be_visible()
+    assert page.evaluate("localStorage.getItem('dv_next_modern_prompt_seen')") is None
+
+    for key in ("Escape", "Enter"):
+        visit()
+        expect(page.locator("#modernPromptCloseButton")).to_be_focused()
+        assert prompt.evaluate("el => el.scrollWidth <= el.clientWidth")
+        page.keyboard.press(key)
+        expect(prompt).not_to_be_visible()
+        expect(page.locator("html")).to_have_attribute("data-ui-style", "classic")
+        visit()
+        expect(prompt).not_to_be_visible()
+        page.evaluate("localStorage.removeItem('dv_next_modern_prompt_seen')")
+
+    for button, style in (("Classic", "classic"), ("Try", "modern")):
+        visit()
+        page.locator(f"#modernPrompt{button}Button").press("Enter")
+        expect(prompt).not_to_be_visible()
+        expect(page.locator(f'[data-ui-style-choice="{style}"]')).to_have_attribute("aria-pressed", "true")
+        assert page.evaluate("localStorage.dv_next_ui_style") == style
+        if style == "modern":
+            expect(page.locator("#collectionQuickFormats")).to_be_visible()
+        page.evaluate("localStorage.removeItem('dv_next_modern_prompt_seen')")
+        visit()
+        expect(prompt).not_to_be_visible()
+        expect(page.locator("html")).to_have_attribute("data-ui-style", style)
+        page.evaluate("localStorage.removeItem('dv_next_ui_style')")
+
+    for method in ("getItem", "setItem"):
+        visit(before_prompt=f"""() => {{
+          const original = Storage.prototype.{method};
+          Storage.prototype.{method} = function(key, ...args) {{
+            if (key === 'dv_next_modern_prompt_seen') throw new Error('blocked');
+            return original.call(this, key, ...args);
+          }};
+        }}""")
+        expect(prompt).not_to_be_visible()
+    page.close()
+
+
 def main():
     os.environ.setdefault("JWT_SECRET", secrets.token_urlsafe(48))
     from app.backend import next_app, next_views_ui
@@ -56,6 +120,7 @@ def main():
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE"))
+        check_modern_invitation(browser, respond)
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         page.set_default_timeout(5000)
         errors = []
