@@ -1,3 +1,5 @@
+from urllib.parse import quote
+
 import requests
 
 
@@ -145,19 +147,20 @@ def discover_library(payload=None, context=None):
     }
 
 
-def _library_items(context, page_size):
+def _library_items(context, page_size, *, episodes=False):
     seen = set()
     total = None
+    types = ("Episode",) if episodes else ("Movie", "Series")
     while True:
         page = _get_json(
             context,
             f"{_base_url(context)}/Items",
             params={
-                "IncludeItemTypes": "Movie,Series",
+                "IncludeItemTypes": ",".join(types),
                 # Keep films inside collections in the result.
                 "CollapseBoxSetItems": "false",
                 "Recursive": "true",
-                "Fields": "ProviderIds",
+                **({"IsMissing": "false"} if episodes else {"Fields": "ProviderIds"}),
                 "SortBy": "SortName,DateCreated",
                 "SortOrder": "Ascending",
                 "StartIndex": str(len(seen)),
@@ -176,15 +179,19 @@ def _library_items(context, page_size):
         if total is not None and (len(seen) + len(rows) > total or (not rows and len(seen) < total)):
             raise RuntimeError("Jellyfin returned an incomplete library.")
         for row in rows:
-            if not isinstance(row, dict) or row.get("Type") not in ("Movie", "Series"):
+            if not isinstance(row, dict) or row.get("Type") not in types:
                 raise RuntimeError("Jellyfin returned an unexpected library item type.")
             external_id = str(row.get("Id") or "").strip()
-            if not external_id or not str(row.get("Name") or "").strip() or external_id in seen:
+            if not external_id or external_id in seen or (not episodes and not str(row.get("Name") or "").strip()):
                 raise RuntimeError("Jellyfin returned an invalid or repeated library item.")
             seen.add(external_id)
             yield row, external_id
         if not rows or len(seen) == total:
             return
+
+
+def _playback_url(context, external_id):
+    return f"{_base_url(context)}/web/index.html#!/details?id={quote(external_id, safe='')}"
 
 
 def sync_library(payload=None, context=None):
@@ -204,7 +211,8 @@ def sync_library(payload=None, context=None):
         }
 
     items = []
-    for item, external_id in _library_items(context, (payload or {}).get("limit") or 5000):
+    page_size = (payload or {}).get("limit") or 5000
+    for item, external_id in _library_items(context, page_size):
         provider_ids = item.get("ProviderIds") or {}
         is_show = item["Type"] == "Series"
         tmdb_key = "tmdbTvId" if is_show else "tmdbId"
@@ -216,16 +224,31 @@ def sync_library(payload=None, context=None):
                 tmdb_key: str(provider_ids.get("Tmdb") or provider_ids.get("tmdb") or ""),
                 "imdbId": str(provider_ids.get("Imdb") or provider_ids.get("imdb") or ""),
                 "mediaType": "show" if is_show else "movie",
-                "playbackUrl": f"{_base_url(context)}/web/index.html#!/details?id={external_id}",
+                "playbackUrl": _playback_url(context, external_id),
                 "metadata": {"providerIds": provider_ids},
             }
         )
+    episodes = []
+    if any(item["mediaType"] == "show" for item in items):
+        for item, external_id in _library_items(context, page_size, episodes=True):
+            if (item.get("LocationType") == "Virtual" or item.get("IsMissing")
+                    or item.get("IsVirtualItem") or item.get("IsPlaceHolder")):
+                continue
+            episodes.append({
+                "seriesExternalId": item.get("SeriesId"),
+                "externalId": external_id,
+                "seasonNumber": item.get("ParentIndexNumber"),
+                "episodeNumber": item.get("IndexNumber"),
+                "episodeNumberEnd": item.get("IndexNumberEnd"),
+                "playbackUrl": _playback_url(context, external_id),
+            })
     return {
         "status": "completed",
         "connector": "jellyfin",
         "source": {"name": "Jellyfin", "type": "jellyfin", "baseUrl": _base_url(context), "machineId": ""},
         "libraries": _libraries(),
         "items": items,
+        "episodes": episodes,
         "created": 0,
         "updated": len(items),
         "deleted": 0,

@@ -2658,6 +2658,18 @@ def ui_preview_html(
     .series-tile-seasons {
       opacity: .82;
     }
+    .series-tile-links {
+      position: relative;
+      min-width: 0;
+    }
+    .series-tile-links .detail-service-chip {
+      padding: 3px;
+      min-height: 32px;
+    }
+    .series-tile-links .detail-service-chip > :not(.detail-service-chip-logo),
+    body.select-mode .series-tile-links .digital-source-badges {
+      display: none;
+    }
     .container-tile-badge {
       position: absolute;
       right: 8px;
@@ -9786,6 +9798,12 @@ def ui_preview_html(
     .series-episode-meta {
       color: var(--muted);
       font-size: 12px;
+    }
+    .series-episode-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 3px;
     }
     /* Clamped rather than truncated to one line: three lines of synopsis is
        usually the sentence that says which episode this is, and a season of
@@ -32084,7 +32102,7 @@ def ui_preview_html(
       ].filter(Boolean).join(" / ");
       const seasonSummary = seriesSeasonSummaryText(item);
       const selected = index === 0 ? " selected" : "";
-      return `
+      const button = `
         <button type="button" class="preview-poster container-tile series-tile${selected}" data-preview-series="${escapeHtml(series.id)}">
           <span class="preview-poster-art">${posterHtml}${discCount ? `<span class="container-member-badge">${escapeHtml(discCount)}</span>` : ""}<span class="container-tile-badge">${escapeHtml(typeLabel)}</span></span>
           <span class="preview-poster-title">${escapeHtml(series.title || tNext("common.untitled", "Untitled"))}</span>
@@ -32093,6 +32111,10 @@ def ui_preview_html(
           ${debugIdHtml(series.id, "Series ID")}
         </button>
       `;
+      const links = preferences.show_digital_badge_on_tiles === false ? "" : seriesDigitalLinksHtml(series);
+      return links
+        ? `<div class="series-tile-links">${button}<div class="digital-source-badges">${links}</div></div>`
+        : button;
     }
     function libraryPosterCardHtml(item, index) {
       if (item.kind === "series") return seriesPosterCardHtml(item, index);
@@ -32408,6 +32430,11 @@ def ui_preview_html(
       return href
         ? `<a class="detail-service-chip" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${body}</a>`
         : `<span class="detail-service-chip" title="${escapeHtml(label)}">${body}</span>`;
+    }
+    function seriesDigitalLinksHtml(entity) {
+      return (entity.digitalItems || [])
+        .filter((item) => /^https?:\\/\\//i.test(item?.web_url || ""))
+        .map((item) => digitalPlaybackLinkCard(item)).join("");
     }
     function personImageUrl(credit) {
       return usableImage(credit?.profile_url || credit?.profileUrl || "");
@@ -38106,6 +38133,7 @@ def ui_preview_html(
       return progress + seriesSeasonBulkHtml(episodes, seasonId) + grid;
     }
     function seriesEpisodeCardHtml(episode, seasonNumber, canManage) {
+      const links = seriesDigitalLinksHtml(episode);
       const parts = [
         episode.airDate || "",
         episode.runtimeMinutes ? `${episode.runtimeMinutes} min` : "",
@@ -38169,6 +38197,7 @@ def ui_preview_html(
               <strong class="series-episode-title">${escapeHtml(episode.title || tNext("common.untitled", "Untitled"))}</strong>
             </div>
             <span class="series-episode-meta">${escapeHtml(parts.join(" / "))}</span>
+            ${links ? `<div class="series-episode-links">${links}</div>` : ""}
             ${episode.overview ? `<p class="series-episode-overview">${escapeHtml(episode.overview)}</p>` : ""}
           </div>
           ${actions}
@@ -38276,6 +38305,8 @@ def ui_preview_html(
       });
     }
     function renderSeriesDetail(detail) {
+      // A library sync may have changed availability since the last visit.
+      if (detail !== activeSeriesPayload) seriesSeasonEpisodeCache.clear();
       activeSeriesPayload = detail || {};
       const series = detail.series || {};
       activeSeriesId = String(series.id || activeSeriesId || "");
@@ -38296,7 +38327,7 @@ def ui_preview_html(
       document.getElementById("seriesDetailTags").innerHTML = [
         yearLabel,
         series.originalTitle && series.originalTitle !== series.title ? series.originalTitle : "",
-      ].filter(Boolean).map((value) => `<span class="tag">${escapeHtml(value)}</span>`).join("");
+      ].filter(Boolean).map((value) => `<span class="tag">${escapeHtml(value)}</span>`).join("") + seriesDigitalLinksHtml(detail);
       document.getElementById("seriesDetailOverview").textContent = series.overview || "";
       document.getElementById("seriesDetailOverviewText").textContent = series.overview
         || tNext("seriesDetail.noOverview", "No description yet.");

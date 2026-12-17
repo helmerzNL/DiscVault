@@ -1,6 +1,10 @@
+import json
 import os
+import shutil
+import subprocess
 import sys
 import unittest
+import xml.etree.ElementTree as ET
 from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import patch
@@ -12,6 +16,8 @@ if str(ROOT) not in sys.path:
 
 from app.backend import next_app, next_worker
 from app.backend.next_plugins.jellyfin import plugin as jellyfin
+from app.backend.next_plugins.plex import plugin as plex
+from app.backend.next_views_ui import ui_preview_html
 
 
 @unittest.skipUnless(os.environ.get("DATABASE_URL"), "PostgreSQL test database is not configured")
@@ -23,7 +29,8 @@ class DigitalSeriesTests(unittest.TestCase):
         # All worker writes, including replacement of an existing source, roll back with the test.
         self.enterContext(patch.object(next_worker, "connect", return_value=nullcontext(self.conn)))
         self.conn.execute(
-            "INSERT INTO plugins(id, name, version, manifest) VALUES ('jellyfin', 'Jellyfin', '1', '{}') "
+            "INSERT INTO plugins(id, name, version, manifest) VALUES ('jellyfin', 'Jellyfin', '1', '{}'), "
+            "('plex', 'Plex', '1', '{}') "
             "ON CONFLICT DO NOTHING"
         )
         self.number = str(uuid4().int % 10**12)
@@ -54,13 +61,150 @@ class DigitalSeriesTests(unittest.TestCase):
         )
         return disc_id
 
-    def sync(self, *items):
-        with patch.object(jellyfin, "_get_json", return_value={"Items": list(items), "TotalRecordCount": len(items)}):
+    def sync(self, *items, episodes=()):
+        pages = [{"Items": list(rows), "TotalRecordCount": len(rows)} for rows in (items, episodes)]
+        with patch.object(jellyfin, "_get_json", side_effect=pages):
             snapshot = jellyfin.sync_library({}, self.context)
         return next_worker.persist_digital_sync("jellyfin", snapshot)
 
+    def plex_snapshot(self, episodes, guid=None):
+        context = {"settings": {"baseUrl": "http://plex:32400"}, "secrets": {"token": "test"}}
+        pages = [
+            '<MediaContainer><Directory type="show" key="3" title="Shows"/></MediaContainer>',
+            '<MediaContainer machineIdentifier="server-7" friendlyName="Media"/>',
+            f'<MediaContainer><Directory type="show" ratingKey="80" title="{self.title}">'
+            f'<Guid id="{guid or "tmdb://" + self.number}"/></Directory></MediaContainer>',
+            f'<MediaContainer>{episodes}</MediaContainer>',
+        ]
+        with patch.object(plex, "_request_xml", side_effect=map(ET.fromstring, pages)):
+            return plex.sync_library({}, context)
+
+    def season(self, series_id, number):
+        season = uuid4()
+        self.conn.execute(
+            "INSERT INTO series_seasons(id,public_id,series_id,season_number) VALUES (%s,%s,%s,%s)",
+            (season, str(season), series_id, number),
+        )
+        for index in range(1, 5):
+            self.conn.execute(
+                "INSERT INTO series_episodes(public_id,series_id,season_id,episode_number,title) "
+                "VALUES (%s,%s,%s,%s,'Episode')", (str(uuid4()), series_id, season, index),
+            )
+        return season
+
     def links(self, disc_id):
         return next_app.movie_digital_item_entities(self.conn, disc_id)
+
+    def test_overlapping_coverage_links_to_each_episode_without_a_disc(self):
+        series = self.series()
+        season = self.season(series, 1)
+        jf = {"Id": "jf-1", "Type": "Episode", "SeriesId": "tv", "ParentIndexNumber": 1, "IndexNumber": 1}
+        self.sync(self.show, episodes=[jf, dict(jf, Id="jf-3", IndexNumber=3)])
+        snapshot = self.plex_snapshot(
+            '<Video type="episode" ratingKey="92" grandparentRatingKey="80" parentRatingKey="85" parentIndex="1" index="2"/>'
+            '<Video type="episode" ratingKey="93" grandparentRatingKey="80" parentRatingKey="85" parentIndex="1" index="3"/>'
+        )
+        self.assertEqual(next_worker.persist_digital_sync("plex", snapshot)["matched"], 1)
+        jf_web = "https://jf.local/web/index.html#!/details?id="
+        plex_web = "https://app.plex.tv/desktop/#!/server/server-7/details?key=%2Flibrary%2Fmetadata%2F"
+        detail = next_app.series_detail_entity(self.conn, series)
+        self.assertEqual(detail["discs"], [])
+        self.assertEqual([item["web_url"] for item in detail["digitalItems"]], [jf_web + "tv", plex_web + "80"])
+        self.assertEqual(next_app.series_list_entities(self.conn, query=self.title)[0][0]["digitalItems"], detail["digitalItems"])
+        episodes = next_app.season_episode_entities(self.conn, season)
+        self.assertEqual([[link["web_url"] for link in e["digitalItems"]] for e in episodes], [
+            [jf_web + "jf-1"], [plex_web + "92"], [jf_web + "jf-3", plex_web + "93"], [],
+        ])
+        self.assertEqual(episodes[2]["digitalItems"][1]["playback_url"], "plex://server/server-7/details?key=/library/metadata/93")
+        self.assertFalse(any(e["discId"] or e["onDisc"] or e["watchedAt"] for e in episodes))
+        for source in next_app.digital_source_entities(self.conn):
+            if source["plugin_id"] in ("plex", "jellyfin"):
+                self.assertEqual((source["itemCount"], source["matchedItemCount"]), (1, 1))
+        disc = self.disc("SHOW", series)
+        self.assertEqual({item["web_url"] for item in self.links(disc)}, {jf_web + "tv", plex_web + "80"})
+        tile = next(row for row in next_app.collection_series_preview_entities(self.conn) if row["id"] == str(series))
+        self.assertEqual(tile["digitalItems"], detail["digitalItems"])
+        self.sync(self.show)
+        with self.assertRaises(ValueError):
+            next_worker.persist_digital_sync("plex", dict(snapshot, episodes=[None]))
+        with self.assertRaises(RuntimeError):
+            next_worker.persist_digital_sync("plex", {"status": "needs_configuration", "items": []})
+        remaining = next_app.season_episode_entities(self.conn, season)
+        self.assertEqual([[link["external_id"] for link in e["digitalItems"]] for e in remaining], [[], ["92"], ["93"], []])
+        next_worker.persist_digital_sync("plex", self.plex_snapshot(""))
+        self.assertFalse(any(e["digitalItems"] for e in next_app.season_episode_entities(self.conn, season)))
+
+    def test_specials_ranges_unavailable_data_and_ambiguous_matches(self):
+        series = self.series()
+        specials = self.season(series, 0)
+        regular = self.season(series, 1)
+        jf = {"Id": "double", "Type": "Episode", "SeriesId": "tv", "ParentIndexNumber": 0, "IndexNumber": 1}
+        self.sync(self.show, episodes=[
+            dict(jf, IndexNumberEnd=2), dict(jf, Id="no-season", ParentIndexNumber=None, IndexNumber=3),
+            dict(jf, Id="wrong-show", SeriesId="80", IndexNumber=3), dict(jf, Id="rev", IndexNumber=4, IndexNumberEnd=3),
+            dict(jf, Id="a", IndexNumber=4), dict(jf, Id="b", IndexNumber=4),
+        ])
+        video = '<Video type="episode" ratingKey="92" grandparentRatingKey="80" parentIndex="0" index="2" indexEnd="3"/>'
+        for guid in ("tvdb://" + self.number, "tmdb://invalid", "imdb://tt1234567"):
+            self.assertEqual(next_worker.persist_digital_sync("plex", self.plex_snapshot(video, guid))["matched"], 0)
+        next_worker.persist_digital_sync("plex", self.plex_snapshot(video))
+
+        def ids(season):
+            return [[link["external_id"] for link in e["digitalItems"]]
+                    for e in next_app.season_episode_entities(self.conn, season)]
+
+        self.assertEqual(ids(specials), [["double"], ["double", "92"], ["92"], []])
+        self.assertEqual(ids(regular), [[], [], [], []])
+        self.conn.execute("UPDATE digital_media_sources SET machine_id=NULL WHERE plugin_id='plex'")
+        self.assertEqual(ids(specials), [["double"], ["double"], [], []])
+        self.series()
+        self.assertEqual(ids(specials), [[], [], [], []])
+        self.assertEqual(next_app.series_detail_entity(self.conn, series)["digitalItems"], [])
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js renders the PWA cards")
+    def test_read_only_cards_use_only_their_own_web_links(self):
+        series = self.series()
+        season = self.season(series, 1)
+        self.sync(self.show, episodes=[
+            {"Id": "jf-5", "Type": "Episode", "SeriesId": "tv", "ParentIndexNumber": 1, "IndexNumber": 1},
+        ])
+        next_worker.persist_digital_sync("plex", self.plex_snapshot(
+            '<Video type="episode" ratingKey="92" grandparentRatingKey="80" parentIndex="1" index="1"/>'
+        ))
+        episodes = next_app.season_episode_entities(self.conn, season)
+        series_row = next_app.series_list_entities(self.conn, query=self.title)[0][0]
+        html = ui_preview_html({}, app_mode=True)
+
+        def function(name):
+            start = html.index(f"function {name}(")
+            return html[start:html.index("\n    }", start) + 6]
+
+        script = "\n".join(function(name) for name in (
+            "escapeHtml", "pluginDisplayName", "digitalSourceLogoHtml", "digitalPlaybackLinkCard",
+            "seriesDigitalLinksHtml", "seriesEpisodeCode", "seriesEpisodeCardHtml", "seriesPosterCardHtml",
+        ))
+        script += f"\nconst episodes = {json.dumps(episodes)}, series = {json.dumps(series_row)};\n"
+        script += """
+const tNext = (_, fallback) => fallback, preferences = {};
+const itemMovieRows = () => [], itemPosterUrl = () => 'poster', itemYearLabel = () => '';
+const seriesSeasonSummaryText = () => '', debugIdHtml = () => '';
+const tile = seriesPosterCardHtml({series}, 1);
+preferences.show_digital_badge_on_tiles = false;
+episodes[1].digitalItems = [{plugin_id:'plex', playback_url:'plex://server/7'}];
+console.log(JSON.stringify([tile, seriesPosterCardHtml({series}, 1),
+  ...episodes.map(e => seriesEpisodeCardHtml(e, 1, false))]));
+"""
+        result = subprocess.run(["node"], input=script, capture_output=True, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        tile, hidden, first, *others = json.loads(result.stdout)
+        self.assertLess(tile.index("</button>"), tile.index("<a "))
+        self.assertIn("details?id=tv", tile)
+        self.assertIn("metadata%2F80", tile)
+        self.assertNotIn("<a ", hidden)
+        self.assertIn('href="https://jf.local/web/index.html#!/details?id=jf-5"', first)
+        self.assertIn('href="https://app.plex.tv/desktop/#!/server/server-7/details?key=%2Flibrary%2Fmetadata%2F92"', first)
+        self.assertNotIn("<button", first)
+        self.assertNotIn("<a ", "".join(others))
 
     def test_collision_and_multiple_releases_count_once_per_external_item(self):
         film = self.disc("MOVIE")
@@ -163,6 +307,7 @@ class DigitalSeriesTests(unittest.TestCase):
             "SELECT id,'old','Old film',%s,%s FROM digital_media_sources", (self.number, film)
         )
         self.conn.execute((migrations / "103_digital_series_links.sql").read_text(encoding="utf-8"))
+        self.conn.execute((migrations / "104_digital_episode_links.sql").read_text(encoding="utf-8"))
         link, = self.links(film)
         self.assertEqual(link["tmdb_id"], self.number)
         self.assertIsNone(link["tmdb_tv_id"])

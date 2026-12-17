@@ -1299,7 +1299,11 @@ def process_plugin_execute(payload: dict[str, Any], worker_id: str) -> dict[str,
         raise RuntimeError(str(execution.get("error") or execution.get("state") or "Plugin execution failed"))
     persist_summary = {}
     if entrypoint == "sync_library":
-        persist_summary = persist_digital_sync(plugin_id, execution.get("result") or {})
+        library = execution.get("result") or {}
+        persist_summary = persist_digital_sync(plugin_id, library)
+        # Do not retain a second copy of every episode in each background job.
+        if plugin_id in ("plex", "jellyfin"):
+            library.pop("episodes", None)
     elif entrypoint == "sync_personal_lists":
         persist_summary = persist_personal_list_sync(plugin_id, execution.get("result") or {}, queued_actor)
     elif entrypoint == "sync_index" and plugin_id == MOVIEVAULT_V2_PLUGIN_ID:
@@ -3035,9 +3039,41 @@ def persist_personal_list_sync(
     return summary
 
 
+def _digital_episode_number(value: Any) -> int | None:
+    # Plex sends XML attributes, Jellyfin JSON numbers. Never turn a missing
+    # season into zero: zero is the actual season for specials.
+    text = str(value)
+    if re.fullmatch(r"[0-9]{1,10}", text) and int(text) <= 2147483647:
+        return int(text)
+    return None
+
+
+def _persist_digital_episodes(cur, shows: dict[str, UUID], episodes: list[dict[str, Any]]) -> None:
+    with cur.copy(
+        "COPY digital_media_episodes (show_item_id, external_id, season_number, "
+        "episode_number, episode_number_end, playback_url) FROM STDIN"
+    ) as copy:
+        for episode in episodes:
+            if not isinstance(episode, dict):
+                raise ValueError("Invalid digital episode.")
+            show_id = shows.get(clean_text(episode.get("seriesExternalId")) or "")
+            external_id = clean_text(episode.get("externalId"))
+            url = clean_text(episode.get("playbackUrl"))
+            if not show_id or not external_id or external_id in shows or not url:
+                continue
+            season = _digital_episode_number(episode.get("seasonNumber"))
+            first = _digital_episode_number(episode.get("episodeNumber"))
+            end = episode.get("episodeNumberEnd")
+            last = first if end is None else _digital_episode_number(end)
+            if season is None or first is None or last is None or last < first:
+                continue
+            copy.write_row((show_id, external_id, season, first, last, url))
+
+
 def persist_digital_sync(plugin_id: str, result: dict[str, Any]) -> dict[str, Any]:
-    if plugin_id == "jellyfin" and (result.get("status") != "completed" or not isinstance(result.get("items"), list)):
-        raise RuntimeError("Jellyfin library sync did not complete; keeping the previous library.")
+    strict = plugin_id in ("jellyfin", "plex")
+    if strict and (result.get("status") != "completed" or not isinstance(result.get("items"), list)):
+        raise RuntimeError(f"{plugin_id} library sync did not complete; keeping the previous library.")
     source = result.get("source") or {}
     items = result.get("items") or []
     if not isinstance(items, list):
@@ -3096,20 +3132,21 @@ def persist_digital_sync(plugin_id: str, result: dict[str, Any]) -> dict[str, An
                 source_id = cur.fetchone()["id"]
                 cur.execute("DELETE FROM digital_media_items WHERE source_id=%s", (source_id,))
 
+                shows = {}
                 for item in items:
                     if not isinstance(item, dict):
-                        if plugin_id == "jellyfin":
-                            raise ValueError("Invalid Jellyfin library item.")
+                        if strict:
+                            raise ValueError(f"Invalid {plugin_id} library item.")
                         continue
                     external_id = clean_text(item.get("externalId") or item.get("external_id"))
                     title = clean_text(item.get("title"))
                     if not external_id or not title:
-                        if plugin_id == "jellyfin":
-                            raise ValueError("Jellyfin library item lacks an ID or title.")
+                        if strict:
+                            raise ValueError(f"{plugin_id} library item lacks an ID or title.")
                         continue
                     media_type = clean_text(item.get("mediaType") or item.get("media_type"))
-                    if not media_type and plugin_id == "jellyfin":
-                        raise ValueError("Jellyfin library item lacks a media type.")
+                    if not media_type and strict:
+                        raise ValueError(f"{plugin_id} library item lacks a media type.")
                     media_type = (media_type or "movie").lower()
                     if media_type not in ("movie", "show"):
                         raise ValueError(f"Unsupported digital media type: {media_type}")
@@ -3120,6 +3157,8 @@ def persist_digital_sync(plugin_id: str, result: dict[str, Any]) -> dict[str, An
                         tmdb_tv_id = normalize_series_identifier(
                             SERIES_IDENTIFIER_TYPE, item.get("tmdbTvId") or item.get("tmdb_tv_id")
                         )
+                        if tmdb_tv_id and not re.fullmatch(r"[1-9][0-9]*", tmdb_tv_id):
+                            tmdb_tv_id = None
                     else:
                         tmdb_id = clean_text(item.get("tmdbId") or item.get("tmdb_id"))
                         movie_id = match_digital_movie(
@@ -3155,6 +3194,7 @@ def persist_digital_sync(plugin_id: str, result: dict[str, Any]) -> dict[str, An
                             metadata=EXCLUDED.metadata,
                             synced_at=now(),
                             updated_at=now()
+                        RETURNING id
                         """,
                         (
                             source_id,
@@ -3170,6 +3210,14 @@ def persist_digital_sync(plugin_id: str, result: dict[str, Any]) -> dict[str, An
                             Jsonb(json_ready(item.get("metadata") or {})),
                         ),
                     )
+                    if media_type == "show":
+                        shows[external_id] = cur.fetchone()["id"]
+                if strict and shows:
+                    episodes = result.get("episodes")
+                    if not isinstance(episodes, list):
+                        raise ValueError(f"{plugin_id} library lacks an episode snapshot.")
+                    if episodes:
+                        _persist_digital_episodes(cur, shows, episodes)
                 cur.execute(
                     """
                     SELECT count(*) AS matched
