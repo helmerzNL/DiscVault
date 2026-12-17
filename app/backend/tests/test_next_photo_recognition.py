@@ -28,6 +28,7 @@ except ModuleNotFoundError as exc:
 ADMIN = "/api/next/admin/photo-recognition"
 RECOGNITION = "/api/next/photo-recognition"
 NODE = shutil.which("node")
+BARCODE_JS = Path(__file__).resolve().parents[1] / "next_views_import_barcodes.js"
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
 
@@ -409,6 +410,23 @@ class PhotoDiscSupplementTests(unittest.TestCase):
 
 @unittest.skipUnless(NODE, "node is not available")
 class PhotoRecognitionUiTests(unittest.TestCase):
+    def test_import_barcodes_distinguish_single_scan_from_batch_separators(self):
+        harness = r"""
+const assert = require("node:assert/strict");
+assert.equal(validateImportBarcode("0 36000-29145 2"), true);
+assert.equal(validateImportBarcode("4006381333931"), true);
+assert.equal(validateImportBarcode("4006381333932"), false);
+assert.equal(validateImportBarcode("036000291453"), false);
+assert.deepEqual(parseImportBatchBarcodes(null), {valid: [], invalid: []});
+assert.deepEqual(parseImportBatchBarcodes("036000291452, 123-456\n4006381333931 123 036000291452"),
+  {valid: ["036000291452", "4006381333931"], invalid: ["123", "456"]});
+"""
+        result = subprocess.run(
+            [NODE], input=BARCODE_JS.read_text(encoding="utf-8") + "\n" + harness,
+            encoding="utf-8", capture_output=True, timeout=15, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_review_cancel_and_explicit_choice_use_different_save_paths(self):
         source = (Path(__file__).parent.parent / "next_views_ui.py").read_text(encoding="utf-8")
         start = source.index("const PHOTO_REVIEW_TITLE_FIELDS")
@@ -576,7 +594,6 @@ run().catch((error) => { console.error(error); process.exitCode = 1; });
             segment(start, end) for start, end in (
                 ("const photoAiProviders", "let photoAiSettings"),
                 ("function photoAiMessage", "function photoAiOptions"),
-                ("function validateImportBarcode", "function parseImportBatchBarcodes"),
                 ("function createImportBarcodeDetector", "async function tryNativeImportBarcodeScanner"),
                 ("function importBoxSetProposalKey", "function boxSetProposalProviderText"),
                 ("function barcodeBoxSetProposals", "function selectedBoxSetProposal"),
@@ -585,6 +602,7 @@ run().catch((error) => { console.error(error); process.exitCode = 1; });
                 ("const PHOTO_REVIEW_TITLE_FIELDS", "async function addLookupMovie"),
             )
         )
+        script += "\n" + BARCODE_JS.read_text(encoding="utf-8")
         script += "\n" + segment("function wirePhotoAi", 'photoAiNode("ModelSelect")?.addEventListener') + "}\n"
         harness = r"""
 const assert = require("node:assert/strict");

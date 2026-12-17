@@ -7,6 +7,8 @@ circular-import problem at load time.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 try:  # package import (Flask app factory)
     from .next_app import (
         APP_PREFERENCE_DEFAULTS,
@@ -41,6 +43,10 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
         supported_next_locales,
     )
     from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS
+
+
+# Ship the parser with its callers in the cached shell, including on older workers.
+IMPORT_BARCODES_JS = Path(__file__).with_name("next_views_import_barcodes.js").read_text(encoding="utf-8")
 
 
 def ui_preview_movie_cards(movies: list[dict[str, Any]]) -> str:
@@ -41971,44 +41977,7 @@ def ui_preview_html(
       node.textContent = message || "";
       node.className = `login-message ${tone || ""}`.trim();
     }
-    function validateImportBarcode(code) {
-      const value = String(code || "").replace(/\\D/g, "");
-      if (/^\\d{13}$/.test(value)) {
-        let sum = 0;
-        for (let index = 0; index < 12; index += 1) {
-          sum += Number(value[index]) * (index % 2 === 0 ? 1 : 3);
-        }
-        return (10 - (sum % 10)) % 10 === Number(value[12]);
-      }
-      if (/^\\d{12}$/.test(value)) {
-        let sum = 0;
-        for (let index = 0; index < 11; index += 1) {
-          sum += Number(value[index]) * (index % 2 === 0 ? 3 : 1);
-        }
-        return (10 - (sum % 10)) % 10 === Number(value[11]);
-      }
-      return false;
-    }
-    function normalizeImportBarcode(value) {
-      return String(value || "").replace(/\\D/g, "");
-    }
-    function parseImportBatchBarcodes(value) {
-      const text = String(value || "");
-      const candidates = text
-        .split(/[^0-9]+/)
-        .map((item) => normalizeImportBarcode(item))
-        .filter(Boolean);
-      const seen = new Set();
-      const valid = [];
-      const invalid = [];
-      candidates.forEach((barcode) => {
-        if (seen.has(barcode)) return;
-        seen.add(barcode);
-        if (validateImportBarcode(barcode)) valid.push(barcode);
-        else invalid.push(barcode);
-      });
-      return {valid, invalid};
-    }
+""" + IMPORT_BARCODES_JS + """
     function renderImportBatchList() {
       const list = document.getElementById("importBatchList");
       if (!list) return;
