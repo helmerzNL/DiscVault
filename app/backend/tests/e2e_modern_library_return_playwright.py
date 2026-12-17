@@ -156,6 +156,7 @@ def main():
 
         # A direct link has history, but its Back button must not leave the app.
         page.goto("http://localhost/profile")
+        expect(page.locator("#profileView")).to_be_visible()
         page.goto("http://localhost/movies/15")
         page.locator("#movieDetailBackButton").click()
         expect(page).to_have_url("http://localhost/")
