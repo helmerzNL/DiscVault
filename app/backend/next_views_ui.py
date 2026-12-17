@@ -7,6 +7,7 @@ circular-import problem at load time.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 try:  # package import (Flask app factory)
@@ -47,6 +48,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
 
 # Ship the parser with its callers in the cached shell, including on older workers.
 IMPORT_BARCODES_JS = Path(__file__).with_name("next_views_import_barcodes.js").read_text(encoding="utf-8")
+MODERN_UI_CSS = Path(__file__).with_name("next_views_modern.css").read_text(encoding="utf-8")
 
 
 def ui_preview_movie_cards(movies: list[dict[str, Any]]) -> str:
@@ -196,6 +198,8 @@ def ui_preview_html(
     movie_cards = ui_preview_movie_cards(movies)
     container_cards = ui_preview_container_cards(containers)
     build = snapshot.get("build") or {}
+    # The admin's update preference need not match the image actually running.
+    ui_style_trial = os.environ.get("DISCVAULT_IMAGE_CHANNEL") == "beta"
     mode_label_key = "uiPreview.app" if app_mode else "uiPreview.preview"
     mode_label_fallback = "Library" if app_mode else "UI Preview"
     title = "DiscVault" if app_mode else "DiscVault UI Preview"
@@ -330,6 +334,37 @@ def ui_preview_html(
       } catch (error) {
         document.documentElement.dataset.accent = "bluray";
       }
+""" + ("""
+      const styleKey = "dv_next_ui_style";
+      const root = document.documentElement;
+      try {
+        root.dataset.uiStyle = localStorage.getItem(styleKey) === "modern" ? "modern" : "classic";
+      } catch (error) {
+        root.dataset.uiStyle = "classic";
+      }
+      document.addEventListener("DOMContentLoaded", () => {
+        const choices = document.querySelectorAll("[data-ui-style-choice]");
+        const warning = document.getElementById("uiStyleSaveWarning");
+        function syncChoices() {
+          choices.forEach((button) => {
+            const selected = button.dataset.uiStyleChoice === root.dataset.uiStyle;
+            button.classList.toggle("active", selected);
+            button.setAttribute("aria-pressed", String(selected));
+          });
+        }
+        syncChoices();
+        choices.forEach((button) => button.addEventListener("click", () => {
+          root.dataset.uiStyle = button.dataset.uiStyleChoice;
+          syncChoices();
+          try {
+            localStorage.setItem(styleKey, root.dataset.uiStyle);
+            warning.hidden = true;
+          } catch (error) {
+            warning.hidden = false;
+          }
+        }));
+      });
+""" if ui_style_trial else "") + """
     })();
   </script>
   <style>
@@ -15822,6 +15857,7 @@ def ui_preview_html(
     #discoverSentinel {
       height: 1px;
     }
+""" + (MODERN_UI_CSS if ui_style_trial else "") + """
   </style>
 </head>
 <body data-app-mode=""" + '"' + app_mode_json + '"' + """>
@@ -18853,6 +18889,19 @@ def ui_preview_html(
                         <p data-next-i18n="preferences.categoryAppearanceHelp">Theme, accent, navigation and language.</p>
                       </div>
                       <div class="preference-control-list">
+""" + ("""
+                        <div class="preference-control-row">
+                          <span>
+                            <strong id="uiStyleLabel" data-next-i18n="appearance.style">Interface style</strong>
+                            <span id="uiStyleHelp" data-next-i18n="appearance.styleHelp">Try a new look in this browser. Switch back at any time.</span>
+                            <span id="uiStyleSaveWarning" role="status" hidden data-next-i18n="appearance.styleNotSaved">Could not save this choice. It applies until you reload.</span>
+                          </span>
+                          <div class="segmented" role="group" aria-labelledby="uiStyleLabel" aria-describedby="uiStyleHelp">
+                            <button type="button" data-ui-style-choice="classic" data-next-i18n="appearance.classic">Classic</button>
+                            <button type="button" data-ui-style-choice="modern" data-next-i18n="appearance.modern">Modern</button>
+                          </div>
+                        </div>
+""" if ui_style_trial else "") + """
                         <div class="preference-control-row">
                           <span>
                             <strong data-next-i18n="preferences.theme">Theme</strong>

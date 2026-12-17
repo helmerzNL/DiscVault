@@ -1,0 +1,565 @@
+/* The picker is the only addition to Classic, and only ships in the beta shell. */
+.preference-control-row .segmented [data-ui-style-choice] {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 12px;
+  overflow-wrap: anywhere;
+  font-weight: 650;
+}
+[data-ui-style-choice][aria-pressed="true"].active {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+[data-ui-style-choice]:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+
+html[data-ui-style="modern"] {
+  --ui-tint: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  --ui-ink: color-mix(in srgb, var(--accent-bright) 65%, var(--text));
+  --ui-edge: color-mix(in srgb, var(--accent) 36%, var(--border));
+  --ui-shadow: 0 1px 2px rgb(0 0 0 / 8%), 0 6px 20px rgb(0 0 0 / 6%);
+
+  & .preview-main {
+    background: radial-gradient(ellipse 80% 26rem at 60% 0, color-mix(in srgb, var(--accent) 8%, transparent), transparent), var(--bg);
+  }
+  & :is(.preview-sidebar, .mobile-tabbar, .library-view, .movie-detail-page) :focus-visible {
+    outline: 3px solid var(--ui-ink);
+    outline-offset: 2px;
+  }
+  & .preview-sidebar {
+    background: var(--surface);
+    border-color: var(--border);
+    overflow-y: auto;
+  }
+  & .brand strong {
+    font-size: 1.25rem;
+    letter-spacing: -.035em;
+  }
+  & .preview-sidebar .sidebar-collapse-toggle {
+    min-height: 44px;
+    background: var(--bg-muted);
+    border: 0;
+    border-radius: 12px;
+  }
+  & .nav-item {
+    min-height: 48px;
+    border-radius: 12px;
+    font-weight: 650;
+    gap: 6px;
+  }
+  & .nav-item small {
+    color: var(--muted);
+    background: var(--bg-muted);
+    padding: 3px 7px;
+    border-radius: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  & .nav-item.active {
+    background: var(--ui-tint);
+    color: var(--ui-ink);
+    box-shadow: inset 3px 0 var(--accent);
+  }
+  & .nav-item.active small {
+    color: var(--ui-ink);
+    background: var(--surface);
+  }
+  & .mobile-tabbar {
+    background: var(--surface);
+    border-radius: 20px;
+    box-shadow: var(--shadow);
+  }
+  & .mobile-tab.active {
+    background: var(--ui-tint);
+    color: var(--ui-ink);
+    border-radius: 14px;
+    box-shadow: inset 0 -3px var(--accent);
+  }
+  @media (min-width: 761px) and (max-width: 1060px) {
+    & .preview-sidebar {
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 12px 16px;
+    }
+    & .preview-sidebar .nav-section {
+      display: flex;
+      flex: auto;
+      flex-wrap: wrap;
+      justify-content: space-between;
+    }
+    & .nav-item {
+      padding-inline: 6px;
+    }
+  }
+
+  & #collectionToolbar {
+    background: var(--surface);
+    border-radius: 18px;
+    box-shadow: var(--ui-shadow);
+    backdrop-filter: none;
+  }
+  & #bulkResultPanel:empty {
+    display: none;
+  }
+  & #collectionToolbar .searchbox {
+    border-radius: 12px;
+    background: var(--bg-muted);
+    border-color: transparent;
+  }
+  & #collectionToolbar .searchbox:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--ui-tint);
+  }
+  & #collectionToolbar .searchbox input {
+    font-size: 1rem;
+    outline: none;
+  }
+  & #collectionToolbar .searchbox input::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+  & #collectionToolbar .searchbox span {
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 1px 6px;
+    font: 600 .8rem var(--font-mono);
+  }
+  & #collectionToolbar .collection-controls .icon-button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 11px;
+    border-radius: 11px;
+    font-size: .86rem;
+    font-weight: 650;
+  }
+  & #collectionToolbar .collection-controls .icon-button:is(.active, [aria-expanded="true"]) {
+    background: var(--ui-tint);
+    color: var(--ui-ink);
+    border-color: var(--ui-edge);
+    box-shadow: none;
+  }
+  & #libraryViewModeControl {
+    background: var(--bg-muted);
+    border-radius: 12px;
+    gap: 0;
+  }
+  & #libraryViewModeControl .view-mode-button:not(.active) {
+    background: transparent;
+    border-color: transparent;
+    color: var(--muted);
+  }
+  & #collectionToolbar .toolbar-menu-option,
+  & .library-tools :is(select, button) {
+    min-height: 44px;
+  }
+  & .library-tools select {
+    border-radius: 11px;
+    background-color: var(--surface);
+  }
+  & #librarySummary {
+    color: var(--text);
+    font-size: .94rem;
+    font-weight: 680;
+    font-variant-numeric: tabular-nums;
+  }
+  & #previewHero {
+    grid-template-columns: minmax(0, 1fr) clamp(120px, 14vw, 196px);
+    min-height: 0;
+    padding: clamp(18px, 2.6vw, 38px);
+    border-radius: 20px;
+    background: linear-gradient(115deg, #0b121f, color-mix(in srgb, var(--accent) 46%, #101722));
+    box-shadow: var(--ui-shadow);
+    overflow-wrap: anywhere;
+  }
+  & #previewHero::before {
+    background: linear-gradient(100deg, rgb(4 9 18 / 90%), rgb(4 9 18 / 54%) 56%, transparent);
+  }
+  & #heroTitle {
+    font-size: clamp(2rem, 4vw, 3.8rem);
+    line-height: 1.05;
+    letter-spacing: -.035em;
+    text-wrap: balance;
+  }
+  & #heroPoster {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    border-radius: 12px;
+    border: 1px solid rgb(255 255 255 / 28%);
+  }
+  & #previewHero .action {
+    min-height: 44px;
+    border-radius: 11px;
+  }
+  & #heroDetailLink {
+    color: var(--accent-contrast);
+    background: var(--accent);
+  }
+  & #previewHero :focus-visible {
+    outline-color: white;
+  }
+  /* The same accessible name follows locale changes; narrow toolbars stay icon-only. */
+  @media (min-width: 1280px) {
+    & #collectionToolbar .toolbar-menu-trigger::after {
+      content: attr(aria-label);
+    }
+  }
+  @media (max-width: 760px) {
+    & #collectionToolbar .collection-controls {
+      width: 100%;
+      gap: 4px;
+      justify-content: flex-start;
+    }
+    & #collectionToolbar .collection-controls-spacer {
+      width: 0;
+      margin-inline-start: auto;
+    }
+    & #libraryViewModeControl {
+      margin-inline-start: auto;
+    }
+    & .library-tools {
+      gap: 8px;
+    }
+    & #previewHero {
+      grid-template-columns: minmax(0, 1fr) min(24vw, 130px);
+      gap: 10px 12px;
+      padding: 16px;
+    }
+    & #previewHero .hero-content {
+      display: contents;
+    }
+    & #heroPoster {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+    }
+    & #heroTitle {
+      font-size: clamp(1.6rem, 6vw, 2.5rem);
+      margin: 0;
+      align-self: start;
+    }
+    & #previewHero :is(.eyebrow, h1, .hero-meta, .hero-actions) {
+      position: relative;
+      z-index: 2;
+    }
+    & #previewHero :is(.hero-meta, .hero-actions) {
+      grid-column: 1 / -1;
+      margin: 0;
+    }
+    & #previewHero::before {
+      background: linear-gradient(0deg, rgb(4 9 18 / 90%), rgb(4 9 18 / 50%));
+    }
+  }
+
+  & #libraryView .preview-panel {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  & #posterRail.poster-rail {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(136px, 13vw, 186px)), 1fr));
+    gap: clamp(12px, 1.35vw, 22px);
+  }
+  & #posterRail .preview-empty {
+    grid-column: 1 / -1;
+  }
+  & #posterRail .preview-poster {
+    align-content: start;
+    gap: 5px;
+    padding-bottom: 12px;
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: var(--ui-shadow), inset 0 0 0 1px var(--line);
+  }
+  & #posterRail .preview-poster-art {
+    border-radius: 14px 14px 0 0;
+    margin-bottom: 6px;
+    outline: none;
+  }
+  & #posterRail .preview-poster:is(.selected, .bulk-selected) {
+    background: var(--ui-tint);
+    box-shadow: 0 0 0 2px var(--accent), var(--ui-shadow);
+  }
+  & #posterRail :is(.preview-poster-title, .preview-poster-meta) {
+    margin-inline: 11px;
+    min-width: 0;
+  }
+  & #posterRail .preview-poster-title {
+    font-size: .92rem;
+    line-height: 1.3;
+    min-height: 2.6em;
+    letter-spacing: -.012em;
+    overflow-wrap: anywhere;
+  }
+  & #posterRail .library-list-scroll {
+    background: var(--surface);
+    box-shadow: var(--ui-shadow);
+  }
+  & #posterRail .library-list-table thead th {
+    background: var(--bg-muted);
+    padding-block: 2px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+    hyphens: auto;
+    text-transform: none;
+    font-size: .8rem;
+    letter-spacing: normal;
+  }
+  & #posterRail .library-list-sort-button span {
+    min-width: 0;
+  }
+  @media (min-width: 1061px) {
+    & #posterRail .library-list-rating-column {
+      width: 158px;
+    }
+    & #posterRail .library-list-personal-rating-column {
+      width: 104px;
+    }
+  }
+  & #posterRail .library-list-table tbody tr:is(:hover, :focus-within):not(.bulk-selected) td {
+    background: var(--ui-tint);
+  }
+  & #posterRail :is(.library-list-sort-button, .library-list-title-target) {
+    min-height: 44px;
+  }
+  & #posterRail .library-list-sort-button.active {
+    color: var(--ui-ink);
+    box-shadow: inset 0 -3px var(--accent);
+  }
+  & #posterRail .library-list-title-target strong {
+    font-size: .96rem;
+    letter-spacing: -.012em;
+  }
+  @media (hover: hover) {
+    & .nav-item:not(.active):hover,
+    & #collectionToolbar .icon-button:not(:disabled):hover {
+      background-color: var(--bg-muted);
+      color: var(--text);
+    }
+    & #posterRail .preview-poster:hover {
+      box-shadow: 0 0 0 2px var(--ui-edge), var(--shadow);
+    }
+  }
+
+  /* Let the action row grow for translated labels, rather than overlaying the synopsis. */
+  & :is(#movieDetailPage, #containerDetailPage, #seriesDetailPage) {
+    gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
+
+    & .movie-detail-hero {
+      width: 100%;
+      margin: 0;
+      padding: clamp(14px, 2.4vw, 34px);
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      gap: 32px 12px;
+      min-height: clamp(380px, 48vh, 530px);
+      background: linear-gradient(120deg, #0b121f, color-mix(in srgb, var(--accent) 34%, #101722));
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      box-shadow: var(--ui-shadow);
+    }
+    & .movie-detail-hero:not(.is-flat)::before {
+      bottom: 0;
+      height: auto;
+      background: linear-gradient(0deg, rgb(4 9 18 / 95%), rgb(4 9 18 / 52%) 60%, rgb(4 9 18 / 22%)),
+                  linear-gradient(90deg, rgb(4 9 18 / 68%), transparent);
+    }
+    & .movie-detail-hero.is-flat {
+      background: linear-gradient(115deg, var(--surface) 30%, var(--ui-tint));
+    }
+    & .movie-detail-hero.is-flat::before {
+      background: none;
+    }
+    & .movie-detail-hero.is-flat .eyebrow {
+      color: var(--ui-ink);
+    }
+    & :is(.movie-detail-back, .movie-detail-hero-actions) {
+      position: relative;
+      inset: auto;
+      align-self: start;
+      max-width: 100%;
+    }
+    & :is(.movie-detail-back, .movie-detail-icon-action) {
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 12px;
+      background-color: rgb(4 9 18 / 72%);
+      overflow-wrap: anywhere;
+    }
+    & .movie-detail-hero:not(.is-flat) :focus-visible {
+      outline-color: white;
+    }
+    & .movie-detail-hero.is-flat :is(.movie-detail-back, .movie-detail-icon-action) {
+      background: var(--bg-muted);
+      color: var(--text);
+      border-color: var(--border);
+      box-shadow: none;
+    }
+    & .movie-detail-hero.is-flat .movie-detail-icon-action.metadata {
+      color: var(--ui-ink);
+    }
+    & .movie-detail-hero.is-flat .movie-detail-icon-action.danger {
+      color: color-mix(in srgb, var(--danger) 78%, var(--text));
+      border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+    }
+    & .movie-detail-hero:not(.is-flat) .movie-detail-icon-action.metadata {
+      color: color-mix(in srgb, var(--accent-bright) 40%, white);
+    }
+    & .movie-detail-hero.is-flat .movie-detail-poster {
+      box-shadow: var(--shadow);
+    }
+    & .movie-detail-summary {
+      grid-column: 1 / -1;
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+    }
+    & .movie-detail-poster {
+      border-radius: 13px;
+      box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+    }
+    & .movie-detail-title {
+      font-size: clamp(2rem, 4.2vw, 3.75rem);
+      letter-spacing: -.035em;
+      line-height: 1.06;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+    }
+    & .movie-detail-overview {
+      line-height: 1.6;
+      color: var(--text);
+      overflow-wrap: anywhere;
+    }
+    & .movie-detail-hero .movie-detail-overview {
+      color: var(--muted);
+      max-width: 72ch;
+      max-height: none;
+      overflow: visible;
+      padding: 0;
+    }
+    & .movie-detail-hero:not(.is-flat) .movie-detail-overview {
+      color: rgb(255 255 255 / 92%);
+    }
+    & .container-stat-pill {
+      background: rgb(4 9 18 / 58%);
+      color: white;
+      font-variant-numeric: tabular-nums;
+    }
+    & .container-stat-pill span {
+      color: rgb(255 255 255 / 87%);
+    }
+    & .movie-detail-body {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+    & .detail-card:not(.debug-card) {
+      border-radius: 16px;
+      background: var(--surface);
+      box-shadow: var(--ui-shadow);
+      backdrop-filter: none;
+    }
+    & .detail-card h3 {
+      font-size: 1.1rem;
+      letter-spacing: -.02em;
+    }
+    & .detail-card-head {
+      flex-wrap: wrap;
+    }
+    & .detail-submenu {
+      border-radius: 14px;
+      background: var(--surface);
+      box-shadow: none;
+    }
+    & .detail-submenu button {
+      border-radius: 10px;
+      min-height: 44px;
+    }
+    & :is(.view-mode-button, .list-action-button, .series-season-step, .detail-card-actions .icon-button) {
+      min-height: 44px;
+      min-width: 44px;
+    }
+    & .detail-submenu button.active {
+      background: var(--ui-tint);
+      color: var(--ui-ink);
+      box-shadow: inset 0 -3px var(--accent);
+    }
+    & .detail-field {
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+      font-variant-numeric: tabular-nums;
+    }
+    & :is(.person-card, .detail-relation-card, .container-member-card, .movie-detail-disc, .series-season-stage, .series-episode-card) {
+      border-radius: 12px;
+      box-shadow: none;
+    }
+    & :is(.series-season-chip.is-active, .container-member-card:hover, .detail-relation-card[href]:hover) {
+      border-color: var(--ui-edge);
+      background: var(--ui-tint);
+    }
+    @media (max-width: 1060px) {
+      & .movie-detail-body {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    @media (max-width: 760px) {
+      & .movie-detail-hero {
+        min-height: 0;
+        gap: 72px 8px;
+        border-radius: 16px;
+      }
+      & .movie-detail-hero.is-flat {
+        row-gap: 24px;
+      }
+      & .movie-detail-hero > img {
+        max-height: 330px;
+        mask-image: linear-gradient(black 62%, transparent);
+      }
+      & .movie-detail-back {
+        max-width: 28vw;
+      }
+      & .movie-detail-hero-actions {
+        gap: 6px;
+      }
+      & .movie-detail-icon-action {
+        padding-inline: 8px;
+        max-width: 100%;
+      }
+      & .movie-detail-summary {
+        grid-template-columns: minmax(0, min(28vw, 132px)) minmax(0, 1fr);
+        align-items: start;
+        gap: 8px 12px;
+      }
+      & .movie-detail-poster {
+        grid-row: 1 / span 3;
+        width: 100%;
+      }
+      & .movie-detail-copy {
+        display: contents;
+      }
+      & .movie-detail-title {
+        font-size: clamp(1.35rem, 5.8vw, 2.1rem);
+        margin: 0;
+      }
+      & :is(.movie-detail-overview, .container-detail-stats) {
+        grid-column: 1 / -1;
+      }
+      & .hero-meta {
+        min-width: 0;
+        gap: 5px;
+      }
+      & .hero-meta :is(.pill, .tag) {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+        white-space: normal;
+      }
+    }
+  }
+}
