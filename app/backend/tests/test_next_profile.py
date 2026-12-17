@@ -217,6 +217,11 @@ class NextProfileUiTests(unittest.TestCase):
             stable = next_views_ui.ui_preview_html(app_mode=True)
         with patch.dict(os.environ, DISCVAULT_IMAGE_CHANNEL="beta", DISCVAULT_UPDATE_CHANNEL="stable"):
             beta = next_views_ui.ui_preview_html(app_mode=True)
+            preview = next_views_ui.ui_preview_html()
+        for marker in ('<dialog id="modernPrompt"', "dv_next_modern_prompt_seen", "maybeShowModernPrompt"):
+            self.assertNotIn(marker, stable)
+            self.assertNotIn(marker, preview)
+            self.assertIn(marker, beta)
         for marker in (
             'data-ui-style-choice="modern"', 'data-ui-style="modern"', "dv_next_ui_style",
             "syncModernToolbar", "collectionQuickFormats", "collectionSortLabel",
@@ -705,7 +710,7 @@ assert.equal(reloaded.warning.hidden, false);
         self.assertIn("if (libraryMovieTotal < 1) return;", body)
         # Fired once the library has been routed to, not during startup.
         self.assertIn(
-            '      else showLibraryPage(false);\n      maybeShowSupportPrompt(route);',
+            '      else showLibraryPage(false);\n      const supportScheduled = maybeShowSupportPrompt(route);',
             self.html,
         )
 
