@@ -30932,6 +30932,8 @@ def ui_preview_html(
         // is "personalRating": reusing the key would silently repurpose the
         // content-rating column. Both score columns stay available in compact mode.
         : new Set(["title", "director", "actors", "studios", "rating", "personalRating", "externalScore", "tags", "behavior"]);
+      // Keep the visible Format column sortable across the breakpoint in the beta trial.
+      if (!compact && globalThis.document?.documentElement?.dataset?.uiStyle === "modern") allowed.add("format");
       // A custom field is sortable on the wide layout too, but it cannot be in a
       // literal set: the keys only exist at runtime. Shape check plus a lookup
       // against the live definitions, so a sort naming a field that no longer
