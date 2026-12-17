@@ -6477,6 +6477,16 @@ def installation_count_announced_in_setup(conn, phase: str) -> bool:
         return False
 
 
+def library_viewer(conn) -> tuple[bool, dict[str, Any] | None]:
+    """Distinguish a signed-out viewer from a server with authentication off."""
+    auth_enabled = next_auth_effective_enabled(conn, table_exists)
+    user = next_auth_current_user(conn) if auth_enabled else None
+    if user:
+        user["role"] = next_user_primary_role(conn, user["id"])
+        user["permissions"] = sorted(next_user_permission_keys(conn, user["id"]))
+    return auth_enabled, user
+
+
 def collection_dashboard_snapshot(conn, user: dict[str, Any] | None = None) -> dict[str, Any]:
     user_id = user.get("id") if user else None
     preferences = app_effective_preferences(conn, user_id)
@@ -28481,7 +28491,14 @@ def register_routes(flask_app: Flask) -> None:
     register_next_discover_routes(flask_app, connect=connect)
     register_next_push_routes(flask_app, connect=connect)
     register_next_static_routes(flask_app, connect=connect)
-    register_next_library_data_routes(flask_app, connect=connect)
+    register_next_library_data_routes(
+        flask_app,
+        connect=connect,
+        resolve_viewer=library_viewer,
+        count_movies=collection_movie_total_count,
+        preview_movies=collection_movie_preview_entities,
+        enrich_movies=attach_library_movie_enrichments,
+    )
     register_next_export_routes(flask_app, connect=connect)
     register_demo_library_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_film_grouping_routes(flask_app, connect=connect, api=sys.modules[__name__])
@@ -28687,13 +28704,9 @@ def register_routes(flask_app: Flask) -> None:
     @flask_app.get("/api/next/app/snapshot")
     def app_snapshot():
         with connect() as conn:
-            auth_enabled = next_auth_effective_enabled(conn, table_exists)
-            user = next_auth_current_user(conn) if auth_enabled else None
+            auth_enabled, user = library_viewer(conn)
             if auth_enabled and not user:
                 return response({"status": "ok", "snapshot": empty_collection_dashboard_snapshot()})
-            if user:
-                user["role"] = next_user_primary_role(conn, user["id"])
-                user["permissions"] = sorted(next_user_permission_keys(conn, user["id"]))
             # Before the snapshot, so that its unread count already includes a
             # notice this request created.
             notice = installation_count_notice_for(conn, user)
