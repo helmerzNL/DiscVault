@@ -226,6 +226,7 @@ class NextProfileUiTests(unittest.TestCase):
             'data-ui-style-choice="modern"', 'data-ui-style="modern"', "dv_next_ui_style",
             "syncModernToolbar", "collectionQuickFormats", "collectionSortLabel",
             "syncModernLocations", "modern-location-row",
+            "syncModernDetailActions", "modern-detail-panel",
         ):
             self.assertNotIn(marker, stable)
             self.assertIn(marker, beta)

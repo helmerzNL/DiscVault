@@ -347,6 +347,7 @@ def ui_preview_html(
         const choices = document.querySelectorAll("[data-ui-style-choice]");
         const warning = document.getElementById("uiStyleSaveWarning");
         function syncChoices() {
+          window.syncModernDetailActions?.();
           choices.forEach((button) => {
             const selected = button.dataset.uiStyleChoice === root.dataset.uiStyle;
             button.classList.toggle("active", selected);
@@ -28971,6 +28972,105 @@ def ui_preview_html(
         panel.innerHTML = html;
         bindContainerDetailLinks(panel.id);
       }
+    }
+    const modernDetailCleanups = [];
+    function syncModernDetailActions() {
+      if (!modernLibraryEnabled()) {
+        for (const restore of modernDetailCleanups.splice(0)) restore();
+      } else if (!modernDetailCleanups.length) {
+        for (const kind of ["movie", "container", "series"]) {
+          modernDetailCleanups.push(mountModernDetailActions(kind));
+        }
+      }
+    }
+    function mountModernDetailActions(kind) {
+      const page = document.getElementById(`${kind}DetailPage`);
+      const actions = page.querySelector(".movie-detail-hero-actions");
+      const remove = document.getElementById(`${kind}DeleteButton`);
+      const contribute = document.getElementById(`${kind}ContributeButton`);
+      const more = document.createElement("button");
+      more.type = "button";
+      more.id = `${kind}DetailMoreButton`;
+      more.className = "movie-detail-icon-action modern-detail-more";
+      more.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></svg><span class="button-label" data-next-i18n="common.more"></span>`;
+      more.lastElementChild.textContent = tNext("common.more", "More");
+      const panel = document.createElement("div");
+      panel.id = `${kind}DetailMorePanel`;
+      panel.className = "modern-detail-panel";
+      panel.hidden = true;
+      more.setAttribute("aria-controls", panel.id);
+      more.setAttribute("aria-expanded", "false");
+
+      function labelContribution(key, fallback, accessible = fallback) {
+        if (!contribute) return;
+        const label = contribute.querySelector(".button-label");
+        label.dataset.nextI18n = key;
+        contribute.dataset.nextI18nAria = key;
+        contribute.dataset.nextI18nTitle = key;
+        label.textContent = tNext(key, fallback);
+        contribute.title = tNext(key, accessible);
+        contribute.setAttribute("aria-label", contribute.title);
+      }
+      // Move the actual controls, including the box-set-only wrapper. The
+      // permission and asynchronous eligibility checks still own visibility.
+      panel.append(actions.querySelector(".metadata"));
+      if (contribute) panel.append(contribute.closest(".container-value-field") || contribute);
+      const originalLabel = contribute?.querySelector(".button-label").textContent;
+      const originalTitle = contribute?.title;
+      labelContribution("preferences.cardMovieVaultContribution", "Contribute to MovieVault");
+      actions.append(more);
+      actions.after(panel);
+      page.append(remove);
+
+      function close(restoreFocus = false) {
+        if (panel.hidden) return;
+        panel.hidden = true;
+        more.setAttribute("aria-expanded", "false");
+        document.removeEventListener("click", outside, true);
+        document.removeEventListener("focusin", outside);
+        document.removeEventListener("keydown", onKey);
+        if (restoreFocus) more.focus();
+      }
+      function outside(event) {
+        if (!more.contains(event.target) && !panel.contains(event.target)) close();
+      }
+      function onKey(event) {
+        if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+        event.preventDefault();
+        close(true);
+      }
+      function available() {
+        return [...panel.querySelectorAll("button")].filter(button => !button.closest(".hidden"));
+      }
+      function syncVisibility() {
+        const items = available();
+        const editing = page.matches(".movie-editing, .container-editing, .series-editing");
+        more.classList.toggle("hidden", editing || !items.length);
+        if (editing || !items.length) close();
+      }
+      const observer = new MutationObserver(syncVisibility);
+      observer.observe(page, {attributes: true, attributeFilter: ["class"]});
+      observer.observe(panel, {attributes: true, attributeFilter: ["class"], subtree: true});
+      syncVisibility();
+      more.addEventListener("click", () => {
+        if (!panel.hidden) return close(true);
+        panel.hidden = false;
+        more.setAttribute("aria-expanded", "true");
+        document.addEventListener("click", outside, true);
+        document.addEventListener("focusin", outside);
+        document.addEventListener("keydown", onKey);
+        available().find(button => !button.disabled)?.focus();
+      });
+      panel.addEventListener("click", event => {
+        if (event.target.closest("button")) close(true);
+      }, true);
+      return () => {
+        observer.disconnect();
+        close();
+        labelContribution("contribute.action", originalLabel, originalTitle);
+        more.replaceWith(...panel.children, remove);
+        panel.remove();
+      };
     }
     function modernSortLabel() {
       if (libraryViewMode !== "list") {
