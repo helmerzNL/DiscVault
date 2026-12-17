@@ -217,7 +217,10 @@ class NextProfileUiTests(unittest.TestCase):
             stable = next_views_ui.ui_preview_html(app_mode=True)
         with patch.dict(os.environ, DISCVAULT_IMAGE_CHANNEL="beta", DISCVAULT_UPDATE_CHANNEL="stable"):
             beta = next_views_ui.ui_preview_html(app_mode=True)
-        for marker in ('data-ui-style-choice="modern"', 'data-ui-style="modern"', "dv_next_ui_style"):
+        for marker in (
+            'data-ui-style-choice="modern"', 'data-ui-style="modern"', "dv_next_ui_style",
+            "syncModernToolbar", "collectionQuickFormats", "collectionSortLabel",
+        ):
             self.assertNotIn(marker, stable)
             self.assertIn(marker, beta)
         parser = _ElementAncestryParser()

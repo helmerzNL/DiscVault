@@ -142,6 +142,68 @@ html[data-ui-style="modern"] {
     border-color: var(--ui-edge);
     box-shadow: none;
   }
+  & #collectionSortMenu {
+    min-width: 0;
+    max-width: 100%;
+  }
+  & #collectionSortTrigger {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+  & #collectionSortTrigger svg {
+    flex: none;
+  }
+  & #collectionSortTrigger:disabled {
+    cursor: default;
+    background: var(--bg-muted);
+    border-color: transparent;
+  }
+  & #collectionQuickFormats {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    color: var(--muted);
+    font-size: .86rem;
+    font-weight: 650;
+  }
+  & #collectionQuickFormats button {
+    min-height: 44px;
+    padding: 0 18px;
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+  }
+  & #collectionQuickFormats button:hover {
+    border-color: var(--accent);
+  }
+  & #collectionQuickFormats button[aria-pressed="true"] {
+    color: var(--accent-contrast);
+    background: var(--accent);
+    border-color: var(--accent);
+    padding-inline: 11px;
+  }
+  & #collectionQuickFormats button[aria-pressed="true"]::before {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 10px;
+    margin-inline-end: 8px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+  @media (min-width: 761px) {
+    & #collectionQuickFormats::before {
+      content: attr(aria-label);
+      margin-inline-end: 4px;
+    }
+  }
   & #libraryViewModeControl {
     background: var(--bg-muted);
     border-radius: 12px;
@@ -202,9 +264,8 @@ html[data-ui-style="modern"] {
   & #previewHero :focus-visible {
     outline-color: white;
   }
-  /* The same accessible name follows locale changes; narrow toolbars stay icon-only. */
   @media (min-width: 1280px) {
-    & #collectionToolbar .toolbar-menu-trigger::after {
+    & #collectionFilterTrigger::after {
       content: attr(aria-label);
     }
   }
@@ -221,6 +282,7 @@ html[data-ui-style="modern"] {
     & #libraryViewModeControl {
       margin-inline-start: auto;
     }
+    & #collectionQuickFormats button { flex: 1 1 auto; }
     & .library-tools {
       gap: 8px;
     }
@@ -252,6 +314,34 @@ html[data-ui-style="modern"] {
     & #previewHero::before {
       background: linear-gradient(0deg, rgb(4 9 18 / 90%), rgb(4 9 18 / 50%));
     }
+  }
+  @media (max-width: 640px) {
+    & #collectionToolbar .collection-toolbar-row {
+      gap: 8px clamp(2px, 5vw - 14px, 8px);
+    }
+    & #collectionToolbar .collection-controls { display: contents; }
+    & #collectionToolbar .collection-controls-spacer,
+    & #collectionToolbar .searchbox span { display: none; }
+    & #collectionToolbar .searchbox,
+    & #collectionSortMenu { flex: 1 1 46%; }
+    & #collectionToolbar .searchbox {
+      height: auto;
+      min-height: 44px;
+    }
+    & #collectionToolbar .searchbox input { text-overflow: ellipsis; }
+    & #collectionToolbar .searchbox.hidden + .collection-controls #collectionSortMenu {
+      flex-basis: 100%;
+    }
+    & #collectionSortTrigger { width: 100%; }
+    & #collectionFilterBadge,
+    & #advancedSearchBadge {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      background: var(--accent);
+      color: var(--accent-contrast);
+    }
+    & #libraryViewModeControl { margin-inline-start: 0; }
   }
 
   & #libraryView .preview-panel {

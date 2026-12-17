@@ -882,6 +882,8 @@
   "collection.sortAddedDesc": "最新加入優先",
   "collection.sortAddedNewest": "新增日期（最新）",
   "collection.sortAddedOldest": "新增日期（最舊）",
+  "collection.sortAscending": "{column}（遞增）",
+  "collection.sortDescending": "{column}（遞減）",
   "collection.sortNameAsc": "標題（A–Z）",
   "collection.sortNameDesc": "標題（Z–A）",
   "collection.sortTitleAsc": "標題 A-Z",

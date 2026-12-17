@@ -882,6 +882,8 @@
   "collection.sortAddedDesc": "Legújabban hozzáadott elöl",
   "collection.sortAddedNewest": "Hozzáadva (legújabb)",
   "collection.sortAddedOldest": "Hozzáadva (legrégebbi)",
+  "collection.sortAscending": "{column} (növekvő)",
+  "collection.sortDescending": "{column} (csökkenő)",
   "collection.sortNameAsc": "Cím (A–Z)",
   "collection.sortNameDesc": "Cím (Z–A)",
   "collection.sortTitleAsc": "Cím A-Z",

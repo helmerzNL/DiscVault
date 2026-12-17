@@ -882,6 +882,8 @@
   "collection.sortAddedDesc": "Nyeste tilfojet forst",
   "collection.sortAddedNewest": "Tilføjet dato (nyeste)",
   "collection.sortAddedOldest": "Tilføjet dato (ældste)",
+  "collection.sortAscending": "{column} (stigende)",
+  "collection.sortDescending": "{column} (faldende)",
   "collection.sortNameAsc": "Navn (A–Å)",
   "collection.sortNameDesc": "Navn (Å–A)",
   "collection.sortTitleAsc": "Titel A-Z",

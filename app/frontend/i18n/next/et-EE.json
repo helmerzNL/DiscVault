@@ -882,6 +882,8 @@
   "collection.sortAddedDesc": "Uusimad lisatud esimesena",
   "collection.sortAddedNewest": "Lisatud (uusimad)",
   "collection.sortAddedOldest": "Lisatud (vanimad)",
+  "collection.sortAscending": "{column} (kasvavalt)",
+  "collection.sortDescending": "{column} (kahanevalt)",
   "collection.sortNameAsc": "Pealkiri (A–Ü)",
   "collection.sortNameDesc": "Pealkiri (Ü–A)",
   "collection.sortTitleAsc": "Pealkiri A-Z",

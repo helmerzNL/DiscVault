@@ -882,6 +882,8 @@
   "collection.sortAddedDesc": "Anadidas recientes primero",
   "collection.sortAddedNewest": "Fecha de adición (más reciente)",
   "collection.sortAddedOldest": "Fecha de adición (más antigua)",
+  "collection.sortAscending": "{column} (ascendente)",
+  "collection.sortDescending": "{column} (descendente)",
   "collection.sortNameAsc": "Nombre (A–Z)",
   "collection.sortNameDesc": "Nombre (Z–A)",
   "collection.sortTitleAsc": "Titulo A-Z",

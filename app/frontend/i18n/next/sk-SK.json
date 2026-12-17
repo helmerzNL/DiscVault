@@ -882,6 +882,8 @@
   "collection.sortAddedDesc": "Najnovšie pridané prvé",
   "collection.sortAddedNewest": "Pridané (najnovšie)",
   "collection.sortAddedOldest": "Pridané (najstaršie)",
+  "collection.sortAscending": "{column} (vzostupne)",
+  "collection.sortDescending": "{column} (zostupne)",
   "collection.sortNameAsc": "Názov (A–Z)",
   "collection.sortNameDesc": "Názov (Z–A)",
   "collection.sortTitleAsc": "Názov A-Z",

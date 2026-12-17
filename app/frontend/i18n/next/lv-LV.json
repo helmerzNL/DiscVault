@@ -882,6 +882,8 @@
   "collection.sortAddedDesc": "Vispirms jaunākie pievienotie",
   "collection.sortAddedNewest": "Pievienots (jaunākie)",
   "collection.sortAddedOldest": "Pievienots (vecākie)",
+  "collection.sortAscending": "{column} (augošā secībā)",
+  "collection.sortDescending": "{column} (dilstošā secībā)",
   "collection.sortNameAsc": "Nosaukums (A–Z)",
   "collection.sortNameDesc": "Nosaukums (Z–A)",
   "collection.sortTitleAsc": "Nosaukums A-Z",

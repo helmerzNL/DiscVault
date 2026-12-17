@@ -882,6 +882,8 @@
   "collection.sortAddedDesc": "Спочатку найновіші додані",
   "collection.sortAddedNewest": "Додано (найновіші)",
   "collection.sortAddedOldest": "Додано (найстаріші)",
+  "collection.sortAscending": "{column} (за зростанням)",
+  "collection.sortDescending": "{column} (за спаданням)",
   "collection.sortNameAsc": "Назва (А–Я)",
   "collection.sortNameDesc": "Назва (Я–А)",
   "collection.sortTitleAsc": "Назва A-Z",

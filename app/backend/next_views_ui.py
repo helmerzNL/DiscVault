@@ -356,6 +356,7 @@ def ui_preview_html(
         choices.forEach((button) => button.addEventListener("click", () => {
           root.dataset.uiStyle = button.dataset.uiStyleChoice;
           syncChoices();
+          window.syncModernToolbar?.();
           try {
             localStorage.setItem(styleKey, root.dataset.uiStyle);
             warning.hidden = true;
@@ -28737,6 +28738,7 @@ def ui_preview_html(
       if (sortMenu) sortMenu.classList.toggle("is-disabled", mainLibraryListActive);
       if (mainLibraryListActive) closeCollectionMenu("collectionSortMenu");
       renderCollectionFilterMenu();
+""" + ("      syncModernToolbar();" if ui_style_trial else "") + """
       syncAdvancedSearchControls();
       syncSelectModeButton();
       syncLibraryAdaptiveGroups();
@@ -28858,8 +28860,63 @@ def ui_preview_html(
         locationDetailBadge.classList.toggle("hidden", count === 0);
       }
     }
+""" + ("""
+    function modernSortLabel() {
+      if (libraryViewMode !== "list") {
+        const panel = document.getElementById("collectionSortPanel");
+        const option = panel.querySelector('[aria-checked="true"]') || panel.querySelector('[data-sort-option="title_asc"]');
+        return option.textContent;
+      }
+      // List order belongs to the column headers, not the disabled poster menu.
+      const {key, direction} = normalizeLibraryDetailSort(libraryDetailSort);
+      const column = {studios: "studio", rating: "contentRating", behavior: "watchActivity"}[key] || key;
+      const label = window.DiscVaultLibrary.getExportColumnLabels()[column];
+      const pattern = direction === "desc"
+        ? tNext("collection.sortDescending", "{column} (descending)")
+        : tNext("collection.sortAscending", "{column} (ascending)");
+      return pattern.replace("{column}", () => label);
+    }
+    function syncModernToolbar() {
+      const trigger = document.getElementById("collectionSortTrigger");
+      let label = document.getElementById("collectionSortLabel");
+      let formats = document.getElementById("collectionQuickFormats");
+      if (document.documentElement.dataset.uiStyle !== "modern") {
+        if (label) {
+          label.remove();
+          trigger.removeAttribute("aria-labelledby");
+          formats.remove();
+        }
+        return;
+      }
+      if (!label) {
+        label = document.createElement("span");
+        label.id = "collectionSortLabel";
+        trigger.append(label);
+        trigger.setAttribute("aria-labelledby", "collectionSortTrigger collectionSortLabel");
+        formats = document.createElement("div");
+        formats.id = "collectionQuickFormats";
+        formats.setAttribute("role", "group");
+        for (const value of ["4K UHD", "Blu-ray", "DVD"]) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.dataset.quickFormat = value;
+          button.addEventListener("click", () => setCollectionFormatFilter(value, !collectionFormatFilters.has(value)));
+          formats.append(button);
+        }
+        trigger.closest(".collection-toolbar-row").after(formats);
+      }
+      label.textContent = modernSortLabel();
+      formats.setAttribute("aria-label", tNext("collection.filterFormat", "Format"));
+      for (const button of formats.children) {
+        const value = button.dataset.quickFormat;
+        button.textContent = formatFilterLabel(value);
+        button.setAttribute("aria-pressed", String(collectionFormatFilters.has(value)));
+      }
+    }
+""" if ui_style_trial else "") + """
     function formatFilterLabel(value) {
       const map = {
+        "4K UHD": tNext("collection.format4k", "4K UHD"),
         "Ultra HD Blu-ray": tNext("collection.format4k", "4K UHD"),
         "4K UHD + Blu-ray": tNext("collection.format4kBluray", "4K UHD + Blu-ray"),
         "Blu-ray": tNext("collection.formatBluray", "Blu-ray"),
@@ -28869,6 +28926,12 @@ def ui_preview_html(
     }
     function persistCollectionFormatFilters() {
       localStorage.setItem("dv_next_collection_formats", JSON.stringify([...collectionFormatFilters]));
+    }
+    function setCollectionFormatFilter(value, checked) {
+      if (checked) collectionFormatFilters.add(value);
+      else collectionFormatFilters.delete(value);
+      persistCollectionFormatFilters();
+      renderCollectionSurface();
     }
     function persistCollectionBehaviorFilters() {
       localStorage.setItem("dv_next_hide_watchlist", hideWatchlist ? "true" : "false");
@@ -30869,6 +30932,8 @@ def ui_preview_html(
         // is "personalRating": reusing the key would silently repurpose the
         // content-rating column. Both score columns stay available in compact mode.
         : new Set(["title", "director", "actors", "studios", "rating", "personalRating", "externalScore", "tags", "behavior"]);
+      // Keep the visible Format column sortable across the breakpoint in the beta trial.
+      if (!compact && globalThis.document?.documentElement?.dataset?.uiStyle === "modern") allowed.add("format");
       // A custom field is sortable on the wide layout too, but it cannot be in a
       // literal set: the keys only exist at runtime. Shape check plus a lookup
       // against the live definitions, so a sort naming a field that no longer
@@ -55906,12 +55971,7 @@ def ui_preview_html(
       });
       document.getElementById("collectionFormatSwitches")?.addEventListener("change", (event) => {
         const input = event.target.closest("[data-format-switch]");
-        if (!input) return;
-        const value = input.dataset.formatSwitch;
-        if (input.checked) collectionFormatFilters.add(value);
-        else collectionFormatFilters.delete(value);
-        persistCollectionFormatFilters();
-        renderCollectionSurface();
+        if (input) setCollectionFormatFilter(input.dataset.formatSwitch, input.checked);
       });
       document.querySelectorAll("[data-type-filter]").forEach((button) => {
         button.addEventListener("click", () => {
@@ -55979,12 +56039,7 @@ def ui_preview_html(
       });
       document.getElementById("locationCollectionFormatSwitches")?.addEventListener("change", (event) => {
         const input = event.target.closest("[data-format-switch]");
-        if (!input) return;
-        const value = input.dataset.formatSwitch;
-        if (input.checked) collectionFormatFilters.add(value);
-        else collectionFormatFilters.delete(value);
-        persistCollectionFormatFilters();
-        renderCollectionSurface();
+        if (input) setCollectionFormatFilter(input.dataset.formatSwitch, input.checked);
       });
       const resetLocationCollectionFilters = () => {
         resetCollectionFilters();

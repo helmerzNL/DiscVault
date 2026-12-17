@@ -882,6 +882,8 @@
   "collection.sortAddedDesc": "Pirmiausia naujausiai pridėti",
   "collection.sortAddedNewest": "Pridėta (naujausi)",
   "collection.sortAddedOldest": "Pridėta (seniausi)",
+  "collection.sortAscending": "{column} (didėjančia tvarka)",
+  "collection.sortDescending": "{column} (mažėjančia tvarka)",
   "collection.sortNameAsc": "Pavadinimas (A–Ž)",
   "collection.sortNameDesc": "Pavadinimas (Ž–A)",
   "collection.sortTitleAsc": "Pavadinimas A-Z",

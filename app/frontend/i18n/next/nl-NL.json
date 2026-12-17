@@ -880,6 +880,8 @@
   "collection.sortAddedDesc": "Nieuwst toegevoegd eerst",
   "collection.sortAddedNewest": "Datum toegevoegd (nieuwste)",
   "collection.sortAddedOldest": "Datum toegevoegd (oudste)",
+  "collection.sortAscending": "{column} (oplopend)",
+  "collection.sortDescending": "{column} (aflopend)",
   "collection.sortNameAsc": "Naam (A-Z)",
   "collection.sortNameDesc": "Naam (Z-A)",
   "collection.sortTitleAsc": "Titel A-Z",

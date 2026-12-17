@@ -882,6 +882,8 @@
   "collection.sortAddedDesc": "Uusimmat lisatyt ensin",
   "collection.sortAddedNewest": "Lisätty (uusimmat)",
   "collection.sortAddedOldest": "Lisätty (vanhimmat)",
+  "collection.sortAscending": "{column} (nouseva)",
+  "collection.sortDescending": "{column} (laskeva)",
   "collection.sortNameAsc": "Nimi (A–Ö)",
   "collection.sortNameDesc": "Nimi (Ö–A)",
   "collection.sortTitleAsc": "Nimi A-Z",

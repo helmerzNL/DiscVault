@@ -882,6 +882,8 @@
   "collection.sortAddedDesc": "Cele mai noi adăugate primele",
   "collection.sortAddedNewest": "Adăugat (cele mai noi)",
   "collection.sortAddedOldest": "Adăugat (cele mai vechi)",
+  "collection.sortAscending": "{column} (crescător)",
+  "collection.sortDescending": "{column} (descrescător)",
   "collection.sortNameAsc": "Titlu (A–Z)",
   "collection.sortNameDesc": "Titlu (Z–A)",
   "collection.sortTitleAsc": "Titlu A-Z",
