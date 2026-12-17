@@ -220,6 +220,7 @@ class NextProfileUiTests(unittest.TestCase):
         for marker in (
             'data-ui-style-choice="modern"', 'data-ui-style="modern"', "dv_next_ui_style",
             "syncModernToolbar", "collectionQuickFormats", "collectionSortLabel",
+            "syncModernLocations", "modern-location-row",
         ):
             self.assertNotIn(marker, stable)
             self.assertIn(marker, beta)
