@@ -1,11 +1,11 @@
 import json
 import os
-import importlib
 import shutil
 import sys
 import tempfile
 import types
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import Mock
 from unittest.mock import patch
@@ -53,6 +53,7 @@ from app.backend.next_worker import import_year
 from app.backend.next_plugins._collection_import_base import CollectionImportPlugin
 from app.backend.next_plugins._collection_import_base import parse_release_date
 from app.backend.next_plugins.jellyfin import plugin as jellyfin_plugin
+from app.backend.next_plugins.plex import plugin as plex_plugin
 from app.backend.next_plugins.trakt import plugin as trakt_plugin
 from app.backend.next_plugin_runtime import (
     _plugin_is_active,
@@ -750,6 +751,7 @@ class NextPluginRuntimeTests(unittest.TestCase):
                         <Guid id="imdb://tt0088763" />
                         <Guid id="tmdb://105" />
                       </Video>
+                      <Video ratingKey="43" type="episode" title="Pilot" viewedAt="1772337600"/>
                     </MediaContainer>
                     """
                 )
@@ -758,8 +760,7 @@ class NextPluginRuntimeTests(unittest.TestCase):
             raise AssertionError(url)
 
         fake_requests = types.SimpleNamespace(get=Mock(side_effect=fake_get), HTTPError=FakeHTTPError)
-        with patch.dict(sys.modules, {"requests": fake_requests}):
-            plex_plugin = importlib.import_module("app.backend.next_plugins.plex.plugin")
+        with patch.object(plex_plugin, "requests", fake_requests):
             result = plex_plugin.sync_personal_lists(
                 {},
                 {"settings": {"baseUrl": "https://plex.local"}, "secrets": {"token": "plex-token"}},
@@ -769,6 +770,50 @@ class NextPluginRuntimeTests(unittest.TestCase):
         self.assertEqual(result["counts"]["watched"], 1)
         self.assertEqual(watched[0]["watchedAt"], "2026-03-01T04:00:00+00:00")
         self.assertEqual(watched[0]["imdbId"], "tt0088763")
+
+    def test_plex_selected_sections_page_shows_and_episodes_separately_from_films(self):
+        context = {"settings": {"baseUrl": "https://plex.local", "libraryIds": "1, 3"}, "secrets": {"token": "test"}}
+        pages = [
+            '<MediaContainer><Directory type="movie" key="1"/><Directory type="show" key="2"/>'
+            '<Directory type="show" key="3"/></MediaContainer>',
+            '<MediaContainer machineIdentifier="server-5"/>',
+            '<MediaContainer totalSize="1"><Video type="movie" ratingKey="8" title="Film"><Guid id="tmdb://42"/></Video></MediaContainer>',
+            '<MediaContainer totalSize="2"><Directory type="show" ratingKey="9" title="TV"><Guid id="tmdb://42"/></Directory></MediaContainer>',
+            '<MediaContainer totalSize="2"><Directory type="show" ratingKey="10" title="TV"><Guid id="tvdb://42"/></Directory></MediaContainer>',
+            '<MediaContainer totalSize="3"><Video type="episode" ratingKey="11" grandparentRatingKey="9" parentIndex="0" index="2"/></MediaContainer>',
+            '<MediaContainer totalSize="3"><Video type="episode" ratingKey="12" grandparentRatingKey="99" parentIndex="1" index="1"/></MediaContainer>',
+            '<MediaContainer totalSize="3"><Video type="episode" ratingKey="13" grandparentRatingKey="9" parentIndex="1" index="1">'
+            '<Media><Part exists="0"/></Media></Video></MediaContainer>',
+        ]
+        with patch.object(plex_plugin, "_request_xml", side_effect=map(ET.fromstring, pages)) as request:
+            result = plex_plugin.sync_library({"limit": 1}, context)
+        self.assertEqual([s["key"] for s in result["libraries"]], ["1", "3"])
+        calls = request.call_args_list[2:]
+        self.assertEqual([(c.kwargs["type"], c.kwargs["X-Plex-Container-Start"]) for c in calls],
+                         [("1", "0"), ("2", "0"), ("2", "1"), ("4", "0"), ("4", "1"), ("4", "2")])
+        self.assertTrue(all(c.args[0].endswith("/sections/3/all") for c in calls[1:]))
+        film, show, other = result["items"]
+        self.assertEqual(film["tmdbId"], "42")
+        self.assertEqual(show["tmdbTvId"], "42")
+        self.assertNotIn("tmdbId", show)
+        self.assertFalse(other["tmdbTvId"])
+        self.assertEqual(result["updated"], 3)
+        episode, = result["episodes"]
+        self.assertEqual(episode["playbackUrl"], "plex://server/server-5/details?key=/library/metadata/11")
+
+    def test_plex_incomplete_or_repeated_episode_pages_do_not_complete(self):
+        context = {"settings": {"baseUrl": "https://plex.local"}, "secrets": {"token": "test"}}
+        first = '<MediaContainer totalSize="2"><Video type="episode" ratingKey="11" grandparentRatingKey="9"/></MediaContainer>'
+        for second in (first, '<MediaContainer size="0"/>', '<MediaContainer totalSize="1"/>'):
+            pages = [
+                '<MediaContainer><Directory type="show" key="3"/></MediaContainer>',
+                '<MediaContainer machineIdentifier="server-5"/>',
+                '<MediaContainer><Directory type="show" ratingKey="9" title="TV"/></MediaContainer>',
+                first, second,
+            ]
+            with self.subTest(second=second), patch.object(plex_plugin, "_request_xml", side_effect=map(ET.fromstring, pages)):
+                with self.assertRaises(RuntimeError):
+                    plex_plugin.sync_library({}, context)
 
     def test_jellyfin_personal_lists_maps_last_played_date(self):
         def fake_get(url, params=None, headers=None, timeout=None):
@@ -837,16 +882,22 @@ class NextPluginRuntimeTests(unittest.TestCase):
         ]
         ids = {"Tmdb": "42", "Tvdb": "99", "Imdb": "tt1234567"}
         show = {"Id": "jf-show", "Type": "Series", "Name": "TV", "ProviderIds": ids}
+        episode = {"Id": "jf-episode", "SeriesId": "jf-show", "Type": "Episode", "ParentIndexNumber": 0, "IndexNumber": 1}
         pages = [
             {"Items": films[:4999], "TotalRecordCount": 5001},
             {"Items": films[4999:], "TotalRecordCount": 5001},
             {"Items": [show], "TotalRecordCount": 5001},
+            {"Items": [episode], "TotalRecordCount": 2},
+            {"Items": [dict(episode, Id="missing", LocationType="Virtual")], "TotalRecordCount": 2},
         ]
         context = {"settings": {"baseUrl": "https://jf.local"}, "secrets": {"token": "test"}}
         with patch.object(jellyfin_plugin, "_get_json", side_effect=pages) as get:
             result = jellyfin_plugin.sync_library({}, context)
         discovery = jellyfin_plugin.discover_library({}, {"settings": {"baseUrl": "https://jf.example"}})
-        self.assertEqual([call.kwargs["params"]["StartIndex"] for call in get.call_args_list], ["0", "4999", "5000"])
+        self.assertEqual([call.kwargs["params"]["StartIndex"] for call in get.call_args_list], ["0", "4999", "5000", "0", "1"])
+        self.assertEqual(get.call_args.kwargs["params"]["IncludeItemTypes"], "Episode")
+        self.assertEqual(get.call_args.kwargs["params"]["IsMissing"], "false")
+        self.assertEqual([e["externalId"] for e in result["episodes"]], ["jf-episode"])
         self.assertEqual(discovery["libraries"], result["libraries"])
         self.assertEqual([lib["type"] for lib in result["libraries"]], ["movie", "show"])
         self.assertEqual(len(result["items"]), 5001)
@@ -870,8 +921,13 @@ class NextPluginRuntimeTests(unittest.TestCase):
             with self.subTest(second=second), patch.object(jellyfin_plugin, "_get_json", side_effect=[first, second]):
                 with self.assertRaises(RuntimeError):
                     jellyfin_plugin.sync_library({}, context)
-        with patch.object(jellyfin_plugin, "_get_json", side_effect=[{"Items": [item]}, {"Items": []}]):
+        with patch.object(jellyfin_plugin, "_get_json", side_effect=[{"Items": [item]}, {"Items": []}, {"Items": []}]):
             self.assertEqual(jellyfin_plugin.sync_library({}, context)["updated"], 1)
+        with patch.object(jellyfin_plugin, "_get_json", side_effect=[
+            {"Items": [item], "TotalRecordCount": 1}, {"Items": [], "TotalRecordCount": 1}
+        ]):
+            with self.assertRaises(RuntimeError):
+                jellyfin_plugin.sync_library({}, context)
 
     def test_jellyfin_requests_do_not_collapse_box_sets(self):
         # With "Group movies into collections" on, Jellyfin folds films that

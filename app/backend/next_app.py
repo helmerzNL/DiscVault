@@ -5945,6 +5945,7 @@ def collection_series_preview_entities(
             (*visibility_params, limit),
         )
         rows = cur.fetchall()
+    digital = series_digital_items(conn, [row["id"] for row in rows])
     return [
         {
             "id": str(row["id"]),
@@ -5957,6 +5958,7 @@ def collection_series_preview_entities(
             "discCount": int(row["disc_count"] or 0),
             "posterUrl": series_poster_url(row),
             "seasonPosterUrl": series_season_poster_url(row),
+            "digitalItems": digital.get(row["id"], []),
         }
         for row in rows
     ]
@@ -9412,6 +9414,7 @@ def season_episode_entities(conn, season_uuid: UUID, actor: dict[str, Any] | Non
             {"actor": actor_id, "season": season_uuid},
         )
         rows = cur.fetchall()
+    digital = episode_digital_items(conn, season_uuid) if rows else {}
     entities = []
     for row in rows:
         still_url = server_usable_image(clean_text(row.get("still_url"))) or None
@@ -9452,6 +9455,7 @@ def season_episode_entities(conn, season_uuid: UUID, actor: dict[str, Any] | Non
                 "id": str(row["id"]),
                 "publicId": row["public_id"],
                 "episodeNumber": row["episode_number"],
+                "digitalItems": digital.get(row["id"], []),
                 "title": row["title"],
                 "overview": row["overview"],
                 "airDate": row["air_date"],
@@ -13647,6 +13651,7 @@ def series_list_entities(
         rows = cur.fetchall()
     has_more = len(rows) > limit
     rows = rows[:limit]
+    digital = series_digital_items(conn, [row["id"] for row in rows])
     return [
         {
             "id": str(row["id"]),
@@ -13658,6 +13663,7 @@ def series_list_entities(
             "seasonCount": int(row["season_count"] or 0),
             "discCount": int(row["disc_count"] or 0),
             "posterUrl": series_poster_url(row),
+            "digitalItems": digital.get(row["id"], []),
         }
         for row in rows
     ], has_more
@@ -17396,6 +17402,8 @@ def digital_item_web_url(row: dict[str, Any]) -> str | None:
     machine_id = str(row.get("machine_id") or "").strip()
 
     if "plex" in service:
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", machine_id):
+            machine_id = ""
         # No machine id means Plex's /identity call failed at sync time (the
         # plugin swallows that and stores ""), and there is no honest web URL to
         # build. Better no link than a malformed one.
@@ -17404,6 +17412,8 @@ def digital_item_web_url(row: dict[str, Any]) -> str | None:
             return f"https://app.plex.tv/desktop/#!/server/{machine_id}/details?key={key}"
         return None
     if "jellyfin" in service:
+        if not re.fullmatch(r"https?://[^/?#\s]+(?:/[^?#\s]*)?", base_url, re.IGNORECASE):
+            base_url = ""
         if base_url and external_id:
             return f"{base_url}/web/index.html#!/details?id={quote(external_id, safe='')}"
         return None
@@ -17487,6 +17497,69 @@ def movie_digital_item_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
     for row in rows:
         row["web_url"] = digital_item_web_url(row)
     return rows
+
+
+def _digital_links_by_entity(rows) -> dict[UUID, list[dict[str, Any]]]:
+    links = {}
+    for row in rows:
+        web_url = digital_item_web_url(row)
+        if web_url:
+            links.setdefault(row["entity_id"], []).append({
+                "plugin_id": row["plugin_id"],
+                "source_name": row["source_name"],
+                "external_id": row["external_id"],
+                "playback_url": row["playback_url"],
+                "web_url": web_url,
+            })
+    return links
+
+
+def series_digital_items(conn, series_ids: list[UUID]) -> dict[UUID, list[dict[str, Any]]]:
+    if not series_ids or not table_exists(conn, "digital_media_matches"):
+        return {}
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT DISTINCT ON (dm.series_id, s.plugin_id)
+                   dm.series_id AS entity_id, s.plugin_id, s.name AS source_name,
+                   s.machine_id, s.base_url, d.external_id, d.playback_url
+            FROM digital_media_matches dm
+            JOIN digital_media_items d ON d.id = dm.item_id
+            JOIN digital_media_sources s ON s.id = d.source_id
+            WHERE dm.series_id = ANY(%s) AND s.enabled AND s.plugin_id IN ('jellyfin', 'plex')
+            ORDER BY dm.series_id, s.plugin_id, d.synced_at DESC, d.title, d.external_id
+            """,
+            (series_ids,),
+        )
+        return _digital_links_by_entity(cur.fetchall())
+
+
+def episode_digital_items(conn, season_id: UUID) -> dict[UUID, list[dict[str, Any]]]:
+    """Resolve a season at read time, never via a disc or a guessed show link."""
+    if not table_exists(conn, "digital_media_episodes"):
+        return {}
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT e.id AS entity_id, s.plugin_id, s.name AS source_name, s.machine_id, s.base_url,
+                   min(ep.external_id) AS external_id, min(ep.playback_url) AS playback_url
+            FROM series_seasons ss
+            JOIN series_episodes e ON e.season_id = ss.id AND e.series_id = ss.series_id
+            JOIN digital_media_matches dm ON dm.series_id = ss.series_id
+            JOIN digital_media_items d ON d.id = dm.item_id
+            JOIN digital_media_sources s ON s.id = d.source_id
+            JOIN digital_media_episodes ep ON ep.show_item_id = d.id
+                AND ep.season_number = ss.season_number
+                AND e.episode_number BETWEEN ep.episode_number AND ep.episode_number_end
+            WHERE ss.id = %s AND ss.deleted_at IS NULL AND e.deleted_at IS NULL
+                AND s.enabled AND s.plugin_id IN ('jellyfin', 'plex')
+            GROUP BY e.id, s.id
+            HAVING count(DISTINCT ep.external_id) = 1
+            ORDER BY e.id, s.plugin_id
+            """,
+            (season_id,),
+        )
+        return _digital_links_by_entity(cur.fetchall())
 
 
 def digital_source_entities(conn) -> list[dict[str, Any]]:
@@ -23325,6 +23398,7 @@ def series_detail_entity(
     ]
     return {
         "series": series,
+        "digitalItems": series_digital_items(conn, [series_id]).get(series_id, []),
         "identifiers": series_identifier_entities(conn, series_id),
         "discs": discs,
         "seasonCoverage": coverage,
