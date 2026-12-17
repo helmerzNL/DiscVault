@@ -111,6 +111,13 @@ def health_check(context=None):
         return {"status": "unavailable", "message": str(exc)}
 
 
+def _libraries():
+    return [
+        {"key": "movies", "title": "Movies", "type": "movie"},
+        {"key": "shows", "title": "TV Shows", "type": "show"},
+    ]
+
+
 def discover_library(payload=None, context=None):
     context = context or {}
     if not _base_url(context):
@@ -120,7 +127,7 @@ def discover_library(payload=None, context=None):
             "status": "configured",
             "connector": "jellyfin",
             "source": {"name": "Jellyfin Example", "type": "jellyfin", "baseUrl": _base_url(context), "machineId": ""},
-            "libraries": [{"key": "movies", "title": "Movies", "type": "movie"}],
+            "libraries": _libraries(),
             "items": [],
         }
     health = health_check(context)
@@ -133,9 +140,51 @@ def discover_library(payload=None, context=None):
             "baseUrl": _base_url(context),
             "machineId": "",
         },
-        "libraries": [{"key": "movies", "title": "Movies", "type": "movie"}],
+        "libraries": _libraries(),
         "items": [],
     }
+
+
+def _library_items(context, page_size):
+    seen = set()
+    total = None
+    while True:
+        page = _get_json(
+            context,
+            f"{_base_url(context)}/Items",
+            params={
+                "IncludeItemTypes": "Movie,Series",
+                # Keep films inside collections in the result.
+                "CollapseBoxSetItems": "false",
+                "Recursive": "true",
+                "Fields": "ProviderIds",
+                "SortBy": "SortName,DateCreated",
+                "SortOrder": "Ascending",
+                "StartIndex": str(len(seen)),
+                "Limit": str(page_size),
+            },
+            timeout=30,
+        )
+        if not isinstance(page, dict) or not isinstance(page.get("Items"), list):
+            raise RuntimeError("Jellyfin returned an invalid library page.")
+        count = page.get("TotalRecordCount")
+        if count is not None:
+            if type(count) is not int or count < 0 or (total is not None and total != count):
+                raise RuntimeError("Jellyfin returned an inconsistent library size.")
+            total = count
+        rows = page["Items"]
+        if total is not None and (len(seen) + len(rows) > total or (not rows and len(seen) < total)):
+            raise RuntimeError("Jellyfin returned an incomplete library.")
+        for row in rows:
+            if not isinstance(row, dict) or row.get("Type") not in ("Movie", "Series"):
+                raise RuntimeError("Jellyfin returned an unexpected library item type.")
+            external_id = str(row.get("Id") or "").strip()
+            if not external_id or not str(row.get("Name") or "").strip() or external_id in seen:
+                raise RuntimeError("Jellyfin returned an invalid or repeated library item.")
+            seen.add(external_id)
+            yield row, external_id
+        if not rows or len(seen) == total:
+            return
 
 
 def sync_library(payload=None, context=None):
@@ -147,40 +196,27 @@ def sync_library(payload=None, context=None):
             "status": "configured",
             "connector": "jellyfin",
             "source": {"name": "Jellyfin Example", "type": "jellyfin", "baseUrl": _base_url(context), "machineId": ""},
+            "libraries": _libraries(),
             "items": [],
             "created": 0,
             "updated": 0,
             "deleted": 0,
         }
 
-    data = _get_json(
-        context,
-        f"{_base_url(context)}/Items",
-        params={
-            "IncludeItemTypes": "Movie",
-            # Without this, "Group movies into collections" folds every film
-            # that belongs to a box set into the box set, and the box set is not
-            # a Movie either, so those films never reach DiscVault.
-            "CollapseBoxSetItems": "false",
-            "Recursive": "true",
-            "Fields": "ProviderIds",
-            "Limit": str((payload or {}).get("limit") or 5000),
-        },
-        timeout=30,
-    )
     items = []
-    for item in (data or {}).get("Items", []):
+    for item, external_id in _library_items(context, (payload or {}).get("limit") or 5000):
         provider_ids = item.get("ProviderIds") or {}
-        external_id = str(item.get("Id", ""))
+        is_show = item["Type"] == "Series"
+        tmdb_key = "tmdbTvId" if is_show else "tmdbId"
         items.append(
             {
                 "externalId": external_id,
                 "title": item.get("Name", ""),
                 "year": str(item.get("ProductionYear", "") or ""),
-                "tmdbId": str(provider_ids.get("Tmdb") or provider_ids.get("tmdb") or ""),
+                tmdb_key: str(provider_ids.get("Tmdb") or provider_ids.get("tmdb") or ""),
                 "imdbId": str(provider_ids.get("Imdb") or provider_ids.get("imdb") or ""),
-                "mediaType": "movie",
-                "playbackUrl": f"{_base_url(context)}/web/index.html#!/details?id={external_id}" if external_id else "",
+                "mediaType": "show" if is_show else "movie",
+                "playbackUrl": f"{_base_url(context)}/web/index.html#!/details?id={external_id}",
                 "metadata": {"providerIds": provider_ids},
             }
         )
@@ -188,7 +224,7 @@ def sync_library(payload=None, context=None):
         "status": "completed",
         "connector": "jellyfin",
         "source": {"name": "Jellyfin", "type": "jellyfin", "baseUrl": _base_url(context), "machineId": ""},
-        "libraries": [{"key": "movies", "title": "Movies", "type": "movie"}],
+        "libraries": _libraries(),
         "items": items,
         "created": 0,
         "updated": len(items),
@@ -229,6 +265,8 @@ def sync_personal_lists(payload=None, context=None):
     data = _get_json(context, url, params=params, timeout=30)
     watched = []
     for item in (data or {}).get("Items", []):
+        if item.get("Type", "Movie") != "Movie":
+            continue
         entry = _item_to_watched(context, item)
         if entry:
             watched.append(entry)

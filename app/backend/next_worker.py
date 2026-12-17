@@ -29,6 +29,7 @@ try:
     from .next_import import ImportError as NextImportError
     from .next_import import NextImporter
     from .next_import import clean_text
+    from .next_series import SERIES_IDENTIFIER_TYPE, normalize_series_identifier
     from .next_common import physical_media_format_key
     from .next_common import physical_media_formats_compatible
     from .next_common import import_writer_identifiers
@@ -101,6 +102,7 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_import import ImportError as NextImportError
     from next_import import NextImporter
     from next_import import clean_text
+    from next_series import SERIES_IDENTIFIER_TYPE, normalize_series_identifier
     from next_common import physical_media_format_key
     from next_common import physical_media_formats_compatible
     from next_common import import_writer_identifiers
@@ -2749,32 +2751,21 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
 
 def match_digital_movie(conn, *, tmdb_id: str = "", imdb_id: str = "", title: str = "", year: str = ""):
     with conn.cursor() as cur:
-        if tmdb_id:
+        for provider, identifier in (("tmdb", tmdb_id), ("imdb", imdb_id)):
+            if not identifier:
+                continue
             cur.execute(
                 """
-                SELECT movie_id
-                FROM movie_identifiers
-                WHERE provider_id='tmdb'
-                  AND identifier_type='movie_id'
-                  AND identifier=%s
+                SELECT mi.movie_id
+                FROM movie_identifiers mi
+                JOIN movies m ON m.id=mi.movie_id
+                WHERE mi.provider_id=%s
+                  AND mi.identifier_type='movie_id'
+                  AND mi.identifier=%s
+                  AND m.media_type='MOVIE' AND m.deleted_at IS NULL
                 LIMIT 1
                 """,
-                (str(tmdb_id),),
-            )
-            row = cur.fetchone()
-            if row:
-                return row["movie_id"]
-        if imdb_id:
-            cur.execute(
-                """
-                SELECT movie_id
-                FROM movie_identifiers
-                WHERE provider_id='imdb'
-                  AND identifier_type='movie_id'
-                  AND identifier=%s
-                LIMIT 1
-                """,
-                (str(imdb_id),),
+                (provider, str(identifier)),
             )
             row = cur.fetchone()
             if row:
@@ -2786,6 +2777,7 @@ def match_digital_movie(conn, *, tmdb_id: str = "", imdb_id: str = "", title: st
                 FROM movies
                 WHERE lower(title)=lower(%s)
                   AND year=%s
+                  AND media_type='MOVIE' AND deleted_at IS NULL
                 ORDER BY updated_at DESC
                 LIMIT 1
                 """,
@@ -2918,9 +2910,10 @@ def personal_list_movie_snapshot(conn, movie_id: UUID | str | None, item: dict[s
                 cur.execute(
                     """
                     SELECT dms.plugin_id, dms.name AS source_name, dms.source_type
-                    FROM digital_media_items dmi
+                    FROM digital_media_disc_links links
+                    JOIN digital_media_items dmi ON dmi.id=links.item_id
                     JOIN digital_media_sources dms ON dms.id=dmi.source_id
-                    WHERE dmi.matched_movie_id=%s
+                    WHERE links.movie_id=%s
                     GROUP BY dms.plugin_id, dms.name, dms.source_type
                     ORDER BY dms.name
                     """,
@@ -3043,6 +3036,8 @@ def persist_personal_list_sync(
 
 
 def persist_digital_sync(plugin_id: str, result: dict[str, Any]) -> dict[str, Any]:
+    if plugin_id == "jellyfin" and (result.get("status") != "completed" or not isinstance(result.get("items"), list)):
+        raise RuntimeError("Jellyfin library sync did not complete; keeping the previous library.")
     source = result.get("source") or {}
     items = result.get("items") or []
     if not isinstance(items, list):
@@ -3101,26 +3096,35 @@ def persist_digital_sync(plugin_id: str, result: dict[str, Any]) -> dict[str, An
                 source_id = cur.fetchone()["id"]
                 cur.execute("DELETE FROM digital_media_items WHERE source_id=%s", (source_id,))
 
-                matched = 0
                 for item in items:
                     if not isinstance(item, dict):
+                        if plugin_id == "jellyfin":
+                            raise ValueError("Invalid Jellyfin library item.")
                         continue
                     external_id = clean_text(item.get("externalId") or item.get("external_id"))
                     title = clean_text(item.get("title"))
                     if not external_id or not title:
+                        if plugin_id == "jellyfin":
+                            raise ValueError("Jellyfin library item lacks an ID or title.")
                         continue
-                    tmdb_id = clean_text(item.get("tmdbId") or item.get("tmdb_id"))
+                    media_type = clean_text(item.get("mediaType") or item.get("media_type"))
+                    if not media_type and plugin_id == "jellyfin":
+                        raise ValueError("Jellyfin library item lacks a media type.")
+                    media_type = (media_type or "movie").lower()
+                    if media_type not in ("movie", "show"):
+                        raise ValueError(f"Unsupported digital media type: {media_type}")
                     imdb_id = clean_text(item.get("imdbId") or item.get("imdb_id"))
                     year = clean_text(item.get("year"))
-                    movie_id = match_digital_movie(
-                        conn,
-                        tmdb_id=tmdb_id,
-                        imdb_id=imdb_id,
-                        title=title,
-                        year=year,
-                    )
-                    if movie_id:
-                        matched += 1
+                    movie_id = tmdb_id = tmdb_tv_id = None
+                    if media_type == "show":
+                        tmdb_tv_id = normalize_series_identifier(
+                            SERIES_IDENTIFIER_TYPE, item.get("tmdbTvId") or item.get("tmdb_tv_id")
+                        )
+                    else:
+                        tmdb_id = clean_text(item.get("tmdbId") or item.get("tmdb_id"))
+                        movie_id = match_digital_movie(
+                            conn, tmdb_id=tmdb_id, imdb_id=imdb_id, title=title, year=year
+                        )
                     cur.execute(
                         """
                         INSERT INTO digital_media_items (
@@ -3130,6 +3134,7 @@ def persist_digital_sync(plugin_id: str, result: dict[str, Any]) -> dict[str, An
                             title,
                             year,
                             tmdb_id,
+                            tmdb_tv_id,
                             imdb_id,
                             playback_url,
                             matched_movie_id,
@@ -3137,12 +3142,13 @@ def persist_digital_sync(plugin_id: str, result: dict[str, Any]) -> dict[str, An
                             synced_at,
                             updated_at
                         )
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
                         ON CONFLICT (source_id, external_id) DO UPDATE SET
                             media_type=EXCLUDED.media_type,
                             title=EXCLUDED.title,
                             year=EXCLUDED.year,
                             tmdb_id=EXCLUDED.tmdb_id,
+                            tmdb_tv_id=EXCLUDED.tmdb_tv_id,
                             imdb_id=EXCLUDED.imdb_id,
                             playback_url=EXCLUDED.playback_url,
                             matched_movie_id=EXCLUDED.matched_movie_id,
@@ -3153,16 +3159,27 @@ def persist_digital_sync(plugin_id: str, result: dict[str, Any]) -> dict[str, An
                         (
                             source_id,
                             external_id,
-                            clean_text(item.get("mediaType") or item.get("media_type")) or "movie",
+                            media_type,
                             title,
                             year or None,
                             tmdb_id or None,
+                            tmdb_tv_id,
                             imdb_id or None,
                             clean_text(item.get("playbackUrl") or item.get("playback_url")) or None,
                             movie_id,
                             Jsonb(json_ready(item.get("metadata") or {})),
                         ),
                     )
+                cur.execute(
+                    """
+                    SELECT count(*) AS matched
+                    FROM digital_media_items d
+                    JOIN digital_media_matches dm ON dm.item_id=d.id
+                    WHERE d.source_id=%s
+                    """,
+                    (source_id,),
+                )
+                matched = cur.fetchone()["matched"]
     return {"sourceId": source_id, "items": len(items), "matched": matched}
 
 

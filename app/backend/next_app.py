@@ -15012,17 +15012,18 @@ def attach_digital_availability(conn, rows: list[dict[str, Any]]) -> list[dict[s
         cur.execute(
             """
             SELECT
-                dmi.matched_movie_id AS movie_id,
+                links.movie_id,
                 COUNT(DISTINCT dms.id)::int AS digital_count,
                 jsonb_agg(DISTINCT jsonb_build_object(
                     'pluginId', dms.plugin_id,
                     'name', dms.name,
                     'sourceType', dms.source_type
                 )) AS digital_sources
-            FROM digital_media_items dmi
+            FROM digital_media_disc_links links
+            JOIN digital_media_items dmi ON dmi.id = links.item_id
             JOIN digital_media_sources dms ON dms.id = dmi.source_id
-            WHERE dmi.matched_movie_id = ANY(%s)
-            GROUP BY dmi.matched_movie_id
+            WHERE links.movie_id = ANY(%s)
+            GROUP BY links.movie_id
             """,
             (ids,),
         )
@@ -17429,6 +17430,7 @@ def movie_digital_item_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
                     dmi.title,
                     dmi.year,
                     dmi.tmdb_id,
+                    dmi.tmdb_tv_id,
                     dmi.imdb_id,
                     dmi.playback_url,
                     dmi.metadata,
@@ -17439,10 +17441,10 @@ def movie_digital_item_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
                     dms.base_url,
                     dms.machine_id,
                     COUNT(*) OVER (
-                        PARTITION BY dms.id, dmi.matched_movie_id
+                        PARTITION BY dms.id, links.movie_id
                     )::int AS variant_count,
                     ROW_NUMBER() OVER (
-                        PARTITION BY dms.id, dmi.matched_movie_id
+                        PARTITION BY dms.id, links.movie_id
                         ORDER BY
                             CASE
                                 WHEN dmi.playback_url IS NULL OR dmi.playback_url = '' THEN 1
@@ -17452,9 +17454,10 @@ def movie_digital_item_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
                             dmi.title,
                             dmi.external_id
                     ) AS source_rank
-                FROM digital_media_items dmi
+                FROM digital_media_disc_links links
+                JOIN digital_media_items dmi ON dmi.id = links.item_id
                 JOIN digital_media_sources dms ON dms.id = dmi.source_id
-                WHERE dmi.matched_movie_id=%s
+                WHERE links.movie_id=%s
             )
             SELECT
                 id,
@@ -17463,6 +17466,7 @@ def movie_digital_item_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
                 title,
                 year,
                 tmdb_id,
+                tmdb_tv_id,
                 imdb_id,
                 playback_url,
                 metadata,
@@ -17507,9 +17511,10 @@ def digital_source_entities(conn) -> list[dict[str, Any]]:
                 dms.created_at,
                 dms.updated_at,
                 COUNT(dmi.id)::int AS stored_item_count,
-                COUNT(dmi.matched_movie_id)::int AS matched_item_count
+                COUNT(dm.item_id)::int AS matched_item_count
             FROM digital_media_sources dms
             LEFT JOIN digital_media_items dmi ON dmi.source_id = dms.id
+            LEFT JOIN digital_media_matches dm ON dm.item_id = dmi.id
             GROUP BY dms.id
             ORDER BY lower(dms.name), dms.plugin_id
             """
@@ -17798,18 +17803,23 @@ def digital_item_entities(conn, *, limit: int = 200, offset: int = 0) -> list[di
                 dmi.title,
                 dmi.year,
                 dmi.tmdb_id,
+                dmi.tmdb_tv_id,
                 dmi.imdb_id,
                 dmi.playback_url,
-                dmi.matched_movie_id,
+                dm.movie_id AS matched_movie_id,
+                dm.series_id AS matched_series_id,
                 dmi.metadata,
                 dmi.synced_at,
                 dms.plugin_id,
                 dms.name AS source_name,
                 dms.source_type,
-                m.title AS matched_movie_title
+                m.title AS matched_movie_title,
+                s.title AS matched_series_title
             FROM digital_media_items dmi
             JOIN digital_media_sources dms ON dms.id = dmi.source_id
-            LEFT JOIN movies m ON m.id = dmi.matched_movie_id
+            LEFT JOIN digital_media_matches dm ON dm.item_id = dmi.id
+            LEFT JOIN movies m ON m.id = dm.movie_id
+            LEFT JOIN series s ON s.id = dm.series_id
             ORDER BY dms.name, lower(dmi.title)
             LIMIT %s OFFSET %s
             """,
