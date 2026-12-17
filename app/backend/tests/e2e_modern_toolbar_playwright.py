@@ -29,7 +29,9 @@ def check_detail_locations(page):
     panel = page.locator(".modern-locations")
     expect(panel).to_have_count(0)
     page.locator('[data-ui-style-choice="modern"]').dispatch_event("click")
-    expect(page.locator("#movieDetailHero .modern-location-row")).to_have_count(1)
+    expect(page.locator("#movieDetailHero + .modern-locations")).to_be_visible()
+    expect(panel.locator("summary")).to_have_count(0)
+    expect(panel.locator("[data-app-location-link]")).to_be_visible()
     expect(panel.locator("[data-app-location-link]")).to_have_text("Room · Rack / 1 · A3")
     expect(panel.locator("a")).to_have_attribute("href", "/app/locations/shelf-a")
     page.evaluate("movie => renderMovieDetail({movie: {...movie, location: null, location_id: null}})", first)
@@ -38,20 +40,33 @@ def check_detail_locations(page):
         showContainerDetailPage();
         renderContainerDetail({container: {id: "v", container_type: "vault", title: "Film"}, memberMovies: members});
     }""", members)
-    rows = page.locator("#containerDetailHero .modern-location-row")
+    rows = page.locator("#containerDetailHero + .modern-locations .modern-location-row")
     expect(rows).to_have_count(1)
+    expect(rows.locator('[data-open-movie="1"]')).to_be_visible()
     page.evaluate("movie => window.DiscVaultLibrary.appendMovies([movie])", second)
     expect(rows).to_have_count(2)
+    toggle = panel.locator("summary")
+    expect(toggle).to_have_accessible_name("Storage locations 2 Show")
+    expect(rows.first).to_be_hidden()
+    toggle.press("Enter")
+    expect(toggle).to_have_accessible_name("Storage locations 2 Hide")
+    expect(rows.first).to_be_visible()
     expect(rows.first.locator("[data-open-movie]")).to_have_text("Film · DVD · First")
     expect(rows.last.locator("[data-open-movie]")).to_have_attribute("href", "/movies/5")
     expect(rows.last.locator("[data-app-location-link]")).to_have_text(long_name)
     assert panel.evaluate("node => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().right <= innerWidth")
+    page.evaluate("window.DiscVaultLibrary.appendMovies([{id: 'extra', title: 'Another film'}])")
+    expect(rows.last).to_be_visible()
+    toggle.press("Space")
+    expect(rows.last).to_be_hidden()
     page.evaluate("""() => {
         activeCollectionGroupFilter = "__ungrouped";
         movies[0].media_groups = [{id: "private"}];
         renderContainerDetail(activeContainerPayload);
     }""")
     expect(rows).to_have_count(1)
+    expect(toggle).to_have_count(0)
+    expect(rows.locator('[data-open-movie="5"]')).to_be_visible()
     expect(panel).not_to_contain_text("Rack")
     page.evaluate('activeCollectionGroupFilter = ""')
     page.evaluate("""members => renderContainerDetail({
@@ -59,13 +74,19 @@ def check_detail_locations(page):
         memberMovies: members
     })""", members)
     expect(rows).to_have_count(3)
+    expect(toggle).to_have_accessible_name("Storage locations 3 Show")
+    toggle.click()
+    expect(rows.first).to_be_visible()
     expect(rows.first).to_contain_text("Shelf C")
     expect(rows.first.locator("a")).to_have_count(0)
     page.evaluate("""discs => {
         showSeriesDetailPage();
         renderSeriesDetail({series: {id: "s", title: "Show"}, discs, seasonCoverage: [{movieId: "5", seasonNumber: 2}]});
     }""", members)
-    expect(page.locator("#seriesDetailHero .modern-location-row")).to_have_count(2)
+    expect(page.locator("#seriesDetailHero + .modern-locations .modern-location-row")).to_have_count(2)
+    expect(toggle).to_have_accessible_name("Storage locations 2 Show")
+    toggle.click()
+    expect(panel.locator('[data-open-movie="5"]')).to_be_visible()
     expect(panel.locator('[data-open-movie="5"]')).to_contain_text("Seasons 2")
     expect(panel).not_to_contain_text("Shelf C")
     page.locator('[data-ui-style-choice="classic"]').dispatch_event("click")
@@ -84,7 +105,7 @@ def check_detail_locations(page):
         await slow;
         authApiJson = original;
     }""", first)
-    expect(page.locator("#movieDetailHero [data-app-location-link]")).to_have_text("Room · Rack / 1 · A3")
+    expect(page.locator("#movieDetailHero + .modern-locations [data-app-location-link]")).to_have_text("Room · Rack / 1 · A3")
     panel.locator("[data-app-location-link]").click()
     expect(page.locator("#locationDetailTitle")).to_have_text(shelf["pathLabel"])
     expect(panel).to_have_count(0)

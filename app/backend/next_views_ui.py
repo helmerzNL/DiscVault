@@ -28878,7 +28878,7 @@ def ui_preview_html(
       const own = detail.movie || detail.container;
       if (own) {
         const location = modernLocationHtml(own.location || (own.location_id && locationById(own.location_id)));
-        const label = detail.container ? containerTypeLabel(own.container_type) : own.edition;
+        const label = detail.container ? containerTypeLabel(own.container_type) : "";
         if (location) rows.push(`<li class="modern-location-row">${label ? `<span>${escapeHtml(label)}</span>` : ""}<strong>${location}</strong></li>`);
       }
       // A movie can itself link to a series. Its discs are parts of that
@@ -28921,13 +28921,26 @@ def ui_preview_html(
         previous?.remove();
         return;
       }
-      const tags = document.getElementById(`${kind}DetailTags`);
-      const panel = previous || document.createElement("div");
-      panel.id = "modernLocations";
-      panel.className = "modern-locations";
-      const label = escapeHtml(tNext("locations.assign", "Storage location"));
-      const html = `<strong id="modernLocationsLabel">${label}</strong><ul aria-labelledby="modernLocationsLabel">${rows.join("")}</ul>`;
-      if (tags.nextElementSibling !== panel) tags.after(panel);
+      const hero = document.getElementById(`${kind}DetailHero`);
+      const multiple = rows.length > 1;
+      const tag = multiple ? "details" : "div";
+      const key = `${kind}:${detail[kind]?.id}`;
+      // Keep the disclosure open as later collection pages fill in this same detail.
+      let panel = previous;
+      if (panel?.localName !== tag || panel.dataset.detail !== key) {
+        previous?.remove();
+        panel = document.createElement(tag);
+        panel.id = "modernLocations";
+        panel.className = "modern-locations";
+        panel.dataset.detail = key;
+        hero.after(panel);
+      }
+      const label = multiple ? tNext("locations.storageLocations", "Storage locations") : tNext("locations.assign", "Storage location");
+      const heading = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"></path><circle cx="12" cy="10" r="2.7"></circle></svg><strong id="modernLocationsLabel">${escapeHtml(label)}</strong>`;
+      const header = multiple
+        ? `<summary>${heading}<span class="modern-location-count">${rows.length}</span><span class="modern-location-show">${escapeHtml(tNext("common.show", "Show"))}</span><span class="modern-location-hide">${escapeHtml(tNext("common.hide", "Hide"))}</span></summary>`
+        : `<div class="modern-location-heading">${heading}</div>`;
+      const html = `${header}<ul aria-labelledby="modernLocationsLabel">${rows.join("")}</ul>`;
       if (panel.innerHTML !== html) {
         panel.innerHTML = html;
         bindContainerDetailLinks(panel.id);
