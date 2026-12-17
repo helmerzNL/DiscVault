@@ -522,29 +522,101 @@ html[data-ui-style="modern"] {
       overflow-wrap: anywhere;
     }
     & .modern-locations {
-      grid-column: 1 / -1;
       min-width: 0;
-      margin-block-start: 12px;
-      padding: 10px 14px 4px;
-      border-inline-start: 3px solid var(--accent);
-      border-radius: 0 12px 12px 0;
-      background: rgb(4 9 18 / 72%);
-      color: white;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: .92rem;
       line-height: 1.4;
       overflow-wrap: anywhere;
     }
-    & .movie-detail-hero.is-flat .modern-locations {
-      background: var(--surface);
-      color: var(--text);
+    & div.modern-locations,
+    & .modern-locations summary,
+    & .modern-location-heading {
+      display: flex;
+      align-items: center;
+      gap: 10px;
     }
-    & #modernLocationsLabel {
-      font-size: .85rem;
-      opacity: .85;
+    & div.modern-locations,
+    & .modern-locations summary {
+      min-height: 52px;
+      padding-inline: 16px;
+    }
+    & .modern-locations summary {
+      list-style: none;
+      cursor: pointer;
+      border-radius: inherit;
+    }
+    & .modern-locations summary::-webkit-details-marker {
+      display: none;
+    }
+    & .modern-locations svg {
+      flex: none;
+      color: var(--ui-ink);
+    }
+    & .modern-location-count {
+      border-radius: 8px;
+      padding: 3px 8px;
+      background: var(--ui-tint);
+      color: var(--ui-ink);
+      font-weight: 650;
+    }
+    & :is(.modern-location-show, .modern-location-hide) {
+      margin-inline-start: auto;
+      color: var(--ui-ink);
+    }
+    & .modern-locations[open] .modern-location-show,
+    & .modern-locations:not([open]) .modern-location-hide {
+      display: none;
+    }
+    & .modern-locations summary::after {
+      content: "";
+      flex: none;
+      width: 7px;
+      height: 7px;
+      border: solid var(--ui-ink);
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg);
+    }
+    & .modern-locations[open] summary::after {
+      transform: rotate(225deg);
     }
     & .modern-locations ul {
+      min-width: 0;
       list-style: none;
       margin: 0;
-      padding: 0 4px;
+      padding: 0 16px;
+    }
+    & div.modern-locations ul {
+      flex: 1;
+      padding: 0;
+    }
+    & .modern-location-heading {
+      border-inline-end: 1px solid var(--line);
+      padding-inline-end: 16px;
+      margin-inline-end: 6px;
+    }
+    & details.modern-locations ul {
+      border-top: 1px solid var(--line);
+    }
+    @media (max-width: 760px) {
+      & div.modern-locations {
+        display: block;
+        padding: 12px 12px 4px;
+      }
+      & .modern-location-heading {
+        border: 0;
+        padding: 0;
+        margin: 0;
+      }
+      & div.modern-locations ul {
+        padding-inline-start: 30px;
+      }
+      & .modern-locations summary {
+        padding: 8px 12px;
+        gap: 6px;
+      }
     }
     & .modern-locations ul:has(li:nth-child(4)) {
       max-height: 16rem;
@@ -572,6 +644,9 @@ html[data-ui-style="modern"] {
       color: inherit;
       text-decoration: underline;
       text-underline-offset: .2em;
+    }
+    & .modern-location-row strong a {
+      color: var(--ui-ink);
     }
     & .modern-location-row a:hover {
       text-decoration-thickness: 2px;
