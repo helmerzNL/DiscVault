@@ -51931,6 +51931,31 @@ def ui_preview_html(
         setOwnImagesMessage(entity, error.message || String(error), "bad");
       }
     }
+    // An image chosen as primary is the one the user wants to see for this item,
+    // so it also becomes the poster the library shows. Two requests, in this order:
+    // the primary pin keeps the gallery right even if the poster step fails.
+    async function makeOwnImagePrimary(entity, mediaId) {
+      const target = detailArtworkEntity(entity);
+      const targetId = target.activeId();
+      if (!targetId || !mediaId) return;
+      const base = `/api/next/${target.path}/${encodeURIComponent(targetId)}/images/${encodeURIComponent(mediaId)}`;
+      setOwnImagesMessage(entity, tNext("ownImages.saving", "Saving..."));
+      let pinned = false;
+      try {
+        await authApiJson(`${base}/primary`, {method: "POST"});
+        pinned = true;
+        await authApiJson(`${base}/use-as-artwork`, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({kind: "poster"})
+        });
+        await reloadOwnImages(entity, {refreshLibrary: true});
+        setOwnImagesMessage(entity, tNext("ownImages.promoted", "Cover updated."), "good");
+      } catch (error) {
+        if (pinned) await reloadOwnImages(entity).catch(() => {});
+        setOwnImagesMessage(entity, error.message || String(error), "bad");
+      }
+    }
     function bindOwnImagePanels() {
       ["movie", "container", "series"].forEach((entity) => {
         const panel = ownImagePanel(entity);
@@ -51990,7 +52015,7 @@ def ui_preview_html(
       if (canEdit && !isPrimary) {
         actions.push({
           label: tNext("ownImages.makePrimary", "Make primary"),
-          run: () => ownImageRequest(entity, mediaId, "/primary", {method: "POST"})
+          run: () => makeOwnImagePrimary(entity, mediaId)
         });
       }
       if (canEdit) {
