@@ -29,8 +29,6 @@ class NextImportCenterUiTests(unittest.TestCase):
         expected = (
             ("add", "importTabAdd", "importPanelAdd", "true"),
             ("sources", "importTabSources", "importPanelSources", "false"),
-            ("plan", "importTabPlan", "importPanelPlan", "false"),
-            ("review", "importTabReview", "importPanelReview", "false"),
             ("jobs", "importTabJobs", "importPanelJobs", "false"),
         )
         for tab, tab_id, panel_id, selected in expected:
@@ -57,7 +55,6 @@ class NextImportCenterUiTests(unittest.TestCase):
             ("single", "importMethodTabSingle", "importMethodPanelSingle"),
             ("batch", "importMethodTabBatch", "importMethodPanelBatch"),
             ("boxset", "importMethodTabBoxset", "importMethodPanelBoxset"),
-            ("csv", "importMethodTabCsv", "importMethodPanelCsv"),
         )
         for method, tab_id, panel_id in expected:
             self.assertIn(f'id="{tab_id}"', self.markup)
@@ -67,7 +64,7 @@ class NextImportCenterUiTests(unittest.TestCase):
 
     def test_every_panel_uses_the_dashboard_shell(self):
         panels = re.findall(r'data-import-panel="([a-z]+)"', self.markup)
-        self.assertEqual(sorted(panels), ["add", "jobs", "plan", "review", "sources"])
+        self.assertEqual(sorted(panels), ["add", "jobs", "sources"])
         self.assertEqual(
             self.markup.count('class="profile-dashboard import-dashboard"'),
             len(panels),
@@ -100,13 +97,13 @@ class NextImportCenterUiTests(unittest.TestCase):
             "importScannerStopButton",
             "importFileUploadCard",
             "importCenterMappingCard",
-            "importReviewWorkbench",
             "importCenterJobs",
             "boxSetBuilderIdentifyCard",
             "boxSetBuilderActiveCard",
-            "importCenterPreview",
             "importCenterSources",
-            "importCenterStartButton",
+            "importCenterReview",
+            "importWizardNextButton",
+            "importWizardBackButton",
         ):
             self.assertIn(f'id="{element_id}"', self.markup, element_id)
 
@@ -123,6 +120,77 @@ class NextImportCenterUiTests(unittest.TestCase):
             ".import-section-tabs button[aria-selected=\"true\"]",
         ):
             self.assertIn(rule, self.source, rule)
+
+
+class NextImportWizardUiTests(unittest.TestCase):
+    """The collection import wizard: one place to import a file, in four steps.
+
+    Static checks on the page source. They hold the parts a refactor removes
+    without anything failing: the file import living in one tab only, the drop
+    zone keeping a real file input, and a single path for picker and drop.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        with open(NEXT_VIEWS_UI_PATH, encoding="utf-8") as handle:
+            cls.source = handle.read()
+        start = cls.source.index('<section class="import-view hidden" id="importView"')
+        end = cls.source.index('<section class="discover-view hidden" id="discoverView">')
+        cls.markup = cls.source[start:end]
+        panel_start = cls.markup.index('id="importPanelSources"')
+        panel_end = cls.markup.index('id="importPanelJobs"')
+        cls.wizard = cls.markup[panel_start:panel_end]
+
+    def test_the_file_import_lives_in_the_wizard_only(self):
+        self.assertEqual(self.markup.count('type="file"'), 3)  # two photo inputs + the wizard's
+        self.assertEqual(self.wizard.count('id="importFileInput"'), 1)
+        self.assertNotIn("importMethodTabCsv", self.source)
+        self.assertNotIn("importMethodPanelCsv", self.source)
+
+    def test_the_four_steps_are_in_order(self):
+        steps = re.findall(r'data-import-wizard-step="([a-z]+)"', self.wizard)
+        self.assertEqual(steps, ["source", "file", "check", "result"])
+        markers = re.findall(r'data-import-wizard-marker="([a-z]+)"', self.wizard)
+        self.assertEqual(markers, steps)
+        self.assertIn('const IMPORT_WIZARD_STEPS = ["source", "file", "check", "result"];', self.source)
+
+    def test_the_four_apps_are_offered_by_name(self):
+        for plugin_id in ("import_clz_movies", "import_mymovies_dk", "import_bluray_com", "import_icollect"):
+            self.assertIn(f'{{id: "{plugin_id}"', self.source, plugin_id)
+
+    def test_the_drop_zone_is_a_label_around_a_real_file_input(self):
+        zone = re.search(r'<label class="import-drop-zone" id="importDropZone" for="importFileInput">(.*?)</label>', self.wizard, re.S)
+        self.assertIsNotNone(zone)
+        file_input = re.search(r'<input[^>]*id="importFileInput"[^>]*>', zone.group(1))
+        self.assertIsNotNone(file_input)
+        # Hidden from sight, not from the keyboard: `hidden`/display:none would
+        # take the picker away from everyone who does not use a mouse.
+        self.assertIn('class="visually-hidden"', file_input.group(0))
+        self.assertNotIn(" hidden", file_input.group(0).replace('class="visually-hidden"', ""))
+        self.assertIn('aria-describedby="importFileHelp"', file_input.group(0))
+        self.assertIn(".import-drop-zone:focus-within", self.source)
+
+    def test_picker_and_drop_share_one_handler(self):
+        self.assertEqual(self.source.count("async function handleImportWizardFiles("), 1)
+        self.assertIn("if (files.length) handleImportWizardFiles(files);", self.source)
+        self.assertIn("handleImportWizardFiles(Array.from(event.dataTransfer?.files || []));", self.source)
+        # The upload itself is reached from that handler and nowhere else.
+        self.assertEqual(self.source.count("await uploadImportSourceFile(file);"), 1)
+        self.assertEqual(self.source.count("uploadImportSourceFile("), 2)
+
+    def test_status_and_progress_sit_beside_the_control(self):
+        self.assertIn('id="importFileMessage" role="status" aria-live="polite"', self.wizard)
+        self.assertIn('<progress class="import-wizard-progress" id="importFileProgress"', self.wizard)
+
+    def test_the_preview_is_asked_for_without_metadata_lookups(self):
+        self.assertIn('uploadForm.append("metadataSuggestions", "0");', self.source)
+        self.assertIn("metadataSuggestions: false", self.source)
+
+    def test_choices_for_the_whole_file_reach_every_row(self):
+        # Decisions are built from rowStates (every row), not from the review
+        # queue (the first 200).
+        self.assertIn("const rowStates = action.rowStates || [];", self.source)
+        self.assertIn('if (action === "skip" && !seen.has(Number(index))) detailed.push({index: Number(index), action: "skip"});', self.source)
 
 
 if __name__ == "__main__":

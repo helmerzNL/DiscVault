@@ -73,6 +73,10 @@ SOURCE = {
             "Date added",
             "Price comment",
         ),
+        "columnSets": (
+            ("Blu-ray discs",),
+            ("Country code", "Casing"),
+        ),
         "requiredMappedFields": ("title", "barcode", "releaseDate"),
     },
 }

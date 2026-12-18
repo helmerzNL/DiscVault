@@ -13,27 +13,33 @@ except ImportError:  # pragma: no cover
 
 SOURCE = {
     "id": "import_mymovies_dk",
-    "name": "My Movies.dk",
+    "name": "My Movies",
     "sourceKind": "mymovies_dk_export",
     "defaultPath": "/data/import/mymovies",
     "aliases": {
-        "externalId": ("Id", "ID", "Collection Number", "CollectionNumber", "Movie ID", "MovieId"),
+        # Match material only: the collection number never becomes a field.
+        "externalId": ("Collection Number", "CollectionNumber", "Id", "ID", "Movie ID", "MovieId"),
         "title": ("Title", "Local Title", "Sort Title", "Name", "MovieTitle"),
         "originalTitle": ("Original Title", "OriginalTitle", "Original Name"),
-        "year": ("Year", "Production Year", "Release Year", "ReleaseYear"),
+        "year": ("Production Year", "Year", "Release Year", "ReleaseYear"),
+        # The disc's date, not the film's (`100 Feet`: produced 2008, released
+        # 2009-10-27). See releaseDateIsEditionDate below.
         "releaseDate": ("Release Date", "ReleaseDate", "Local Release Date"),
         "barcode": ("Barcode", "UPC", "EAN", "Disc Barcode"),
-        "format": ("Format", "Media Type", "MediaType", "Type"),
+        # `Disc Type`. `Media Type` holds "Movie" and `Type` holds something
+        # else entirely, so neither may supply the format (excludedAliases).
+        "format": ("Disc Type", "DiscType", "Format"),
         "edition": ("Edition", "Edition Type", "Version"),
         "country": ("Country", "CountryCode", "Locality"),
         "language": ("Language", "Audio Language"),
         "overview": ("Description", "Overview", "Plot", "Synopsis"),
-        "runtime": ("Runtime", "Running Time", "Minutes"),
-        "rating": ("Rating", "IMDB Rating", "IMDb Rating", "Personal Rating"),
+        # Written h:mm (`1:49` is 109 minutes); the base reads the colon.
+        "runtime": ("Running Time", "Runtime", "Minutes"),
+        "rating": ("IMDB Rating", "IMDb Rating"),
         "director": ("Director", "Directors"),
         "actor": ("Actors", "Cast", "Actor"),
         "genre": ("Genres", "Genre", "Categories"),
-        "imdbId": ("IMDB", "IMDb", "IMDb Id", "IMDB ID", "imdb_id"),
+        "imdbId": ("IMDB Id", "IMDB", "IMDb", "IMDb Id", "IMDB ID", "imdb_id"),
         "tmdbId": ("TMDb", "TMDb Id", "TMDB ID", "tmdb_id"),
         "poster": ("Poster", "Cover", "Cover Url", "Cover URL", "Poster URL"),
         "backdrop": ("Backdrop", "Backdrop URL", "Background"),
@@ -42,6 +48,27 @@ SOURCE = {
         "collection": ("Collection", "List", "Folder", "Group", "Category"),
         "boxSet": ("Box Set", "BoxSet", "Boxset", "Set", "Series", "Franchise"),
         "vault": ("Vault", "Vault Title", "Version Group", "Edition Group"),
+    },
+    # Personal data the app exports but DiscVault does not import from it:
+    # `Personal Rating`, `Watched`, `Notes`, `Lent To`, `Location` and prices.
+    "exclusiveAliasFields": ("rating", "tags", "watchedAt", "watchlisted"),
+    "excludedAliases": {"format": ("Media Type", "Type", "Media", "Medium")},
+    "releaseDateIsEditionDate": True,
+    "recognition": {
+        "fileNameHints": ("mymovies", "my movies", "my_movies"),
+        "columnHints": (
+            "Collection Item Type",
+            "Collection Number",
+            "Disc Type",
+            "Production Year",
+            "Running Time",
+            "IMDB Id",
+        ),
+        "columnSets": (
+            ("Collection Item Type",),
+            ("Disc Type", "Production Year", "Collection Number"),
+        ),
+        "requiredMappedFields": ("title", "year", "format"),
     },
 }
 
