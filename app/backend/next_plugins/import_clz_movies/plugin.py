@@ -55,6 +55,12 @@ SOURCE = {
             "Storage Device",
             "Cover URL",
         ),
+        "columnSets": (
+            ("CLZ ID",),
+            ("CLZ Movie ID",),
+            ("Nr Discs",),
+            ("Collection Status", "Storage Device"),
+        ),
         "requiredMappedFields": ("title", "year", "barcode", "format"),
     },
 }

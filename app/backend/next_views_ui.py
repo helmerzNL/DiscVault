@@ -6652,6 +6652,278 @@ def ui_preview_html(
       background: color-mix(in srgb, var(--accent) 13%, var(--bg-solid));
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
     }
+    /* ---- Collection import wizard ---- */
+    .import-wizard {
+      display: grid;
+      gap: 18px;
+    }
+    .app-admin-role-wizard-steps.import-wizard-steps {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .import-wizard-steps .app-admin-role-wizard-step.done {
+      color: var(--text);
+    }
+    .import-wizard-steps .app-admin-role-wizard-step.done .app-admin-role-wizard-step-number {
+      background: color-mix(in srgb, var(--success) 22%, transparent);
+    }
+    .import-wizard-panel {
+      display: grid;
+      gap: 14px;
+      min-width: 0;
+    }
+    .import-wizard-panel.hidden {
+      display: none;
+    }
+    .import-wizard-heading h4,
+    .import-wizard-result h4 {
+      margin: 0 0 4px;
+      font-size: 1.12rem;
+    }
+    .import-wizard-heading h4:focus,
+    .import-wizard-result h4:focus {
+      outline: none;
+    }
+    .import-wizard-heading p {
+      margin: 0;
+      color: var(--muted);
+    }
+    .import-wizard-sources {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px;
+    }
+    .import-wizard-source {
+      display: grid;
+      gap: 4px;
+      align-content: start;
+      min-height: 84px;
+      cursor: pointer;
+    }
+    .import-wizard-source-name {
+      font-weight: 700;
+      font-size: 1rem;
+    }
+    .import-wizard-source:focus-within,
+    .import-drop-zone:focus-within {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .import-wizard-source.is-unavailable {
+      cursor: not-allowed;
+      opacity: .6;
+    }
+    .import-wizard-source .tag {
+      justify-self: start;
+    }
+    .import-wizard-source-note {
+      grid-column: 1 / -1;
+      margin: 0;
+    }
+    .import-drop-zone {
+      display: grid;
+      justify-items: center;
+      gap: 8px;
+      padding: 34px 18px;
+      border: 2px dashed var(--line-strong);
+      border-radius: var(--radius);
+      background: color-mix(in srgb, var(--bg-solid) 78%, transparent);
+      color: var(--text);
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .15s ease, background-color .15s ease;
+    }
+    .import-drop-zone svg {
+      width: 34px;
+      height: 34px;
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .import-drop-zone-title {
+      font-weight: 700;
+    }
+    .import-drop-zone-file {
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+    .import-drop-zone-file:empty {
+      display: none;
+    }
+    .import-drop-zone:hover,
+    .import-drop-zone.is-over {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 10%, var(--bg-solid));
+    }
+    .import-drop-zone.is-busy {
+      cursor: progress;
+      opacity: .6;
+      border-color: var(--line-strong);
+      background: color-mix(in srgb, var(--bg-solid) 78%, transparent);
+    }
+    .import-wizard-progress {
+      width: 100%;
+      height: 8px;
+      accent-color: var(--accent);
+    }
+    .import-wizard .login-message:empty {
+      display: none;
+    }
+    .import-wizard .login-message {
+      margin: 0;
+    }
+    .import-wizard-tiles {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .import-wizard-tile {
+      display: grid;
+      gap: 2px;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: color-mix(in srgb, var(--bg-solid) 78%, transparent);
+    }
+    .import-wizard-tile strong {
+      font-size: 1.7rem;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+    .import-wizard-tile span {
+      color: var(--muted);
+    }
+    .import-wizard-tile.good strong {
+      color: var(--success);
+    }
+    .import-wizard-tile.bad strong {
+      color: var(--danger);
+    }
+    .import-wizard-summary,
+    .import-wizard-choices,
+    .import-wizard-result {
+      display: grid;
+      gap: 12px;
+      min-width: 0;
+    }
+    .import-wizard-summary > p,
+    .import-wizard-result > p {
+      margin: 0;
+    }
+    .import-wizard-notes {
+      display: grid;
+      gap: 6px;
+      margin: 0;
+      padding-left: 20px;
+      color: var(--muted);
+    }
+    .import-wizard-choice {
+      display: grid;
+      gap: 8px;
+      min-width: 0;
+      margin: 0;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+    }
+    .import-wizard-choice legend {
+      padding: 0 6px;
+      font-weight: 700;
+    }
+    .import-wizard-choice > p {
+      margin: 0;
+    }
+    .import-wizard-option {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 10px;
+      align-items: start;
+      min-height: 44px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .import-wizard-option:hover {
+      background: color-mix(in srgb, var(--accent) 8%, transparent);
+    }
+    .import-wizard-option input {
+      margin-top: 3px;
+      accent-color: var(--accent);
+    }
+    .import-wizard-option span {
+      display: grid;
+      gap: 2px;
+    }
+    .import-wizard-option small {
+      color: var(--muted);
+      font-size: .9rem;
+    }
+    .import-wizard-outcome {
+      margin: 0;
+      font-weight: 600;
+    }
+    .import-wizard-details {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+    }
+    .import-wizard-details > summary {
+      cursor: pointer;
+      font-weight: 600;
+      min-height: 28px;
+    }
+    .import-wizard-details[open] {
+      display: grid;
+      gap: 12px;
+    }
+    .import-wizard-details > p {
+      margin: 0;
+    }
+    .import-wizard-details.hidden {
+      display: none;
+    }
+    .import-wizard-notice {
+      display: grid;
+      gap: 10px;
+      padding: 14px;
+      border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line));
+      border-radius: var(--radius);
+      background: color-mix(in srgb, var(--accent) 9%, transparent);
+    }
+    .import-wizard-notice p {
+      margin: 0;
+      font-weight: 600;
+    }
+    .import-wizard-actions {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .import-wizard-actions .primary-button {
+      margin-left: auto;
+      min-height: 44px;
+    }
+    .import-wizard-actions .secondary-button {
+      min-height: 44px;
+    }
+    @media (max-width: 640px) {
+      .app-admin-role-wizard-steps.import-wizard-steps {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .import-wizard-actions .primary-button {
+        flex: 1 1 100%;
+      }
+      .import-drop-zone {
+        padding: 26px 14px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .import-drop-zone {
+        transition: none;
+      }
+    }
     .import-result-action-footer {
       display: flex;
       justify-content: flex-end;
@@ -17060,7 +17332,7 @@ def ui_preview_html(
           <div>
             <span class="eyebrow" data-next-i18n="importCenter.eyebrow">Import Center</span>
             <h2 id="importCenterTitle" data-next-i18n="importCenter.title">Import</h2>
-            <p data-next-i18n="importCenter.description">Bring collection data into DiscVault through plugin-backed import sources and barcode lookups.</p>
+            <p data-next-i18n="importWizard.pageDescription">Add titles one at a time, or bring a whole collection over from another app.</p>
           </div>
           <div class="profile-hero-actions">
             <button type="button" class="secondary-button" id="importCenterRefreshButton" data-next-i18n="common.refresh">Refresh</button>
@@ -17068,10 +17340,8 @@ def ui_preview_html(
         </section>
         <nav class="detail-submenu profile-dashboard-tabs import-section-tabs import-mode-tabs" role="tablist" aria-label="Import sections" data-next-i18n-aria="importCenter.sections">
           <button type="button" class="active" id="importTabAdd" role="tab" aria-selected="true" aria-controls="importPanelAdd" tabindex="0" data-import-tab="add">""" + nav_icon("import") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.addTab">Scan & add</span></button>
-          <button type="button" id="importTabSources" role="tab" aria-selected="false" aria-controls="importPanelSources" tabindex="-1" data-import-tab="sources">""" + nav_icon("structure") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.sources">Import sources</span></button>
-          <button type="button" id="importTabPlan" role="tab" aria-selected="false" aria-controls="importPanelPlan" tabindex="-1" data-import-tab="plan">""" + nav_icon("preferences") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.plan">Plan</span></button>
-          <button type="button" id="importTabReview" role="tab" aria-selected="false" aria-controls="importPanelReview" tabindex="-1" data-import-tab="review">""" + nav_icon("lists") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.review">Review</span></button>
-          <button type="button" id="importTabJobs" role="tab" aria-selected="false" aria-controls="importPanelJobs" tabindex="-1" data-import-tab="jobs">""" + nav_icon("statistics") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.jobs">Jobs</span></button>
+          <button type="button" id="importTabSources" role="tab" aria-selected="false" aria-controls="importPanelSources" tabindex="-1" data-import-tab="sources">""" + nav_icon("structure") + """<span class="profile-dashboard-tab-label" data-next-i18n="importWizard.tab">Import collection</span></button>
+          <button type="button" id="importTabJobs" role="tab" aria-selected="false" aria-controls="importPanelJobs" tabindex="-1" data-import-tab="jobs">""" + nav_icon("statistics") + """<span class="profile-dashboard-tab-label" data-next-i18n="importWizard.historyTab">History</span></button>
         </nav>
         <section class="import-tab-panel" id="importPanelAdd" role="tabpanel" aria-labelledby="importTabAdd" aria-hidden="false" data-import-panel="add">
           <div class="profile-dashboard import-dashboard">
@@ -17089,7 +17359,6 @@ def ui_preview_html(
               <button type="button" id="importMethodTabSingle" role="tab" aria-selected="false" aria-controls="importMethodPanelSingle" tabindex="-1" data-import-method="single">""" + nav_icon("discover") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.methodSingle">Single search</span></button>
               <button type="button" id="importMethodTabBatch" role="tab" aria-selected="false" aria-controls="importMethodPanelBatch" tabindex="-1" data-import-method="batch">""" + nav_icon("lists") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.methodBatch">Batch</span></button>
               <button type="button" id="importMethodTabBoxset" role="tab" aria-selected="false" aria-controls="importMethodPanelBoxset" tabindex="-1" data-import-method="boxset">""" + nav_icon("groups") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.methodBoxSet">Box-set builder</span></button>
-              <button type="button" id="importMethodTabCsv" role="tab" aria-selected="false" aria-controls="importMethodPanelCsv" tabindex="-1" data-import-method="csv">""" + nav_icon("import") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.methodCsv">CSV import</span></button>
             </nav>
             <div class="import-method-panel" id="importMethodPanelCamera" role="tabpanel" aria-labelledby="importMethodTabCamera" aria-hidden="false" data-import-method-panel="camera">
               <section class="profile-dashboard-card primary import-dashboard-card">
@@ -17209,26 +17478,6 @@ def ui_preview_html(
                 <div class="import-batch-list" id="importBatchList"></div>
               </section>
             </div>
-            <div class="import-method-panel hidden" id="importMethodPanelCsv" role="tabpanel" aria-labelledby="importMethodTabCsv" aria-hidden="true" data-import-method-panel="csv">
-              <section class="profile-dashboard-card primary import-dashboard-card" id="importFileUploadCard">
-                <div class="profile-dashboard-card-head">
-                  <div class="profile-dashboard-card-title">
-                    <span class="profile-dashboard-card-icon">""" + nav_icon("import") + """</span>
-                    <div>
-                      <h4 data-next-i18n="importCenter.fileTitle">Import file</h4>
-                      <p data-next-i18n="importCenter.fileHelp">Upload a CSV, TSV, JSON, XML or ZIP file. DiscVault asks the enabled import plugins which one recognizes it.</p>
-                    </div>
-                  </div>
-                  <div class="import-dashboard-card-actions">
-                    <input class="hidden" id="importFileInput" type="file" accept=".csv,.tsv,.json,.xml,.zip,application/json,text/csv,text/tab-separated-values,application/xml,text/xml,application/zip">
-                    <button type="button" class="primary-button" id="importFileBrowseButton" data-next-i18n="importCenter.fileBrowse">Import / browse</button>
-                  </div>
-                </div>
-                <div class="import-source-meta" id="importFileName" data-next-i18n="importCenter.fileSupported">Supported: CSV, TSV, JSON, XML and ZIP.</div>
-                <div class="login-message" id="importFileMessage"></div>
-                <div class="import-file-summary" id="importFileSummary"></div>
-              </section>
-            </div>
             <div class="import-method-panel hidden" id="importMethodPanelBoxset" role="tabpanel" aria-labelledby="importMethodTabBoxset" aria-hidden="true" data-import-method-panel="boxset">
               <section class="profile-dashboard-card primary import-dashboard-card" id="boxSetBuilderIdentifyCard">
                 <div class="profile-dashboard-card-head">
@@ -17316,134 +17565,81 @@ def ui_preview_html(
             <header class="profile-dashboard-intro">
               <span class="profile-dashboard-symbol">""" + nav_icon("structure") + """</span>
               <div class="profile-dashboard-copy">
-                <h4 data-next-i18n="importCenter.sources">Import sources</h4>
-                <p data-next-i18n="importCenter.sourcesHelp">Choose the plugin that should inspect and plan the import.</p>
+                <h4 data-next-i18n="importWizard.title">Import your collection</h4>
+                <p data-next-i18n="importWizard.intro">Bring your films over from another app in four steps. Nothing is added to your library until you confirm.</p>
               </div>
             </header>
-            <section class="profile-dashboard-card primary import-dashboard-card">
-              <div class="profile-dashboard-card-head">
-                <div class="profile-dashboard-card-title">
-                  <span class="profile-dashboard-card-icon">""" + nav_icon("api") + """</span>
-                  <div>
-                    <h4 data-next-i18n="importCenter.sources">Import sources</h4>
-                    <p data-next-i18n="importCenter.sourcesHelp">Choose the plugin that should inspect and plan the import.</p>
-                  </div>
+            <section class="profile-dashboard-card primary import-dashboard-card import-wizard" id="importFileUploadCard" aria-labelledby="importWizardStepTitle">
+              <ol class="app-admin-role-wizard-steps import-wizard-steps" id="importWizardSteps" aria-label="Import progress" data-next-i18n-aria="importWizard.progress">
+                <li><span class="app-admin-role-wizard-step" data-import-wizard-marker="source"><span class="app-admin-role-wizard-step-number">1</span><span data-next-i18n="importWizard.stepSource">App</span></span></li>
+                <li><span class="app-admin-role-wizard-step" data-import-wizard-marker="file"><span class="app-admin-role-wizard-step-number">2</span><span data-next-i18n="importWizard.stepFile">File</span></span></li>
+                <li><span class="app-admin-role-wizard-step" data-import-wizard-marker="check"><span class="app-admin-role-wizard-step-number">3</span><span data-next-i18n="importWizard.stepCheck">Check</span></span></li>
+                <li><span class="app-admin-role-wizard-step" data-import-wizard-marker="result"><span class="app-admin-role-wizard-step-number">4</span><span data-next-i18n="importWizard.stepResult">Import</span></span></li>
+              </ol>
+              <div class="import-wizard-panel" data-import-wizard-step="source">
+                <div class="import-wizard-heading">
+                  <h4 tabindex="-1" data-import-wizard-title data-next-i18n="importWizard.sourceTitle">Which app are you coming from?</h4>
+                  <p data-next-i18n="importWizard.sourceHelp">Pick the app your export file comes from, so DiscVault reads its columns the right way.</p>
                 </div>
-                <div class="import-dashboard-card-actions">
-                  <span class="tag" id="importCenterSourceCount">-</span>
-                </div>
+                <div class="import-wizard-sources" id="importCenterSources" role="radiogroup" aria-label="Which app are you coming from?" data-next-i18n-aria="importWizard.sourceTitle"></div>
               </div>
-              <div class="import-source-list" id="importCenterSources"></div>
-            </section>
-          </div>
-        </section>
-        <section class="import-tab-panel hidden" id="importPanelPlan" role="tabpanel" aria-labelledby="importTabPlan" aria-hidden="true" data-import-panel="plan">
-          <div class="profile-dashboard import-dashboard">
-            <header class="profile-dashboard-intro">
-              <span class="profile-dashboard-symbol">""" + nav_icon("preferences") + """</span>
-              <div class="profile-dashboard-copy">
-                <h4 data-next-i18n="importCenter.plan">Plan</h4>
-                <p data-next-i18n="importCenter.planHelp">Readiness, required actions and data counts for the selected source.</p>
+              <div class="import-wizard-panel hidden" data-import-wizard-step="file">
+                <div class="import-wizard-heading">
+                  <h4 tabindex="-1" data-import-wizard-title data-next-i18n="importWizard.fileTitle">Choose your export file</h4>
+                  <p id="importWizardFileIntro"></p>
+                </div>
+                <label class="import-drop-zone" id="importDropZone" for="importFileInput">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
+                  <span class="import-drop-zone-title" data-next-i18n="importWizard.dropTitle">Choose a file or drop it here</span>
+                  <span class="import-drop-zone-file" id="importFileName"></span>
+                  <input class="visually-hidden" id="importFileInput" type="file" accept=".csv,.tsv,.json,.xml,.zip,application/json,text/csv,text/tab-separated-values,application/xml,text/xml,application/zip" aria-describedby="importFileHelp">
+                </label>
+                <p class="import-source-meta" id="importFileHelp" data-next-i18n="importWizard.fileLimits">One CSV, TSV, XML, JSON or ZIP file, up to 50 MB. The file is only read; nothing is added yet.</p>
+                <progress class="import-wizard-progress" id="importFileProgress" aria-label="Upload progress" data-next-i18n-aria="importWizard.uploadProgress" hidden></progress>
+                <p class="login-message" id="importFileMessage" role="status" aria-live="polite"></p>
+                <div class="import-file-summary" id="importFileSummary"></div>
+                <details class="import-wizard-details" id="importServerPathDetails">
+                  <summary data-next-i18n="importWizard.serverPathSummary">The file is already on the server</summary>
+                  <p class="import-source-meta" data-next-i18n="importWizard.serverPathHelp">For server administrators: read an export from a folder on the server instead of uploading it.</p>
+                  <div class="import-source-config">
+                    <label>
+                      <span data-next-i18n="importCenter.sourcePath">Source path</span>
+                      <input id="importSourcePathInput" autocomplete="off" data-next-i18n-placeholder="importCenter.sourcePathPlaceholder" placeholder="/data/import/source">
+                    </label>
+                    <button type="button" class="secondary-button" id="importSourceInspectButton" data-next-i18n="importWizard.serverPathRead">Read this path</button>
+                  </div>
+                </details>
               </div>
-            </header>
-            <div class="import-dashboard-grid">
-              <section class="profile-dashboard-card primary import-dashboard-card full">
-                <div class="profile-dashboard-card-head">
-                  <div class="profile-dashboard-card-title">
-                    <span class="profile-dashboard-card-icon">""" + nav_icon("structure") + """</span>
-                    <div>
-                      <h4 data-next-i18n="importCenter.sourcePath">Source path</h4>
-                      <p data-next-i18n="importCenter.sourcePathHelp">Override the configured plugin path for one preview/import run.</p>
-                    </div>
-                  </div>
-                  <div class="import-dashboard-card-actions">
-                    <span class="tag" id="importCenterState">-</span>
-                    <button type="button" class="primary-button" id="importCenterStartButton" data-next-i18n="importCenter.start">Start import</button>
-                  </div>
+              <div class="import-wizard-panel hidden" data-import-wizard-step="check">
+                <div class="import-wizard-heading">
+                  <h4 tabindex="-1" data-import-wizard-title data-next-i18n="importWizard.checkTitle">Check before you import</h4>
+                  <p data-next-i18n="importWizard.checkHelp">This is what DiscVault found in your file. Nothing has been added yet.</p>
                 </div>
-                <div class="import-source-config">
-                  <label>
-                    <span data-next-i18n="importCenter.sourcePath">Source path</span>
-                    <input id="importSourcePathInput" autocomplete="off" data-next-i18n-placeholder="importCenter.sourcePathPlaceholder" placeholder="/data/import/source">
-                  </label>
-                  <button type="button" class="secondary-button" id="importSourceInspectButton" data-next-i18n="importCenter.inspect">Inspect source</button>
-                </div>
-                <div class="profile-meta" id="importCenterPlan"></div>
-                <div class="login-message" id="importCenterMessage"></div>
-              </section>
-              <section class="profile-dashboard-card import-dashboard-card full hidden" id="importCenterMappingCard">
-                <div class="profile-dashboard-card-head">
-                  <div class="profile-dashboard-card-title">
-                    <span class="profile-dashboard-card-icon">""" + nav_icon("library_preferences") + """</span>
-                    <div>
-                      <h4 data-next-i18n="importCenter.mappingTitle">Column mapping</h4>
-                      <p data-next-i18n="importCenter.mappingHelp">Adjust how DiscVault reads columns before previewing or importing.</p>
-                    </div>
-                  </div>
-                  <div class="import-dashboard-card-actions">
+                <div class="import-wizard-summary" id="importWizardSummary"></div>
+                <div class="import-wizard-choices" id="importWizardChoices"></div>
+                <details class="import-wizard-details" id="importWizardReviewDetails">
+                  <summary data-next-i18n="importWizard.reviewSummary">Check titles one by one</summary>
+                  <p class="import-source-meta" data-next-i18n="importWizard.reviewHelp">Optional. Skip single titles, or look up the right film for a title DiscVault is unsure about.</p>
+                  <div class="import-review-list" id="importCenterReview"></div>
+                </details>
+                <details class="import-wizard-details hidden" id="importCenterMappingCard">
+                  <summary data-next-i18n="importWizard.mappingSummary">Columns look wrong? Adjust how they are read</summary>
+                  <p class="import-source-meta" data-next-i18n="importWizard.mappingHelp">DiscVault recognises the columns of your export by itself. Change this only when a field ends up in the wrong place.</p>
+                  <div class="import-mapping-grid" id="importCenterMapping"></div>
+                  <div class="button-row compact">
                     <button type="button" class="secondary-button" id="importMappingResetButton" data-next-i18n="importCenter.mappingReset">Use detected mapping</button>
+                    <button type="button" class="primary-button" id="importMappingApplyButton" data-next-i18n="importWizard.mappingApply">Read the file again</button>
                   </div>
-                </div>
-                <div class="import-mapping-grid" id="importCenterMapping"></div>
-              </section>
-              <section class="profile-dashboard-card import-dashboard-card full">
-                <div class="profile-dashboard-card-head">
-                  <div class="profile-dashboard-card-title">
-                    <span class="profile-dashboard-card-icon">""" + nav_icon("statistics") + """</span>
-                    <div>
-                      <h4 data-next-i18n="importCenter.previewSummaryTitle">Import preview</h4>
-                      <p data-next-i18n="importCenter.previewSummaryHelp">Check source recognition, mapping and match confidence before writing to the library.</p>
-                    </div>
-                  </div>
-                </div>
-                <div class="import-preview-grid" id="importCenterPreview"></div>
-                <div class="import-counts" id="importCenterSourceCounts"></div>
-              </section>
-            </div>
-          </div>
-        </section>
-        <section class="import-tab-panel hidden" id="importPanelReview" role="tabpanel" aria-labelledby="importTabReview" aria-hidden="true" data-import-panel="review">
-          <div class="profile-dashboard import-dashboard">
-            <header class="profile-dashboard-intro">
-              <span class="profile-dashboard-symbol">""" + nav_icon("lists") + """</span>
-              <div class="profile-dashboard-copy">
-                <h4 data-next-i18n="importCenter.reviewTitle">Review import</h4>
-                <p data-next-i18n="importCenter.reviewHelp">Confirm creates, updates, skips and proposed container links before starting the job.</p>
+                </details>
               </div>
-            </header>
-            <section class="profile-dashboard-card primary import-dashboard-card">
-              <div class="profile-dashboard-card-head">
-                <div class="profile-dashboard-card-title">
-                  <span class="profile-dashboard-card-icon">""" + nav_icon("preferences") + """</span>
-                  <div>
-                    <h4 data-next-i18n="importCenter.reviewTitle">Review import</h4>
-                    <p data-next-i18n="importCenter.reviewHelp">Confirm creates, updates, skips and proposed container links before starting the job.</p>
-                  </div>
-                </div>
+              <div class="import-wizard-panel hidden" data-import-wizard-step="result">
+                <div class="import-wizard-result" id="importWizardResult"></div>
               </div>
-              <div class="button-row compact">
-                <button type="button" class="secondary-button" id="importReviewUseRecommendedButton" data-next-i18n="importCenter.reviewUseRecommended">Use recommended matches</button>
-                <button type="button" class="secondary-button" id="importReviewSkipLowButton" data-next-i18n="importCenter.reviewSkipLow">Skip low confidence</button>
-                <button type="button" class="secondary-button" id="importReviewExistingOnlyButton" data-next-i18n="importCenter.reviewExistingOnly">Existing only</button>
-                <button type="button" class="secondary-button" id="importReviewHighConfidenceButton" data-next-i18n="importCenter.reviewHighConfidence">High confidence only</button>
-                <button type="button" class="secondary-button" id="importReviewAllButton" data-next-i18n="importCenter.reviewImportAll">Import all</button>
-                <button type="button" class="secondary-button" id="importReviewSkipUpdatesButton" data-next-i18n="importCenter.reviewSkipUpdates">Skip updates</button>
-                <button type="button" class="primary-button" id="importReviewStartButton" data-next-i18n="importCenter.start">Start import</button>
+              <p class="login-message" id="importCenterMessage" role="status" aria-live="polite"></p>
+              <div class="import-wizard-actions">
+                <button type="button" class="secondary-button" id="importWizardBackButton" data-next-i18n="importWizard.back">Back</button>
+                <button type="button" class="primary-button" id="importWizardNextButton"></button>
               </div>
-            </section>
-            <section class="profile-dashboard-card import-dashboard-card">
-              <div class="profile-dashboard-card-head">
-                <div class="profile-dashboard-card-title">
-                  <span class="profile-dashboard-card-icon">""" + nav_icon("lists") + """</span>
-                  <div>
-                    <h4 data-next-i18n="importCenter.reviewQueue">Import review queue</h4>
-                    <p data-next-i18n="importCenter.reviewQueueHelp">Choose create, update or skip for each detected import item.</p>
-                  </div>
-                </div>
-              </div>
-              <div class="plugin-operation-panel" id="importReviewWorkbench"></div>
-              <div class="import-review-summary" id="importCenterReviewSummary"></div>
-              <div class="import-review-list" id="importCenterReview"></div>
             </section>
           </div>
         </section>
@@ -17461,7 +17657,7 @@ def ui_preview_html(
                 <div class="profile-dashboard-card-title">
                   <span class="profile-dashboard-card-icon">""" + nav_icon("statistics") + """</span>
                   <div>
-                    <h4 data-next-i18n="importCenter.jobs">Jobs</h4>
+                    <h4 data-next-i18n="importWizard.historyCard">Earlier imports</h4>
                     <p data-next-i18n="importCenter.historyHelp">Review completed imports, created items, warnings and linked containers.</p>
                   </div>
                 </div>
@@ -23285,14 +23481,12 @@ def ui_preview_html(
       }
       const importCanStart = hasPermission("collection.import");
       const importCanAdd = hasAnyPermission(APP_PERMISSION_GROUPS.mediaAdd);
-      document.getElementById("importCenterStartButton")?.classList.toggle("hidden", !importCanStart);
       setElementVisible(document.getElementById("importFileUploadCard"), importCanStart);
-      document.querySelectorAll('[data-import-tab="sources"], [data-import-tab="plan"], [data-import-tab="jobs"]').forEach((button) => {
+      document.querySelectorAll('[data-import-tab="sources"], [data-import-tab="jobs"]').forEach((button) => {
         setElementVisible(button, importCanStart);
       });
       setElementVisible(document.querySelector('[data-import-tab="add"]'), importCanAdd);
       setElementVisible(document.querySelector('[data-import-panel="sources"]'), importCanStart);
-      setElementVisible(document.querySelector('[data-import-panel="plan"]'), importCanStart);
       setElementVisible(document.querySelector('[data-import-panel="jobs"]'), importCanStart);
       setElementVisible(document.querySelector('[data-import-panel="add"]'), importCanAdd);
       const activeImportTab = Array.from(document.querySelectorAll("[data-import-tab]")).find((button) => button.dataset.importTab === (importCenter.activeTab || "add"));
@@ -40309,22 +40503,12 @@ def ui_preview_html(
     function importSourceId(source) {
       return String((source || {}).pluginId || (source || {}).id || "");
     }
-    function selectedImportSource(report) {
-      const sources = (report && report.importSources) || [];
-      const selectedId = importCenter.selectedSourceId || importSourceId(report?.source || {});
-      return sources.find((source) => importSourceId(source) === selectedId) || report?.source || sources[0] || {};
-    }
     function importCountChips(counts, maxItems = 8) {
       const entries = Object.entries(counts || {})
         .filter(([, value]) => value !== null && value !== undefined && String(value) !== "")
         .slice(0, maxItems);
       if (!entries.length) return "";
       return entries.map(([key, value]) => `<span class="tag">${escapeHtml(key)} ${escapeHtml(formatNumber(value))}</span>`).join("");
-    }
-    function importStateLabel(state) {
-      const key = String(state || "unknown");
-      if (key === "ok") return tNext("importCenter.ready", "Ready");
-      return tNext(`importCenter.state.${key}`, key.replace(/_/g, " "));
     }
     function setImportCenterTab(tab) {
       if (tab !== "add") closePhotoReview();
@@ -41218,84 +41402,652 @@ def ui_preview_html(
         return String(value);
       }
     }
-    function renderImportSources() {
-      const report = importCenter.report || {};
-      const sources = report.importSources || [];
+    // ---- Collection import wizard ---------------------------------------------
+    //
+    // Four steps: the app the export comes from, the file, a check that writes
+    // nothing, and the import with its report. The rules behind each step are
+    // App-Guidance `collection-import-normalization.md` (what a row becomes)
+    // and `collection-import-ios.md` (the flow, which the iOS app shares).
+    //
+    // The person picks the source. Recognition from the column names is a
+    // safety net that warns on a mismatch; it never decides for them.
+    const IMPORT_WIZARD_STEPS = ["source", "file", "check", "result"];
+    const IMPORT_WIZARD_EXTENSIONS = ["csv", "tsv", "json", "xml", "zip"];
+    // Mirrors MAX_IMPORT_UPLOAD_BYTES. The server check is the one that counts;
+    // this one only saves a person a wasted upload.
+    const IMPORT_WIZARD_MAX_BYTES = 50 * 1024 * 1024;
+    // The writer stops at this many rows per file (persist_collection_import).
+    const IMPORT_WIZARD_ROW_LIMIT = 5000;
+    const IMPORT_WIZARD_SOURCES = [
+      {id: "import_clz_movies", name: "CLZ Movies", hintKey: "importWizard.hintClz", hint: "Export your collection from CLZ Movies as a CSV or XML file."},
+      {id: "import_mymovies_dk", name: "My Movies", hintKey: "importWizard.hintMyMovies", hint: "Export your collection from the My Movies app as a CSV file. The app sends it to you by e-mail."},
+      {id: "import_bluray_com", name: "Blu-ray.com", hintKey: "importWizard.hintBluray", hint: "Export your collection on Blu-ray.com as a CSV file."},
+      {id: "import_icollect", name: "iCollect Movies", hintKey: "importWizard.hintIcollect", hint: "Export your collection from iCollect Movies as a CSV file."}
+    ];
+    function importWizardState() {
+      if (!importCenter.wizard) {
+        importCenter.wizard = {step: "source", existing: "update", boxSets: "skip", rowOverrides: {}, busy: false, uploading: false, suggestedSourceId: "", jobId: "", job: null, pollTimer: 0, pollError: "", leftOut: null};
+      }
+      return importCenter.wizard;
+    }
+    function importWizardText(key, fallback, values) {
+      let message = tNext(key, fallback);
+      Object.entries(values || {}).forEach(([name, value]) => {
+        message = message.split("{" + name + "}").join(String(value));
+      });
+      return message;
+    }
+    function importWizardSources() {
+      const enabled = ((importCenter.report || {}).importSources || [])
+        .filter((source) => importSourceId(source) && importSourceId(source) !== "discvault_legacy_import");
+      const enabledIds = new Set(enabled.map(importSourceId));
+      const known = IMPORT_WIZARD_SOURCES.map((source) => ({
+        id: source.id,
+        name: source.name,
+        hint: tNext(source.hintKey, source.hint),
+        available: enabledIds.has(source.id)
+      }));
+      const knownIds = new Set(known.map((source) => source.id));
+      const others = enabled
+        .filter((source) => !knownIds.has(importSourceId(source)))
+        .map((source) => ({
+          id: importSourceId(source),
+          // Plugins are named "<App> Import"; here the app's own name is the label.
+          name: pluginDisplayName(importSourceId(source), source.pluginName || importSourceId(source)).replace(/ Import$/, ""),
+          hint: "",
+          available: true
+        }));
+      return [...known, ...others];
+    }
+    function importWizardSource(sourceId) {
+      const wanted = sourceId || importCenter.selectedSourceId;
+      return importWizardSources().find((source) => source.id === wanted && source.available) || null;
+    }
+    function resetImportWizardFile() {
+      const wizard = importWizardState();
+      importCenter.upload = null;
+      importCenter.uploadCandidates = [];
+      importCenter.preview = null;
+      importCenter.sourcePath = "";
+      importCenter.columnMapping = {};
+      importCenter.reviewDecisions = {};
+      importCenter.reviewMatches = {};
+      importCenter.reviewManual = {};
+      wizard.rowOverrides = {};
+      wizard.existing = "update";
+      wizard.boxSets = "skip";
+      wizard.suggestedSourceId = "";
+      setImportFileMessage("");
+    }
+    function resetImportWizard() {
+      const wizard = importWizardState();
+      if (wizard.pollTimer) window.clearTimeout(wizard.pollTimer);
+      wizard.pollTimer = 0;
+      wizard.jobId = "";
+      wizard.job = null;
+      wizard.pollError = "";
+      wizard.leftOut = null;
+      resetImportWizardFile();
+      setImportCenterMessage("");
+      setImportWizardStep("source");
+    }
+    function setImportWizardStep(step, focus = true) {
+      const wizard = importWizardState();
+      wizard.step = IMPORT_WIZARD_STEPS.includes(step) ? step : "source";
+      renderImportWizard();
+      if (!focus) return;
+      // Moving focus to the step's heading is what tells a screen reader that
+      // the page changed; the panels swap without a navigation.
+      const panel = document.querySelector(`[data-import-wizard-step="${wizard.step}"]`);
+      const target = panel?.querySelector("[data-import-wizard-title]");
+      if (target) target.focus();
+    }
+    function renderImportWizardSteps() {
+      const wizard = importWizardState();
+      const activeIndex = IMPORT_WIZARD_STEPS.indexOf(wizard.step);
+      document.querySelectorAll("[data-import-wizard-marker]").forEach((marker) => {
+        const index = IMPORT_WIZARD_STEPS.indexOf(marker.dataset.importWizardMarker);
+        marker.classList.toggle("active", index === activeIndex);
+        marker.classList.toggle("done", index < activeIndex);
+        if (index === activeIndex) marker.setAttribute("aria-current", "step");
+        else marker.removeAttribute("aria-current");
+      });
+      document.querySelectorAll("[data-import-wizard-step]").forEach((panel) => {
+        panel.classList.toggle("hidden", panel.dataset.importWizardStep !== wizard.step);
+      });
+    }
+    function renderImportWizardSources() {
       const list = document.getElementById("importCenterSources");
-      const count = document.getElementById("importCenterSourceCount");
-      if (count) count.textContent = `${sources.length || 0}`;
       if (!list) return;
-      if (!sources.length) {
-        list.innerHTML = `<div class="preview-empty">${escapeHtml(tNext("importCenter.noSources", "No import source plugins are enabled."))}</div>`;
+      if (!importCenter.report) {
+        list.innerHTML = `<div class="preview-empty">${escapeHtml(tNext("common.loading", "Loading..."))}</div>`;
         return;
       }
-      const selectedId = importSourceId(selectedImportSource(report));
+      const sources = importWizardSources();
+      if (importCenter.selectedSourceId && !importWizardSource()) importCenter.selectedSourceId = "";
+      const anyUnavailable = sources.some((source) => !source.available);
       list.innerHTML = sources.map((source) => {
-        const sourceId = importSourceId(source);
-        const active = sourceId === selectedId;
-        const ready = source.found && source.readable;
-        const statusLabel = ready ? tNext("importCenter.ready", "Ready") : (source.status || source.runtimeState || "-");
-        const sampleCount = (source.sample || []).length;
+        const checked = source.available && source.id === importCenter.selectedSourceId;
         return `
-          <button type="button" class="import-source-card ${active ? "active" : ""}" data-import-source="${escapeHtml(sourceId)}">
-            <div class="import-source-head">
-              <strong>${escapeHtml(pluginDisplayName(sourceId, source.pluginName || sourceId || tNext("importCenter.source", "Source")))}</strong>
-              <span class="tag ${ready ? "good" : ""}">${escapeHtml(statusLabel)}</span>
-            </div>
-            <div class="import-source-meta">
-              ${escapeHtml(source.sourceKind || source.mediaMigrationMode || "-")}
-              &middot;
-              ${escapeHtml(source.sourcePath || source.sqliteDb || source.dataDir || "-")}
-            </div>
-            <div class="import-counts">
-              ${importCountChips(source.sourceCounts || source.counts || {}, 6)}
-              ${sampleCount ? `<span class="tag">${escapeHtml(tNext("importCenter.sample", "Sample"))} ${escapeHtml(sampleCount)}</span>` : ""}
-            </div>
-          </button>
+          <label class="import-source-card import-wizard-source ${checked ? "active" : ""} ${source.available ? "" : "is-unavailable"}">
+            <input class="visually-hidden" type="radio" name="importWizardSource" value="${escapeHtml(source.id)}" ${checked ? "checked" : ""} ${source.available ? "" : "disabled"}>
+            <span class="import-wizard-source-name">${escapeHtml(source.name)}</span>
+            ${source.hint ? `<span class="import-source-meta">${escapeHtml(source.hint)}</span>` : ""}
+            ${source.available ? "" : `<span class="tag">${escapeHtml(tNext("importWizard.sourceOff", "Switched off"))}</span>`}
+          </label>
         `;
-      }).join("");
+      }).join("") + (anyUnavailable
+        ? `<p class="import-source-meta import-wizard-source-note">${escapeHtml(tNext("importWizard.sourceOffHelp", "An app marked as switched off cannot be used on this server yet. An administrator can switch it on under Admin, Plugins."))}</p>`
+        : "");
     }
-    function renderImportFileUpload() {
-      const summary = document.getElementById("importFileSummary");
+    function renderImportWizardFile() {
+      const wizard = importWizardState();
+      const source = importWizardSource();
+      const intro = document.getElementById("importWizardFileIntro");
+      if (intro) {
+        intro.textContent = source
+          ? (source.hint || importWizardText("importWizard.fileIntro", "Choose the export file from {source}.", {source: source.name}))
+          : "";
+      }
+      const zone = document.getElementById("importDropZone");
+      const input = document.getElementById("importFileInput");
+      if (zone) {
+        zone.classList.toggle("is-busy", !!wizard.busy);
+        if (wizard.busy) zone.classList.remove("is-over");
+      }
+      if (input) input.disabled = !!wizard.busy;
       const fileName = document.getElementById("importFileName");
-      if (!summary) return;
       const upload = importCenter.upload || {};
-      const candidates = importCenter.uploadCandidates || [];
-      const selected = importPreviewSource();
       if (fileName) {
         fileName.textContent = upload.fileName
-          ? `${tNext("importCenter.fileSelected", "Selected file")}: ${upload.fileName}`
-          : tNext("importCenter.fileSupported", "Supported: CSV, TSV, JSON, XML and ZIP.");
+          ? `${upload.fileName}${upload.sizeBytes ? ` (${formatFileSize(upload.sizeBytes)})` : ""}`
+          : "";
       }
-      if (!upload.fileName && !candidates.length) {
+      const progress = document.getElementById("importFileProgress");
+      if (progress) progress.hidden = !wizard.uploading;
+      // Reading a path on the server is an operator's tool, not a step of the
+      // wizard: it is offered only to people who can manage the server's plugins.
+      setElementVisible(document.getElementById("importServerPathDetails"), hasPermission("metadata.manage_plugins"));
+      const pathInput = document.getElementById("importSourcePathInput");
+      if (pathInput && document.activeElement !== pathInput && !upload.fileName) pathInput.value = importCenter.sourcePath || "";
+      const summary = document.getElementById("importFileSummary");
+      if (!summary) return;
+      const suggested = wizard.suggestedSourceId && wizard.suggestedSourceId !== importCenter.selectedSourceId
+        ? importWizardSource(wizard.suggestedSourceId)
+        : null;
+      if (!suggested || !source) {
         summary.innerHTML = "";
         return;
       }
-      const recognized = !!(selected && importSourceId(selected) && selected.found && selected.readable);
       summary.innerHTML = `
-        <div class="import-counts">
-          ${upload.sizeBytes ? `<span class="tag">${escapeHtml(formatFileSize(upload.sizeBytes))}</span>` : ""}
-          ${upload.archive ? `<span class="tag">ZIP</span>` : ""}
-          ${recognized ? `<span class="tag good">${escapeHtml(tNext("importCenter.fileRecognized", "Recognized"))}</span>` : `<span class="tag">${escapeHtml(tNext("importCenter.fileNotRecognized", "Not recognized"))}</span>`}
+        <div class="import-wizard-notice warning">
+          <p>${escapeHtml(importWizardText("importWizard.mismatch", "This file looks like an export from {suggested}, not from {chosen}.", {suggested: suggested.name, chosen: source.name}))}</p>
+          <div class="button-row compact">
+            <button type="button" class="primary-button" data-import-wizard-switch="${escapeHtml(suggested.id)}">${escapeHtml(importWizardText("importWizard.mismatchSwitch", "Read it as {source}", {source: suggested.name}))}</button>
+            ${importWizardHasRows() ? `<button type="button" class="secondary-button" data-import-wizard-keep>${escapeHtml(importWizardText("importWizard.mismatchKeep", "Continue as {source}", {source: source.name}))}</button>` : ""}
+          </div>
         </div>
-        ${selected && importSourceId(selected) ? `
-          <div class="import-source-meta">
-            ${escapeHtml(tNext("importCenter.fileChosenSource", "Chosen source"))}: ${escapeHtml(pluginDisplayName(selected.pluginId, selected.pluginName || selected.pluginId || "-"))}
-          </div>
-        ` : ""}
-        ${candidates.length ? `
-          <div class="import-source-meta">${escapeHtml(tNext("importCenter.fileCandidates", "Plugin checks"))}</div>
-          <div class="import-counts">
-            ${candidates.map((candidate) => {
-              const ok = candidate.found && candidate.readable;
-              return `<span class="tag ${ok ? "good" : ""}">${escapeHtml(pluginDisplayName(candidate.pluginId, candidate.pluginName || candidate.pluginId || "-"))}</span>`;
-            }).join("")}
-          </div>
-        ` : ""}
       `;
     }
-    function importPreviewSource() {
-      return (importCenter.preview && importCenter.preview.source) || selectedImportSource(importCenter.report || {});
+    function importWizardHasRows() {
+      const action = (importCenter.preview || {}).actionPreview || {};
+      return (action.rowStates || []).length > 0;
+    }
+    // Everything the check step shows and the import sends, from one place: the
+    // file's rows, the two choices, and any title the person decided on by hand.
+    // The preview and the import both read this, so they cannot disagree.
+    function importWizardModel() {
+      const wizard = importWizardState();
+      const preview = importCenter.preview || {};
+      const action = preview.actionPreview || {};
+      const sourceCounts = (preview.source || {}).sourceCounts || {};
+      const rowStates = action.rowStates || [];
+      const candidates = (action.boxSetCandidates || []).filter((candidate) => candidate.needsConfirmation);
+      const candidateIndexes = new Set(candidates.map((candidate) => Number(candidate.index || 0)));
+      const overrides = wizard.rowOverrides || {};
+      const model = {
+        total: rowStates.length,
+        newTitles: 0,
+        existing: 0,
+        boxSets: candidates.length,
+        candidates,
+        missingTitle: 0,
+        willAdd: 0,
+        willFill: 0,
+        leftOutExisting: 0,
+        leftOutBoxSets: 0,
+        leftOutByHand: 0,
+        wishlist: Number(sourceCounts.wishlist || 0),
+        rowsWithoutTitle: Number(sourceCounts.rowsWithoutTitle || 0),
+        duplicateRows: Number(sourceCounts.duplicateRows || 0),
+        barcodesDropped: Number(sourceCounts.barcodesDropped || 0),
+        formatFromDefault: Number(sourceCounts.formatFromDefault || 0),
+        overLimit: Math.max(0, rowStates.length - IMPORT_WIZARD_ROW_LIMIT),
+        decisions: {}
+      };
+      rowStates.forEach((state) => {
+        const index = Number(state.index || 0);
+        if (!index) return;
+        const isCandidate = candidateIndexes.has(index);
+        const exists = state.action === "update";
+        let decision = exists ? "update" : "create";
+        let reason = "";
+        if (state.action === "skip") {
+          decision = "skip";
+          reason = "missingTitle";
+        } else if (overrides[index]) {
+          decision = overrides[index] === "skip" ? "skip" : decision;
+          reason = decision === "skip" ? "byHand" : "";
+        } else if (isCandidate && wizard.boxSets !== "import") {
+          decision = "skip";
+          reason = "boxSet";
+        } else if (exists && !isCandidate && wizard.existing === "skip") {
+          decision = "skip";
+          reason = "existing";
+        }
+        if (index > IMPORT_WIZARD_ROW_LIMIT && decision !== "skip") {
+          decision = "skip";
+          reason = "overLimit";
+        }
+        if (state.action === "skip") model.missingTitle += 1;
+        else if (!isCandidate && exists) model.existing += 1;
+        else if (!isCandidate) model.newTitles += 1;
+        if (decision === "create") model.willAdd += 1;
+        if (decision === "update") model.willFill += 1;
+        if (reason === "existing") model.leftOutExisting += 1;
+        if (reason === "boxSet") model.leftOutBoxSets += 1;
+        if (reason === "byHand") model.leftOutByHand += 1;
+        model.decisions[index] = decision;
+      });
+      model.willImport = model.willAdd + model.willFill;
+      return model;
+    }
+    function importWizardNotes(model) {
+      const notes = [];
+      const add = (count, key, fallback) => {
+        if (count > 0) notes.push(importWizardText(key, fallback, {count: formatNumber(count)}));
+      };
+      add(model.wishlist, "importWizard.noteWishlist", "On your wishlist, so not imported as films you own: {count}");
+      add(model.rowsWithoutTitle + model.missingTitle, "importWizard.noteNoTitle", "Rows without a title, skipped: {count}");
+      add(model.duplicateRows, "importWizard.noteDuplicates", "Rows that are in the file more than once, imported once: {count}");
+      add(model.barcodesDropped, "importWizard.noteBarcodes", "Barcodes damaged by a spreadsheet program, left empty: {count}");
+      add(model.formatFromDefault, "importWizard.noteFormat", "Titles without a disc format in the file: {count}");
+      add(model.overLimit, "importWizard.noteLimit", "Rows beyond the limit of 5,000 per file, not imported: {count}. Split the file to import them.");
+      return notes;
+    }
+    function renderImportWizardCheck() {
+      const summary = document.getElementById("importWizardSummary");
+      const choices = document.getElementById("importWizardChoices");
+      if (!summary || !choices) return;
+      const wizard = importWizardState();
+      const model = importWizardModel();
+      const source = importWizardSource();
+      const upload = importCenter.upload || {};
+      const tile = (value, label, tone) => `
+        <div class="import-wizard-tile ${tone || ""}">
+          <strong>${escapeHtml(formatNumber(value))}</strong>
+          <span>${escapeHtml(label)}</span>
+        </div>
+      `;
+      const notImported = model.wishlist + model.rowsWithoutTitle + model.missingTitle + model.overLimit;
+      const notes = importWizardNotes(model);
+      summary.innerHTML = `
+        <p class="import-source-meta">${escapeHtml([source ? source.name : "", upload.fileName || importCenter.sourcePath || ""].filter(Boolean).join(" · "))}</p>
+        <div class="import-wizard-tiles">
+          ${tile(model.newTitles, tNext("importWizard.tileNew", "New titles"), "good")}
+          ${tile(model.existing, tNext("importWizard.tileExisting", "Already in your library"))}
+          ${model.boxSets ? tile(model.boxSets, tNext("importWizard.tileBoxSets", "Possible box sets")) : ""}
+          ${notImported ? tile(notImported, tNext("importWizard.tileNotImported", "Not imported")) : ""}
+        </div>
+        ${notes.length ? `<ul class="import-wizard-notes">${notes.map((note) => `<li>${escapeHtml(note)}</li>`).join("")}</ul>` : ""}
+      `;
+      const radio = (group, value, label, help) => `
+        <label class="import-wizard-option">
+          <input type="radio" name="importWizard${group}" data-import-wizard-choice="${group}" value="${value}" ${wizard[group] === value ? "checked" : ""}>
+          <span><strong>${escapeHtml(label)}</strong>${help ? `<small>${escapeHtml(help)}</small>` : ""}</span>
+        </label>
+      `;
+      const active = document.activeElement;
+      const focusedChoice = active && choices.contains(active) ? `${active.dataset.importWizardChoice || ""}:${active.value || ""}` : "";
+      choices.innerHTML = `
+        ${model.existing ? `
+          <fieldset class="import-wizard-choice">
+            <legend>${escapeHtml(importWizardText("importWizard.existingLegend", "Already in your library: {count}", {count: formatNumber(model.existing)}))}</legend>
+            ${radio("existing", "update", tNext("importWizard.existingFill", "Fill in what is missing"), tNext("importWizard.existingFillHelp", "Empty fields are filled from the file. Nothing you already have is overwritten."))}
+            ${radio("existing", "skip", tNext("importWizard.existingSkip", "Leave them as they are"), tNext("importWizard.existingSkipHelp", "These titles are not touched."))}
+          </fieldset>
+        ` : ""}
+        ${model.boxSets ? `
+          <fieldset class="import-wizard-choice">
+            <legend>${escapeHtml(importWizardText("importWizard.boxSetLegend", "Possible box sets: {count}", {count: formatNumber(model.boxSets)}))}</legend>
+            <p class="import-source-meta">${escapeHtml(tNext("importWizard.boxSetHelp", "The title says there are several films in the box, but the file does not list which ones."))}</p>
+            ${radio("boxSets", "skip", tNext("importWizard.boxSetSkip", "Leave them out for now"), tNext("importWizard.boxSetSkipHelp", "You can add them later by scanning the box."))}
+            ${radio("boxSets", "import", tNext("importWizard.boxSetImport", "Add each one as an empty box set"), tNext("importWizard.boxSetImportHelp", "You add the films in each box set yourself afterwards."))}
+            <details class="import-wizard-details">
+              <summary>${escapeHtml(tNext("importWizard.boxSetList", "Show these titles"))}</summary>
+              <ul class="import-wizard-notes">${model.candidates.slice(0, 200).map((candidate) => `<li>${escapeHtml(candidate.title || "")}${candidate.format ? ` <span class="import-source-meta">${escapeHtml(candidate.format)}</span>` : ""}</li>`).join("")}</ul>
+            </details>
+          </fieldset>
+        ` : ""}
+        <p class="import-wizard-outcome" role="status" aria-live="polite">${escapeHtml(importWizardText(
+          "importWizard.outcome",
+          "With these choices: {add} added, {fill} completed, {skip} left out.",
+          {
+            add: formatNumber(model.willAdd),
+            fill: formatNumber(model.willFill),
+            skip: formatNumber(model.leftOutExisting + model.leftOutBoxSets + model.leftOutByHand)
+          }
+        ))}</p>
+      `;
+      if (focusedChoice) {
+        const [group, value] = focusedChoice.split(":");
+        choices.querySelector(`[data-import-wizard-choice="${group}"][value="${value}"]`)?.focus();
+      }
+      // The per-title list shows the same decisions the choices above produce.
+      importCenter.reviewDecisions = {};
+      importReviewRows().forEach((row) => {
+        const index = Number(row.index || 0);
+        if (index) importCenter.reviewDecisions[index] = model.decisions[index] || "skip";
+      });
+      renderImportReview();
+    }
+    function renderImportWizardActions() {
+      const wizard = importWizardState();
+      const back = document.getElementById("importWizardBackButton");
+      const next = document.getElementById("importWizardNextButton");
+      if (!back || !next) return;
+      const jobStatus = String((wizard.job || {}).status || "");
+      back.classList.toggle("hidden", wizard.step === "source" || wizard.step === "result");
+      back.disabled = !!wizard.busy;
+      next.classList.toggle("hidden", wizard.step === "result");
+      if (wizard.step === "source") {
+        next.textContent = tNext("importWizard.next", "Next");
+        next.disabled = !importWizardSource();
+      } else if (wizard.step === "file") {
+        next.textContent = tNext("importWizard.next", "Next");
+        next.disabled = !!wizard.busy || !importWizardHasRows();
+      } else if (wizard.step === "check") {
+        const model = importWizardModel();
+        next.textContent = model.willImport
+          ? importWizardText("importWizard.start", "Start import ({count})", {count: formatNumber(model.willImport)})
+          : tNext("importWizard.startNone", "Nothing to import");
+        next.disabled = !!wizard.busy || !model.willImport;
+      }
+      if (wizard.step === "result" && !jobStatus) back.classList.remove("hidden");
+    }
+    function renderImportWizardResult() {
+      const node = document.getElementById("importWizardResult");
+      if (!node) return;
+      const wizard = importWizardState();
+      const job = wizard.job || {};
+      const status = String(job.status || "pending");
+      const source = importWizardSource();
+      const heading = (text) => `<h4 tabindex="-1" data-import-wizard-title>${escapeHtml(text)}</h4>`;
+      // Drawn again only when what it shows changed. A redraw replaces the
+      // heading that holds the focus, and the page refreshes its other panels
+      // (the history, the library) more often than this result moves.
+      const resultKey = [wizard.jobId, status, importJobRollback(job).status || "", wizard.pollError, localeState.locale].join("|");
+      if (node.dataset.resultKey === resultKey) return;
+      node.dataset.resultKey = resultKey;
+      if (!wizard.jobId) {
+        node.innerHTML = "";
+        return;
+      }
+      if (status === "pending" || status === "running") {
+        node.innerHTML = `
+          ${heading(tNext("importWizard.runningTitle", "Importing your collection..."))}
+          <progress class="import-wizard-progress" aria-label="${escapeHtml(tNext("importWizard.runningTitle", "Importing your collection..."))}"></progress>
+          <p class="import-source-meta" role="status" aria-live="polite">${escapeHtml(tNext("importWizard.runningHelp", "This can take a few minutes for a large collection. You can leave this page: the import continues, and you will find it under History."))}</p>
+          ${wizard.pollError ? `<p class="login-message bad">${escapeHtml(wizard.pollError)}</p>` : ""}
+        `;
+        return;
+      }
+      if (status !== "completed") {
+        node.innerHTML = `
+          ${heading(tNext("importWizard.failedTitle", "The import did not finish"))}
+          <p class="login-message bad">${escapeHtml(job.error || tNext("importWizard.failedHelp", "Something went wrong while importing. Nothing is lost: you can try again."))}</p>
+          <div class="button-row compact">
+            <button type="button" class="primary-button" data-import-wizard-retry>${escapeHtml(tNext("importWizard.retry", "Back to the check"))}</button>
+          </div>
+        `;
+        return;
+      }
+      const persistence = importJobPersistence(job);
+      const stats = importPostReviewStats(persistence);
+      const errors = Array.isArray(persistence.errors) ? persistence.errors : [];
+      const leftOut = wizard.leftOut || {};
+      const leftOutTotal = Object.values(leftOut).reduce((sum, value) => sum + Number(value || 0), 0);
+      const reasons = [
+        [leftOut.existing, "importWizard.reasonExisting", "Already in your library, left as they are: {count}"],
+        [leftOut.boxSets, "importWizard.reasonBoxSets", "Possible box sets: {count}"],
+        [leftOut.byHand, "importWizard.reasonByHand", "Skipped by you: {count}"],
+        [leftOut.wishlist, "importWizard.reasonWishlist", "On your wishlist: {count}"],
+        [leftOut.noTitle, "importWizard.reasonNoTitle", "Rows without a title: {count}"],
+        [leftOut.overLimit, "importWizard.reasonLimit", "Beyond the limit of 5,000 rows per file: {count}"]
+      ].filter(([count]) => Number(count || 0) > 0)
+        .map(([count, key, fallback]) => importWizardText(key, fallback, {count: formatNumber(count)}));
+      const rolledBack = importJobRollback(job).status === "completed";
+      const tile = (value, label, tone) => `
+        <div class="import-wizard-tile ${tone || ""}">
+          <strong>${escapeHtml(formatNumber(value))}</strong>
+          <span>${escapeHtml(label)}</span>
+        </div>
+      `;
+      node.innerHTML = `
+        ${heading(rolledBack ? tNext("importWizard.undoneTitle", "This import was undone") : tNext("importWizard.doneTitle", "Your collection is imported"))}
+        <p class="import-source-meta">${escapeHtml([source ? source.name : "", (importCenter.upload || {}).fileName || ""].filter(Boolean).join(" · "))}</p>
+        <div class="import-wizard-tiles">
+          ${tile(stats.created, tNext("importWizard.resultAdded", "Added"), "good")}
+          ${tile(stats.updated, tNext("importWizard.resultFilled", "Completed"))}
+          ${tile(leftOutTotal, tNext("importWizard.resultLeftOut", "Left out"))}
+          ${errors.length ? tile(errors.length, tNext("importWizard.resultProblems", "Problems"), "bad") : ""}
+        </div>
+        ${reasons.length ? `<div><p class="import-source-meta">${escapeHtml(tNext("importWizard.leftOutTitle", "Left out:"))}</p><ul class="import-wizard-notes">${reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join("")}</ul></div>` : ""}
+        ${errors.length ? `
+          <details class="import-wizard-details" open>
+            <summary>${escapeHtml(tNext("importWizard.problemsTitle", "Titles that could not be imported"))}</summary>
+            <ul class="import-wizard-notes">${errors.slice(0, 50).map((error) => `<li><strong>${escapeHtml(error.title || tNext("common.untitled", "Untitled"))}</strong> <span class="import-source-meta">${escapeHtml(error.error || "")}</span></li>`).join("")}</ul>
+          </details>
+        ` : ""}
+        ${Number(persistence.metadataRefreshQueued || 0) > 0 && !rolledBack ? `<p class="import-source-meta">${escapeHtml(tNext("importWizard.metadataNote", "Covers and film details are being looked up in the background. They appear in your library as they arrive."))}</p>` : ""}
+        <div class="button-row compact">
+          <button type="button" class="primary-button" data-import-wizard-library>${escapeHtml(tNext("importWizard.openLibrary", "Go to my library"))}</button>
+          <button type="button" class="secondary-button" data-import-wizard-again>${escapeHtml(tNext("importWizard.again", "Import another file"))}</button>
+          ${canRollbackImportJob(job, persistence) ? `<button type="button" class="danger" data-import-rollback="${escapeHtml(job.id)}">${escapeHtml(tNext("importCenter.rollbackButton", "Undo import"))}</button>` : ""}
+        </div>
+        ${canRollbackImportJob(job, persistence) ? `<p class="import-source-meta">${escapeHtml(tNext("importWizard.undoHelp", "Undo removes the titles this import added. Details it filled in on titles you already had stay."))}</p>` : ""}
+      `;
+    }
+    function renderImportWizard() {
+      importWizardState();
+      const navState = document.getElementById("navImportState");
+      if (navState) navState.textContent = "";
+      renderImportWizardSteps();
+      renderImportWizardSources();
+      renderImportWizardFile();
+      renderImportMapping();
+      renderImportWizardCheck();
+      renderImportWizardResult();
+      renderImportWizardActions();
+    }
+    async function fetchImportWizardPreview(sourceId) {
+      const payload = await authApiJson("/api/next/import/source/inspect", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          importSourceId: sourceId,
+          sourcePath: importCenter.sourcePath,
+          columnMapping: importCenter.columnMapping || {},
+          metadataSuggestions: false
+        })
+      });
+      return payload.preview || null;
+    }
+    function applyImportWizardPreview(preview) {
+      const wizard = importWizardState();
+      importCenter.preview = preview || null;
+      importCenter.reviewDecisions = {};
+      importCenter.reviewMatches = {};
+      importCenter.reviewManual = {};
+      wizard.rowOverrides = {};
+    }
+    // The one way a file enters the wizard. The picker and the drop zone both
+    // end here, so they accept and refuse exactly the same files.
+    async function handleImportWizardFiles(fileList) {
+      const wizard = importWizardState();
+      if (!hasPermission("collection.import") || wizard.busy) return;
+      const files = Array.from(fileList || []);
+      if (!files.length) {
+        setImportFileMessage(tNext("importWizard.fileNone", "That was not a file. Choose your export file or drop it here."), "bad");
+        return;
+      }
+      if (files.length > 1) {
+        setImportFileMessage(tNext("importWizard.fileOne", "Choose one file at a time."), "bad");
+        return;
+      }
+      const file = files[0];
+      const extension = String(file.name || "").split(".").pop().toLowerCase();
+      if (!IMPORT_WIZARD_EXTENSIONS.includes(extension)) {
+        setImportFileMessage(tNext("importWizard.fileType", "This file type cannot be read. Choose a CSV, TSV, XML, JSON or ZIP file."), "bad");
+        return;
+      }
+      if (!file.size) {
+        setImportFileMessage(tNext("importWizard.fileEmpty", "This file is empty."), "bad");
+        return;
+      }
+      if (file.size > IMPORT_WIZARD_MAX_BYTES) {
+        setImportFileMessage(tNext("importWizard.fileTooLarge", "This file is larger than 50 MB."), "bad");
+        return;
+      }
+      await uploadImportSourceFile(file);
+    }
+    async function uploadImportSourceFile(file) {
+      const wizard = importWizardState();
+      const source = importWizardSource();
+      if (!hasPermission("collection.import") || !file || !source || wizard.busy) return;
+      resetImportWizardFile();
+      wizard.busy = true;
+      wizard.uploading = true;
+      importCenter.upload = {fileName: file.name, sizeBytes: file.size};
+      renderImportWizard();
+      setImportFileMessage(importWizardText("importWizard.fileReading", "Reading {file}...", {file: file.name}));
+      let advance = false;
+      try {
+        const uploadForm = new FormData();
+        uploadForm.append("file", file);
+        uploadForm.append("metadataSuggestions", "0");
+        const payload = await authApiJson("/api/next/import/source/upload", {method: "POST", body: uploadForm});
+        importCenter.upload = payload.upload || importCenter.upload;
+        importCenter.uploadCandidates = payload.candidates || [];
+        importCenter.sourcePath = (payload.upload || {}).sourcePath || "";
+        const bestId = payload.selectedSourceId || "";
+        let preview = payload.preview || null;
+        if (bestId !== source.id) {
+          const chosen = importCenter.uploadCandidates.find((candidate) => candidate.pluginId === source.id);
+          preview = chosen && chosen.found && chosen.readable ? await fetchImportWizardPreview(source.id) : null;
+          const best = importCenter.uploadCandidates.find((candidate) => candidate.pluginId === bestId);
+          if (best && (best.recognition || {}).label === "strong" && importWizardSource(bestId)) wizard.suggestedSourceId = bestId;
+        }
+        applyImportWizardPreview(preview);
+        if (wizard.suggestedSourceId) {
+          setImportFileMessage("");
+        } else if (importWizardHasRows()) {
+          setImportFileMessage(tNext("importWizard.fileRead", "File read."), "good");
+          advance = true;
+        } else {
+          setImportFileMessage(importWizardText("importWizard.fileNoFilms", "No films were found in this file. Check that it is the export from {source}.", {source: source.name}), "bad");
+        }
+      } catch (error) {
+        importCenter.upload = null;
+        setImportFileMessage(error.message || String(error), "bad");
+      } finally {
+        wizard.busy = false;
+        wizard.uploading = false;
+      }
+      if (advance) setImportWizardStep("check");
+      else renderImportWizard();
+    }
+    // Re-read the file that is already on the server: after switching to the
+    // app the columns point at, after a mapping change, or for a server path.
+    async function reloadImportWizardPreview(sourceId, messageSetter) {
+      const wizard = importWizardState();
+      const source = importWizardSource(sourceId);
+      if (!hasPermission("collection.import") || !source || wizard.busy) return false;
+      const report = messageSetter || setImportFileMessage;
+      wizard.busy = true;
+      wizard.uploading = wizard.step === "file";
+      importCenter.selectedSourceId = source.id;
+      wizard.suggestedSourceId = "";
+      renderImportWizard();
+      report(tNext("importWizard.rereading", "Reading the file..."));
+      let ok = false;
+      try {
+        applyImportWizardPreview(await fetchImportWizardPreview(source.id));
+        ok = importWizardHasRows();
+        report(
+          ok ? "" : importWizardText("importWizard.fileNoFilms", "No films were found in this file. Check that it is the export from {source}.", {source: source.name}),
+          ok ? "" : "bad"
+        );
+      } catch (error) {
+        report(error.message || String(error), "bad");
+      } finally {
+        wizard.busy = false;
+        wizard.uploading = false;
+      }
+      if (ok) setImportWizardStep("check");
+      else renderImportWizard();
+      return ok;
+    }
+    async function inspectSelectedImportSource() {
+      const input = document.getElementById("importSourcePathInput");
+      const path = String(input?.value || "").trim();
+      if (!path) {
+        setImportFileMessage(tNext("importWizard.serverPathMissing", "Enter the path of the export on the server."), "bad");
+        return;
+      }
+      resetImportWizardFile();
+      importCenter.sourcePath = path;
+      await reloadImportWizardPreview(importCenter.selectedSourceId);
+    }
+    function importWizardDecisions(model) {
+      // The titles in the per-title list carry everything a person can set
+      // there (a chosen film, a typed correction). Every other row only needs
+      // saying when it is left out: a row without a decision is imported.
+      const detailed = collectImportReview().decisions.map((decision) => ({
+        ...decision,
+        action: model.decisions[decision.index] || decision.action
+      }));
+      const seen = new Set(detailed.map((decision) => Number(decision.index)));
+      Object.entries(model.decisions).forEach(([index, action]) => {
+        if (action === "skip" && !seen.has(Number(index))) detailed.push({index: Number(index), action: "skip"});
+      });
+      return detailed;
+    }
+    async function pollImportWizardJob() {
+      const wizard = importWizardState();
+      if (!wizard.jobId) return;
+      wizard.pollTimer = 0;
+      try {
+        const payload = await authApiJson(`/api/next/jobs/${encodeURIComponent(wizard.jobId)}`);
+        wizard.job = payload.job || payload;
+        wizard.pollError = "";
+      } catch (error) {
+        wizard.pollError = error.message || String(error);
+      }
+      const status = String((wizard.job || {}).status || "pending");
+      const finished = status !== "pending" && status !== "running";
+      const hadFocus = document.getElementById("importWizardResult")?.contains(document.activeElement);
+      renderImportWizardResult();
+      renderImportWizardActions();
+      if (!finished) {
+        wizard.pollTimer = window.setTimeout(pollImportWizardJob, 2000);
+        return;
+      }
+      if (hadFocus || wizard.step === "result") document.querySelector("#importWizardResult [data-import-wizard-title]")?.focus();
+      // The library and the history both changed; neither is on screen, so
+      // refreshing them here costs the person nothing.
+      loadImportCenter();
+      if (status === "completed") loadAppSnapshot();
     }
     const IMPORT_MAPPING_FIELDS = [
       ["title", "Title"],
@@ -41322,9 +42074,7 @@ def ui_preview_html(
       ["tags", "Tags"]
     ];
     function importMappingSource() {
-      return (importCenter.preview && importCenter.preview.source && importCenter.preview.source.mapping)
-        || (selectedImportSource(importCenter.report || {}).mapping)
-        || {};
+      return (importCenter.preview && importCenter.preview.source && importCenter.preview.source.mapping) || {};
     }
     function effectiveImportColumnMapping() {
       const mapping = importMappingSource();
@@ -41343,10 +42093,8 @@ def ui_preview_html(
       return mapping;
     }
     function resetImportColumnMapping() {
-      const mapping = importMappingSource();
-      importCenter.columnMapping = {...(mapping.detected || {})};
-      importCenter.preview = null;
-      renderImportCenter();
+      importCenter.columnMapping = {};
+      reloadImportWizardPreview(importCenter.selectedSourceId, setImportCenterMessage);
     }
     // The fields the owner defined, as mapping targets named `custom:<key>` --
     // the same convention next_custom_fields.IMPORT_MAPPING_PREFIX states and
@@ -41593,40 +42341,6 @@ def ui_preview_html(
     function importDecisionValue(row, decisions) {
       return decisions[row.index] || row.action || "create";
     }
-    function setImportReviewMode(mode) {
-      const rows = importReviewRows();
-      const decisions = {};
-      if (mode === "useRecommended") {
-        if (!importCenter.reviewMatches) importCenter.reviewMatches = {};
-        rows.forEach((row) => {
-          const index = Number(row.index || 0);
-          const recommended = importRecommendedMatch(row);
-          if (index && recommended) importCenter.reviewMatches[index] = recommended;
-        });
-      }
-      rows.forEach((row) => {
-        const index = Number(row.index || 0);
-        if (!index) return;
-        if (mode === "skipUpdates" && row.action === "update") {
-          decisions[index] = "skip";
-        } else if (mode === "skipLow") {
-          decisions[index] = importRowNeedsResolverReview(row)
-            ? "skip"
-            : (row.action === "update" ? "update" : row.action === "skip" ? "skip" : "create");
-        } else if (mode === "existingOnly") {
-          decisions[index] = row.action === "update" || row.matchState === "existing" ? "update" : "skip";
-        } else if (mode === "highConfidence") {
-          const confidence = row.confidence || {};
-          decisions[index] = (confidence.label === "high" && row.matchState !== "missing_title")
-            ? (row.action === "update" ? "update" : "create")
-            : "skip";
-        } else {
-          decisions[index] = row.action === "skip" ? "skip" : row.action === "update" ? "update" : "create";
-        }
-      });
-      importCenter.reviewDecisions = decisions;
-      renderImportReview();
-    }
     function collectImportReview() {
       const decisions = [];
       if (!importCenter.reviewManual) importCenter.reviewManual = {};
@@ -41704,43 +42418,6 @@ def ui_preview_html(
       }
       renderImportReview();
     }
-    function renderImportProviderSummary(providerSummary) {
-      if (!providerSummary.length) return "";
-      return `
-        <section class="import-review-sections">
-          <div class="import-card-head">
-            <div>
-              <h3>${escapeHtml(tNext("importCenter.providerConfidence", "Provider confidence"))}</h3>
-              <p class="import-source-meta">${escapeHtml(tNext("importCenter.providerConfidenceHelp", "DiscVault uses plugin evidence to flag rows that need attention before commit."))}</p>
-            </div>
-          </div>
-          <div class="import-provider-grid">
-            ${providerSummary.map((provider) => {
-              const score = Math.max(0, Math.min(100, Number(provider.averageConfidence || 0)));
-              return `
-                <div class="import-provider-card">
-                  <div class="import-card-head">
-                    <strong>${escapeHtml(provider.provider || tNext("importCenter.source", "Source"))}</strong>
-                    <span class="tag">${escapeHtml(provider.total || 0)}</span>
-                  </div>
-                  <div class="import-provider-score">
-                    <span>${escapeHtml(tNext("importCenter.averageConfidence", "Average confidence"))}</span>
-                    <strong>${escapeHtml(score)}%</strong>
-                  </div>
-                  <div class="import-confidence-bar" style="--confidence:${escapeHtml(score)}%"><span></span></div>
-                  <div class="import-counts">
-                    <span class="tag good">${escapeHtml(tNext("importCenter.action.create", "Create"))} ${escapeHtml(provider.create || 0)}</span>
-                    <span class="tag">${escapeHtml(tNext("importCenter.action.update", "Update"))} ${escapeHtml(provider.update || 0)}</span>
-                    <span class="tag">${escapeHtml(tNext("importCenter.confidence.high", "High"))} ${escapeHtml(provider.highConfidence || 0)}</span>
-                    <span class="tag">${escapeHtml(tNext("importCenter.confidence.low", "Low"))} ${escapeHtml(provider.lowConfidence || 0)}</span>
-                  </div>
-                </div>
-              `;
-            }).join("")}
-          </div>
-        </section>
-      `;
-    }
     function renderImportBoxSetReviews(boxSetReviews) {
       if (!boxSetReviews.length) return "";
       return `
@@ -41786,157 +42463,24 @@ def ui_preview_html(
         </section>
       `;
     }
-    function renderImportReviewWorkbench(rows, actionPreview, decisions) {
-      const node = document.getElementById("importReviewWorkbench");
-      if (!node) return;
-      if (!rows.length) {
-        node.innerHTML = "";
-        return;
-      }
-      const low = rows.filter((row) => (row.confidence || {}).label === "low").length;
-      const missingTitle = rows.filter((row) => row.matchState === "missing_title").length;
-      const releaseRisks = rows.filter(importReleaseTitleRisk).length;
-      const suggestions = rows.filter((row) => ((row.metadataSuggestions || {}).items || []).length || importRecommendedMatch(row)).length;
-      const selectedMatches = Object.keys(importCenter.reviewMatches || {}).length;
-      const boxSets = (actionPreview.boxSetReviews || []).length || (actionPreview.containers || []).filter((container) => container.containerType === "box_set").length;
-      const creates = rows.filter((row) => importDecisionValue(row, decisions) === "create").length;
-      const updates = rows.filter((row) => importDecisionValue(row, decisions) === "update").length;
-      const skips = rows.filter((row) => importDecisionValue(row, decisions) === "skip").length;
-      node.innerHTML = `
-        <section class="plugin-operation-grid">
-          <div class="plugin-operation-row">
-            <strong>${escapeHtml(tNext("importCenter.reviewWorkbench", "Review workbench"))}</strong>
-            <span>${escapeHtml(tNext("importCenter.reviewWorkbenchHelp", "Accept, adjust or skip matches before the import writes anything to your library."))}</span>
-          </div>
-          <div class="plugin-operation-row">
-            <strong>${escapeHtml(tNext("importCenter.decisions", "Decisions"))}</strong>
-            <span>${escapeHtml(tNext("importCenter.action.create", "Create"))}: ${escapeHtml(creates)} &middot; ${escapeHtml(tNext("importCenter.action.update", "Update"))}: ${escapeHtml(updates)} &middot; ${escapeHtml(tNext("importCenter.action.skip", "Skip"))}: ${escapeHtml(skips)}</span>
-          </div>
-          <div class="plugin-operation-row">
-            <strong>${escapeHtml(tNext("importCenter.attention", "Attention"))}</strong>
-            <span>${escapeHtml(tNext("importCenter.confidence.low", "Low"))}: ${escapeHtml(low)} &middot; ${escapeHtml(tNext("importCenter.missingTitle", "Missing title"))}: ${escapeHtml(missingTitle)} &middot; ${escapeHtml(tNext("importCenter.releaseTitleRisks", "Release title risks"))}: ${escapeHtml(releaseRisks)}</span>
-          </div>
-          <div class="plugin-operation-row">
-            <strong>${escapeHtml(tNext("importCenter.matching", "Matching"))}</strong>
-            <span>${escapeHtml(tNext("importCenter.metadataSuggestions", "Metadata suggestions"))}: ${escapeHtml(suggestions)} &middot; ${escapeHtml(tNext("importCenter.selectedMatch", "Selected"))}: ${escapeHtml(selectedMatches)} &middot; ${escapeHtml(tNext("importCenter.boxSetReview", "Box-set member review"))}: ${escapeHtml(boxSets)}</span>
-          </div>
-        </section>
-      `;
-    }
-    function importIntelligenceSummary(actionPreview, preview) {
-      actionPreview = actionPreview || {};
-      preview = preview || {};
-      const rows = importReviewRows();
-      const actionRows = actionPreview.actions || [];
-      const queueRows = actionPreview.reviewQueue || [];
-      const sourceRows = rows.length ? rows : (queueRows.length ? queueRows : actionRows);
-      const containers = actionPreview.containers || [];
-      const boxSetReviews = actionPreview.boxSetReviews || [];
-      const providerSummary = actionPreview.providerSummary || [];
-      const conflicts = preview.conflicts || [];
-      const detectedBoxSets = sourceRows.filter((row) => row.detectedBoxSetProposal || row.matchState === "box_set_candidate").length;
-      const lowConfidence = sourceRows.filter((row) => ((row.confidence || {}).label || "") === "low").length;
-      const metadataSuggestions = sourceRows.filter((row) => row.metadataSuggestions && (((row.metadataSuggestions || {}).items || []).length || (row.metadataSuggestions || {}).error)).length;
-      const existing = sourceRows.filter((row) => row.matchState === "existing" || row.match).length;
-      return {
-        totalRows: sourceRows.length,
-        create: sourceRows.filter((row) => (row.action || "create") === "create").length,
-        update: sourceRows.filter((row) => (row.action || "") === "update").length,
-        skip: sourceRows.filter((row) => (row.action || "") === "skip").length,
-        boxSets: detectedBoxSets || containers.filter((container) => container.containerType === "box_set").length || boxSetReviews.length,
-        containers: containers.length,
-        providerCount: providerSummary.length,
-        providerHits: providerSummary.reduce((sum, provider) => sum + Number(provider.hitCount || provider.matches || provider.count || 0), 0),
-        conflicts: conflicts.length,
-        lowConfidence,
-        metadataSuggestions,
-        existing,
-      };
-    }
-    function renderImportIntelligencePanel(preview) {
-      preview = preview || {};
-      const actionPreview = preview.actionPreview || {};
-      const summary = importIntelligenceSummary(actionPreview, preview);
-      if (!summary.totalRows && !summary.containers && !summary.providerCount && !summary.conflicts) return "";
-      const needsReview = summary.lowConfidence || summary.conflicts || summary.metadataSuggestions || summary.boxSets;
-      return `
-        <section class="import-intelligence-panel">
-          <div class="import-card-head">
-            <div>
-              <h3>${escapeHtml(tNext("importCenter.intelligenceTitle", "Import Intelligence"))}</h3>
-              <p class="import-source-meta">${escapeHtml(tNext("importCenter.intelligenceHelp", "DiscVault classifies rows, checks active metadata plugins and highlights box-sets before anything is written."))}</p>
-            </div>
-            <span class="tag ${needsReview ? "warning" : "good"}">${escapeHtml(needsReview ? tNext("importCenter.recommended.review", "Review first") : tNext("importCenter.recommended.ready", "Ready to import"))}</span>
-          </div>
-          <div class="import-intelligence-grid">
-            <div class="import-intelligence-card">
-              <span>${escapeHtml(tNext("importCenter.classifiedRows", "Classified rows"))}</span>
-              <strong>${escapeHtml(formatNumber(summary.totalRows))}</strong>
-              <div class="import-source-meta">${escapeHtml(tNext("importCenter.action.create", "Create"))} ${escapeHtml(summary.create)} · ${escapeHtml(tNext("importCenter.action.update", "Update"))} ${escapeHtml(summary.update)}</div>
-            </div>
-            <div class="import-intelligence-card">
-              <span>${escapeHtml(tNext("importCenter.boxSetsDetected", "Box-sets detected"))}</span>
-              <strong>${escapeHtml(formatNumber(summary.boxSets))}</strong>
-              <div class="import-source-meta">${escapeHtml(formatNumber(summary.containers))} ${escapeHtml(tNext("collection.containers", "Containers"))}</div>
-            </div>
-            <div class="import-intelligence-card">
-              <span>${escapeHtml(tNext("importCenter.providerCoverage", "Provider coverage"))}</span>
-              <strong>${escapeHtml(formatNumber(summary.providerCount))}</strong>
-              <div class="import-source-meta">${escapeHtml(formatNumber(summary.providerHits))} ${escapeHtml(tNext("importCenter.matches", "Matches"))}</div>
-            </div>
-            <div class="import-intelligence-card">
-              <span>${escapeHtml(tNext("importCenter.needsReview", "Needs review"))}</span>
-              <strong>${escapeHtml(formatNumber(summary.lowConfidence + summary.conflicts + summary.metadataSuggestions))}</strong>
-              <div class="import-source-meta">${escapeHtml(formatNumber(summary.existing))} ${escapeHtml(tNext("importCenter.conflictExisting", "Already in library"))}</div>
-            </div>
-          </div>
-        </section>
-      `;
-    }
     function renderImportReview() {
       const list = document.getElementById("importCenterReview");
-      const summary = document.getElementById("importCenterReviewSummary");
-      const startButton = document.getElementById("importReviewStartButton");
-      if (!list || !summary) return;
+      if (!list) return;
       const rows = importReviewRows();
       const actionPreview = ((importCenter.preview || {}).actionPreview || {});
-      const containers = actionPreview.containers || [];
-      const providerSummary = actionPreview.providerSummary || [];
-      const boxSetReviews = actionPreview.boxSetReviews || [];
       if (!rows.length) {
-        summary.innerHTML = "";
-        list.innerHTML = `<div class="preview-empty">${escapeHtml(tNext("importCenter.reviewEmpty", "Inspect a source before reviewing the import."))}</div>`;
-        if (startButton) startButton.disabled = true;
+        list.innerHTML = "";
         return;
       }
       const decisions = importCenter.reviewDecisions || {};
-      renderImportReviewWorkbench(rows, actionPreview, decisions);
-      const counts = rows.reduce((acc, row) => {
-        const action = importDecisionValue(row, decisions);
-        acc[action] = (acc[action] || 0) + 1;
-        return acc;
-      }, {});
-      const needsReview = rows.filter((row) => (row.confidence || {}).label === "low" || row.matchState === "missing_title").length;
-      const recommendedMatches = rows.filter((row) => importRecommendedMatch(row)).length;
-      summary.innerHTML = `
-        <span class="tag">${escapeHtml(tNext("importCenter.actionTotal", "Total"))} ${escapeHtml(rows.length)}</span>
-        <span class="tag good">${escapeHtml(tNext("importCenter.action.create", "Create"))} ${escapeHtml(counts.create || 0)}</span>
-        <span class="tag">${escapeHtml(tNext("importCenter.action.update", "Update"))} ${escapeHtml(counts.update || 0)}</span>
-        <span class="tag">${escapeHtml(tNext("importCenter.action.skip", "Skip"))} ${escapeHtml(counts.skip || 0)}</span>
-        <span class="tag ${needsReview ? "warning" : "good"}">${escapeHtml(tNext("importCenter.needsReview", "Needs review"))} ${escapeHtml(needsReview)}</span>
-        <span class="tag ${recommendedMatches ? "good" : ""}">${escapeHtml(tNext("importCenter.recommendedMatches", "Recommended matches"))} ${escapeHtml(recommendedMatches)}</span>
-        <span class="tag">${escapeHtml(tNext("importCenter.containerPreview", "Container proposals"))} ${escapeHtml(containers.length || 0)}</span>
-      `;
-      const sections = renderImportProviderSummary(providerSummary) + renderImportBoxSetReviews(boxSetReviews);
-      const queue = `
-        <div class="import-card-head">
-          <div>
-            <h3>${escapeHtml(tNext("importCenter.reviewQueue", "Import review queue"))}</h3>
-            <p class="import-source-meta">${escapeHtml(tNext("importCenter.reviewQueueHelp", "Choose create, update or skip for each detected import item."))}</p>
-          </div>
-        </div>
-      `;
-      list.innerHTML = renderImportIntelligencePanel(importCenter.preview || {}) + sections + queue + rows.map((row) => {
+      // A box set read off a title has no members to review; the wizard asks
+      // about those as a group. Only sets the file lists members for show here.
+      const memberless = new Set((actionPreview.boxSetCandidates || [])
+        .filter((candidate) => candidate.needsConfirmation)
+        .map((candidate) => String(candidate.title || "").toLowerCase()));
+      const boxSetReviews = (actionPreview.boxSetReviews || [])
+        .filter((review) => !memberless.has(String(review.title || "").toLowerCase()));
+      list.innerHTML = renderImportBoxSetReviews(boxSetReviews) + rows.map((row) => {
         const action = importDecisionValue(row, decisions);
         const title = row.title || tNext("common.untitled", "Untitled");
         const meta = [row.year, row.format, row.barcode, row.provider].filter(Boolean).join(" / ");
@@ -42010,264 +42554,9 @@ def ui_preview_html(
             </label>
           </div>
         `;
-      }).join("");
-      if (startButton) startButton.disabled = false;
-    }
-    function importPreviewReviewSummary(actionPreview) {
-      actionPreview = actionPreview || {};
-      if (actionPreview.reviewSummary && typeof actionPreview.reviewSummary === "object") return actionPreview.reviewSummary;
-      const rows = actionPreview.reviewQueue || actionPreview.actions || [];
-      const summary = {
-        total: rows.length,
-        actions: {create: 0, update: 0, skip: 0},
-        confidence: {high: 0, medium: 0, low: 0},
-        needsReview: 0,
-        missingTitle: 0,
-        releaseTitleRisks: 0,
-        metadataSuggestionRows: 0,
-        existingMatches: 0,
-        newItems: 0,
-        containers: (actionPreview.containers || []).length,
-        boxSets: (actionPreview.containers || []).filter((container) => container.containerType === "box_set").length,
-        providers: (actionPreview.providerSummary || []).length,
-        recommendedAction: rows.length ? "ready" : "inspect"
-      };
-      rows.forEach((row) => {
-        const action = row.action || "create";
-        if (summary.actions[action] !== undefined) summary.actions[action] += 1;
-        const label = (row.confidence || {}).label || "low";
-        if (summary.confidence[label] !== undefined) summary.confidence[label] += 1;
-        if (row.matchState === "missing_title" || !row.title) summary.missingTitle += 1;
-        if (row.matchState === "existing" || row.match) summary.existingMatches += 1;
-        else summary.newItems += 1;
-        if (importReleaseTitleRisk(row)) summary.releaseTitleRisks += 1;
-        if (row.metadataSuggestions && ((row.metadataSuggestions.items || []).length || row.metadataSuggestions.error)) summary.metadataSuggestionRows += 1;
-      });
-      summary.needsReview = summary.missingTitle + summary.confidence.low + summary.releaseTitleRisks;
-      summary.recommendedAction = summary.needsReview || summary.metadataSuggestionRows ? "review" : summary.recommendedAction;
-      return summary;
-    }
-    function importMappingPreviewSummary() {
-      const mapping = importMappingSource();
-      const columns = mapping.availableColumns || [];
-      const effective = effectiveImportColumnMapping();
-      const required = ["title"];
-      const important = ["year", "barcode", "format", "collectionTitle", "boxSetTitle", "vaultTitle"];
-      const mappedRequired = required.filter((field) => effective[field]);
-      const mappedImportant = important.filter((field) => effective[field]);
-      const missingRequired = required.filter((field) => !effective[field]);
-      return {
-        columns: columns.length,
-        mappedRequired: mappedRequired.length,
-        mappedImportant: mappedImportant.length,
-        missingRequired,
-        mappedFields: Object.keys(effective).filter((field) => effective[field]).length,
-      };
-    }
-    function importRecommendedActionText(action) {
-      const key = String(action || "inspect");
-      if (key === "ready") return tNext("importCenter.recommended.ready", "Ready to import");
-      if (key === "review") return tNext("importCenter.recommended.review", "Review first");
-      return tNext("importCenter.recommended.inspect", "Inspect source");
-    }
-    function renderImportPreviewSummary(source, actionPreview) {
-      const summary = importPreviewReviewSummary(actionPreview);
-      const mapping = importMappingPreviewSummary();
-      const hasMappingColumns = mapping.columns > 0;
-      const risks = [];
-      if (hasMappingColumns && mapping.missingRequired.length) {
-        risks.push(tNext("importCenter.risk.mapTitle", "Map the title column"));
-      }
-      if (summary.missingTitle) risks.push(`${tNext("importCenter.risk.missingTitle", "Missing titles")}: ${summary.missingTitle}`);
-      if (summary.releaseTitleRisks) risks.push(`${tNext("importCenter.risk.releaseTitle", "Release-like titles")}: ${summary.releaseTitleRisks}`);
-      if ((summary.confidence || {}).low) risks.push(`${tNext("importCenter.risk.lowConfidence", "Low confidence")}: ${summary.confidence.low}`);
-      if (!risks.length) risks.push(tNext("importCenter.risk.none", "No blocking risks detected"));
-      const confidence = summary.confidence || {};
-      return `
-        <section class="import-preview-summary">
-          <div class="import-card-head">
-            <div>
-              <h3>${escapeHtml(tNext("importCenter.previewSummaryTitle", "Import preview"))}</h3>
-              <p class="import-source-meta">${escapeHtml(tNext("importCenter.previewSummaryHelp", "Check source recognition, mapping and match confidence before writing to the library."))}</p>
-            </div>
-            <span class="tag ${summary.recommendedAction === "ready" && !mapping.missingRequired.length ? "good" : "warning"}">${escapeHtml(importRecommendedActionText(hasMappingColumns && mapping.missingRequired.length ? "review" : summary.recommendedAction))}</span>
-          </div>
-          <div class="import-preview-summary-grid">
-            <div class="import-preview-summary-card">
-              <span>${escapeHtml(tNext("importCenter.actionTotal", "Total"))}</span>
-              <strong>${escapeHtml(formatNumber(summary.total || ((source.sample || []).length || 0)))}</strong>
-              <div class="import-source-meta">${escapeHtml(pluginDisplayName(source.pluginId, source.pluginName || source.pluginId || "-"))}</div>
-            </div>
-            <div class="import-preview-summary-card">
-              <span>${escapeHtml(tNext("importCenter.mappingHealth", "Mapping"))}</span>
-              <strong>${escapeHtml(mapping.mappedFields)} / ${escapeHtml(mapping.columns || "-")}</strong>
-              <div class="import-source-meta">${escapeHtml(tNext("importCenter.mappedFields", "mapped fields"))}</div>
-            </div>
-            <div class="import-preview-summary-card">
-              <span>${escapeHtml(tNext("importCenter.confidenceBreakdown", "Confidence"))}</span>
-              <strong>${escapeHtml(confidence.high || 0)} / ${escapeHtml(confidence.medium || 0)} / ${escapeHtml(confidence.low || 0)}</strong>
-              <div class="import-source-meta">${escapeHtml(tNext("importCenter.confidence.high", "High"))} / ${escapeHtml(tNext("importCenter.confidence.medium", "Medium"))} / ${escapeHtml(tNext("importCenter.confidence.low", "Low"))}</div>
-            </div>
-            <div class="import-preview-summary-card">
-              <span>${escapeHtml(tNext("importCenter.containerPreview", "Container proposals"))}</span>
-              <strong>${escapeHtml(summary.containers || 0)}</strong>
-              <div class="import-source-meta">${escapeHtml(tNext("importCenter.boxSetReview", "Box-set member review"))}: ${escapeHtml(summary.boxSets || 0)}</div>
-            </div>
-          </div>
-          <div class="import-preview-risk-list">
-            ${risks.map((risk, index) => `<span class="tag ${index === 0 && !mapping.missingRequired.length && !summary.needsReview ? "good" : "warning"}">${escapeHtml(risk)}</span>`).join("")}
-            ${summary.metadataSuggestionRows ? `<span class="tag">${escapeHtml(tNext("importCenter.metadataSuggestionRows", "Metadata suggestions"))} ${escapeHtml(summary.metadataSuggestionRows)}</span>` : ""}
-            ${summary.existingMatches ? `<span class="tag">${escapeHtml(tNext("importCenter.conflictExisting", "Already in library"))} ${escapeHtml(summary.existingMatches)}</span>` : ""}
-            ${summary.newItems ? `<span class="tag good">${escapeHtml(tNext("importCenter.newItems", "New"))} ${escapeHtml(summary.newItems)}</span>` : ""}
-          </div>
-        </section>
-      `;
-    }
-    function renderImportPreview() {
-      const previewNode = document.getElementById("importCenterPreview");
-      if (!previewNode) return;
-      const preview = importCenter.preview || {};
-      const source = importPreviewSource();
-      const actionPreview = preview.actionPreview || {};
-      const actionCounts = actionPreview.counts || {};
-      const actionRows = actionPreview.actions || [];
-      const containerRows = actionPreview.containers || [];
-      const sample = source.sample || [];
-      const conflicts = preview.conflicts || [];
-      const summaryHtml = renderImportPreviewSummary(source, actionPreview);
-      const intelligenceHtml = renderImportIntelligencePanel(preview);
-      if (!sample.length && !conflicts.length && !actionRows.length) {
-        previewNode.innerHTML = `${intelligenceHtml}${summaryHtml}<div class="preview-empty">${escapeHtml(tNext("importCenter.noPreview", "Inspect a source to preview sample rows and conflicts."))}</div>`;
-        return;
-      }
-      const actionLabel = (action) => tNext(`importCenter.action.${action}`, action);
-      const conflictMap = new Map(conflicts.map((item) => [Number(item.index || 0), item]));
-      const sampleHtml = (actionRows.length ? actionRows : sample.slice(0, 8).map((item, index) => ({
-        index: index + 1,
-        action: (conflictMap.get(index + 1)?.state === "existing") ? "update" : "create",
-        title: item.title || item.name,
-        year: item.year,
-        barcode: item.barcode,
-        match: conflictMap.get(index + 1)?.match,
-        containers: []
-      }))).slice(0, 10).map((item, index) => {
-        const conflict = conflictMap.get(Number(item.index || index + 1));
-        const state = item.action ? actionLabel(item.action) : (conflict?.state === "existing" ? tNext("importCenter.conflictExisting", "Already in library") : tNext("importCenter.conflictNew", "New"));
-        const title = item.title || item.name || tNext("common.untitled", "Untitled");
-        const meta = [item.year, item.format, item.barcode].filter(Boolean).join(" / ");
-        const containerTags = (item.containers || []).map((container) => `<span class="tag">${escapeHtml(container.containerType || container.type)} ${escapeHtml(container.title || "")}</span>`).join("");
-        return `
-          <div class="import-preview-card">
-            <div>
-              <strong>${escapeHtml(title)}</strong>
-              <div class="import-source-meta">${escapeHtml(meta || item.sourceFile || "")}</div>
-              ${item.match || conflict?.match ? `<div class="import-source-meta">${escapeHtml(tNext("importCenter.matches", "Matches"))}: ${escapeHtml((item.match || conflict.match).title || (item.match || conflict.match).id || "")}</div>` : ""}
-              ${containerTags ? `<div class="import-counts">${containerTags}</div>` : ""}
-            </div>
-            <span class="tag ${item.action === "create" || conflict?.state !== "existing" ? "good" : ""}">${escapeHtml(state)}</span>
-          </div>
-        `;
-      }).join("");
-      const actionSummary = Object.keys(actionCounts).length
-        ? `<div class="import-conflict-list">
-            <span class="tag">${escapeHtml(tNext("importCenter.actionTotal", "Total"))} ${escapeHtml(actionCounts.total || 0)}</span>
-            <span class="tag good">${escapeHtml(tNext("importCenter.action.create", "Create"))} ${escapeHtml(actionCounts.create || 0)}</span>
-            <span class="tag">${escapeHtml(tNext("importCenter.action.update", "Update"))} ${escapeHtml(actionCounts.update || 0)}</span>
-            <span class="tag">${escapeHtml(tNext("importCenter.linkCollection", "Link to collection"))} ${escapeHtml(actionCounts.linkCollection || 0)}</span>
-            <span class="tag">${escapeHtml(tNext("importCenter.linkContainers", "Container links"))} ${escapeHtml(actionCounts.linkContainers || 0)}</span>
-          </div>`
-        : "";
-      const containerSummary = containerRows.length
-        ? `<div class="import-source-list">
-            <div class="import-source-meta">${escapeHtml(tNext("importCenter.containerPreview", "Container proposals"))}</div>
-            ${containerRows.slice(0, 8).map((container) => `
-              <div class="import-preview-card">
-                <div>
-                  <strong>${escapeHtml(container.title || tNext("common.untitled", "Untitled"))}</strong>
-                  <div class="import-source-meta">${escapeHtml(container.containerType || "")}</div>
-                </div>
-                <span class="tag">${escapeHtml(container.memberCount || 0)} ${escapeHtml(tNext("importCenter.members", "members"))}</span>
-              </div>
-            `).join("")}
-          </div>`
-        : "";
-      const conflictSummary = !actionSummary && conflicts.length
-        ? `<div class="import-conflict-list">
-            <span class="tag">${escapeHtml(tNext("importCenter.conflicts", "Conflicts"))} ${escapeHtml(conflicts.filter((item) => item.state === "existing").length)}</span>
-            <span class="tag good">${escapeHtml(tNext("importCenter.newItems", "New"))} ${escapeHtml(conflicts.filter((item) => item.state !== "existing").length)}</span>
-          </div>`
-        : `<div class="import-conflict-list"><span class="tag good">${escapeHtml(tNext("importCenter.noConflicts", "No conflicts in sample"))}</span></div>`;
-      previewNode.innerHTML = `
-        ${intelligenceHtml}
-        ${summaryHtml}
-        <div class="import-card-head">
-          <div>
-            <h3>${escapeHtml(tNext("importCenter.preview", "Preview"))}</h3>
-            <p class="import-source-meta">${escapeHtml(source.sourcePath || source.sqliteDb || source.dataDir || "")}</p>
-          </div>
-          <span class="tag ${source.readable ? "good" : ""}">${escapeHtml(source.status || "-")}</span>
-        </div>
-        ${actionSummary || conflictSummary}
-        ${sampleHtml || `<div class="preview-empty">${escapeHtml(tNext("importCenter.noSample", "No sample rows returned by this plugin."))}</div>`}
-        ${containerSummary}
-      `;
-    }
-    function renderImportPlan() {
-      const report = importCenter.report || {};
-      const source = importPreviewSource();
-      const plan = document.getElementById("importCenterPlan");
-      const sourceCounts = document.getElementById("importCenterSourceCounts");
-      const state = document.getElementById("importCenterState");
-      const navState = document.getElementById("navImportState");
-      const startButton = document.getElementById("importCenterStartButton");
-      const pathInput = document.getElementById("importSourcePathInput");
-      const canStartSource = !!(source && importSourceId(source) && source.found && source.readable);
-      const sourceId = importSourceId(source);
-      const canStartSelected = sourceId === "discvault_legacy_import" ? !!report.canStart : canStartSource;
-      const stateText = sourceId && sourceId !== "discvault_legacy_import"
-        ? importStateLabel(source.status || "unknown")
-        : importStateLabel(report.state || source.status || "unknown");
-      if (state) {
-        state.textContent = stateText;
-        state.className = `tag ${canStartSelected ? "good" : ""}`.trim();
-      }
-      if (navState) navState.textContent = canStartSelected ? tNext("importCenter.ready", "Ready") : "";
-      if (startButton) startButton.disabled = !canStartSelected;
-      if (pathInput && document.activeElement !== pathInput) {
-        pathInput.value = importCenter.sourcePath || source.sourcePath || "";
-      }
-      if (sourceCounts) sourceCounts.innerHTML = importCountChips(source.sourceCounts || source.counts || {}, 12);
-      if (!plan) return;
-      const required = report.requiredActions || [];
-      const warnings = (report.summary && report.summary.warnings) || report.warnings || [];
-      const targetCounts = (report.target && report.target.counts) || {};
-      plan.innerHTML = `
-        <div class="profile-meta-row">
-          <span>${escapeHtml(tNext("importCenter.selected", "Selected"))}</span>
-          <strong>${escapeHtml(pluginDisplayName(source.pluginId, source.pluginName || source.pluginId || "-"))}</strong>
-        </div>
-        <div class="profile-meta-row">
-          <span>${escapeHtml(tNext("importCenter.source", "Source"))}</span>
-          <strong>${escapeHtml(source.sourcePath || source.sqliteDb || source.dataDir || "-")}</strong>
-        </div>
-        <div class="profile-meta-row">
-          <span>${escapeHtml(tNext("importCenter.target", "Target"))}</span>
-          <strong>${escapeHtml((report.target && report.target.empty) ? tNext("importCenter.empty", "Empty") : tNext("importCenter.notEmpty", "Not empty"))}</strong>
-        </div>
-        <div class="profile-meta-row">
-          <span>${escapeHtml(tNext("importCenter.requiredActions", "Required actions"))}</span>
-          <strong>${escapeHtml(required.length ? required.join(" ") : tNext("importCenter.none", "None"))}</strong>
-        </div>
-        <div class="profile-meta-row">
-          <span>${escapeHtml(tNext("importCenter.warnings", "Warnings"))}</span>
-          <strong>${escapeHtml(warnings.length ? warnings.join(" ") : tNext("importCenter.none", "None"))}</strong>
-        </div>
-        <div class="profile-meta-row">
-          <span>${escapeHtml(tNext("importCenter.targetCounts", "Target counts"))}</span>
-          <strong>${escapeHtml(Object.keys(targetCounts).length ? Object.entries(targetCounts).slice(0, 4).map(([key, value]) => `${key}: ${value}`).join(", ") : "-")}</strong>
-        </div>
-      `;
-      renderImportPreview();
+      }).join("") + (actionPreview.truncated
+        ? `<p class="import-source-meta">${escapeHtml(importWizardText("importWizard.reviewPartial", "The first {shown} titles are listed here. Your choices above apply to all {total}.", {shown: formatNumber(rows.length), total: formatNumber((actionPreview.rowStates || rows).length)}))}</p>`
+        : "");
     }
     function importJobPluginId(job) {
       const payload = job.payload || {};
@@ -44308,11 +44597,7 @@ def ui_preview_html(
     }
     function renderImportCenter() {
       renderImportTabs();
-      renderImportSources();
-      renderImportFileUpload();
-      renderImportPlan();
-      renderImportMapping();
-      renderImportReview();
+      renderImportWizard();
       renderImportJobs();
       renderImportFormatOptions();
       renderBarcodeLookup();
@@ -44327,7 +44612,6 @@ def ui_preview_html(
         renderImportCenter();
         return;
       }
-      setImportCenterMessage(tNext("importCenter.loading", "Loading import status..."));
       try {
         const [reportPayload, migrationJobsPayload, pluginJobsPayload] = await Promise.all([
           authApiJson("/api/next/migration/report"),
@@ -44337,111 +44621,58 @@ def ui_preview_html(
         importCenter.report = reportPayload.report || {};
         importCenter.jobs = [...(migrationJobsPayload.jobs || []), ...(pluginJobsPayload.jobs || [])]
           .sort((left, right) => String(right.createdAt || "").localeCompare(String(left.createdAt || "")));
-        const source = selectedImportSource(importCenter.report);
-        if (!importCenter.selectedSourceId) importCenter.selectedSourceId = importSourceId(source);
-        if (!importCenter.sourcePath) importCenter.sourcePath = source.sourcePath || "";
+        // The job the wizard is showing may have changed (an undo, for one).
+        const wizard = importWizardState();
+        const shown = wizard.jobId ? importCenter.jobs.find((job) => String(job.id) === String(wizard.jobId)) : null;
+        if (shown && !wizard.pollTimer) wizard.job = shown;
         renderImportCenter();
-        setImportCenterMessage(tNext("importCenter.loaded", "Import status loaded."), "good");
       } catch (error) {
         setImportCenterMessage(error.message || String(error), "bad");
-      }
-    }
-    async function inspectSelectedImportSource() {
-      if (!hasPermission("collection.import")) return;
-      const source = selectedImportSource(importCenter.report || {});
-      const sourceId = importSourceId(source);
-      if (!sourceId) {
-        setImportCenterMessage(tNext("importCenter.chooseSourceFirst", "Choose an import source first."), "bad");
-        return;
-      }
-      const input = document.getElementById("importSourcePathInput");
-      importCenter.sourcePath = String(input?.value || "").trim();
-      const columnMapping = collectImportColumnMapping();
-      setImportCenterMessage(tNext("importCenter.inspecting", "Inspecting source..."));
-      try {
-        const payload = await authApiJson("/api/next/import/source/inspect", {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({importSourceId: sourceId, sourcePath: importCenter.sourcePath, columnMapping})
-        });
-        importCenter.preview = payload.preview || null;
-        importCenter.reviewDecisions = {};
-        importCenter.reviewMatches = {};
-        importCenter.reviewManual = {};
-        renderImportCenter();
-        setImportCenterMessage(tNext("importCenter.inspectReady", "Source preview ready."), "good");
-      } catch (error) {
-        setImportCenterMessage(error.message || String(error), "bad");
-      }
-    }
-    async function uploadImportSourceFile(file) {
-      if (!hasPermission("collection.import")) return;
-      if (!file) {
-        setImportFileMessage(tNext("importCenter.fileNoFile", "Choose a file first."), "bad");
-        return;
-      }
-      const data = new FormData();
-      data.append("file", file);
-      setImportFileMessage(tNext("importCenter.fileUploading", "Uploading and checking plugins..."));
-      try {
-        const payload = await authApiJson("/api/next/import/source/upload", {
-          method: "POST",
-          body: data
-        });
-        importCenter.upload = payload.upload || null;
-        importCenter.uploadCandidates = payload.candidates || [];
-        importCenter.preview = payload.preview || null;
-        importCenter.reviewDecisions = {};
-        importCenter.reviewMatches = {};
-        importCenter.reviewManual = {};
-        importCenter.columnMapping = {};
-        if (payload.selectedSourceId) importCenter.selectedSourceId = payload.selectedSourceId;
-        if (importCenter.upload?.sourcePath) importCenter.sourcePath = importCenter.upload.sourcePath;
-        renderImportCenter();
-        if (payload.recognized) {
-          setImportFileMessage(tNext("importCenter.fileReady", "File recognized. Review the import before starting."), "good");
-          setImportCenterTab(importReviewRows().length ? "review" : "plan");
-        } else {
-          setImportFileMessage(tNext("importCenter.fileUnrecognized", "No enabled import plugin recognized this file."), "bad");
-        }
-      } catch (error) {
-        setImportFileMessage(error.message || String(error), "bad");
       }
     }
     async function startImportCenterImport() {
-      if (!hasPermission("collection.import")) return;
-      const source = selectedImportSource(importCenter.report || {});
-      const sourceId = importSourceId(source);
-      if (!sourceId) {
-        setImportCenterMessage(tNext("importCenter.chooseSourceFirst", "Choose an import source first."), "bad");
-        return;
-      }
+      const wizard = importWizardState();
+      const source = importWizardSource();
+      if (!hasPermission("collection.import") || !source || wizard.busy) return;
+      const model = importWizardModel();
+      if (!model.willImport) return;
+      wizard.busy = true;
+      renderImportWizardActions();
       setImportCenterMessage(tNext("importCenter.starting", "Starting import job..."));
       try {
-        const pathInput = document.getElementById("importSourcePathInput");
-        importCenter.sourcePath = String(pathInput?.value || importCenter.sourcePath || "").trim();
-        const columnMapping = collectImportColumnMapping();
-        const importReview = collectImportReview();
-        const endpoint = sourceId === "discvault_legacy_import" ? "/api/next/migration/start" : "/api/next/import/source/start";
-        const payload = await authApiJson(endpoint, {
+        const payload = await authApiJson("/api/next/import/source/start", {
           method: "POST",
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify({
-            importSourceId: sourceId,
+            importSourceId: source.id,
             sourcePath: importCenter.sourcePath,
-            columnMapping,
-            importReview,
-            includeSecurity: true,
+            columnMapping: importCenter.columnMapping || {},
+            importReview: {decisions: importWizardDecisions(model)},
             includePersonal: false,
             importMediaReferences: true
           })
         });
-        console.log("import job", payload);
-        setImportCenterMessage(tNext("importCenter.queued", "Import job queued."), "good");
-        await loadImportCenter();
-        setImportCenterTab("jobs");
+        wizard.jobId = String((payload.job || {}).id || "");
+        wizard.job = payload.job || null;
+        wizard.pollError = "";
+        // What the report says was left out is what the person saw and chose
+        // on the check step, not something re-derived after the fact.
+        wizard.leftOut = {
+          existing: model.leftOutExisting,
+          boxSets: model.leftOutBoxSets,
+          byHand: model.leftOutByHand,
+          wishlist: model.wishlist,
+          noTitle: model.rowsWithoutTitle + model.missingTitle,
+          overLimit: model.overLimit
+        };
+        setImportCenterMessage("");
+        wizard.busy = false;
+        setImportWizardStep("result");
+        pollImportWizardJob();
       } catch (error) {
+        wizard.busy = false;
         setImportCenterMessage(error.message || String(error), "bad");
+        renderImportWizardActions();
       }
     }
     function barcodeLookupHasMatch() {
@@ -57738,41 +57969,121 @@ def ui_preview_html(
         profileApiAudit.searchTimer = window.setTimeout(() => loadProfileApiAuditEvents(true), 250);
       });
       document.getElementById("importCenterRefreshButton")?.addEventListener("click", () => loadImportCenter());
-      document.getElementById("importCenterStartButton")?.addEventListener("click", () => startImportCenterImport());
-      document.getElementById("importReviewStartButton")?.addEventListener("click", () => startImportCenterImport());
-      document.getElementById("importReviewUseRecommendedButton")?.addEventListener("click", () => setImportReviewMode("useRecommended"));
-      document.getElementById("importReviewSkipLowButton")?.addEventListener("click", () => setImportReviewMode("skipLow"));
-      document.getElementById("importReviewExistingOnlyButton")?.addEventListener("click", () => setImportReviewMode("existingOnly"));
-      document.getElementById("importReviewHighConfidenceButton")?.addEventListener("click", () => setImportReviewMode("highConfidence"));
-      document.getElementById("importReviewAllButton")?.addEventListener("click", () => setImportReviewMode("all"));
-      document.getElementById("importReviewSkipUpdatesButton")?.addEventListener("click", () => setImportReviewMode("skipUpdates"));
+      document.getElementById("importWizardNextButton")?.addEventListener("click", () => {
+        const wizard = importWizardState();
+        if (wizard.step === "source" && importWizardSource()) setImportWizardStep("file");
+        else if (wizard.step === "file" && importWizardHasRows()) setImportWizardStep("check");
+        else if (wizard.step === "check") startImportCenterImport();
+      });
+      document.getElementById("importWizardBackButton")?.addEventListener("click", () => {
+        const wizard = importWizardState();
+        if (wizard.busy) return;
+        setImportCenterMessage("");
+        if (wizard.step === "result") setImportWizardStep("check");
+        else setImportWizardStep(IMPORT_WIZARD_STEPS[Math.max(0, IMPORT_WIZARD_STEPS.indexOf(wizard.step) - 1)]);
+      });
+      document.getElementById("importCenterSources")?.addEventListener("change", (event) => {
+        const radio = event.target.closest('input[name="importWizardSource"]');
+        if (!radio) return;
+        if (importCenter.selectedSourceId !== radio.value) {
+          importCenter.selectedSourceId = radio.value;
+          // A file read as one app's export says nothing about another's.
+          resetImportWizardFile();
+        }
+        // Classes only: redrawing the list would take the focus off the radio
+        // the person is on, in the middle of arrowing through the group.
+        document.querySelectorAll(".import-wizard-source").forEach((card) => {
+          card.classList.toggle("active", card.querySelector("input")?.checked === true);
+        });
+        renderImportWizardActions();
+      });
+      document.getElementById("importFileInput")?.addEventListener("change", (event) => {
+        // Copied before the reset: clearing the input empties its FileList, and
+        // without the reset choosing the same file again raises no event.
+        const files = Array.from(event.target.files || []);
+        event.target.value = "";
+        if (files.length) handleImportWizardFiles(files);
+      });
+      (() => {
+        const zone = document.getElementById("importDropZone");
+        if (!zone) return;
+        const allowed = () => hasPermission("collection.import") && !importWizardState().busy;
+        const carriesFiles = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");
+        zone.addEventListener("dragover", (event) => {
+          // Always prevented, so the browser never opens the dropped file in
+          // place of the app; the highlight only shows while a drop would work.
+          event.preventDefault();
+          zone.classList.toggle("is-over", allowed() && carriesFiles(event));
+        });
+        zone.addEventListener("dragleave", (event) => {
+          if (!zone.contains(event.relatedTarget)) zone.classList.remove("is-over");
+        });
+        zone.addEventListener("dragend", () => zone.classList.remove("is-over"));
+        zone.addEventListener("drop", (event) => {
+          event.preventDefault();
+          zone.classList.remove("is-over");
+          if (!allowed()) return;
+          handleImportWizardFiles(Array.from(event.dataTransfer?.files || []));
+        });
+      })();
+      document.getElementById("importFileSummary")?.addEventListener("click", (event) => {
+        const switchButton = event.target.closest("[data-import-wizard-switch]");
+        if (switchButton) {
+          reloadImportWizardPreview(switchButton.dataset.importWizardSwitch);
+          return;
+        }
+        if (event.target.closest("[data-import-wizard-keep]")) {
+          importWizardState().suggestedSourceId = "";
+          setImportWizardStep("check");
+        }
+      });
+      document.getElementById("importWizardChoices")?.addEventListener("change", (event) => {
+        const choice = event.target.closest("[data-import-wizard-choice]");
+        if (!choice) return;
+        const wizard = importWizardState();
+        wizard[choice.dataset.importWizardChoice] = choice.value;
+        // A choice for the whole file replaces what was set title by title.
+        wizard.rowOverrides = {};
+        renderImportWizardCheck();
+        renderImportWizardActions();
+      });
+      document.getElementById("importWizardResult")?.addEventListener("click", (event) => {
+        const rollbackButton = event.target.closest("[data-import-rollback]");
+        if (rollbackButton) rollbackImportJob(rollbackButton.dataset.importRollback);
+        else if (event.target.closest("[data-import-wizard-library]")) showLibraryPage(true);
+        else if (event.target.closest("[data-import-wizard-again]")) resetImportWizard();
+        else if (event.target.closest("[data-import-wizard-retry]")) {
+          const wizard = importWizardState();
+          wizard.jobId = "";
+          wizard.job = null;
+          setImportWizardStep("check");
+        }
+      });
       document.getElementById("importMappingResetButton")?.addEventListener("click", () => resetImportColumnMapping());
+      document.getElementById("importMappingApplyButton")?.addEventListener("click", () => {
+        collectImportColumnMapping();
+        reloadImportWizardPreview(importCenter.selectedSourceId, setImportCenterMessage);
+      });
       document.getElementById("importHistoryStatusFilter")?.addEventListener("change", () => renderImportJobs());
       document.getElementById("importHistoryPluginFilter")?.addEventListener("change", () => renderImportJobs());
       document.getElementById("importSourceInspectButton")?.addEventListener("click", () => inspectSelectedImportSource());
-      document.getElementById("importFileBrowseButton")?.addEventListener("click", () => {
-        document.getElementById("importFileInput")?.click();
-      });
-      document.getElementById("importFileInput")?.addEventListener("change", (event) => {
-        const file = event.target.files && event.target.files[0];
-        uploadImportSourceFile(file);
-        event.target.value = "";
-      });
-      document.getElementById("importSourcePathInput")?.addEventListener("input", (event) => {
-        importCenter.sourcePath = String(event.target.value || "").trim();
-        importCenter.preview = null;
-      });
-      document.getElementById("importCenterMapping")?.addEventListener("change", () => {
-        collectImportColumnMapping();
-        importCenter.preview = null;
-        renderImportReview();
-      });
+      document.getElementById("importCenterMapping")?.addEventListener("change", () => collectImportColumnMapping());
       document.getElementById("importCenterReview")?.addEventListener("change", (event) => {
         const manualInput = event.target.closest("[data-import-manual-field]");
         if (manualInput) {
           const index = Number(manualInput.dataset.importManualIndex || 0);
           const field = manualInput.dataset.importManualField || "";
           if (index && field) importManualState(index)[field] = manualInput.value || "";
+        }
+        const decision = event.target.closest("[data-import-review-action]");
+        if (decision) {
+          // A decision made on one title outranks the choice for the whole file.
+          const index = Number(decision.dataset.importReviewAction || 0);
+          if (index) importWizardState().rowOverrides[index] = decision.value === "skip" ? "skip" : "keep";
+          renderImportWizardCheck();
+          renderImportWizardActions();
+          document.querySelector(`[data-import-review-action="${index}"]`)?.focus();
+          return;
         }
         collectImportReview();
         renderImportReview();
@@ -58071,19 +58382,6 @@ def ui_preview_html(
         event.preventDefault();
         event.stopPropagation();
         addLookupMovie(addLookupButton);
-      });
-      document.getElementById("importCenterSources")?.addEventListener("click", (event) => {
-        const sourceButton = event.target.closest("[data-import-source]");
-        if (!sourceButton) return;
-        importCenter.selectedSourceId = sourceButton.dataset.importSource || "";
-        const source = selectedImportSource(importCenter.report || {});
-        importCenter.sourcePath = source.sourcePath || "";
-        importCenter.preview = null;
-        importCenter.columnMapping = {};
-        importCenter.reviewDecisions = {};
-        importCenter.reviewMatches = {};
-        importCenter.reviewManual = {};
-        renderImportCenter();
       });
       document.getElementById("profilePasskeyList")?.addEventListener("click", (event) => {
         const saveButton = event.target.closest("[data-profile-passkey-save]");

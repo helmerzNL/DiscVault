@@ -328,6 +328,19 @@ jobs:
           tests.test_next_release_details_finishes
           tests.test_next_release_fallback_ui
 
+      # The collection import: what a row of another app's export becomes, and
+      # the wizard that imports it. None of these were named here, so the rules
+      # in App-Guidance collection-import-normalization.md were checked on the
+      # author's machine and nowhere else. No database: the preview test patches
+      # the one query, the rest read files and the page source.
+      - name: Test the collection import rules and wizard
+        run: >-
+          python -m tests.smoke
+          tests.test_next_collection_import_normalization
+          tests.test_next_collection_import_sources
+          tests.test_next_import_wizard_preview
+          tests.test_next_import_ui
+
       # Translations are part of "done" in this repository, and this suite is
       # what makes that checkable: it holds all 29 locales to the exact key set
       # of the en-US source. Also never listed, so a PR could add a key to one

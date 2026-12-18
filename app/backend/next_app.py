@@ -3896,6 +3896,14 @@ def import_source_action_preview(
     }
     containers: dict[tuple[str, str, str], dict[str, Any]] = {}
     suggestion_count = 0
+    # One compact entry per row of the whole file. `actions` and `reviewQueue`
+    # stop at `limit`, which is right for a list a person reads and wrong for a
+    # choice that applies to the file: "leave the films I already have alone"
+    # has to reach row 201 as well. The import wizard turns its choices into
+    # per-row decisions from this list, so the preview and the import cannot
+    # disagree about which rows a choice covers.
+    row_states: list[dict[str, Any]] = []
+    box_set_candidates: list[dict[str, Any]] = []
     source_title = clean_text(source.get("sourceKind") or plugin_id).replace("_", " ")
     import_collection = {
         "containerType": "collection",
@@ -3912,6 +3920,26 @@ def import_source_action_preview(
             match = (conflict_by_index.get(index) or {}).get("match")
             action = "update" if match else "create"
             counts[action] += 1
+        is_box_set = import_source_item_is_box_set(item)
+        row_states.append({"index": index, "action": action, "boxSet": is_box_set})
+        if is_box_set and title:
+            evidence = box_set_proposal_evidence(item.get("boxSetProposal") if isinstance(item.get("boxSetProposal"), dict) else {})
+            box_set_candidates.append(
+                {
+                    "index": index,
+                    "title": title,
+                    "format": import_source_item_format(item),
+                    "barcode": clean_text(item.get("barcode")),
+                    "existing": action == "update",
+                    "detectionPhrase": clean_text(evidence.get("detectionPhrase")),
+                    "discCount": evidence.get("discCount"),
+                    "memberCount": len(item.get("boxSetMembers") or []),
+                    # A box set the file itself lists members for is a fact. One
+                    # read off a title phrase is a question for a person
+                    # (collection-import-normalization.md, 3a).
+                    "needsConfirmation": not (item.get("boxSetMembers") or []),
+                }
+            )
         specs = import_source_item_container_specs(item)
         counts["linkCollection"] += sum(1 for spec in specs if spec.get("containerType") == "collection")
         counts["linkContainers"] += len(specs)
@@ -4038,6 +4066,8 @@ def import_source_action_preview(
         "boxSetReviews": box_set_reviews,
         "containers": container_preview,
         "importCollection": import_collection,
+        "rowStates": row_states,
+        "boxSetCandidates": box_set_candidates,
         "truncated": len(items) > limit,
     }
 
@@ -4471,6 +4501,7 @@ def import_upload_candidates(
     source_path: Path,
     plugins: list[dict[str, Any]],
     actor: dict[str, Any],
+    include_metadata_suggestions: bool = True,
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     candidates: list[dict[str, Any]] = []
     best_preview: dict[str, Any] | None = None
@@ -4561,7 +4592,7 @@ def import_upload_candidates(
             plugin_id=best_plugin_id,
             payload=best_payload,
             actor=actor,
-            include_metadata_suggestions=True,
+            include_metadata_suggestions=include_metadata_suggestions,
         )
     candidates.sort(
         key=lambda item: (
@@ -40659,6 +40690,10 @@ def register_routes(flask_app: Flask) -> None:
                 plugin_id=plugin_id,
                 payload=payload,
                 actor=actor,
+                include_metadata_suggestions=parse_bool_value(
+                    body.get("metadataSuggestions", body.get("metadata_suggestions")),
+                    default=True,
+                ),
             )
         return response({"status": "ok", "preview": result})
 
@@ -40671,6 +40706,14 @@ def register_routes(flask_app: Flask) -> None:
             or request.form.get("pluginId")
             or request.args.get("importSourceId")
             or request.args.get("pluginId")
+        )
+        # Looking every row up at the metadata sources is what makes a preview
+        # take minutes. The wizard asks for the preview without it: the check it
+        # shows is about the file and the library, and a row's match can still
+        # be looked up on demand in the per-title review.
+        include_metadata_suggestions = parse_bool_value(
+            request.form.get("metadataSuggestions") or request.args.get("metadataSuggestions"),
+            default=True,
         )
         upload_id = uuid.uuid4().hex
         upload_dir = import_upload_root() / upload_id
@@ -40692,6 +40735,7 @@ def register_routes(flask_app: Flask) -> None:
                 source_path=source_path,
                 plugins=plugins,
                 actor=actor,
+                include_metadata_suggestions=include_metadata_suggestions,
             )
             selected_source_id = None
             if preview and isinstance(preview.get("source"), dict):
