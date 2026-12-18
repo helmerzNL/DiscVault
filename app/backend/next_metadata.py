@@ -55,7 +55,8 @@ try:
     from .next_series import SEASON_TEXT_LIMITS, SERIES_IDENTIFIER_TYPE, SERIES_TEXT_LIMITS
     from .next_series import ensure_seasons, ensure_series, provider_series_payload
     from .next_series import series_id_for_identifiers
-    from .next_series import TVDB_IDENTIFIER_TYPE, add_missing_series_identifiers
+    from .next_series import IMDB_IDENTIFIER_TYPE, TVDB_IDENTIFIER_TYPE, add_missing_series_identifiers
+    from .next_series import normalize_series_identifier
 except ImportError:  # pragma: no cover - supports direct module execution
     from dedup_identity import MOVIEVAULT_IDENTIFIER_PROVIDERS
     from dedup_identity import extract_identity_identifiers
@@ -80,7 +81,8 @@ except ImportError:  # pragma: no cover - supports direct module execution
     from next_series import SEASON_TEXT_LIMITS, SERIES_IDENTIFIER_TYPE, SERIES_TEXT_LIMITS
     from next_series import ensure_seasons, ensure_series, provider_series_payload
     from next_series import series_id_for_identifiers
-    from next_series import TVDB_IDENTIFIER_TYPE, add_missing_series_identifiers
+    from next_series import IMDB_IDENTIFIER_TYPE, TVDB_IDENTIFIER_TYPE, add_missing_series_identifiers
+    from next_series import normalize_series_identifier
 
 
 logger = logging.getLogger(__name__)
@@ -5027,6 +5029,79 @@ def search_movie_identifier_candidates(
     }
 
 
+# Which source answers "what does this catalogue call this series" for each id the
+# series page can fill in. The film table above, plus TheTVDB: IMDb's ids still
+# come from OMDb because that is the source keyed on them. TMDb's television
+# namespace is stored as `tmdb_tv`, so the namespace a candidate must carry is
+# not always the provider's own name.
+SERIES_IDENTIFIER_SEARCH_SOURCES = {"tmdb": "tmdb", "tvdb": "tvdb", "imdb": "omdb"}
+SERIES_IDENTIFIER_SEARCH_TYPES = {"tmdb": "tmdb_tv", "tvdb": "tvdb", "imdb": "imdb"}
+
+
+def search_series_identifier_candidates(
+    conn,
+    provider: str,
+    title: str,
+    year: str = "",
+    actor: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Catalogue records for a series title, ready to pick an id from.
+
+    The television twin of `search_movie_identifier_candidates`, with the same
+    shape of answer so one panel can render both. It is a person's act, like the
+    identity search: it offers and writes nothing, and a candidate in any other
+    namespace than the one asked for is dropped rather than relabelled.
+    """
+    source_id = SERIES_IDENTIFIER_SEARCH_SOURCES.get(str(provider or "").strip().lower())
+    if not source_id:
+        return {"status": "unsupported", "provider": provider, "items": []}
+    title = re.sub(r"\s+", " ", str(title or "")).strip()[:200]
+    year = str(year or "").strip()
+    year = year if re.fullmatch(r"(19|20)\d{2}", year) else ""
+    if not title:
+        return {"status": "skipped", "provider": provider, "items": []}
+    plugin = next(
+        (item for item in metadata_source_plugins(conn) if str(item.get("id")) == source_id),
+        None,
+    )
+    if not plugin or SERIES_SEARCH_CAPABILITY not in plugin_capabilities(plugin):
+        return {"status": "unavailable", "provider": provider, "source": source_id, "items": []}
+    config = plugin_config_from_db(conn, source_id)
+    if plugin_requires_config(plugin, config, SERIES_SEARCH_CAPABILITY):
+        return {"status": "needs_configuration", "provider": provider, "source": source_id, "items": []}
+    context = plugin_execution_context(conn, plugin, config, actor)
+    execution = run_cached_plugin_entrypoint(
+        conn, source_id, SERIES_SEARCH_CAPABILITY, {"title": title, "year": year}, context
+    )
+    if execution.get("status") != "ok":
+        return {"status": "error", "provider": provider, "source": source_id, "items": []}
+    result = execution.get("result") if isinstance(execution.get("result"), dict) else {}
+    items = []
+    for raw in result.get("items") or []:
+        identifier_type = SERIES_IDENTIFIER_SEARCH_TYPES[str(provider).strip().lower()]
+        if not isinstance(raw, dict) or clean_text(raw.get("identifierType")) != identifier_type:
+            continue
+        identifier = normalize_series_identifier(identifier_type, raw.get("identifier"))
+        if not identifier:
+            continue
+        items.append(
+            {
+                "identifier": identifier,
+                "title": str(raw.get("title") or "").strip(),
+                "originalTitle": str(raw.get("originalTitle") or "").strip(),
+                "year": str(raw.get("year") or "").strip()[:4],
+                "overview": str(raw.get("overview") or "").strip()[:300],
+                "posterUrl": str(raw.get("posterUrl") or "").strip(),
+            }
+        )
+    return {
+        "status": "hit" if items else "miss",
+        "provider": provider,
+        "source": source_id,
+        "items": items[:IDENTIFIER_SEARCH_LIMIT],
+    }
+
+
 def plugin_receiver_optional_detail(
     plugin: dict[str, Any],
     entrypoint: str,
@@ -5776,17 +5851,27 @@ def ensure_remote_media_asset(conn, *, kind: str, source_url: str, provider_id: 
     digest = media_url_fingerprint(kind, variant, source_url)
     storage_key = f"remote/{kind}/{digest}"
     with conn.cursor() as cur:
+        # A row whose bytes were downloaded (`next_remote_artwork`) no longer carries
+        # the `remote/...` key; it keeps it in `metadata.remoteKey`. Looking only by
+        # key would miss it and insert the same deterministic id a second time.
         cur.execute(
             """
-            SELECT id
+            SELECT id, storage_key, coalesce(metadata ->> 'cacheError', '') AS cache_error
             FROM media_assets
-            WHERE storage_backend='local' AND storage_key=%s
+            WHERE storage_backend='local'
+              AND (storage_key=%s OR metadata ->> 'remoteKey' = %s)
             """,
-            (storage_key,),
+            (storage_key, storage_key),
         )
         row = cur.fetchone()
         if row:
-            return row["id"] if isinstance(row, dict) else row[0]
+            existing_id = row["id"] if isinstance(row, dict) else row[0]
+            existing_key = row["storage_key"] if isinstance(row, dict) else row[1]
+            cache_error = row["cache_error"] if isinstance(row, dict) else row[2]
+            # A permanent failure (`cacheError`) is not asked again on every refresh.
+            if str(existing_key).startswith("remote/") and not cache_error:
+                _queue_remote_artwork_download(conn, existing_id, kind, source_url)
+            return existing_id
         media_id = media_asset_uuid(storage_key)
         cur.execute(
             """
@@ -5820,7 +5905,24 @@ def ensure_remote_media_asset(conn, *, kind: str, source_url: str, provider_id: 
             ),
         )
         row = cur.fetchone()
-        return row["id"] if isinstance(row, dict) else row[0]
+        created_id = row["id"] if isinstance(row, dict) else row[0]
+    _queue_remote_artwork_download(conn, created_id, kind, source_url)
+    return created_id
+
+
+def _queue_remote_artwork_download(conn, media_id, kind, source_url) -> None:
+    """Ask for the picture to be downloaded and kept, so clients stop loading it from
+    the provider on every view. Only addresses `next_remote_artwork` knows how to
+    fetch are queued; everything else stays a remote reference."""
+    try:
+        try:
+            from .next_remote_artwork import enqueue_remote_cache, is_cacheable
+        except ImportError:  # pragma: no cover - supports direct module execution
+            from next_remote_artwork import enqueue_remote_cache, is_cacheable
+        if is_cacheable(kind, source_url):
+            enqueue_remote_cache(conn, media_id)
+    except Exception:  # noqa: BLE001 - artwork must never fail a metadata write
+        logger.debug("remote artwork download could not be queued", exc_info=True)
 
 
 # Which table owns an entity that can carry artwork. Everything below differs by
@@ -7200,6 +7302,97 @@ def queue_movievault_identity_refreshes(
     return summary
 
 
+MOVIEVAULT_REMOTE_POSTER_REFRESH_LIMIT = 50
+
+
+def queue_movievault_remote_poster_refreshes(
+    conn,
+    *,
+    limit: int = MOVIEVAULT_REMOTE_POSTER_REFRESH_LIMIT,
+) -> dict[str, Any]:
+    """Move discs that still show MovieVault's remote poster URL onto the local copy.
+
+    Until the poster fix, a lookup that arrived before the download had finished
+    stored MovieVault's anonymous asset URL as the film's `poster_url`. Every
+    client then loaded it from MovieVault directly, and it stayed that way after
+    the cache filled; a refresh by hand was the only way out.
+
+    Only discs whose release poster is already cached (`status = 'ready'`) are
+    queued, so the refresh can only end on the local URL and never asks MovieVault
+    for anything. Paced by `limit` per sync; the rest follow on the next one.
+    Best effort, like the identity refreshes: the sync has already succeeded."""
+    summary: dict[str, Any] = {"queued": 0, "alreadyQueued": 0}
+    needed = ("movie_identifiers", "background_jobs", "movievault_v2_poster_cache")
+    if not all(table_exists(conn, name) for name in needed):
+        return summary
+    try:
+        try:
+            from .next_app import create_background_job
+        except ImportError:  # pragma: no cover - supports direct module execution
+            from next_app import create_background_job
+
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT DISTINCT m.id::text AS movie_id,
+                       EXISTS (
+                           SELECT 1 FROM background_jobs j
+                           WHERE j.job_type = %(job)s
+                             AND j.status IN ('pending', 'running')
+                             AND j.payload ->> 'movieId' = m.id::text
+                       ) AS pending
+                FROM movies m
+                JOIN movie_identifiers mi
+                  ON mi.movie_id = m.id
+                 AND mi.provider_id = %(plugin)s
+                 AND mi.identifier_type = 'movie_id'
+                JOIN movievault_v2_sync_state s ON s.plugin_id = %(plugin)s
+                JOIN movievault_v2_releases r
+                  ON r.generation = s.active_generation
+                 AND r.release_id::text = mi.identifier
+                JOIN movievault_v2_poster_cache pc
+                  ON pc.asset_id = r.poster->>'assetId'
+                 AND pc.variant = 'display'
+                 AND pc.checksum = r.poster->'display'->>'checksum'
+                 AND pc.status = 'ready'
+                 AND pc.media_asset_id IS NOT NULL
+                WHERE m.deleted_at IS NULL
+                  AND r.poster IS NOT NULL
+                  AND (m.metadata ->> 'poster_url') LIKE '%%/v2/assets/%%'
+                ORDER BY 1
+                LIMIT %(limit)s
+                """,
+                {"job": METADATA_REFRESH_JOB_TYPE, "plugin": MOVIEVAULT_V2_PLUGIN_ID, "limit": int(limit) * 4},
+            )
+            rows = cur.fetchall()
+        for row in rows:
+            if row["pending"]:
+                summary["alreadyQueued"] += 1
+                continue
+            if summary["queued"] >= limit:
+                break
+            create_background_job(
+                conn,
+                job_type=METADATA_REFRESH_JOB_TYPE,
+                payload={
+                    "movieId": row["movie_id"],
+                    "dryRun": False,
+                    "reason": "movievault_remote_poster_to_local",
+                    "source": f"{MOVIEVAULT_V2_PLUGIN_ID}.sync_index",
+                },
+            )
+            summary["queued"] += 1
+    except Exception:
+        logger.warning("MovieVault remote-poster refreshes could not be queued", exc_info=True)
+        try:
+            conn.rollback()
+        except Exception:  # pragma: no cover
+            pass
+        summary["error"] = "queue_unavailable"
+        summary["queued"] = 0
+    return summary
+
+
 SERIES_DETAILS_CAPABILITY = "series_details"
 SERIES_SEARCH_CAPABILITY = "search_series"
 
@@ -7472,8 +7665,8 @@ def merge_series_details(results: list[tuple[str, dict[str, Any]]]) -> dict[str,
         stated_ids = result.get("seriesIdentifiers")
         if isinstance(stated_ids, dict):
             for identifier_type in SERIES_FILLABLE_IDENTIFIER_TYPES:
-                value = clean_text(stated_ids.get(identifier_type))
-                if value and value.isdigit() and identifier_type not in identifiers:
+                value = normalize_series_identifier(identifier_type, stated_ids.get(identifier_type))
+                if value and identifier_type not in identifiers:
                     identifiers[identifier_type] = {"identifier": value, "source": plugin_id}
         candidate = clean_text(stated.get("overview"))
         if candidate and not overview:
@@ -7536,10 +7729,12 @@ def merge_series_details(results: list[tuple[str, dict[str, Any]]]) -> dict[str,
     }
 
 
-# The series namespaces a describing source may *add* to a series. Only
-# TheTVDB's: a TMDB television id is what a TMDB source was asked by, and an
-# IMDb id is stored on discs, not on series (§7n).
-SERIES_FILLABLE_IDENTIFIER_TYPES = (TVDB_IDENTIFIER_TYPE,)
+# The series namespaces a describing source may *add* to a series, fill-only and
+# never replacing one a person or the feed already set (§7r). TheTVDB's and IMDb's
+# because sources state them as cross-references; the TMDB television id because a
+# source asked by an IMDb or TheTVDB id resolves it (§7t) -- which is what lets a
+# series a person typed an IMDb id on be found by the feed later.
+SERIES_FILLABLE_IDENTIFIER_TYPES = (SERIES_IDENTIFIER_TYPE, TVDB_IDENTIFIER_TYPE, IMDB_IDENTIFIER_TYPE)
 
 
 SEASON_EPISODES_CAPABILITY = "season_episodes"

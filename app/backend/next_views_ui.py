@@ -7,6 +7,9 @@ circular-import problem at load time.
 """
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 try:  # package import (Flask app factory)
     from .next_app import (
         APP_PREFERENCE_DEFAULTS,
@@ -41,6 +44,11 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
         supported_next_locales,
     )
     from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS
+
+
+# Ship the parser with its callers in the cached shell, including on older workers.
+IMPORT_BARCODES_JS = Path(__file__).with_name("next_views_import_barcodes.js").read_text(encoding="utf-8")
+MODERN_UI_CSS = Path(__file__).with_name("next_views_modern.css").read_text(encoding="utf-8")
 
 
 def ui_preview_movie_cards(movies: list[dict[str, Any]]) -> str:
@@ -190,6 +198,9 @@ def ui_preview_html(
     movie_cards = ui_preview_movie_cards(movies)
     container_cards = ui_preview_container_cards(containers)
     build = snapshot.get("build") or {}
+    # The admin's update preference need not match the image actually running.
+    ui_style_trial = os.environ.get("DISCVAULT_IMAGE_CHANNEL") == "beta"
+    modern_invitation = ui_style_trial and app_mode
     mode_label_key = "uiPreview.app" if app_mode else "uiPreview.preview"
     mode_label_fallback = "Library" if app_mode else "UI Preview"
     title = "DiscVault" if app_mode else "DiscVault UI Preview"
@@ -308,6 +319,7 @@ def ui_preview_html(
   <title>""" + h(title) + """</title>
 """ + pwa_head_tags() + """
   <script>
+""" + ('    const UI_STYLE_STORAGE_KEY = "dv_next_ui_style";' if ui_style_trial else "") + """
     (function () {
       try {
         const preference = localStorage.getItem("dv_next_theme") || "system";
@@ -324,6 +336,39 @@ def ui_preview_html(
       } catch (error) {
         document.documentElement.dataset.accent = "bluray";
       }
+""" + ("""
+      const root = document.documentElement;
+      try {
+        root.dataset.uiStyle = localStorage.getItem(UI_STYLE_STORAGE_KEY) === "modern" ? "modern" : "classic";
+      } catch (error) {
+        root.dataset.uiStyle = "classic";
+      }
+      document.addEventListener("DOMContentLoaded", () => {
+        const choices = document.querySelectorAll("[data-ui-style-choice]");
+        const warning = document.getElementById("uiStyleSaveWarning");
+        function syncChoices() {
+          window.syncModernDetailActions?.();
+          choices.forEach((button) => {
+            const selected = button.dataset.uiStyleChoice === root.dataset.uiStyle;
+            button.classList.toggle("active", selected);
+            button.setAttribute("aria-pressed", String(selected));
+          });
+        }
+        syncChoices();
+        choices.forEach((button) => button.addEventListener("click", () => {
+          root.dataset.uiStyle = button.dataset.uiStyleChoice;
+          syncChoices();
+          window.syncModernToolbar?.();
+          window.syncModernLocations?.();
+          try {
+            localStorage.setItem(UI_STYLE_STORAGE_KEY, root.dataset.uiStyle);
+            warning.hidden = true;
+          } catch (error) {
+            warning.hidden = false;
+          }
+        }));
+      });
+""" if ui_style_trial else "") + """
     })();
   </script>
   <style>
@@ -2613,6 +2658,18 @@ def ui_preview_html(
     .series-tile-seasons {
       opacity: .82;
     }
+    .series-tile-links {
+      position: relative;
+      min-width: 0;
+    }
+    .series-tile-links .detail-service-chip {
+      padding: 3px;
+      min-height: 32px;
+    }
+    .series-tile-links .detail-service-chip > :not(.detail-service-chip-logo),
+    body.select-mode .series-tile-links .digital-source-badges {
+      display: none;
+    }
     .container-tile-badge {
       position: absolute;
       right: 8px;
@@ -2729,6 +2786,44 @@ def ui_preview_html(
       object-fit: cover;
       display: block;
       transition: transform 180ms ease;
+    }
+    /* Stand-in for a cover that is missing or failed to load. Same footprint as the
+       image, so a tile never changes size or shows the browser's broken-image icon. */
+    .poster-placeholder {
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 14% 10%;
+      text-align: center;
+      background:
+        radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+        linear-gradient(160deg, #2a2f3a, #151821);
+      color: rgba(255,255,255,.72);
+    }
+    .poster-placeholder svg {
+      width: 38%;
+      max-width: 64px;
+      height: auto;
+      flex: none;
+      opacity: .75;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.4;
+    }
+    .poster-placeholder-title {
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.25;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow-wrap: anywhere;
     }
     .preview-poster:hover .preview-poster-art img,
     .preview-poster.selected .preview-poster-art img {
@@ -9352,6 +9447,23 @@ def ui_preview_html(
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 14px;
     }
+    .series-external-ids {
+      display: grid;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .series-external-ids-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-end;
+    }
+    .series-external-ids-row label {
+      display: grid;
+      gap: 4px;
+      flex: 1 1 140px;
+      font-size: 0.85rem;
+    }
     .series-identity-search {
       display: flex;
       gap: 8px;
@@ -9686,6 +9798,13 @@ def ui_preview_html(
     .series-episode-meta {
       color: var(--muted);
       font-size: 12px;
+    }
+    .series-season-links,
+    .series-episode-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 3px;
     }
     /* Clamped rather than truncated to one line: three lines of synopsis is
        usually the sentence that says which episode this is, and a season of
@@ -10565,6 +10684,83 @@ def ui_preview_html(
       color: var(--muted);
       background: color-mix(in srgb, var(--bg-elevated) 84%, transparent);
     }
+    .own-image-wizard {
+      width: min(560px, 100vw);
+      max-width: 100vw;
+      height: min(760px, 100dvh);
+      max-height: 100dvh;
+      padding: 0;
+      border: 1px solid var(--line, rgba(255,255,255,.12));
+      border-radius: 14px;
+      background: var(--panel, #15171c);
+      color: inherit;
+      overflow: hidden;
+    }
+    .own-image-wizard[open] { display: flex; flex-direction: column; }
+    .own-image-wizard::backdrop { background: rgba(0, 0, 0, .6); }
+    @media (max-width: 640px) {
+      .own-image-wizard { width: 100vw; height: 100dvh; border-radius: 0; }
+    }
+    .own-image-wizard-head {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line, rgba(255,255,255,.1));
+    }
+    .own-image-wizard-head h3 { margin: 0; font-size: 1rem; text-align: center; }
+    .own-image-wizard-head > :first-child { justify-self: start; }
+    .own-image-wizard-action { justify-self: end; }
+    .own-image-wizard-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 14px;
+      overflow-y: auto;
+    }
+    .own-image-wizard-lead, .own-image-wizard-hint { margin: 0; color: var(--muted); font-size: .88rem; text-align: center; }
+    .own-image-wizard-error { margin: 0; color: var(--bad, #ff6b6b); font-size: .88rem; text-align: center; }
+    .own-image-kinds { display: grid; gap: 8px; }
+    .own-image-kind {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      padding: 12px 14px;
+      border: 1px solid var(--line, rgba(255,255,255,.12));
+      border-radius: 12px;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .own-image-kind:hover, .own-image-kind:focus-visible { border-color: var(--accent); outline: none; }
+    .own-image-kind-icon { color: var(--accent); display: grid; place-items: center; width: 28px; }
+    .own-image-kind-text { display: grid; gap: 2px; }
+    .own-image-kind-text small { color: var(--muted); }
+    .own-image-silhouette-wrap { flex: 1 1 auto; min-height: 160px; display: grid; place-items: center; }
+    .own-image-silhouette {
+      height: min(100%, 320px);
+      max-width: 100%;
+      display: grid;
+      place-items: center;
+      border: 2px dashed var(--accent);
+      border-radius: 10px;
+      color: var(--accent);
+    }
+    .own-image-silhouette.is-disc { border-radius: 50%; }
+    .own-image-wizard-foot { display: grid; gap: 8px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); width: 100%; max-width: 420px; margin: 0 auto; box-sizing: border-box; }
+    .own-image-crop { flex: 1 1 auto; min-height: 240px; background: #000; border-radius: 10px; overflow: hidden; }
+    .own-image-canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+    .own-image-crop-bar { display: grid; gap: 10px; }
+    .own-image-frames { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: color-mix(in srgb, currentColor 10%, transparent); }
+    .own-image-frame-choice { flex: 1; padding: 7px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font-weight: 700; cursor: pointer; }
+    .own-image-frame-choice.is-active { background: var(--accent); color: #fff; }
+    .own-image-tools { display: flex; justify-content: center; gap: 14px; }
+    .own-image-tools .icon-button:disabled { opacity: .4; }
     .own-images-intro {
       color: var(--muted);
       font-size: .88rem;
@@ -15761,6 +15957,7 @@ def ui_preview_html(
     #discoverSentinel {
       height: 1px;
     }
+""" + (MODERN_UI_CSS if ui_style_trial else "") + """
   </style>
 </head>
 <body data-app-mode=""" + '"' + app_mode_json + '"' + """>
@@ -17874,11 +18071,7 @@ def ui_preview_html(
               <div class="art-option-grid own-image-grid" id="movieOwnImagesGrid" data-own-images-grid></div>
               <button type="button" class="responsive-more-button hidden" id="movieOwnImagesMore" data-next-i18n="common.more">More</button>
               <div class="art-upload-row own-image-upload-row" data-art-upload-row>
-                <input type="file" accept="image/*" multiple data-own-images-input>
-                <input type="file" accept="image/*" capture="environment" class="hidden" data-own-images-camera tabindex="-1" aria-hidden="true">
-                <select data-own-images-label aria-label="Image label" data-next-i18n-aria="ownImages.label"></select>
-                <button type="button" class="secondary-button hidden" data-own-images-capture data-next-i18n="ownImages.capture">Take photo</button>
-                <button type="button" class="secondary-button" data-own-images-upload data-next-i18n="ownImages.upload">Add images</button>
+                <button type="button" class="secondary-button" data-own-images-add data-next-i18n="ownImages.add">Add image</button>
                 <span class="own-images-count" data-own-images-count></span>
               </div>
             </div>
@@ -18204,11 +18397,7 @@ def ui_preview_html(
                 <div class="art-option-grid own-image-grid" id="containerOwnImagesGrid" data-own-images-grid></div>
                 <button type="button" class="responsive-more-button hidden" id="containerOwnImagesMore" data-next-i18n="common.more">More</button>
                 <div class="art-upload-row own-image-upload-row" data-art-upload-row>
-                  <input type="file" accept="image/*" multiple data-own-images-input>
-                  <input type="file" accept="image/*" capture="environment" class="hidden" data-own-images-camera tabindex="-1" aria-hidden="true">
-                  <select data-own-images-label aria-label="Image label" data-next-i18n-aria="ownImages.label"></select>
-                  <button type="button" class="secondary-button hidden" data-own-images-capture data-next-i18n="ownImages.capture">Take photo</button>
-                  <button type="button" class="secondary-button" data-own-images-upload data-next-i18n="ownImages.upload">Add images</button>
+                  <button type="button" class="secondary-button" data-own-images-add data-next-i18n="ownImages.add">Add image</button>
                   <span class="own-images-count" data-own-images-count></span>
                 </div>
                 <div id="containerMemberOwnImages"></div>
@@ -18260,41 +18449,102 @@ def ui_preview_html(
           </nav>
           <div class="detail-card full series-edit-card" id="seriesEditCard" hidden>
             <div class="detail-card-head movie-edit-head">
-              <h3 data-next-i18n="seriesDetail.editSeries">Edit series</h3>
+              <div>
+                <h3 data-next-i18n="seriesDetail.editSeries">Edit series</h3>
+              </div>
             </div>
-            <form id="seriesEditForm" class="movie-edit-grid" autocomplete="off">
-              <label for="seriesEditTitle">
-                <span data-next-i18n="seriesDetail.fieldTitle">Title</span>
-                <input id="seriesEditTitle" name="title" maxlength="160" required>
-              </label>
-              <label for="seriesEditSortTitle">
-                <span data-next-i18n="seriesDetail.fieldSortTitle">Sort title</span>
-                <input id="seriesEditSortTitle" name="sortTitle" maxlength="160">
-              </label>
-              <label for="seriesEditOriginalTitle">
-                <span data-next-i18n="seriesDetail.fieldOriginalTitle">Original title</span>
-                <input id="seriesEditOriginalTitle" name="originalTitle" maxlength="160">
-              </label>
-              <label for="seriesEditStartYear">
-                <span data-next-i18n="seriesDetail.fieldStartYear">First year</span>
-                <input id="seriesEditStartYear" name="startYear" maxlength="20">
-              </label>
-              <label for="seriesEditEndYear">
-                <span data-next-i18n="seriesDetail.fieldEndYear">Last year</span>
-                <input id="seriesEditEndYear" name="endYear" maxlength="20">
-              </label>
-              <label for="seriesEditOverview" class="wide">
-                <span data-next-i18n="movieDetail.overview">Overview</span>
-                <textarea id="seriesEditOverview" name="overview" maxlength="4000"></textarea>
-              </label>
-              <div class="button-row compact wide">
-                <button type="submit" class="primary-button" data-next-i18n="common.save">Save</button>
-                <button type="button" class="secondary-button" id="seriesEditCancelButton" data-next-i18n="common.cancel">Cancel</button>
+            <form id="seriesEditForm" class="profile-form movie-edit-layout" autocomplete="off">
+              <nav class="detail-submenu movie-edit-nav" role="tablist" aria-label="Edit series" data-next-i18n-aria="seriesDetail.editSeries">
+                <button type="button" class="active" id="seriesEditTabRelease" role="tab" aria-controls="seriesEditSectionRelease" aria-selected="true" data-detail-tab="seriesEditSections" data-detail-panel="seriesEditSectionRelease" aria-label="Release" title="Release" data-next-i18n-aria="movieDetail.release" data-next-i18n-title="movieDetail.release">""" + nav_icon("edit_release") + """<span class="profile-tab-label" data-next-i18n="movieDetail.release">Release</span></button>
+                <button type="button" id="seriesEditTabSeasons" role="tab" aria-controls="seriesEditSectionSeasons" aria-selected="false" data-detail-tab="seriesEditSections" data-detail-panel="seriesEditSectionSeasons" aria-label="Seasons" title="Seasons" data-next-i18n-aria="movieDetail.seasons" data-next-i18n-title="movieDetail.seasons">""" + nav_icon("library") + """<span class="profile-tab-label" data-next-i18n="movieDetail.seasons">Seasons</span></button>
+                <button type="button" id="seriesEditTabIdentifiers" role="tab" aria-controls="seriesEditSectionIdentifiers" aria-selected="false" data-detail-tab="seriesEditSections" data-detail-panel="seriesEditSectionIdentifiers" aria-label="Identifiers" title="Identifiers" data-next-i18n-aria="containerDetail.identifiers" data-next-i18n-title="containerDetail.identifiers">""" + nav_icon("edit_technical") + """<span class="profile-tab-label" data-next-i18n="containerDetail.identifiers">Identifiers</span></button>
+                <button type="button" id="seriesEditTabText" role="tab" aria-controls="seriesEditSectionText" aria-selected="false" data-detail-tab="seriesEditSections" data-detail-panel="seriesEditSectionText" aria-label="Overview &amp; notes" title="Overview &amp; notes" data-next-i18n-aria="movieDetail.editSectionText" data-next-i18n-title="movieDetail.editSectionText">""" + nav_icon("edit_notes") + """<span class="profile-tab-label" data-next-i18n="movieDetail.editSectionText">Overview &amp; notes</span></button>
+              </nav>
+              <div class="movie-edit-sections">
+                <div class="detail-subsection" id="seriesEditSectionRelease" role="tabpanel" aria-labelledby="seriesEditTabRelease" data-detail-panel-group="seriesEditSections">
+                  <h4 class="detail-subsection-title" data-next-i18n="movieDetail.release">Release</h4>
+                  <div class="movie-edit-grid">
+                    <label for="seriesEditTitle">
+                      <span data-next-i18n="seriesDetail.fieldTitle">Title</span>
+                      <input id="seriesEditTitle" name="title" maxlength="160" required>
+                    </label>
+                    <label for="seriesEditSortTitle">
+                      <span data-next-i18n="seriesDetail.fieldSortTitle">Sort title</span>
+                      <input id="seriesEditSortTitle" name="sortTitle" maxlength="160">
+                    </label>
+                    <label for="seriesEditOriginalTitle">
+                      <span data-next-i18n="seriesDetail.fieldOriginalTitle">Original title</span>
+                      <input id="seriesEditOriginalTitle" name="originalTitle" maxlength="160">
+                    </label>
+                    <label for="seriesEditStartYear">
+                      <span data-next-i18n="seriesDetail.fieldStartYear">First year</span>
+                      <input id="seriesEditStartYear" name="startYear" maxlength="20">
+                    </label>
+                    <label for="seriesEditEndYear">
+                      <span data-next-i18n="seriesDetail.fieldEndYear">Last year</span>
+                      <input id="seriesEditEndYear" name="endYear" maxlength="20">
+                    </label>
+                  </div>
+                </div>
+                <div class="detail-subsection hidden" id="seriesEditSectionSeasons" role="tabpanel" aria-labelledby="seriesEditTabSeasons" data-detail-panel-group="seriesEditSections">
+                  <div id="seriesEditSeasonsSlot"></div>
+                </div>
+                <div class="detail-subsection hidden" id="seriesEditSectionIdentifiers" role="tabpanel" aria-labelledby="seriesEditTabIdentifiers" data-detail-panel-group="seriesEditSections">
+                  <h4 class="detail-subsection-title" data-next-i18n="containerDetail.identifiers">Identifiers</h4>
+                  <div class="series-external-ids" id="seriesExternalIds">
+                    <p class="import-source-meta" data-next-i18n="seriesDetail.externalIdsHelp">Know the TheTVDB or IMDb id? Enter it to fetch this series from MovieVault and your enabled plugins.</p>
+                    <div class="series-external-ids-row">
+                      <label>
+                        <span data-next-i18n="movieDetail.tmdbId">TMDb id</span>
+                        <span class="movie-edit-source-id-input">
+                          <input type="text" id="seriesTmdbIdInput" inputmode="numeric" autocomplete="off" maxlength="160" placeholder="1396">
+                          <button type="button" class="ghost-button" data-series-id-search="tmdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
+                        </span>
+                      </label>
+                      <label>
+                        <span data-next-i18n="movieDetail.tvdbId">TheTVDB id</span>
+                        <span class="movie-edit-source-id-input">
+                          <input type="text" id="seriesTvdbIdInput" inputmode="numeric" autocomplete="off" maxlength="160" placeholder="81189">
+                          <button type="button" class="ghost-button" data-series-id-search="tvdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
+                        </span>
+                      </label>
+                      <label>
+                        <span data-next-i18n="movieDetail.imdbId">IMDb id</span>
+                        <span class="movie-edit-source-id-input">
+                          <input type="text" id="seriesImdbIdInput" autocomplete="off" maxlength="160" placeholder="tt0903747">
+                          <button type="button" class="ghost-button" data-series-id-search="imdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
+                        </span>
+                      </label>
+                      <button type="button" class="secondary-button" id="seriesExternalIdsSave" data-next-i18n="seriesDetail.externalIdsSave">Save and fetch details</button>
+                    </div>
+                    <div id="seriesIdSearch" class="movie-edit-source-id-search hidden">
+                      <div class="movie-edit-source-id-search-query">
+                        <input id="seriesIdSearchTitle" maxlength="200" autocomplete="off" data-next-i18n-placeholder="movieDetail.sourceIdSearchTitle" placeholder="Title">
+                        <input id="seriesIdSearchYear" maxlength="4" autocomplete="off" inputmode="numeric" data-next-i18n-placeholder="movieDetail.sourceIdSearchYear" placeholder="Year">
+                        <button type="button" class="ghost-button" id="seriesIdSearchClose" data-next-i18n="movieDetail.sourceIdSearchClose">Close</button>
+                      </div>
+                      <div id="seriesIdSearchResults" class="movie-edit-source-id-results" role="listbox" aria-live="polite"></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="detail-subsection hidden" id="seriesEditSectionText" role="tabpanel" aria-labelledby="seriesEditTabText" data-detail-panel-group="seriesEditSections">
+                  <h4 class="detail-subsection-title" data-next-i18n="movieDetail.editSectionText">Overview &amp; notes</h4>
+                  <div class="movie-edit-grid">
+                    <label for="seriesEditOverview" class="wide">
+                      <span data-next-i18n="movieDetail.overview">Overview</span>
+                      <textarea id="seriesEditOverview" name="overview" maxlength="4000"></textarea>
+                    </label>
+                  </div>
+                </div>
+                <div class="button-row compact wide">
+                  <button type="submit" class="primary-button" data-next-i18n="common.save">Save</button>
+                  <button type="button" class="secondary-button" id="seriesEditCancelButton" data-next-i18n="common.cancel">Cancel</button>
+                </div>
               </div>
             </form>
           </div>
           <div class="detail-subpanel series-detail-panel series-view-only" data-detail-panel-group="seriesDetail" id="seriesDetailDiscsPanel">
-            <div class="detail-card full container-content-card">
+            <div class="detail-card full container-content-card" id="seriesDetailDiscsCard">
               <div class="detail-card-head">
                 <div>
                   <h3 data-next-i18n="seriesDetail.discs">Discs</h3>
@@ -18308,7 +18558,7 @@ def ui_preview_html(
               </div>
               <div class="container-member-grid" id="seriesDetailDiscs"></div>
             </div>
-            <div class="detail-card full">
+            <div class="detail-card full" id="seriesDetailSeasonsCard">
               <div class="detail-card-head">
                 <div>
                   <h3 data-next-i18n="movieDetail.seasons">Seasons</h3>
@@ -18412,11 +18662,7 @@ def ui_preview_html(
                 <div class="art-option-grid own-image-grid" id="seriesOwnImagesGrid" data-own-images-grid></div>
                 <button type="button" class="responsive-more-button hidden" id="seriesOwnImagesMore" data-next-i18n="common.more">More</button>
                 <div class="art-upload-row own-image-upload-row" data-art-upload-row>
-                  <input type="file" accept="image/*" multiple data-own-images-input>
-                  <input type="file" accept="image/*" capture="environment" class="hidden" data-own-images-camera tabindex="-1" aria-hidden="true">
-                  <select data-own-images-label aria-label="Image label" data-next-i18n-aria="ownImages.label"></select>
-                  <button type="button" class="secondary-button hidden" data-own-images-capture data-next-i18n="ownImages.capture">Take photo</button>
-                  <button type="button" class="secondary-button" data-own-images-upload data-next-i18n="ownImages.upload">Add images</button>
+                  <button type="button" class="secondary-button" data-own-images-add data-next-i18n="ownImages.add">Add image</button>
                   <span class="own-images-count" data-own-images-count></span>
                 </div>
               </div>
@@ -18731,6 +18977,19 @@ def ui_preview_html(
                         <p data-next-i18n="preferences.categoryAppearanceHelp">Theme, accent, navigation and language.</p>
                       </div>
                       <div class="preference-control-list">
+""" + ("""
+                        <div class="preference-control-row">
+                          <span>
+                            <strong id="uiStyleLabel" data-next-i18n="appearance.style">Interface style</strong>
+                            <span id="uiStyleHelp" data-next-i18n="appearance.styleHelp">Try a new look in this browser. Switch back at any time.</span>
+                            <span id="uiStyleSaveWarning" role="status" hidden data-next-i18n="appearance.styleNotSaved">Could not save this choice. It applies until you reload.</span>
+                          </span>
+                          <div class="segmented" role="group" aria-labelledby="uiStyleLabel" aria-describedby="uiStyleHelp">
+                            <button type="button" data-ui-style-choice="classic" data-next-i18n="appearance.classic">Classic</button>
+                            <button type="button" data-ui-style-choice="modern" data-next-i18n="appearance.modern">Modern</button>
+                          </div>
+                        </div>
+""" if ui_style_trial else "") + """
                         <div class="preference-control-row">
                           <span>
                             <strong data-next-i18n="preferences.theme">Theme</strong>
@@ -20700,6 +20959,31 @@ def ui_preview_html(
       <p class="support-prompt-foot" data-next-i18n="support.promptFoot">You can find this again under Profile → About.</p>
     </div>
   </section>
+""" + ("""
+  <dialog id="modernPrompt" aria-labelledby="modernPromptTitle" aria-describedby="modernPromptBody">
+    <form method="dialog">
+      <button class="icon-button support-prompt-close" id="modernPromptCloseButton" aria-label="Close" data-next-i18n-aria="common.close" autofocus>×</button>
+      <h2 id="modernPromptTitle" data-next-i18n="appearance.promptTitle">Try the new Modern view</h2>
+      <div class="modern-comparison" aria-hidden="true">
+        <div>
+          <strong data-next-i18n="appearance.classic">Classic</strong>
+          <div class="mini-toolbar"><span></span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 13H18V11H6M3 6V8H21V6M10 18H14V16H10V18Z"/></svg></div>
+          <div class="mini-posters"><i></i><i></i><i></i></div>
+        </div>
+        <div>
+          <strong data-next-i18n="appearance.modern">Modern</strong>
+          <div class="mini-toolbar"><b data-next-i18n="collection.format4k">4K UHD</b><b data-next-i18n="collection.formatBluray">Blu-ray</b><b data-next-i18n="collection.formatDvd">DVD</b></div>
+          <div class="mini-posters"><i></i><i></i><i></i></div>
+        </div>
+      </div>
+      <p id="modernPromptBody" data-next-i18n="appearance.promptBody">Filter by format faster and see where your movies are stored at a glance. Your collection stays the same. Switch back to Classic anytime under Profile → Preferences → Appearance.</p>
+      <div class="support-prompt-actions">
+        <button class="primary-button" id="modernPromptTryButton" value="modern" data-next-i18n="appearance.promptTry">Try Modern</button>
+        <button class="secondary-button" id="modernPromptClassicButton" value="classic" data-next-i18n="appearance.promptStay">Stay with Classic</button>
+      </div>
+    </form>
+  </dialog>
+""" if modern_invitation else "") + """
   <section class="location-qr-backdrop hidden" id="locationQrBackdrop" aria-modal="true" role="dialog" aria-labelledby="locationQrTitle">
     <div class="location-qr-panel">
       <div class="preferences-head location-qr-head">
@@ -20815,6 +21099,9 @@ def ui_preview_html(
     let containerMoviesViewMode = localStorage.getItem("dv_next_container_movies_view_mode") || "poster";
     let containerItemsViewMode = localStorage.getItem("dv_next_container_items_view_mode") || "poster";
     let selectionMode = false;
+    let detailVisit = 0;
+    let detailSession = null;
+    let libraryReturnPoint = null;
     let activeDetailMovieId = "";
     let activeDetailPayload = null;
     const movieArtworkHiddenKinds = new Set();
@@ -22199,6 +22486,7 @@ def ui_preview_html(
       return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
     }
     function setGate(name) {
+      if (name !== "library") resetDetailNavigation();
       const authScreen = document.getElementById("authScreen");
       const startupScreen = document.getElementById("startupScreen");
       const shell = document.getElementById("libraryShell");
@@ -22892,6 +23180,7 @@ def ui_preview_html(
         const first = allowedAppAdminTabs()[0];
         if (first) setAppAdminTab(first);
       }
+""" + ("      syncModernLocations();" if ui_style_trial else "") + """
     }
     function renderAppRegistrationMode(auth) {
       if (auth) currentAuthStatus = auth || {};
@@ -28566,6 +28855,7 @@ def ui_preview_html(
       if (sortMenu) sortMenu.classList.toggle("is-disabled", mainLibraryListActive);
       if (mainLibraryListActive) closeCollectionMenu("collectionSortMenu");
       renderCollectionFilterMenu();
+""" + ("      syncModernToolbar();" if ui_style_trial else "") + """
       syncAdvancedSearchControls();
       syncSelectModeButton();
       syncLibraryAdaptiveGroups();
@@ -28687,8 +28977,242 @@ def ui_preview_html(
         locationDetailBadge.classList.toggle("hidden", count === 0);
       }
     }
+""" + ("""
+    function modernLocationHtml(location) {
+      // Free-text release locations and provider metadata are not storage assignments.
+      if (!location || typeof location !== "object") return "";
+      const path = Array.isArray(location.path) ? location.path.filter(Boolean).join(" · ") : "";
+      return locationRouteLinkHtml(location, path);
+    }
+    function modernLocationRows(kind, detail, canViewMovies) {
+      const rows = [];
+      const own = detail.movie || detail.container;
+      if (own) {
+        const location = modernLocationHtml(own.location || (own.location_id && locationById(own.location_id)));
+        const label = detail.container ? containerTypeLabel(own.container_type) : "";
+        if (location) rows.push(`<li class="modern-location-row">${label ? `<span>${escapeHtml(label)}</span>` : ""}<strong>${location}</strong></li>`);
+      }
+      // A movie can itself link to a series. Its discs are parts of that
+      // release, not the movie records returned by a series detail.
+      if (kind === "movie" || !canViewMovies) return rows;
+      const members = kind === "series" ? detail.discs : detail.memberMovies;
+      if (!members?.length) return rows;
+      const byId = new Map(movies.map((movie) => [String(movie.id), movie]));
+      // A rename, move or deletion refreshes the tree but not the library rows.
+      const tree = new Map(locations.map((location) => [String(location.id), location]));
+      for (const member of members) {
+        const id = String(member.id || "");
+        const movie = byId.get(id);
+        if (!id || !movie || !movieMatchesGroup(movie)) continue;
+        // Member payloads omit locations. A library page still in flight is
+        // not evidence of an unassigned release.
+        const location = modernLocationHtml(movie.location_id ? tree.get(String(movie.location_id)) : movie.location);
+        if (!location) continue;
+        const label = [
+          member.title || movie.title || tNext("common.untitled", "Untitled"),
+          physicalFormatLabel(member.format || movie.format),
+          member.edition || movie.edition,
+          kind === "series" ? seriesDiscSeasonLabel(detail, id) : ""
+        ].filter(Boolean).join(" · ");
+        rows.push(`<li class="modern-location-row"><a href="/movies/${encodeURIComponent(id)}" data-open-movie="${escapeHtml(id)}">${escapeHtml(label)}</a><strong>${location}</strong></li>`);
+      }
+      return rows;
+    }
+    function syncModernLocations() {
+      const previous = document.getElementById("modernLocations");
+      const modern = document.documentElement.dataset.uiStyle === "modern";
+      const canViewMovies = modern && hasAnyPermission(["collection.view", "collection.view_own", "collection.view_group", "collection.view_all"]);
+      const [kind, detail] = (modern && [
+        ["movie", canViewMovies && activeDetailPayload],
+        ["container", collectorsModeEnabled() && (canViewMovies || hasPermission("containers.view")) && activeContainerPayload],
+        ["series", hasPermission("collection.view") && activeSeriesPayload]
+      ].find(([key, payload]) => payload && !document.getElementById(`${key}DetailPage`).classList.contains("hidden"))) || [];
+      const rows = detail ? modernLocationRows(kind, detail, canViewMovies) : [];
+      if (!rows.length) {
+        previous?.remove();
+        return;
+      }
+      const hero = document.getElementById(`${kind}DetailHero`);
+      const multiple = rows.length > 1;
+      const tag = multiple ? "details" : "div";
+      const key = `${kind}:${detail[kind]?.id}`;
+      // Keep the disclosure open as later collection pages fill in this same detail.
+      let panel = previous;
+      if (panel?.localName !== tag || panel.dataset.detail !== key) {
+        previous?.remove();
+        panel = document.createElement(tag);
+        panel.id = "modernLocations";
+        panel.className = "modern-locations";
+        panel.dataset.detail = key;
+        hero.after(panel);
+      }
+      const label = multiple ? tNext("locations.storageLocations", "Storage locations") : tNext("locations.assign", "Storage location");
+      const heading = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"></path><circle cx="12" cy="10" r="2.7"></circle></svg><strong id="modernLocationsLabel">${escapeHtml(label)}</strong>`;
+      const header = multiple
+        ? `<summary>${heading}<span class="modern-location-count">${rows.length}</span><span class="modern-location-show">${escapeHtml(tNext("common.show", "Show"))}</span><span class="modern-location-hide">${escapeHtml(tNext("common.hide", "Hide"))}</span></summary>`
+        : `<div class="modern-location-heading">${heading}</div>`;
+      const html = `${header}<ul aria-labelledby="modernLocationsLabel">${rows.join("")}</ul>`;
+      if (panel.innerHTML !== html) {
+        panel.innerHTML = html;
+        bindContainerDetailLinks(panel.id);
+      }
+    }
+    const modernDetailCleanups = [];
+    function syncModernDetailActions() {
+      if (!modernLibraryEnabled()) {
+        for (const restore of modernDetailCleanups.splice(0)) restore();
+      } else if (!modernDetailCleanups.length) {
+        for (const kind of ["movie", "container", "series"]) {
+          modernDetailCleanups.push(mountModernDetailActions(kind));
+        }
+      }
+    }
+    function mountModernDetailActions(kind) {
+      const page = document.getElementById(`${kind}DetailPage`);
+      const actions = page.querySelector(".movie-detail-hero-actions");
+      const remove = document.getElementById(`${kind}DeleteButton`);
+      const contribute = document.getElementById(`${kind}ContributeButton`);
+      const more = document.createElement("button");
+      more.type = "button";
+      more.id = `${kind}DetailMoreButton`;
+      more.className = "movie-detail-icon-action modern-detail-more";
+      more.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></svg><span class="button-label" data-next-i18n="common.more"></span>`;
+      more.lastElementChild.textContent = tNext("common.more", "More");
+      const panel = document.createElement("div");
+      panel.id = `${kind}DetailMorePanel`;
+      panel.className = "modern-detail-panel";
+      panel.hidden = true;
+      more.setAttribute("aria-controls", panel.id);
+      more.setAttribute("aria-expanded", "false");
+
+      function labelContribution(key, fallback, accessible = fallback) {
+        if (!contribute) return;
+        const label = contribute.querySelector(".button-label");
+        label.dataset.nextI18n = key;
+        contribute.dataset.nextI18nAria = key;
+        contribute.dataset.nextI18nTitle = key;
+        label.textContent = tNext(key, fallback);
+        contribute.title = tNext(key, accessible);
+        contribute.setAttribute("aria-label", contribute.title);
+      }
+      // Move the actual controls, including the box-set-only wrapper. The
+      // permission and asynchronous eligibility checks still own visibility.
+      panel.append(actions.querySelector(".metadata"));
+      if (contribute) panel.append(contribute.closest(".container-value-field") || contribute);
+      const originalLabel = contribute?.querySelector(".button-label").textContent;
+      const originalTitle = contribute?.title;
+      labelContribution("preferences.cardMovieVaultContribution", "Contribute to MovieVault");
+      actions.append(more);
+      actions.after(panel);
+      page.append(remove);
+
+      function close(restoreFocus = false) {
+        if (panel.hidden) return;
+        panel.hidden = true;
+        more.setAttribute("aria-expanded", "false");
+        document.removeEventListener("click", outside, true);
+        document.removeEventListener("focusin", outside);
+        document.removeEventListener("keydown", onKey);
+        if (restoreFocus) more.focus();
+      }
+      function outside(event) {
+        if (!more.contains(event.target) && !panel.contains(event.target)) close();
+      }
+      function onKey(event) {
+        if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+        event.preventDefault();
+        close(true);
+      }
+      function available() {
+        return [...panel.querySelectorAll("button")].filter(button => !button.closest(".hidden"));
+      }
+      function syncVisibility() {
+        const items = available();
+        const editing = page.matches(".movie-editing, .container-editing, .series-editing");
+        more.classList.toggle("hidden", editing || !items.length);
+        if (editing || !items.length) close();
+      }
+      const observer = new MutationObserver(syncVisibility);
+      observer.observe(page, {attributes: true, attributeFilter: ["class"]});
+      observer.observe(panel, {attributes: true, attributeFilter: ["class"], subtree: true});
+      syncVisibility();
+      more.addEventListener("click", () => {
+        if (!panel.hidden) return close(true);
+        panel.hidden = false;
+        more.setAttribute("aria-expanded", "true");
+        document.addEventListener("click", outside, true);
+        document.addEventListener("focusin", outside);
+        document.addEventListener("keydown", onKey);
+        available().find(button => !button.disabled)?.focus();
+      });
+      panel.addEventListener("click", event => {
+        if (event.target.closest("button")) close(true);
+      }, true);
+      return () => {
+        observer.disconnect();
+        close();
+        labelContribution("contribute.action", originalLabel, originalTitle);
+        more.replaceWith(...panel.children, remove);
+        panel.remove();
+      };
+    }
+    function modernSortLabel() {
+      if (libraryViewMode !== "list") {
+        const panel = document.getElementById("collectionSortPanel");
+        const option = panel.querySelector('[aria-checked="true"]') || panel.querySelector('[data-sort-option="title_asc"]');
+        return option.textContent;
+      }
+      // List order belongs to the column headers, not the disabled poster menu.
+      const {key, direction} = normalizeLibraryDetailSort(libraryDetailSort);
+      const column = {studios: "studio", rating: "contentRating", behavior: "watchActivity"}[key] || key;
+      const label = window.DiscVaultLibrary.getExportColumnLabels()[column];
+      const pattern = direction === "desc"
+        ? tNext("collection.sortDescending", "{column} (descending)")
+        : tNext("collection.sortAscending", "{column} (ascending)");
+      return pattern.replace("{column}", () => label);
+    }
+    function syncModernToolbar() {
+      const trigger = document.getElementById("collectionSortTrigger");
+      let label = document.getElementById("collectionSortLabel");
+      let formats = document.getElementById("collectionQuickFormats");
+      if (document.documentElement.dataset.uiStyle !== "modern") {
+        resetDetailNavigation();
+        if (label) {
+          label.remove();
+          trigger.removeAttribute("aria-labelledby");
+          formats.remove();
+        }
+        return;
+      }
+      if (!label) {
+        label = document.createElement("span");
+        label.id = "collectionSortLabel";
+        trigger.append(label);
+        trigger.setAttribute("aria-labelledby", "collectionSortTrigger collectionSortLabel");
+        formats = document.createElement("div");
+        formats.id = "collectionQuickFormats";
+        formats.setAttribute("role", "group");
+        for (const value of ["4K UHD", "Blu-ray", "DVD"]) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.dataset.quickFormat = value;
+          button.addEventListener("click", () => setCollectionFormatFilter(value, !collectionFormatFilters.has(value)));
+          formats.append(button);
+        }
+        trigger.closest(".collection-toolbar-row").after(formats);
+      }
+      label.textContent = modernSortLabel();
+      formats.setAttribute("aria-label", tNext("collection.filterFormat", "Format"));
+      for (const button of formats.children) {
+        const value = button.dataset.quickFormat;
+        button.textContent = formatFilterLabel(value);
+        button.setAttribute("aria-pressed", String(collectionFormatFilters.has(value)));
+      }
+    }
+""" if ui_style_trial else "") + """
     function formatFilterLabel(value) {
       const map = {
+        "4K UHD": tNext("collection.format4k", "4K UHD"),
         "Ultra HD Blu-ray": tNext("collection.format4k", "4K UHD"),
         "4K UHD + Blu-ray": tNext("collection.format4kBluray", "4K UHD + Blu-ray"),
         "Blu-ray": tNext("collection.formatBluray", "Blu-ray"),
@@ -28698,6 +29222,12 @@ def ui_preview_html(
     }
     function persistCollectionFormatFilters() {
       localStorage.setItem("dv_next_collection_formats", JSON.stringify([...collectionFormatFilters]));
+    }
+    function setCollectionFormatFilter(value, checked) {
+      if (checked) collectionFormatFilters.add(value);
+      else collectionFormatFilters.delete(value);
+      persistCollectionFormatFilters();
+      renderCollectionSurface();
     }
     function persistCollectionBehaviorFilters() {
       localStorage.setItem("dv_next_hide_watchlist", hideWatchlist ? "true" : "false");
@@ -28863,7 +29393,7 @@ def ui_preview_html(
     // nobody's to guess -- but a negative floor is meaningless and becomes 0,
     // which has its own meaning ("the count is known") rather than being dropped.
     function normalizeVoteFloor(value) {
-      const raw = String(value ?? "").trim().replace(/[\s,.\u00a0\u202f']/g, "");
+      const raw = String(value ?? "").trim().replace(/[\\s,.\u00a0\u202f']/g, "");
       if (!raw) return "";
       const parsed = Number.parseInt(raw, 10);
       if (!Number.isFinite(parsed)) return "";
@@ -29846,7 +30376,7 @@ def ui_preview_html(
     function movieVoteCount(movie) {
       const raw = movie?.rating_votes ?? movie?.ratingVotes ?? movie?.metadata?.rating_votes;
       if (raw === null || raw === undefined || raw === "") return null;
-      const value = Number.parseInt(String(raw).trim().replace(/[\s,.\u00a0\u202f']/g, ""), 10);
+      const value = Number.parseInt(String(raw).trim().replace(/[\\s,.\u00a0\u202f']/g, ""), 10);
       return Number.isFinite(value) && value >= 0 ? value : null;
     }
     function movieDigitalSourceNames(movie) {
@@ -30698,6 +31228,8 @@ def ui_preview_html(
         // is "personalRating": reusing the key would silently repurpose the
         // content-rating column. Both score columns stay available in compact mode.
         : new Set(["title", "director", "actors", "studios", "rating", "personalRating", "externalScore", "tags", "behavior"]);
+      // Keep the visible Format column sortable across the breakpoint in the beta trial.
+      if (!compact && globalThis.document?.documentElement?.dataset?.uiStyle === "modern") allowed.add("format");
       // A custom field is sortable on the wide layout too, but it cannot be in a
       // literal set: the keys only exist at runtime. Shape check plus a lookup
       // against the live definitions, so a sort naming a field that no longer
@@ -31098,7 +31630,7 @@ def ui_preview_html(
         libraryDetailSort = normalizedSort;
         localStorage.setItem("dv_next_library_detail_sort", JSON.stringify(normalizedSort));
       }
-      const sorted = libraryVisibleSlice(sortLibraryListItems(items, normalizedSort));
+      const sorted = visibleLibraryRows(sortLibraryListItems(items, normalizedSort));
       return `
         <div class="library-list-scroll">
           <table class="library-list-table" aria-label="${escapeHtml(tNext("collection.viewList", "List"))}">
@@ -31561,9 +32093,29 @@ def ui_preview_html(
       if (!Number.isFinite(score) || score <= 0) return "";
       return `<span class="poster-rating-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${RATING_STAR_PATH}"></path></svg>${escapeHtml(formatRatingScore(score))}</span>`;
     }
+    const POSTER_PLACEHOLDER_ICON = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="18"></circle><circle cx="24" cy="24" r="4.5"></circle><path d="M12 15.5a16 16 0 0 1 8-6" stroke-linecap="round"></path></svg>';
+    // The stand-in for a cover that is missing or did not load: a disc and the title,
+    // never an empty box and never the browser's broken-image icon.
+    function posterPlaceholderHtml(title) {
+      const label = tNext("collection.noPoster", "No poster");
+      return `<span class="poster-placeholder" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${POSTER_PLACEHOLDER_ICON}<span class="poster-placeholder-title">${escapeHtml(title || "")}</span></span>`;
+    }
+    // An image that fails to load (a 404, a rate limit, a file that is gone) is swapped
+    // for the placeholder. `error` does not bubble, hence the capture phase; one listener
+    // covers every tile, however it was rendered.
+    document.addEventListener("error", (event) => {
+      const image = event.target;
+      if (!(image instanceof HTMLImageElement)) return;
+      const art = image.closest(".preview-poster-art");
+      if (!art) return;
+      const title = art.closest(".preview-poster")?.querySelector(".preview-poster-title")?.textContent || "";
+      const holder = document.createElement("template");
+      holder.innerHTML = posterPlaceholderHtml(title.trim());
+      image.replaceWith(holder.content.firstElementChild);
+    }, true);
     function posterCardHtml(movie, index) {
       const poster = usableImage(movie.poster_url);
-      const posterHtml = poster ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" decoding="async">` : `<span>${escapeHtml(tNext("collection.noPoster", "No poster"))}</span>`;
+      const posterHtml = poster ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" decoding="async">` : posterPlaceholderHtml(movie.title);
       const meta = movie.year || "";
       const selected = index === 0 ? " selected" : "";
       return `
@@ -31581,7 +32133,7 @@ def ui_preview_html(
       const showFormatBadge = String(container.container_type || "") !== "collection" && preferences.show_container_format_badges !== false;
       const showMemberBadge = preferences.show_container_member_badges !== false;
       const memberCount = movieIdSetForContainer(container.id).size;
-      const posterHtml = poster ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" decoding="async">` : `<span>${escapeHtml(typeLabel)}</span>`;
+      const posterHtml = poster ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" decoding="async">` : posterPlaceholderHtml(container.title || typeLabel);
       const meta = [
         typeLabel,
         showMemberBadge && memberCount ? `${memberCount} ${tNext("collection.movies", "Movies").toLowerCase()}` : "",
@@ -31608,7 +32160,7 @@ def ui_preview_html(
       const typeLabel = tNext("collection.seriesTile", "Series");
       const posterHtml = poster
         ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" decoding="async">`
-        : `<span>${escapeHtml(typeLabel)}</span>`;
+        : posterPlaceholderHtml(series.title || series.name || typeLabel);
       const meta = [
         typeLabel,
         discCount ? `${discCount} ${tNext("collection.discs", "discs")}` : "",
@@ -31616,7 +32168,7 @@ def ui_preview_html(
       ].filter(Boolean).join(" / ");
       const seasonSummary = seriesSeasonSummaryText(item);
       const selected = index === 0 ? " selected" : "";
-      return `
+      const button = `
         <button type="button" class="preview-poster container-tile series-tile${selected}" data-preview-series="${escapeHtml(series.id)}">
           <span class="preview-poster-art">${posterHtml}${discCount ? `<span class="container-member-badge">${escapeHtml(discCount)}</span>` : ""}<span class="container-tile-badge">${escapeHtml(typeLabel)}</span></span>
           <span class="preview-poster-title">${escapeHtml(series.title || tNext("common.untitled", "Untitled"))}</span>
@@ -31625,6 +32177,10 @@ def ui_preview_html(
           ${debugIdHtml(series.id, "Series ID")}
         </button>
       `;
+      const links = preferences.show_digital_badge_on_tiles === false ? "" : seriesDigitalLinksHtml(series);
+      return links
+        ? `<div class="series-tile-links">${button}<div class="digital-source-badges">${links}</div></div>`
+        : button;
     }
     function libraryPosterCardHtml(item, index) {
       if (item.kind === "series") return seriesPosterCardHtml(item, index);
@@ -31940,6 +32496,11 @@ def ui_preview_html(
       return href
         ? `<a class="detail-service-chip" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${body}</a>`
         : `<span class="detail-service-chip" title="${escapeHtml(label)}">${body}</span>`;
+    }
+    function seriesDigitalLinksHtml(entity) {
+      return (entity.digitalItems || [])
+        .filter((item) => /^https?:\\/\\//i.test(item?.web_url || ""))
+        .map((item) => digitalPlaybackLinkCard(item)).join("");
     }
     function personImageUrl(credit) {
       return usableImage(credit?.profile_url || credit?.profileUrl || "");
@@ -34613,7 +35174,7 @@ def ui_preview_html(
       movieEditSourceIdSearchAbort = controller;
       movieEditSourceIdSearchSet(tNext("movieDetail.sourceIdSearchBusy", "Searching\u2026"));
       const query = new URLSearchParams({provider, title});
-      if (/^(19|20)\d{2}$/.test(year)) query.set("year", year);
+      if (/^(19|20)\\d{2}$/.test(year)) query.set("year", year);
       try {
         const payload = await authApiJson(`/api/next/movies/identifier-search?${query.toString()}`, {signal: controller.signal});
         if (controller.signal.aborted) return;
@@ -34633,7 +35194,7 @@ def ui_preview_html(
       const titleInput = document.getElementById("movieEditSourceIdSearchTitle");
       const yearInput = document.getElementById("movieEditSourceIdSearchYear");
       if (titleInput) titleInput.value = valueOf("movieEditTitle") || valueOf("movieEditOriginalTitle");
-      const yearMatch = valueOf("movieEditYear").match(/(19|20)\d{2}/);
+      const yearMatch = valueOf("movieEditYear").match(/(19|20)\\d{2}/);
       if (yearInput) yearInput.value = yearMatch ? yearMatch[0] : "";
       panel.classList.remove("hidden");
       runMovieEditSourceIdSearch();
@@ -36732,15 +37293,19 @@ def ui_preview_html(
       if (pushUrl && appMode) {
         const nextPath = `/movies/${encodeURIComponent(movieId)}`;
         if (window.location.pathname !== nextPath) {
-          history.pushState({movieId}, "", nextPath);
+          pushDetailHistory({movieId}, nextPath);
         }
       }
+      const visit = detailVisit;
       let loadedMovieDetail = false;
       try {
         const payload = await authApiJson(`/api/next/movies/${encodeURIComponent(movieId)}`);
+        if (visit !== detailVisit) return;
+""" + ('        if (document.documentElement.dataset.uiStyle === "modern" && activeDetailMovieId !== movieId) return;' if ui_style_trial else "") + """
         renderMovieDetail(payload.detail || {});
         loadedMovieDetail = true;
       } catch (error) {
+        if (visit !== detailVisit) return;
         setMovieDetailMessage(error.message || String(error), "bad");
       }
       if (loadedMovieDetail && hasPermission("metadata.refresh_one")
@@ -36814,12 +37379,54 @@ def ui_preview_html(
         history.pushState({}, "", "/");
       }
     }
+    function resetDetailNavigation() {
+      if (modernLibraryEnabled() || detailSession || libraryReturnPoint) detailVisit++;
+      detailSession = null;
+      libraryReturnPoint = null;
+    }
+    function modernLibraryEnabled() {
+      return document.documentElement.dataset.uiStyle === "modern";
+    }
+    function detailHistoryKey() {
+      return crypto.getRandomValues(new Uint32Array(3)).join("-");
+    }
+    function pushDetailHistory(entry, path) {
+      // History length includes other sites. Only traverse entries pushed by
+      // this signed-in shell; a bookmarked detail has no known predecessor.
+      if (modernLibraryEnabled()) {
+        if (!detailSession || detailSession.user !== currentUserId()) {
+          detailSession = {user: currentUserId(), key: detailHistoryKey()};
+        }
+        entry.detailSession = detailSession.key;
+      }
+      history.pushState(entry, "", path);
+    }
     function navigatePreviousFromDetail(fallback) {
       if (window.history.length > 1) {
         history.back();
         return;
       }
       if (typeof fallback === "function") fallback();
+    }
+    function returnFromLibraryDetail(close) {
+      if (!modernLibraryEnabled()) return navigatePreviousFromDetail(close);
+      if (detailSession && detailSession.user === currentUserId() && history.state?.detailSession === detailSession.key) {
+        history.back();
+      } else {
+        close();
+      }
+    }
+    function detailDialogOpen() {
+      return document.querySelector('dialog[open], .lists-modal-overlay, [aria-modal="true"]:not(.hidden):not([hidden])');
+    }
+    function escapeModernDetail(event) {
+      if (event.defaultPrevented || event.repeat || event.isComposing || detailDialogOpen()
+          || document.getElementById("libraryShell").classList.contains("app-shell-hidden")
+          || (event.target.closest?.("input, textarea, select, [contenteditable]") && event.target.getClientRects().length)) return;
+      const page = document.querySelector("#movieDetailPage:not(.hidden), #containerDetailPage:not(.hidden), #seriesDetailPage:not(.hidden), #personDetailPage:not(.hidden)");
+      if (!page || page.matches(".movie-editing, .container-editing, .series-editing")) return;
+      event.preventDefault();
+      page.querySelector(".movie-detail-back").click();
     }
     function setContainerDetailMessage(message, tone) {
       const node = document.getElementById("containerDetailMessage");
@@ -37201,6 +37808,17 @@ def ui_preview_html(
         !!show
       );
       setElementVisible(document.getElementById("seriesEditCancelTopButton"), show);
+      // The discs and seasons are the same two cards the read-only page shows,
+      // moved rather than copied: they are drawn by id, so one set of nodes keeps
+      // one set of listeners and cannot drift from the page it came from.
+      const home = document.getElementById("seriesDetailDiscsPanel");
+      const slot = document.getElementById("seriesEditSeasonsSlot");
+      ["seriesDetailDiscsCard", "seriesDetailSeasonsCard"].forEach((id) => {
+        const node = document.getElementById(id);
+        const target = show ? slot : home;
+        if (node && target && node.parentNode !== target) target.appendChild(node);
+      });
+      if (show) activateDetailTab("seriesEditSections", "seriesEditSectionRelease");
     }
     function seriesDiscSeasonLabel(detail, movieId) {
       const rows = (detail.seasonCoverage || []).filter((row) => String(row.movieId) === String(movieId));
@@ -37406,6 +38024,7 @@ def ui_preview_html(
     }
     function seriesSeasonStageHtml(seasons, owned, season) {
       if (!season) return "";
+      const links = seriesDigitalLinksHtml(season);
       const index = seasons.findIndex((entry) => String(entry.id) === String(season.id));
       const isOwned = owned.has(Number.parseInt(season.seasonNumber, 10));
       const meta = [
@@ -37431,6 +38050,7 @@ def ui_preview_html(
               )}</span>
               <h4>${escapeHtml(seriesSeasonTitle(season))}</h4>
               <span class="series-season-stage-meta">${escapeHtml(meta.join(" / "))}</span>
+              ${links ? `<div class="series-season-links">${links}</div>` : ""}
               ${season.overview ? `<p class="series-season-stage-overview">${escapeHtml(season.overview)}</p>` : ""}
             </div>
           </div>
@@ -37581,6 +38201,7 @@ def ui_preview_html(
       return progress + seriesSeasonBulkHtml(episodes, seasonId) + grid;
     }
     function seriesEpisodeCardHtml(episode, seasonNumber, canManage) {
+      const links = seriesDigitalLinksHtml(episode);
       const parts = [
         episode.airDate || "",
         episode.runtimeMinutes ? `${episode.runtimeMinutes} min` : "",
@@ -37644,6 +38265,7 @@ def ui_preview_html(
               <strong class="series-episode-title">${escapeHtml(episode.title || tNext("common.untitled", "Untitled"))}</strong>
             </div>
             <span class="series-episode-meta">${escapeHtml(parts.join(" / "))}</span>
+            ${links ? `<div class="series-episode-links">${links}</div>` : ""}
             ${episode.overview ? `<p class="series-episode-overview">${escapeHtml(episode.overview)}</p>` : ""}
           </div>
           ${actions}
@@ -37751,6 +38373,8 @@ def ui_preview_html(
       });
     }
     function renderSeriesDetail(detail) {
+      // A library sync may have changed availability since the last visit.
+      if (detail !== activeSeriesPayload) seriesSeasonEpisodeCache.clear();
       activeSeriesPayload = detail || {};
       const series = detail.series || {};
       activeSeriesId = String(series.id || activeSeriesId || "");
@@ -37771,7 +38395,7 @@ def ui_preview_html(
       document.getElementById("seriesDetailTags").innerHTML = [
         yearLabel,
         series.originalTitle && series.originalTitle !== series.title ? series.originalTitle : "",
-      ].filter(Boolean).map((value) => `<span class="tag">${escapeHtml(value)}</span>`).join("");
+      ].filter(Boolean).map((value) => `<span class="tag">${escapeHtml(value)}</span>`).join("") + seriesDigitalLinksHtml(detail);
       document.getElementById("seriesDetailOverview").textContent = series.overview || "";
       document.getElementById("seriesDetailOverviewText").textContent = series.overview
         || tNext("seriesDetail.noOverview", "No description yet.");
@@ -37795,6 +38419,7 @@ def ui_preview_html(
         || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noIdentifiers", "No identifiers yet."))}</div>`;
       // The search box is only useful to somebody who may change the series, and
       // only honest while it can actually do something.
+      renderSeriesExternalIds(detail);
       const identityBox = document.querySelector(".series-identity-search");
       if (identityBox) identityBox.classList.toggle("hidden", !hasPermission("containers.edit"));
       const identityInput = document.getElementById("seriesIdentitySearchInput");
@@ -37902,13 +38527,17 @@ def ui_preview_html(
       if (pushUrl && appMode) {
         const nextPath = `/series/${encodeURIComponent(seriesId)}`;
         if (window.location.pathname !== nextPath) {
-          history.pushState({seriesId}, "", nextPath);
+          pushDetailHistory({seriesId}, nextPath);
         }
       }
+      const visit = detailVisit;
       try {
         const payload = await authApiJson(`/api/next/series/${encodeURIComponent(seriesId)}/detail`);
+        if (visit !== detailVisit) return;
+""" + ('        if (document.documentElement.dataset.uiStyle === "modern" && activeSeriesId !== seriesId) return;' if ui_style_trial else "") + """
         renderSeriesDetail(payload.detail || {});
       } catch (error) {
+        if (visit !== detailVisit) return;
         setSeriesDetailMessage(error.message || String(error), "bad");
       }
     }
@@ -37943,6 +38572,14 @@ def ui_preview_html(
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify(body)
         });
+        // Ids typed in the Identifiers section are stored with the rest, so Save
+        // is one act and a typed id is never lost by pressing the wrong button.
+        const idsTyped = SERIES_EXTERNAL_ID_FIELDS.some((field) => {
+          const input = document.getElementById(field.inputId);
+          const value = input ? seriesExternalIdValue(field, input.value) : "";
+          return value && value !== (input.dataset.baseline || "");
+        });
+        if (idsTyped && !(await saveSeriesExternalIds())) return;
         const payload = await authApiJson(`/api/next/series/${encodeURIComponent(activeSeriesId)}/detail`);
         renderSeriesDetail(payload.detail || {});
         setSeriesEditPanelVisible(false);
@@ -38038,6 +38675,251 @@ def ui_preview_html(
       } catch (error) {
         setSeriesDetailMessage(error.message || String(error), "bad");
       }
+    }
+    // The ids a person may type on a series by hand, and the shape each must have
+    // before it is sent. Checked here as well as on the server so a typo is told
+    // to the person looking at the field rather than as a failed request.
+    const SERIES_EXTERNAL_ID_FIELDS = [
+      {
+        inputId: "seriesTmdbIdInput",
+        identifierType: "tmdb_tv",
+        provider: "tmdb",
+        patterns: [/themoviedb\\.org\\/tv\\/(\\d+)/i],
+        valid: /^\\d+$/,
+        invalidKey: "movieDetail.idDigitsOnly",
+        invalidText: "This id is a number, with no letters or punctuation."
+      },
+      {
+        inputId: "seriesTvdbIdInput",
+        identifierType: "tvdb",
+        provider: "tvdb",
+        patterns: [/thetvdb\\.com\\/.*[?&]id=(\\d+)/i],
+        valid: /^\\d+$/,
+        invalidKey: "movieDetail.idDigitsOnly",
+        invalidText: "This id is a number, with no letters or punctuation."
+      },
+      {
+        inputId: "seriesImdbIdInput",
+        identifierType: "imdb",
+        provider: "imdb",
+        patterns: [/imdb\\.com\\/(?:[a-z]{2}\\/)?title\\/(tt\\d+)/i],
+        valid: /^tt\\d{5,12}$/i,
+        invalidKey: "movieDetail.idImdbFormat",
+        invalidText: "An IMDb id looks like tt0123456."
+      }
+    ];
+    function seriesExternalIdValue(field, raw) {
+      const text = String(raw || "").trim();
+      if (!text) return "";
+      for (const pattern of field.patterns) {
+        const match = text.match(pattern);
+        if (match) return match[1].toLowerCase();
+      }
+      return text.toLowerCase();
+    }
+    function renderSeriesExternalIds(detail) {
+      const box = document.getElementById("seriesExternalIds");
+      if (!box) return;
+      box.classList.toggle("hidden", !hasPermission("containers.edit"));
+      const stored = {};
+      (detail.identifiers || []).forEach((item) => {
+        if (item.identifier_type && !stored[item.identifier_type]) stored[item.identifier_type] = item.identifier;
+      });
+      SERIES_EXTERNAL_ID_FIELDS.forEach((field) => {
+        const input = document.getElementById(field.inputId);
+        if (!input) return;
+        input.value = stored[field.identifierType] || "";
+        input.dataset.baseline = input.value;
+      });
+    }
+    // The same panel the film edit screen has, for the same reason: a person who
+    // knows the show by name should not have to leave to look its id up. The pick
+    // only fills the field; the save below is what stores it.
+    let seriesIdSearchProvider = "";
+    let seriesIdSearchTimer = 0;
+    let seriesIdSearchAbort = null;
+    function seriesIdSearchSet(message) {
+      const box = document.getElementById("seriesIdSearchResults");
+      if (!box) return;
+      box.replaceChildren();
+      if (!message) return;
+      const note = document.createElement("p");
+      note.className = "hint";
+      note.textContent = message;
+      box.appendChild(note);
+    }
+    function seriesIdSearchPick(provider, item) {
+      const field = SERIES_EXTERNAL_ID_FIELDS.find((entry) => entry.provider === provider);
+      const input = field && document.getElementById(field.inputId);
+      if (input && item.identifier) {
+        input.value = item.identifier;
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+      }
+      document.getElementById("seriesIdSearch")?.classList.add("hidden");
+    }
+    function seriesIdSearchRender(provider, search) {
+      const box = document.getElementById("seriesIdSearchResults");
+      if (!box) return;
+      const items = (search && search.items) || [];
+      if (!items.length) {
+        const status = (search && search.status) || "miss";
+        seriesIdSearchSet(
+          status === "needs_configuration" || status === "unavailable"
+            ? tNext("movieDetail.sourceIdSearchUnavailable", "This source is not set up, so it cannot be searched.")
+            : status === "error"
+              ? tNext("movieDetail.sourceIdSearchError", "The search failed. Try again in a moment.")
+              : tNext("movieDetail.sourceIdSearchEmpty", "Nothing found. Try a shorter title or leave the year out.")
+        );
+        return;
+      }
+      box.replaceChildren();
+      items.forEach((item) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "movie-edit-source-id-result";
+        button.setAttribute("role", "option");
+        if (item.posterUrl && /^https:/i.test(item.posterUrl)) {
+          const image = document.createElement("img");
+          image.src = item.posterUrl;
+          image.alt = "";
+          image.loading = "lazy";
+          button.appendChild(image);
+        } else {
+          const blank = document.createElement("span");
+          blank.className = "movie-edit-source-id-nothumb";
+          button.appendChild(blank);
+        }
+        const text = document.createElement("span");
+        const name = document.createElement("strong");
+        name.textContent = item.year ? `${item.title} (${item.year})` : item.title;
+        text.appendChild(name);
+        const detail = document.createElement("small");
+        const original = item.originalTitle && item.originalTitle !== item.title ? `${item.originalTitle} \u00b7 ` : "";
+        detail.textContent = `${original}${item.identifier}`;
+        text.appendChild(detail);
+        button.appendChild(text);
+        button.addEventListener("click", () => seriesIdSearchPick(provider, item));
+        box.appendChild(button);
+      });
+    }
+    async function runSeriesIdSearch() {
+      const provider = seriesIdSearchProvider;
+      const title = String(document.getElementById("seriesIdSearchTitle")?.value || "").trim();
+      const year = String(document.getElementById("seriesIdSearchYear")?.value || "").trim();
+      if (seriesIdSearchAbort) seriesIdSearchAbort.abort();
+      if (!provider || !title) {
+        seriesIdSearchSet(tNext("movieDetail.sourceIdSearchPrompt", "Type a title to search."));
+        return;
+      }
+      const controller = new AbortController();
+      seriesIdSearchAbort = controller;
+      seriesIdSearchSet(tNext("movieDetail.sourceIdSearchBusy", "Searching\u2026"));
+      const query = new URLSearchParams({provider, title});
+      if (/^(19|20)\\d{2}$/.test(year)) query.set("year", year);
+      try {
+        const payload = await authApiJson(`/api/next/series/identifier-search?${query.toString()}`, {signal: controller.signal});
+        if (controller.signal.aborted) return;
+        seriesIdSearchRender(provider, payload && payload.search);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        seriesIdSearchSet(error && error.message
+          ? error.message
+          : tNext("movieDetail.sourceIdSearchError", "The search failed. Try again in a moment."));
+      }
+    }
+    function openSeriesIdSearch(provider) {
+      const panel = document.getElementById("seriesIdSearch");
+      if (!panel) return;
+      seriesIdSearchProvider = provider;
+      const series = (activeSeriesPayload && activeSeriesPayload.series) || {};
+      const titleInput = document.getElementById("seriesIdSearchTitle");
+      const yearInput = document.getElementById("seriesIdSearchYear");
+      if (titleInput) titleInput.value = series.title || series.originalTitle || "";
+      const yearMatch = String(series.startYear || "").match(/(19|20)\\d{2}/);
+      if (yearInput) yearInput.value = yearMatch ? yearMatch[0] : "";
+      panel.classList.remove("hidden");
+      runSeriesIdSearch();
+    }
+    function bindSeriesIdSearch() {
+      document.querySelectorAll("[data-series-id-search]").forEach((button) => {
+        button.addEventListener("click", () => openSeriesIdSearch(button.getAttribute("data-series-id-search")));
+      });
+      const queue = () => {
+        window.clearTimeout(seriesIdSearchTimer);
+        seriesIdSearchTimer = window.setTimeout(runSeriesIdSearch, 250);
+      };
+      document.getElementById("seriesIdSearchTitle")?.addEventListener("input", queue);
+      document.getElementById("seriesIdSearchYear")?.addEventListener("input", queue);
+      document.getElementById("seriesIdSearchTitle")?.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          window.clearTimeout(seriesIdSearchTimer);
+          runSeriesIdSearch();
+        }
+      });
+      document.getElementById("seriesIdSearchClose")?.addEventListener("click", () => {
+        document.getElementById("seriesIdSearch")?.classList.add("hidden");
+      });
+    }
+    async function saveSeriesExternalIds() {
+      if (!activeSeriesId || !hasPermission("containers.edit")) return false;
+      const entries = [];
+      for (const field of SERIES_EXTERNAL_ID_FIELDS) {
+        const input = document.getElementById(field.inputId);
+        if (!input) continue;
+        const value = seriesExternalIdValue(field, input.value);
+        if (value && !field.valid.test(value)) {
+          setSeriesDetailMessage(tNext(field.invalidKey, field.invalidText), "bad");
+          input.focus();
+          return false;
+        }
+        entries.push({field, value, changed: value !== (input.dataset.baseline || "")});
+      }
+      // Only a set, never a removal: a series with no identifier is one no source
+      // can be asked about, so an emptied field must not be a way to reach that.
+      const changed = entries.filter((entry) => entry.value && entry.changed);
+      const held = entries.some((entry) => entry.value);
+      if (!held) {
+        setSeriesDetailMessage(tNext("seriesDetail.externalIdsEmpty", "Enter a TheTVDB or IMDb id first."), "info");
+        return false;
+      }
+      setSeriesDetailMessage(tNext("seriesDetail.identitySaving", "Linking series and fetching details..."));
+      try {
+        let payload = null;
+        for (let index = 0; index < changed.length; index += 1) {
+          const {field, value} = changed[index];
+          // Every id but the last is stored without consulting the sources, so
+          // they are asked once with all of them in hand.
+          payload = await authApiJson(`/api/next/series/${encodeURIComponent(activeSeriesId)}/identifiers`, {
+            method: "PUT",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+              identifierType: field.identifierType,
+              identifier: value,
+              providerId: field.provider,
+              refresh: index === changed.length - 1
+            })
+          });
+        }
+        if (!changed.length) {
+          // Nothing new typed: the person is asking again for the ids already held.
+          payload = await authApiJson(`/api/next/series/${encodeURIComponent(activeSeriesId)}/metadata/refresh`, {method: "POST"});
+        }
+        seriesIdentityCandidates = [];
+        renderSeriesDetail((payload && payload.detail) || {});
+        await loadAppSnapshot();
+        const status = ((payload && payload.result) || {}).status;
+        setSeriesDetailMessage(
+          status === "ok"
+            ? tNext("seriesDetail.metadataRefreshed", "Series metadata refreshed.")
+            : seriesRefreshExplanation((payload && payload.result) || {}),
+          status === "ok" ? "good" : "info"
+        );
+      } catch (error) {
+        setSeriesDetailMessage(error.message || String(error), "bad");
+        return false;
+      }
+      return true;
     }
     let seriesSeasonOffer = [];
     async function openSeriesSeasonPicker() {
@@ -38301,13 +39183,17 @@ def ui_preview_html(
       if (pushUrl && appMode) {
         const nextPath = `/containers/${encodeURIComponent(containerId)}`;
         if (window.location.pathname !== nextPath) {
-          history.pushState({containerId}, "", nextPath);
+          pushDetailHistory({containerId}, nextPath);
         }
       }
+      const visit = detailVisit;
       try {
         const payload = await authApiJson(`/api/next/containers/${encodeURIComponent(containerId)}`);
+        if (visit !== detailVisit) return;
+""" + ('        if (document.documentElement.dataset.uiStyle === "modern" && activeContainerId !== containerId) return;' if ui_style_trial else "") + """
         renderContainerDetail(payload.detail || {});
       } catch (error) {
+        if (visit !== detailVisit) return;
         setContainerDetailMessage(error.message || String(error), "bad");
       }
     }
@@ -41570,44 +42456,7 @@ def ui_preview_html(
       node.textContent = message || "";
       node.className = `login-message ${tone || ""}`.trim();
     }
-    function validateImportBarcode(code) {
-      const value = String(code || "").replace(/\\D/g, "");
-      if (/^\\d{13}$/.test(value)) {
-        let sum = 0;
-        for (let index = 0; index < 12; index += 1) {
-          sum += Number(value[index]) * (index % 2 === 0 ? 1 : 3);
-        }
-        return (10 - (sum % 10)) % 10 === Number(value[12]);
-      }
-      if (/^\\d{12}$/.test(value)) {
-        let sum = 0;
-        for (let index = 0; index < 11; index += 1) {
-          sum += Number(value[index]) * (index % 2 === 0 ? 3 : 1);
-        }
-        return (10 - (sum % 10)) % 10 === Number(value[11]);
-      }
-      return false;
-    }
-    function normalizeImportBarcode(value) {
-      return String(value || "").replace(/\\D/g, "");
-    }
-    function parseImportBatchBarcodes(value) {
-      const text = String(value || "");
-      const candidates = text
-        .split(/[^0-9]+/)
-        .map((item) => normalizeImportBarcode(item))
-        .filter(Boolean);
-      const seen = new Set();
-      const valid = [];
-      const invalid = [];
-      candidates.forEach((barcode) => {
-        if (seen.has(barcode)) return;
-        seen.add(barcode);
-        if (validateImportBarcode(barcode)) valid.push(barcode);
-        else invalid.push(barcode);
-      });
-      return {valid, invalid};
-    }
+""" + IMPORT_BARCODES_JS + """
     function renderImportBatchList() {
       const list = document.getElementById("importBatchList");
       if (!list) return;
@@ -48639,9 +49488,26 @@ def ui_preview_html(
       "discoverDetailPage",
     ];
     function showAppSurface(activeId) {
+      // A late detail response must not reactivate a page after Back, even
+      // if the user has already opened the same title again.
+      if (modernLibraryEnabled()) {
+        detailVisit++;
+        if (activeId !== "seriesDetailPage") {
+          activeSeriesId = "";
+          activeSeriesPayload = null;
+        }
+      }
+      if (libraryReturnPoint && !["movieDetailPage", "containerDetailPage", "seriesDetailPage", "personDetailPage"].includes(activeId)) {
+        if (activeId === "libraryView" && (!appMode || history.state?.libraryEntry === libraryReturnPoint.entry)) {
+          restoreLibraryPosition();
+        } else {
+          libraryReturnPoint = null;
+        }
+      }
       APP_VIEW_SURFACE_IDS.forEach((id) => {
         document.getElementById(id)?.classList.toggle("hidden", id !== activeId);
       });
+""" + ("      syncModernLocations();" if ui_style_trial else "") + """
     }
     function setActiveAppRoute(route) {
       if (route !== "import" && importScanner.running) {
@@ -49982,6 +50848,10 @@ def ui_preview_html(
     // Uploads still in flight, per entity, so the grid can show a square for a
     // photograph the server has not acknowledged yet.
     const ownImagesPending = {movie: [], container: [], series: []};
+    // Release format and the ceiling per entity, remembered from the last render so
+    // the wizard can open its frame on the release's own case and refuse at the limit.
+    const ownImagesFormat = {movie: "", container: "", series: ""};
+    const ownImagesLimit = {movie: 10, container: 10, series: 10};
 
     function ownImageLabelText(label) {
       const key = String(label || "other").toLowerCase();
@@ -50084,28 +50954,22 @@ def ui_preview_html(
       const images = ownImagesFromDetail(detail);
       ownImagesState[entity] = images;
       paintOwnImagesGrid(entity);
-      const select = panel.querySelector("[data-own-images-label]");
-      if (select && !select.options.length) {
-        select.innerHTML = OWN_IMAGE_LABELS.map((value) => `
-          <option value="${escapeHtml(value)}">${escapeHtml(ownImageLabelText(value))}</option>
-        `).join("");
-      }
+      ownImagesFormat[entity] = String(detail?.movie?.format || detail?.format || detail?.metadata?.format || "");
       const limit = Number(detail?.ownImageLimit) > 0 ? Number(detail.ownImageLimit) : 10;
       const counter = panel.querySelector("[data-own-images-count]");
       if (counter) {
-        counter.textContent = tNext("ownImages.count", "{used} of {limit}")
-          .replace("{used}", formatNumber(images.length))
-          .replace("{limit}", formatNumber(limit));
+        counter.textContent = images.length >= limit
+          ? tNext("ownImages.limitReached", "You've reached the limit of {limit} images for this item.").replace("{limit}", formatNumber(limit))
+          : tNext("ownImages.count", "{used} of {limit}")
+            .replace("{used}", formatNumber(images.length))
+            .replace("{limit}", formatNumber(limit));
       }
+      ownImagesLimit[entity] = limit;
       // The ceiling blocks adding and nothing else: every stored image stays
       // visible, openable and synced even when the limit is lowered under it.
-      // Both ways in are adding, so both stop at the same number.
       const full = images.length >= limit;
-      const uploadButton = panel.querySelector("[data-own-images-upload]");
-      if (uploadButton) uploadButton.disabled = full;
-      const captureButton = panel.querySelector("[data-own-images-capture]");
-      if (captureButton) captureButton.disabled = full;
-      revealOwnImagesCaptureButton(panel);
+      const addButton = panel.querySelector("[data-own-images-add]");
+      if (addButton) addButton.disabled = full;
       // Same grid rules as the poster gallery: four rows on mobile, two on
       // wider screens, then a 'more' button.
       configureResponsiveGridLimit(`${entity}OwnImagesGrid`, `${entity}OwnImagesMore`, {mobileRows: 4, desktopRows: 2});
@@ -50121,52 +50985,459 @@ def ui_preview_html(
       // would make every small edit pay for a library reload.
       if (refreshLibrary) await loadAppSnapshot();
     }
-    // `source` names which of the two inputs this call is emptying. Choosing a
-    // file and taking a photograph are the same upload from here on -- the
-    // difference is only which control the bytes came through.
-    async function uploadOwnImages(entity, source = "input") {
-      const panel = ownImagePanel(entity);
+    // ----------------------------------------------------------------
+    // The add-image wizard (App-Guidance own-image-wizards.md): what is it,
+    // where from, which part of the photograph. The kind is asked BEFORE the
+    // photograph exists, so the crop frame is known when it arrives; nothing is
+    // stored until step 3 saves.
+    // ----------------------------------------------------------------
+    const OWN_IMAGE_MAX_SIDE = 4096;
+    // Width over height, upright. `original` has no ratio of its own: it is the
+    // photograph's, so choosing it keeps the whole picture.
+    const OWN_IMAGE_FRAMES = {
+      dvd: 130 / 184,
+      bluray: 1000 / 1225,
+      dvdSpine: 14 / 184,
+      bluraySpine: 12 / 148,
+      disc: 1,
+      original: 0
+    };
+    const OWN_IMAGE_FRAME_CHOICES = {
+      front: ["dvd", "bluray", "original"],
+      back: ["dvd", "bluray", "original"],
+      insert: ["dvd", "bluray", "original"],
+      spine: ["dvdSpine", "bluraySpine", "original"],
+      disc: ["disc", "original"],
+      other: ["original"]
+    };
+    const OWN_IMAGE_KIND_ICONS = {
+      front: '<rect x="7" y="3" width="10" height="18" rx="1.5"/>',
+      back: '<rect x="4" y="6" width="9" height="15" rx="1.5"/><path d="M8 3h9a2 2 0 0 1 2 2v12"/>',
+      spine: '<path d="M6 4h10a2 2 0 0 1 2 2v14H8a2 2 0 0 1-2-2z"/><path d="M6 18a2 2 0 0 1 2-2h10"/>',
+      insert: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
+      disc: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
+      other: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/>'
+    };
+    const ownImageWizard = {};
+    function ownImageKindIcon(kind) {
+      return `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${OWN_IMAGE_KIND_ICONS[kind] || OWN_IMAGE_KIND_ICONS.other}</svg>`;
+    }
+    function ownImageFormatIsUhd(format) {
+      return /^4K_UHD/.test(String(format || "").toUpperCase());
+    }
+    // The frame opens on the release's own case: DVD-family formats on the DVD
+    // size, Blu-ray and 4K UHD on the Blu-ray size, LaserDisc on the original,
+    // and a box set or series (no single format) on the Blu-ray size.
+    function ownImageInitialFrame(kind, format) {
+      const choices = OWN_IMAGE_FRAME_CHOICES[kind] || ["original"];
+      if (choices.length === 1 || kind === "disc") return choices[0];
+      const f = String(format || "").toUpperCase();
+      if (f === "LASERDISC") return "original";
+      const dvd = f === "DVD" || f === "HD_DVD" || f === "VCD_SVCD";
+      const wanted = kind === "spine" ? (dvd ? "dvdSpine" : "bluraySpine") : (dvd ? "dvd" : "bluray");
+      return choices.includes(wanted) ? wanted : choices[0];
+    }
+    function ownImageFrameLabel(key, format) {
+      if (key === "original") return tNext("ownImages.frameOriginal", "Original");
+      if (key === "disc") return tNext("ownImages.labels.disc", "Disc");
+      if (key === "dvd" || key === "dvdSpine") return "DVD";
+      return ownImageFormatIsUhd(format) ? "4K UHD" : "Blu-ray";
+    }
+    function ownImageFrameRatio(wiz) {
+      if (!wiz.src) return OWN_IMAGE_FRAMES[wiz.frame] || 0.75;
+      const fixed = OWN_IMAGE_FRAMES[wiz.frame];
+      if (!fixed) return wiz.src.width / wiz.src.height;
+      return wiz.landscape ? 1 / fixed : fixed;
+    }
+    function ownImageWizardDialog() {
+      let dialog = document.getElementById("ownImageWizard");
+      if (dialog) return dialog;
+      dialog = document.createElement("dialog");
+      dialog.id = "ownImageWizard";
+      dialog.className = "own-image-wizard";
+      dialog.setAttribute("aria-labelledby", "ownImageWizardTitle");
+      dialog.addEventListener("click", onOwnImageWizardClick);
+      dialog.addEventListener("change", onOwnImageWizardChange);
+      dialog.addEventListener("close", () => { ownImageWizard.active = null; });
+      document.body.appendChild(dialog);
+      return dialog;
+    }
+    function ownImageWizardShell(title, {back = false, action = "", body = "", foot = ""} = {}) {
+      return `
+        <header class="own-image-wizard-head">
+          ${back
+            ? `<button type="button" class="secondary-button" data-wiz-back>${escapeHtml(tNext("ownImages.back", "Back"))}</button>`
+            : `<button type="button" class="secondary-button" data-wiz-cancel>${escapeHtml(tNext("common.cancel", "Cancel"))}</button>`}
+          <h3 id="ownImageWizardTitle">${escapeHtml(title)}</h3>
+          <span class="own-image-wizard-action">${action}</span>
+        </header>
+        <div class="own-image-wizard-body">${body}</div>
+        ${foot ? `<footer class="own-image-wizard-foot">${foot}</footer>` : ""}`;
+    }
+    function openOwnImageWizard(entity) {
+      const target = detailArtworkEntity(entity);
+      if (!target.activeId()) return;
+      const images = ownImagesState[entity] || [];
+      if (images.length >= (ownImagesLimit[entity] || 10)) return;
+      ownImageWizard.active = {entity, step: 1, kind: "other", frame: "original", landscape: false, src: null, base: null, busy: false, error: ""};
+      const dialog = ownImageWizardDialog();
+      renderOwnImageWizardStep();
+      if (!dialog.open) dialog.showModal();
+    }
+    function closeOwnImageWizard() {
+      const dialog = document.getElementById("ownImageWizard");
+      if (ownImageWizard.observer) { ownImageWizard.observer.disconnect(); ownImageWizard.observer = null; }
+      if (dialog?.open) dialog.close();
+      ownImageWizard.active = null;
+    }
+    function renderOwnImageWizardStep() {
+      const wiz = ownImageWizard.active;
+      const dialog = ownImageWizardDialog();
+      if (!wiz) return;
+      if (wiz.step === 1) {
+        const rows = OWN_IMAGE_LABELS.map((kind) => `
+          <button type="button" class="own-image-kind" data-wiz-kind="${kind}">
+            <span class="own-image-kind-icon">${ownImageKindIcon(kind)}</span>
+            <span class="own-image-kind-text">
+              <strong>${escapeHtml(tNext(`ownImages.kind.${kind}`, kind))}</strong>
+              <small>${escapeHtml(tNext(`ownImages.kind.${kind}Hint`, ""))}</small>
+            </span>
+          </button>`).join("");
+        dialog.innerHTML = ownImageWizardShell(tNext("ownImages.add", "Add image"), {
+          body: `<p class="own-image-wizard-lead">${escapeHtml(tNext("ownImages.whatAdding", "What are you adding?"))}</p><div class="own-image-kinds">${rows}</div>`
+        });
+        return;
+      }
+      if (wiz.step === 2) {
+        const camera = ownImagesHasCamera();
+        dialog.innerHTML = ownImageWizardShell(tNext(`ownImages.kind.${wiz.kind}`, wiz.kind), {
+          back: true,
+          body: `
+            <div class="own-image-silhouette-wrap">
+              <div class="own-image-silhouette ${wiz.frame === "disc" ? "is-disc" : ""}" style="aspect-ratio:${OWN_IMAGE_FRAMES[wiz.frame] || 0.75}">${ownImageKindIcon(wiz.kind)}</div>
+            </div>
+            <p class="own-image-wizard-lead">${escapeHtml(tNext("ownImages.sourceHint", "Take a photo or choose one from your library. Next, you can fit it to the frame."))}</p>
+            ${wiz.error ? `<p class="own-image-wizard-error" role="alert"><strong>${escapeHtml(tNext("ownImages.addFailed", "Couldn't add the image"))}</strong> ${escapeHtml(wiz.error)}</p>` : ""}`,
+          foot: `
+            ${camera ? `<button type="button" class="primary-button" data-wiz-camera-button ${wiz.busy ? "disabled" : ""}>${escapeHtml(tNext("ownImages.capture", "Take photo"))}</button>` : ""}
+            <button type="button" class="${camera ? "secondary-button" : "primary-button"}" data-wiz-library-button ${wiz.busy ? "disabled" : ""}>${escapeHtml(tNext("ownImages.chooseLibrary", "Choose from library"))}</button>
+            <input type="file" accept="image/*" capture="environment" hidden data-wiz-camera>
+            <input type="file" accept="image/*" hidden data-wiz-library>`
+        });
+        return;
+      }
+      renderOwnImageWizardCrop();
+    }
+    function renderOwnImageWizardCrop() {
+      const wiz = ownImageWizard.active;
+      const dialog = ownImageWizardDialog();
+      const format = wiz.format;
+      const choices = OWN_IMAGE_FRAME_CHOICES[wiz.kind] || ["original"];
+      const segments = choices.length > 1 ? `
+        <div class="own-image-frames" role="group" aria-label="${escapeHtml(tNext("ownImages.frame", "Frame"))}">
+          ${choices.map((key) => `<button type="button" class="own-image-frame-choice ${key === wiz.frame ? "is-active" : ""}" data-wiz-frame="${key}" aria-pressed="${key === wiz.frame}">${escapeHtml(ownImageFrameLabel(key, format))}</button>`).join("")}
+        </div>` : "";
+      const tools = [
+        ["rotate", tNext("ownImages.rotate", "Rotate photo"), '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>'],
+        ["turn", tNext("ownImages.turnFrame", "Turn frame"), '<rect x="6" y="3" width="12" height="18" rx="1.5" transform="rotate(90 12 12)"/>'],
+        ["reset", tNext("common.reset", "Reset"), '<path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/>']
+      ].map(([key, label, icon]) => `<button type="button" class="icon-button" data-wiz-tool="${key}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg></button>`).join("");
+      dialog.innerHTML = ownImageWizardShell(tNext(`ownImages.kind.${wiz.kind}`, wiz.kind), {
+        back: true,
+        action: `<button type="button" class="primary-button" data-wiz-save>${escapeHtml(tNext("common.save", "Save"))}</button>`,
+        body: `
+          <div class="own-image-crop"><canvas class="own-image-canvas" data-wiz-canvas aria-label="${escapeHtml(tNext("ownImages.zoomHint", "Pinch to zoom, drag to position."))}"></canvas></div>
+          <div class="own-image-crop-bar">
+            <p class="own-image-wizard-hint">${escapeHtml(tNext("ownImages.zoomHint", "Pinch to zoom, drag to position."))}</p>
+            ${wiz.error ? `<p class="own-image-wizard-error" role="alert"><strong>${escapeHtml(tNext("ownImages.addFailed", "Couldn't add the image"))}</strong> ${escapeHtml(wiz.error)}</p>` : ""}
+            ${segments}
+            <div class="own-image-tools">${tools}</div>
+          </div>`
+      });
+      const canvas = dialog.querySelector("[data-wiz-canvas]");
+      wiz.canvas = canvas;
+      bindOwnImageCanvas(wiz);
+      if (ownImageWizard.observer) ownImageWizard.observer.disconnect();
+      if (window.ResizeObserver) {
+        ownImageWizard.observer = new ResizeObserver(() => sizeOwnImageCanvas(wiz));
+        ownImageWizard.observer.observe(canvas.parentElement);
+      }
+      sizeOwnImageCanvas(wiz);
+      syncOwnImageWizardTools(wiz);
+    }
+    // The crop is kept in image pixels (zoom and centre), never in screen
+    // points, so a window that resizes or rotates mid-crop keeps the same crop.
+    function ownImageGeometry(wiz) {
+      const cw = wiz.canvas.width, ch = wiz.canvas.height;
+      const dpr = wiz.dpr || 1;
+      const iw = wiz.src.width, ih = wiz.src.height;
+      const ratio = ownImageFrameRatio(wiz);
+      const pad = 20 * dpr;
+      let fw = Math.max(40, cw - 2 * pad);
+      let fh = fw / ratio;
+      const availH = Math.max(40, ch - 2 * pad);
+      if (fh > availH) { fh = availH; fw = fh * ratio; }
+      const s0 = Math.max(fw / iw, fh / ih);
+      const zmax = Math.max(1, Math.min(8, Math.min(fw, fh) / 96 / s0));
+      wiz.zoom = Math.min(zmax, Math.max(1, wiz.zoom));
+      const s = s0 * wiz.zoom;
+      const hw = fw / (2 * s), hh = fh / (2 * s);
+      wiz.cx = hw * 2 >= iw ? iw / 2 : Math.min(iw - hw, Math.max(hw, wiz.cx));
+      wiz.cy = hh * 2 >= ih ? ih / 2 : Math.min(ih - hh, Math.max(hh, wiz.cy));
+      return {fx: (cw - fw) / 2, fy: (ch - fh) / 2, fw, fh, s, hw, hh, iw, ih};
+    }
+    function drawOwnImageCanvas(wiz) {
+      if (!wiz?.canvas || !wiz.src) return;
+      const g = ownImageGeometry(wiz);
+      const ctx = wiz.canvas.getContext("2d");
+      const dpr = wiz.dpr || 1;
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, wiz.canvas.width, wiz.canvas.height);
+      const left = g.fx + g.fw / 2 - wiz.cx * g.s;
+      const top = g.fy + g.fh / 2 - wiz.cy * g.s;
+      // Outside the frame the photograph stays visible but dimmed: what falls
+      // away has to be seen.
+      ctx.globalAlpha = 0.4;
+      ctx.drawImage(wiz.src, left, top, g.iw * g.s, g.ih * g.s);
+      ctx.globalAlpha = 1;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(g.fx, g.fy, g.fw, g.fh);
+      ctx.clip();
+      ctx.drawImage(wiz.src, left, top, g.iw * g.s, g.ih * g.s);
+      ctx.restore();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 1.5 * dpr;
+      ctx.strokeRect(g.fx, g.fy, g.fw, g.fh);
+      if (wiz.frame === "disc") {
+        ctx.setLineDash([6 * dpr, 5 * dpr]);
+        ctx.beginPath();
+        ctx.arc(g.fx + g.fw / 2, g.fy + g.fh / 2, Math.min(g.fw, g.fh) / 2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    function sizeOwnImageCanvas(wiz) {
+      const canvas = wiz?.canvas;
+      if (!canvas || !canvas.parentElement) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      wiz.dpr = Math.min(window.devicePixelRatio || 1, 3);
+      canvas.width = Math.max(40, Math.round(rect.width * wiz.dpr));
+      canvas.height = Math.max(40, Math.round(rect.height * wiz.dpr));
+      drawOwnImageCanvas(wiz);
+    }
+    function resetOwnImageCrop(wiz) {
+      wiz.zoom = 1;
+      wiz.cx = wiz.src.width / 2;
+      wiz.cy = wiz.src.height / 2;
+    }
+    function ownImageCropIsPristine(wiz) {
+      return wiz.zoom === 1 && !wiz.landscape && wiz.src === wiz.base
+        && wiz.frame === wiz.initialFrame
+        && Math.abs(wiz.cx - wiz.src.width / 2) < 0.5 && Math.abs(wiz.cy - wiz.src.height / 2) < 0.5;
+    }
+    function syncOwnImageWizardTools(wiz) {
+      const dialog = ownImageWizardDialog();
+      const reset = dialog.querySelector('[data-wiz-tool="reset"]');
+      if (reset) reset.disabled = ownImageCropIsPristine(wiz);
+      const turn = dialog.querySelector('[data-wiz-tool="turn"]');
+      if (turn) turn.disabled = !OWN_IMAGE_FRAMES[wiz.frame] || OWN_IMAGE_FRAMES[wiz.frame] === 1;
+    }
+    function bindOwnImageCanvas(wiz) {
+      const canvas = wiz.canvas;
+      const pointers = new Map();
+      let lastDistance = 0;
+      canvas.style.touchAction = "none";
+      canvas.addEventListener("pointerdown", (event) => {
+        canvas.setPointerCapture?.(event.pointerId);
+        pointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+        lastDistance = 0;
+      });
+      const release = (event) => { pointers.delete(event.pointerId); lastDistance = 0; };
+      canvas.addEventListener("pointerup", release);
+      canvas.addEventListener("pointercancel", release);
+      canvas.addEventListener("pointermove", (event) => {
+        const previous = pointers.get(event.pointerId);
+        if (!previous) return;
+        const next = {x: event.clientX, y: event.clientY};
+        const g = ownImageGeometry(wiz);
+        if (pointers.size === 1) {
+          wiz.cx -= (next.x - previous.x) * wiz.dpr / g.s;
+          wiz.cy -= (next.y - previous.y) * wiz.dpr / g.s;
+        }
+        pointers.set(event.pointerId, next);
+        if (pointers.size === 2) {
+          const [a, b] = [...pointers.values()];
+          const distance = Math.hypot(a.x - b.x, a.y - b.y);
+          if (lastDistance) wiz.zoom *= distance / lastDistance;
+          lastDistance = distance;
+        }
+        drawOwnImageCanvas(wiz);
+        syncOwnImageWizardTools(wiz);
+      });
+      canvas.addEventListener("wheel", (event) => {
+        event.preventDefault();
+        wiz.zoom *= Math.exp(-event.deltaY * 0.0015);
+        drawOwnImageCanvas(wiz);
+        syncOwnImageWizardTools(wiz);
+      }, {passive: false});
+      canvas.addEventListener("dblclick", () => {
+        wiz.zoom = wiz.zoom < 1.5 ? 2 : 1;
+        drawOwnImageCanvas(wiz);
+        syncOwnImageWizardTools(wiz);
+      });
+    }
+    // Upright pixels, longest side capped, so nothing downstream has to know
+    // about EXIF orientation: a camera photograph carries a flag, and cropping
+    // the raw bitmap would cut the wrong part of every portrait shot.
+    async function loadOwnImageSource(file) {
+      let bitmap;
+      try {
+        bitmap = await createImageBitmap(file, {imageOrientation: "from-image"});
+      } catch (error) {
+        bitmap = await new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+          img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("unreadable")); };
+          img.src = url;
+        });
+      }
+      const w = bitmap.width || bitmap.naturalWidth, h = bitmap.height || bitmap.naturalHeight;
+      if (!w || !h) throw new Error("unreadable");
+      const scale = Math.min(1, OWN_IMAGE_MAX_SIDE / Math.max(w, h));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close?.();
+      return canvas;
+    }
+    async function onOwnImageWizardChange(event) {
+      const input = event.target.closest("[data-wiz-camera], [data-wiz-library]");
+      const wiz = ownImageWizard.active;
+      if (!input || !wiz || !input.files?.length) return;
+      const file = input.files[0];
+      input.value = "";
+      wiz.busy = true;
+      wiz.error = "";
+      ownImageWizardDialog().querySelectorAll("button").forEach((button) => { button.disabled = true; });
+      try {
+        const src = await loadOwnImageSource(file);
+        wiz.src = src;
+        wiz.base = src;
+        wiz.landscape = false;
+        wiz.initialFrame = wiz.frame;
+        resetOwnImageCrop(wiz);
+        wiz.busy = false;
+        wiz.step = 3;
+        renderOwnImageWizardStep();
+      } catch (error) {
+        wiz.busy = false;
+        wiz.error = tNext("ownImages.unreadable", "That file isn't an image DiscVault can read.");
+        renderOwnImageWizardStep();
+      }
+    }
+    function rotateOwnImageSource(wiz) {
+      const out = document.createElement("canvas");
+      out.width = wiz.src.height;
+      out.height = wiz.src.width;
+      const ctx = out.getContext("2d");
+      ctx.translate(out.width, 0);
+      ctx.rotate(Math.PI / 2);
+      ctx.drawImage(wiz.src, 0, 0);
+      wiz.src = out;
+      resetOwnImageCrop(wiz);
+    }
+    async function saveOwnImageWizard() {
+      const wiz = ownImageWizard.active;
+      if (!wiz?.src || wiz.busy) return;
+      const entity = wiz.entity;
       const target = detailArtworkEntity(entity);
       const targetId = target.activeId();
-      const input = panel?.querySelector(
-        source === "camera" ? "[data-own-images-camera]" : "[data-own-images-input]"
-      );
-      const label = panel?.querySelector("[data-own-images-label]")?.value || "other";
-      if (!targetId || !input || !input.files || !input.files.length) return;
-      const files = [...input.files];
-      setOwnImagesMessage(entity, tNext("ownImages.uploading", "Adding images..."));
-      ownImagesPending[entity] = files.map(() => ({label}));
-      paintOwnImagesGrid(entity);
-      let added = 0;
+      if (!targetId) return;
+      const g = ownImageGeometry(wiz);
+      const outW = Math.max(1, Math.round(g.fw / g.s)), outH = Math.max(1, Math.round(g.fh / g.s));
+      const out = document.createElement("canvas");
+      out.width = outW;
+      out.height = outH;
+      out.getContext("2d").drawImage(wiz.src, wiz.cx - g.hw, wiz.cy - g.hh, g.hw * 2, g.hh * 2, 0, 0, outW, outH);
+      wiz.busy = true;
+      wiz.error = "";
+      const saveButton = ownImageWizardDialog().querySelector("[data-wiz-save]");
+      if (saveButton) saveButton.disabled = true;
       try {
-        // One request per file rather than one batch: an upload that fails
-        // halfway through a batch would leave the caller unable to say which
-        // photographs arrived, and these are the ones that cannot be taken
-        // again.
-        for (const file of files) {
-          const data = new FormData();
-          data.append("file", file);
-          data.append("label", label);
-          data.append("clientId", newOwnImageClientId());
-          await authApiJson(`/api/next/${target.path}/${encodeURIComponent(targetId)}/images`, {
-            method: "POST",
-            body: data
-          });
-          added += 1;
-          ownImagesPending[entity].pop();
-          paintOwnImagesGrid(entity);
-        }
-        input.value = "";
+        const blob = await new Promise((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error("unreadable"))), "image/jpeg", 0.92));
+        const data = new FormData();
+        data.append("file", blob, "scan.jpg");
+        data.append("label", wiz.kind);
+        data.append("clientId", newOwnImageClientId());
+        // Re-checked by the server here, not only when the wizard opened: another
+        // device may have added the last free slot while this one was open.
+        // The wizard covers the grid while it saves, so the square for the open
+        // upload is drawn behind it and is there the moment the wizard closes.
+        ownImagesPending[entity] = [{label: wiz.kind}];
+        paintOwnImagesGrid(entity);
+        await authApiJson(`/api/next/${target.path}/${encodeURIComponent(targetId)}/images`, {method: "POST", body: data});
+        closeOwnImageWizard();
         ownImagesPending[entity] = [];
         await reloadOwnImages(entity);
         setOwnImagesMessage(entity, tNext("ownImages.saved", "Images saved."), "good");
       } catch (error) {
-        input.value = "";
+        // Cleared on both exits, or a failed save leaves a square that never
+        // resolves into a photograph.
         ownImagesPending[entity] = [];
-        if (added) await reloadOwnImages(entity);
-        else paintOwnImagesGrid(entity);
-        setOwnImagesMessage(entity, error.message || String(error), "bad");
+        paintOwnImagesGrid(entity);
+        wiz.busy = false;
+        wiz.error = error.message || String(error);
+        const current = {zoom: wiz.zoom, cx: wiz.cx, cy: wiz.cy};
+        renderOwnImageWizardStep();
+        Object.assign(wiz, current);
+        drawOwnImageCanvas(wiz);
       }
+    }
+    function onOwnImageWizardClick(event) {
+      const wiz = ownImageWizard.active;
+      if (!wiz) return;
+      const t = event.target;
+      const kind = t.closest("[data-wiz-kind]");
+      if (kind) {
+        wiz.kind = kind.dataset.wizKind;
+        wiz.format = ownImagesFormat[wiz.entity] || "";
+        wiz.frame = ownImageInitialFrame(wiz.kind, wiz.format);
+        wiz.error = "";
+        wiz.step = 2;
+        renderOwnImageWizardStep();
+        return;
+      }
+      if (t.closest("[data-wiz-cancel]")) { closeOwnImageWizard(); return; }
+      if (t.closest("[data-wiz-back]")) {
+        wiz.error = "";
+        if (wiz.step === 3) { wiz.step = 2; } else { wiz.step = 1; }
+        if (ownImageWizard.observer) { ownImageWizard.observer.disconnect(); ownImageWizard.observer = null; }
+        renderOwnImageWizardStep();
+        return;
+      }
+      if (t.closest("[data-wiz-camera-button]")) { ownImageWizardDialog().querySelector("[data-wiz-camera]")?.click(); return; }
+      if (t.closest("[data-wiz-library-button]")) { ownImageWizardDialog().querySelector("[data-wiz-library]")?.click(); return; }
+      if (t.closest("[data-wiz-save]")) { saveOwnImageWizard(); return; }
+      const frame = t.closest("[data-wiz-frame]");
+      if (frame) {
+        // A new frame stands upright again and the position starts over.
+        wiz.frame = frame.dataset.wizFrame;
+        wiz.landscape = false;
+        resetOwnImageCrop(wiz);
+        renderOwnImageWizardCrop();
+        return;
+      }
+      const tool = t.closest("[data-wiz-tool]");
+      if (!tool || tool.disabled) return;
+      const which = tool.dataset.wizTool;
+      if (which === "rotate") rotateOwnImageSource(wiz);
+      if (which === "turn") { wiz.landscape = !wiz.landscape; resetOwnImageCrop(wiz); }
+      if (which === "reset") { wiz.src = wiz.base; wiz.landscape = false; wiz.frame = wiz.initialFrame; resetOwnImageCrop(wiz); renderOwnImageWizardCrop(); return; }
+      drawOwnImageCanvas(wiz);
+      syncOwnImageWizardTools(wiz);
     }
     async function ownImageRequest(entity, mediaId, path, options, doneMessage, reloadOptions) {
       const target = detailArtworkEntity(entity);
@@ -50190,24 +51461,9 @@ def ui_preview_html(
         if (!panel || panel.dataset.ownImagesBound === "true") return;
         panel.dataset.ownImagesBound = "true";
         panel.addEventListener("click", (event) => {
-          if (event.target.closest("[data-own-images-upload]")) {
-            event.preventDefault();
-            uploadOwnImages(entity);
-            return;
-          }
-          if (!event.target.closest("[data-own-images-capture]")) return;
+          if (!event.target.closest("[data-own-images-add]")) return;
           event.preventDefault();
-          // Opening the camera is the visible button's only job; the input it
-          // drives stays hidden so the row does not show two file pickers.
-          panel.querySelector("[data-own-images-camera]")?.click();
-        });
-        // A photograph just taken needs no second confirmation: the user framed
-        // it and pressed the shutter, so pressing "Add images" afterwards is a
-        // step that asks nothing. Choosing files keeps its button, because a
-        // multi-select is edited before it is sent.
-        panel.addEventListener("change", (event) => {
-          if (!event.target.closest("[data-own-images-camera]")) return;
-          uploadOwnImages(entity, "camera");
+          openOwnImageWizard(entity);
         });
       });
     }
@@ -50233,14 +51489,14 @@ def ui_preview_html(
       navigator.mediaDevices?.enumerateDevices?.().then((devices) => {
         if (!devices.some((device) => device.kind === "videoinput")) return;
         ownImagesCameraLikely = true;
-        document.querySelectorAll("[data-own-images-entity]").forEach(revealOwnImagesCaptureButton);
+        revealOwnImagesCaptureButton();
       }).catch(() => {});
       return false;
     }
-    function revealOwnImagesCaptureButton(panel) {
-      const button = panel?.querySelector("[data-own-images-capture]");
-      if (!button) return;
-      button.classList.toggle("hidden", !ownImagesHasCamera());
+    function revealOwnImagesCaptureButton() {
+      // The camera button lives in the wizard's source step, drawn on demand;
+      // a camera found late only matters if that step is on screen.
+      if (ownImageWizard.active?.step === 2) renderOwnImageWizardStep();
     }
     // The same set of actions iOS puts behind a long press on this tab, in the
     // same order. Share is the one that is not a mutation, so it is the one a
@@ -50765,6 +52021,79 @@ def ui_preview_html(
         bindLongPressActionMenu(tile, () => openMovieArtworkActionsMenu(tile));
       });
     }
+    function libraryContextKey() {
+      // The live controls remain authoritative; never replay old filters over
+      // a changed collection, or put a query or catalogue in browser history.
+      return JSON.stringify([
+        currentUserId(), state.user?.id, effectiveCollectionGroupFilter(), mergeEditionsAsTitleEnabled(),
+        libraryViewMode, collectionSortMode, libraryDetailSort, activeSearchQuery(), advancedSearch,
+        [...collectionFormatFilters], collectionTypeFilter, collectionGenreFilter, collectionLocationFilter,
+        hideWatchlist, hideWatched, collectionItemFilter, activeSmartFilterId
+      ]);
+    }
+    function rememberLibraryPosition(button, kind) {
+      if (!modernLibraryEnabled() || !button.closest("#libraryView:not(.hidden) #posterRail")) return;
+      const entry = detailHistoryKey();
+      if (appMode) history.replaceState({...history.state, libraryEntry: entry}, "");
+      libraryReturnPoint = {
+        entry, kind, id: button.getAttribute(`data-preview-${kind}`), context: libraryContextKey(),
+        title: button.classList.contains("library-list-title-target"), limit: libraryRenderLimit,
+        top: button.getBoundingClientRect().top, scrollY: window.scrollY,
+        mainTop: document.querySelector(".preview-main").scrollTop,
+        listLeft: button.closest(".library-list-scroll")?.scrollLeft || 0
+      };
+    }
+    function visibleLibraryRows(items) {
+      // A snapshot refresh resets the render limit. Expand only as far as the
+      // anchor in the *current* order, including after later pages arrive.
+      const point = libraryReturnPoint;
+      if (point && point.context !== libraryContextKey()) {
+        libraryReturnPoint = null;
+      } else if (point && items.length > libraryRenderLimit) {
+        const index = items.findIndex(item => item.kind === point.kind && itemEntityId(item) === point.id);
+        if (index >= 0) libraryRenderLimit = Math.max(libraryRenderLimit, point.limit, index + 1);
+      }
+      return libraryVisibleSlice(items);
+    }
+    function restoreLibraryPosition() {
+      const point = libraryReturnPoint;
+      if (!point) return;
+      requestAnimationFrame(() => {
+        if (point !== libraryReturnPoint || document.getElementById("libraryView").classList.contains("hidden")) return;
+        if (!modernLibraryEnabled() || point.context !== libraryContextKey() || detailDialogOpen()) {
+          libraryReturnPoint = null;
+          return;
+        }
+        const selector = point.title ? ".library-list-title-target" : ":not(.library-list-title-target)";
+        const target = document.querySelector(`#posterRail button${selector}[data-preview-${point.kind}="${CSS.escape(point.id)}"]`);
+        const active = document.activeElement;
+        if (active && active !== document.body && active !== target && active.getClientRects().length) {
+          libraryReturnPoint = null;
+          return;
+        }
+        document.querySelector(".preview-main").scrollTop = point.mainTop;
+        const list = document.querySelector("#posterRail .library-list-scroll");
+        if (list) list.scrollLeft = point.listLeft;
+        if (!target) {
+          window.scrollTo(0, point.scrollY);
+          if (!window.DiscVaultLibrary.hasMoreMovies() || libraryHydrationWarning) libraryReturnPoint = null;
+          return;
+        }
+        const rect = target.getBoundingClientRect();
+        const top = point.top < innerHeight && point.top + rect.height > 0 ? point.top : (innerHeight - rect.height) / 2;
+        window.scrollBy(0, rect.top - top);
+        target.focus({preventScroll: true});
+      });
+    }
+""" + ("""
+    // Hydration can replace a just-restored button. Stop following it as
+    // soon as the user takes control, even if the next page is still loading.
+    for (const type of ["keydown", "pointerdown", "wheel", "input"]) {
+      document.addEventListener(type, () => {
+        if (libraryReturnPoint && !document.getElementById("libraryView").classList.contains("hidden")) libraryReturnPoint = null;
+      }, {capture: true, passive: true});
+    }
+""" if ui_style_trial else "") + """
     function bindCollectionCardInteractions(root = document) {
       root.querySelectorAll("[data-preview-movie]").forEach((button) => {
         const selected = selectedMovieIds.has(button.dataset.previewMovie);
@@ -50784,6 +52113,7 @@ def ui_preview_html(
             toggleMovieSelection(button.dataset.previewMovie);
             return;
           }
+          rememberLibraryPosition(button, "movie");
           selectMovie(button.dataset.previewMovie);
           openAppMovieDetail(button.dataset.previewMovie);
         });
@@ -50804,6 +52134,7 @@ def ui_preview_html(
             toggleContainerSelection(button.dataset.previewContainer);
             return;
           }
+          rememberLibraryPosition(button, "container");
           openAppContainerDetail(button.dataset.previewContainer);
         });
       });
@@ -50815,6 +52146,7 @@ def ui_preview_html(
           // No bulk selection here: a series tile stands for its discs, and the
           // discs are what the bulk bar can act on.
           if (selectionMode) return;
+          rememberLibraryPosition(button, "series");
           openAppSeriesDetail(button.dataset.previewSeries);
         });
       });
@@ -50973,6 +52305,7 @@ def ui_preview_html(
         });
         if (added.length) movies = movies.concat(added);
         libraryMoviesHasMore = movies.length < libraryMovieTotal;
+""" + ("        if (added.length) syncModernLocations();" if ui_style_trial else "") + """
         return added.length;
       },
       setHydrationWarning: (message) => {
@@ -51089,7 +52422,7 @@ def ui_preview_html(
               (
                 libraryViewMode === "list"
                   ? libraryListTableHtml(displayItems)
-                  : libraryVisibleSlice(displayItems).map((item, index) => libraryPosterCardHtml(item, index)).join("")
+                  : visibleLibraryRows(displayItems).map((item, index) => libraryPosterCardHtml(item, index)).join("")
               ) + libraryRenderSentinelHtml(displayItems.length)
             )
           : `<div class="preview-empty">${escapeHtml(tNext("collection.emptyMovies", "No movies match the current filter."))}</div>`;
@@ -51129,6 +52462,7 @@ def ui_preview_html(
       updateBulkBar();
       renderLibraryMetadataJobs();
       libraryAfterRender();
+      if (!document.getElementById("libraryView").classList.contains("hidden")) restoreLibraryPosition();
     }
     function toggleSelectMode(force) {
       selectionMode = typeof force === "boolean" ? force : !selectionMode;
@@ -53213,7 +54547,43 @@ def ui_preview_html(
         backdrop.classList.remove("hidden");
         document.getElementById("supportPromptLaterButton")?.focus();
       }, 1500);
+      return true;
     }
+""" + ("""
+    const MODERN_PROMPT_STORAGE_KEY = "dv_next_modern_prompt_seen";
+    let modernPromptConsidered = false;
+    function maybeShowModernPrompt(route, supportScheduled) {
+      // A refresh or a new login in this document is not a second visit.
+      if (modernPromptConsidered) return;
+      modernPromptConsidered = true;
+      if (supportScheduled || route.view !== "library" || location.search || location.hash) return;
+      if (!["/", "/app", "/app/", "/api/next/app", "/api/next/app/"].includes(location.pathname)) return;
+      const dialog = document.getElementById("modernPrompt");
+      if (!dialog?.showModal) return;
+      window.setTimeout(() => {
+        if (document.hidden || appRouteFromPath().view !== "library" || location.search || location.hash
+            || !document.querySelector("#libraryShell:not(.app-shell-hidden) #libraryView:not(.hidden)")
+            || detailDialogOpen() || selectionMode
+            || document.querySelector('.toolbar-menu-panel:not(.hidden), [role="dialog"]:not(.hidden):not([hidden])')
+            || document.querySelector(".movie-editing, .container-editing, .series-editing")
+            || document.activeElement?.matches("input, textarea, select, [contenteditable]")) return;
+        try {
+          if (localStorage.getItem(MODERN_PROMPT_STORAGE_KEY) === "1"
+              || ["classic", "modern"].includes(localStorage.getItem(UI_STYLE_STORAGE_KEY))) return;
+          // Only invite if the browser can remember it, even across updates.
+          localStorage.setItem(MODERN_PROMPT_STORAGE_KEY, "1");
+          if (localStorage.getItem(MODERN_PROMPT_STORAGE_KEY) !== "1") return;
+        } catch (error) {
+          return;
+        }
+        dialog.addEventListener("keydown", (event) => event.stopPropagation());
+        dialog.addEventListener("close", () => {
+          if (dialog.returnValue) document.querySelector(`[data-ui-style-choice="${dialog.returnValue}"]`).click();
+        }, {once: true});
+        dialog.showModal();
+      }, 1500);
+    }
+""" if modern_invitation else "") + """
     function closeLocationQr() {
       document.getElementById("locationQrBackdrop")?.classList.add("hidden");
       document.body.classList.remove("location-qr-print-open");
@@ -53658,6 +55028,7 @@ def ui_preview_html(
     }
     async function loadAppSnapshot() {
       const payload = await apiJson("/api/next/app/snapshot", {headers: authHeaders()});
+      if (state.user?.id !== payload.snapshot?.user?.id) resetDetailNavigation();
       state = payload.snapshot || {};
       priceDisplay = state.priceDisplay || {};
       movies = state.movies || [];
@@ -55293,7 +56664,8 @@ def ui_preview_html(
       else if (route.view === "notifications") showNotificationsPage(false);
       else if (route.view === "profile") showProfilePage(false);
       else showLibraryPage(false);
-      maybeShowSupportPrompt(route);
+      const supportScheduled = maybeShowSupportPrompt(route);
+""" + ("      maybeShowModernPrompt(route, supportScheduled);" if modern_invitation else "") + """
       renderOidcCallbackFeedback(route.view === "profile");
     }
     function movieMeta(movie) {
@@ -55487,12 +56859,7 @@ def ui_preview_html(
       });
       document.getElementById("collectionFormatSwitches")?.addEventListener("change", (event) => {
         const input = event.target.closest("[data-format-switch]");
-        if (!input) return;
-        const value = input.dataset.formatSwitch;
-        if (input.checked) collectionFormatFilters.add(value);
-        else collectionFormatFilters.delete(value);
-        persistCollectionFormatFilters();
-        renderCollectionSurface();
+        if (input) setCollectionFormatFilter(input.dataset.formatSwitch, input.checked);
       });
       document.querySelectorAll("[data-type-filter]").forEach((button) => {
         button.addEventListener("click", () => {
@@ -55560,12 +56927,7 @@ def ui_preview_html(
       });
       document.getElementById("locationCollectionFormatSwitches")?.addEventListener("change", (event) => {
         const input = event.target.closest("[data-format-switch]");
-        if (!input) return;
-        const value = input.dataset.formatSwitch;
-        if (input.checked) collectionFormatFilters.add(value);
-        else collectionFormatFilters.delete(value);
-        persistCollectionFormatFilters();
-        renderCollectionSurface();
+        if (input) setCollectionFormatFilter(input.dataset.formatSwitch, input.checked);
       });
       const resetLocationCollectionFilters = () => {
         resetCollectionFilters();
@@ -56585,13 +57947,13 @@ def ui_preview_html(
       });
       document.getElementById("createContainerButton")?.addEventListener("click", () => toggleCreateContainerForm());
       document.getElementById("createContainerForm")?.addEventListener("submit", (event) => createContainer(event));
-      document.getElementById("movieDetailBackButton")?.addEventListener("click", () => navigatePreviousFromDetail(() => closeAppMovieDetail()));
+      document.getElementById("movieDetailBackButton")?.addEventListener("click", () => returnFromLibraryDetail(closeAppMovieDetail));
       document.getElementById("discoverDetailBackButton")?.addEventListener("click", () => navigatePreviousFromDetail(() => closeDiscoverDetail()));
       document.getElementById("discoverDetailWishlistButton")?.addEventListener("click", () => {
         if (activeDiscoverItem) addDiscoverItemToWishlist(activeDiscoverItem, {detail: true});
       });
-      document.getElementById("containerDetailBackButton")?.addEventListener("click", () => navigatePreviousFromDetail(() => closeAppContainerDetail()));
-      document.getElementById("seriesDetailBackButton")?.addEventListener("click", () => navigatePreviousFromDetail(() => closeAppSeriesDetail()));
+      document.getElementById("containerDetailBackButton")?.addEventListener("click", () => returnFromLibraryDetail(closeAppContainerDetail));
+      document.getElementById("seriesDetailBackButton")?.addEventListener("click", () => returnFromLibraryDetail(closeAppSeriesDetail));
       document.getElementById("seriesEditToggleButton")?.addEventListener("click", () => {
         const card = document.getElementById("seriesEditCard");
         const show = Boolean(card?.hidden);
@@ -56611,6 +57973,8 @@ def ui_preview_html(
       document.getElementById("seriesMetadataRefreshButton")?.addEventListener("click", () => refreshActiveSeriesMetadata());
       document.getElementById("seriesDeleteButton")?.addEventListener("click", () => deleteActiveSeries());
       document.getElementById("seriesIdentitySearchButton")?.addEventListener("click", () => searchSeriesIdentity());
+      document.getElementById("seriesExternalIdsSave")?.addEventListener("click", () => saveSeriesExternalIds());
+      bindSeriesIdSearch();
       document.getElementById("seriesSeasonPickerButton")?.addEventListener("click", () => openSeriesSeasonPicker());
       document.getElementById("seriesContributeSeasonsButton")?.addEventListener("click", () => openSeriesContributeDialog());
       // Delegated: the save button is rendered by the picker, so it does not
@@ -57045,6 +58409,7 @@ def ui_preview_html(
           closeLocationQr();
           return;
         }
+        if (event.key === "Escape" && modernLibraryEnabled()) return escapeModernDetail(event);
         if (event.key === "Escape" && activeDetailMovieId) closeAppMovieDetail();
         if (event.key === "Escape" && activeContainerId) closeAppContainerDetail();
         if (event.key === "Escape" && activePersonId) closeAppPersonDetail();

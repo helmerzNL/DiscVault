@@ -1625,13 +1625,12 @@ class MovieVaultV2ContractTests(unittest.TestCase):
         self.assertIsNone(localized["release"]["posterChecksum"])
         self.assertEqual(conn.enqueued, [])
 
-    def test_localize_release_details_posters_serves_remote_url_before_cached(self):
-        """The resolver enrichment path is the live safety net for a poster
-        MovieVault carries but this instance has not cached or synced yet. Until
-        the verified local copy exists the cover must still reach the client, so
-        an uncached checksummed poster is surfaced as the stable anonymous asset
-        URL rather than a URL-less ``pending`` the metadata pipeline would drop.
-        The cache job is still enqueued so a later lookup upgrades to local."""
+    def test_localize_release_details_posters_never_hands_out_the_remote_url(self):
+        """An uncached checksummed poster is reported as pending, not as the
+        anonymous MovieVault URL. That URL used to be stored as the film's
+        `poster_url`, after which every client loaded it from MovieVault directly
+        and scrolling the library spent the anonymous request limit. The cache job
+        is still queued, so a later lookup or refresh delivers the local copy."""
         asset_id = "40000000-0000-0000-0000-000000000001"
         conn = FakePosterConn({})
         result = next_movievault_v2.validate_release_details_response(
@@ -1642,13 +1641,9 @@ class MovieVaultV2ContractTests(unittest.TestCase):
             conn, "https://movievault.example", result
         )
 
-        self.assertEqual(
-            localized["release"]["posterUrl"],
-            f"https://movievault.example/v2/assets/{asset_id}/display",
-        )
-        self.assertEqual(localized["release"]["posterStatus"], "remote")
+        self.assertIsNone(localized["release"]["posterUrl"])
+        self.assertNotIn("movievault.example", str(localized["release"]))
         self.assertEqual(localized["release"]["posterChecksum"], "b" * 64)
-        # The verified-local upgrade is still queued for the next lookup.
         self.assertEqual(
             {(a, variant) for a, variant in conn.enqueued},
             {(asset_id, "thumbnail"), (asset_id, "display")},

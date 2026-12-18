@@ -77,8 +77,17 @@ class RunOnceAndWorkLoopResilienceTests(unittest.TestCase):
 
         self.assertEqual(result, 1)
 
+    def _isolate_work_loop(self):
+        self.enterContext(patch.object(next_worker, "STOP", False))
+        self.enterContext(patch.object(next_worker, "connect", return_value=self._fake_conn()))
+        self.enterContext(patch.object(next_worker, "enqueue_due_scheduled_jobs"))
+        self.enterContext(patch.object(next_worker, "_maybe_enqueue_price_sweep"))
+        self.enterContext(patch.object(next_worker, "_maybe_enqueue_artwork_trash_purge"))
+        self.enterContext(patch.object(next_worker, "_maybe_report_installation_count"))
+        self.enterContext(patch.object(next_worker, "_maybe_run_film_grouping"))
+
     def test_work_loop_continues_after_run_once_raises(self):
-        next_worker.STOP = False
+        self._isolate_work_loop()
         calls = {"count": 0}
 
         def fake_run_once(worker_id, quiet_idle=True):
@@ -89,7 +98,6 @@ class RunOnceAndWorkLoopResilienceTests(unittest.TestCase):
             return 0
 
         with (
-            patch.object(next_worker, "_maybe_enqueue_price_sweep"),
             patch.object(next_worker, "_maybe_enqueue_movievault_v2_sync"),
             patch.object(next_worker, "run_once", side_effect=fake_run_once),
             patch.object(next_worker.time, "sleep"),
@@ -100,7 +108,7 @@ class RunOnceAndWorkLoopResilienceTests(unittest.TestCase):
         self.assertEqual(calls["count"], 2)
 
     def test_work_loop_continues_after_movievault_sync_scheduler_raises(self):
-        next_worker.STOP = False
+        self._isolate_work_loop()
         calls = {"count": 0}
 
         def fake_sync(worker_id):
@@ -112,7 +120,6 @@ class RunOnceAndWorkLoopResilienceTests(unittest.TestCase):
             return 0
 
         with (
-            patch.object(next_worker, "_maybe_enqueue_price_sweep"),
             patch.object(next_worker, "_maybe_enqueue_movievault_v2_sync", side_effect=fake_sync),
             patch.object(next_worker, "run_once", side_effect=fake_run_once),
             patch.object(next_worker.time, "sleep"),

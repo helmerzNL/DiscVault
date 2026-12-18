@@ -270,11 +270,10 @@ class CollectionValueSnapshotPostgresTests(unittest.TestCase):
     def connect(self):
         return psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=False)
 
-    def _owner_id(self, conn):
-        with conn.cursor() as cur:
-            cur.execute("SELECT id FROM users ORDER BY created_at LIMIT 1")
-            row = cur.fetchone()
-        return row["id"] if row else None
+    def setUp(self):
+        self.user_id = uuid.uuid4()
+        with self.connect() as conn:
+            conn.execute("INSERT INTO users (id, username) VALUES (%s, %s)", (self.user_id, f"snapshot-{self.user_id}"))
 
     def _snapshot(self, conn, user_id, captured_on):
         return next_collection_value.record_collection_value_snapshot(
@@ -291,13 +290,8 @@ class CollectionValueSnapshotPostgresTests(unittest.TestCase):
         with self.connect() as conn:
             with conn.cursor() as cur:
                 cur.execute("DELETE FROM movies WHERE public_id LIKE 'snapshot-value-test-%'")
-                cur.execute(
-                    """
-                    DELETE FROM collection_value_snapshots
-                    WHERE captured_on IN (%s, %s)
-                    """,
-                    (date(2001, 1, 1), date(2001, 1, 2)),
-                )
+                cur.execute("DELETE FROM collection_value_snapshots WHERE user_id=%s", (self.user_id,))
+                cur.execute("DELETE FROM users WHERE id=%s", (self.user_id,))
             conn.commit()
 
     def _movie(self, conn, title, value):
@@ -315,9 +309,7 @@ class CollectionValueSnapshotPostgresTests(unittest.TestCase):
 
     def test_a_second_write_on_the_same_day_updates_rather_than_appends(self):
         with self.connect() as conn:
-            user_id = self._owner_id(conn)
-            if not user_id:
-                self.skipTest("no user rows to attribute a snapshot to")
+            user_id = self.user_id
             self._movie(conn, "First", Decimal("10.00"))
             self._snapshot(conn, user_id, date(2001, 1, 1))
             conn.commit()
@@ -338,9 +330,7 @@ class CollectionValueSnapshotPostgresTests(unittest.TestCase):
 
     def test_the_history_returns_one_point_per_day_oldest_first(self):
         with self.connect() as conn:
-            user_id = self._owner_id(conn)
-            if not user_id:
-                self.skipTest("no user rows to attribute a snapshot to")
+            user_id = self.user_id
             self._movie(conn, "Day one", Decimal("10.00"))
             self._snapshot(conn, user_id, date(2001, 1, 1))
             self._movie(conn, "Day two", Decimal("5.00"))

@@ -158,12 +158,12 @@ class OwnImagesGalleryUiTests(unittest.TestCase):
         """
         self.assertIn("function ownImagePendingCardHtml(label)", self.source)
         self.assertIn("const ownImagesPending = {movie: [], container: [], series: []};", self.source)
-        self.assertIn("ownImagesPending[entity] = files.map(() => ({label}));", self.source)
+        self.assertIn("ownImagesPending[entity] = [{label: wiz.kind}];", self.source)
         # Cleared on both exits, or a failed upload leaves a square that never
         # resolves into a photograph.
         upload = self.source[
-            self.source.index("async function uploadOwnImages(") :
-            self.source.index("async function ownImageRequest(")
+            self.source.index("async function saveOwnImageWizard(") :
+            self.source.index("function onOwnImageWizardClick(")
         ]
         self.assertEqual(upload.count('ownImagesPending[entity] = [];'), 2)
 
@@ -227,18 +227,16 @@ class OwnImagesGalleryUiTests(unittest.TestCase):
         assertion is scoped to this path rather than to the whole script.
         """
         self.assertIn(
-            '<input type="file" accept="image/*" capture="environment"'
-            ' class="hidden" data-own-images-camera',
+            '<input type="file" accept="image/*" capture="environment" hidden data-wiz-camera>',
             self.source,
         )
-        # Three panels: film, box set, series. Each names the input in its
-        # markup and in the two selectors that reach it.
-        self.assertEqual(self.source.count("data-own-images-camera"), 6)
-        own_images = self.source[
-            self.source.index("function bindOwnImagePanels(") :
-            self.source.index("function revealOwnImagesCaptureButton(")
+        # One wizard serves film, box set and series: the input exists once.
+        self.assertEqual(self.source.count("data-wiz-camera>"), 1)
+        wizard = self.source[
+            self.source.index("function openOwnImageWizard(") :
+            self.source.index("function ownImageCropIsPristine(")
         ]
-        self.assertNotIn("mediaDevices.getUserMedia", own_images)
+        self.assertNotIn("mediaDevices.getUserMedia", wizard)
 
     def test_the_camera_button_appears_on_a_touch_device_without_asking(self):
         """`navigator.mediaDevices` needs a secure context; `capture` does not.
@@ -256,28 +254,62 @@ class OwnImagesGalleryUiTests(unittest.TestCase):
         devices = detector.index("enumerateDevices")
         self.assertLess(coarse, devices, "the touch check must come first")
 
-    def test_a_photograph_just_taken_is_uploaded_without_a_second_press(self):
-        """The user framed it and pressed the shutter. Choosing files keeps its
-        button, because a multi-select is edited before it is sent.
-        """
-        self.assertIn('uploadOwnImages(entity, "camera");', self.source)
-        self.assertIn('async function uploadOwnImages(entity, source = "input") {', self.source)
+    def test_nothing_is_stored_before_the_crop_step_saves(self):
+        """The wizard saves once, in step 3: cancelling or going back leaves nothing."""
+        self.assertEqual(self.source.count('method: "POST", body: data'), 1)
+        start = self.source.index("async function saveOwnImageWizard(")
+        self.assertIn("/images`, {method: \"POST\", body: data}", self.source[start:])
+        self.assertIn('data.append("label", wiz.kind);', self.source)
 
-    def test_the_ceiling_stops_both_ways_in(self):
-        """The limit blocks adding, and taking a photograph is adding."""
-        self.assertIn("const full = images.length >= limit;", self.source)
-        self.assertIn("if (uploadButton) uploadButton.disabled = full;", self.source)
-        self.assertIn("if (captureButton) captureButton.disabled = full;", self.source)
+    def test_the_kind_is_asked_before_the_photograph(self):
+        """Step 1 names the six kinds, in order, and sets the frame step 3 opens on."""
+        self.assertIn(
+            'const OWN_IMAGE_LABELS = ["front", "back", "spine", "insert", "disc", "other"];',
+            self.source,
+        )
+        self.assertIn("wiz.frame = ownImageInitialFrame(wiz.kind, wiz.format);", self.source)
 
-    def test_the_camera_label_is_translated_everywhere(self):
+    def test_the_photograph_is_made_upright_and_capped_before_cropping(self):
+        start = self.source.index("async function loadOwnImageSource(")
+        loader = self.source[start : self.source.index("async function onOwnImageWizardChange(")]
+        self.assertIn('imageOrientation: "from-image"', loader)
+        self.assertIn("OWN_IMAGE_MAX_SIDE", loader)
+
+    def test_the_frames_match_the_case_windows(self):
+        for ratio in ("130 / 184", "1000 / 1225", "14 / 184", "12 / 148"):
+            with self.subTest(ratio=ratio):
+                self.assertIn(ratio, self.source)
+
+    def test_the_frame_opens_on_the_releases_own_case(self):
+        start = self.source.index("function ownImageInitialFrame(")
+        body = self.source[start : self.source.index("function ownImageFrameLabel(")]
+        for token in ("LASERDISC", "HD_DVD", "VCD_SVCD"):
+            self.assertIn(token, body)
+        self.assertIn("4K_UHD", self.source)
+
+    def test_the_crop_never_leaves_the_photograph(self):
+        start = self.source.index("function ownImageGeometry(")
+        body = self.source[start : self.source.index("function drawOwnImageCanvas(")]
+        self.assertIn("Math.max(1, wiz.zoom)", body.replace("Math.min(zmax, Math.max(1, wiz.zoom))", "Math.max(1, wiz.zoom)"))
+        self.assertIn("/ 96 /", body)
+
+    def test_the_wizard_texts_are_translated_everywhere(self):
+        keys = ["ownImages.capture", "ownImages.add", "ownImages.whatAdding",
+                "ownImages.chooseLibrary", "ownImages.sourceHint", "ownImages.zoomHint",
+                "ownImages.frame", "ownImages.frameOriginal", "ownImages.rotate",
+                "ownImages.turnFrame", "ownImages.back", "ownImages.addFailed",
+                "ownImages.unreadable", "ownImages.limitReached"]
+        for kind in ("front", "back", "spine", "insert", "disc", "other"):
+            keys += [f"ownImages.kind.{kind}", f"ownImages.kind.{kind}Hint"]
         locales = sorted(glob.glob(os.path.join(LOCALE_DIR, "*.json")))
         self.assertTrue(locales)
         for path in locales:
             with self.subTest(locale=os.path.basename(path)):
                 with open(path, encoding="utf-8") as handle:
                     data = json.load(handle)
-                self.assertIn("ownImages.capture", data)
-                self.assertTrue(data["ownImages.capture"].strip())
+                for key in keys:
+                    self.assertTrue(str(data.get(key, "")).strip(), key)
+                self.assertIn("{limit}", data["ownImages.limitReached"])
 
     def test_one_action_sheet_serves_posters_backdrops_and_own_images(self):
         """A second copy of the sheet is how the three would come to offer the

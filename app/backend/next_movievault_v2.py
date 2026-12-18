@@ -3337,7 +3337,9 @@ def _upsert_release(cur: Any, generation: str, record: dict[str, Any], origin: s
         _insert_lookup(cur, generation, lookup_hash, "release", release_id, "release_ean")
     _replace_audio_tracks(cur, generation, release_id, record.get("audioTracks") or [])
     _replace_subtitles(cur, generation, release_id, record.get("subtitles") or [])
-    _enqueue_poster_cache(cur, origin, record.get("poster"))
+    # Posters are no longer enqueued here: the index mirrors the whole catalogue, so
+    # this queued a download for every release MovieVault knows, ahead of the covers
+    # of the discs actually in the collection. See `enqueue_collection_poster_cache`.
 
 
 def _upsert_box_set(cur: Any, generation: str, record: dict[str, Any], origin: str) -> None:
@@ -3450,7 +3452,9 @@ def _upsert_box_set(cur: Any, generation: str, record: dict[str, Any], origin: s
                 "member_barcode",
                 member["position"],
             )
-    _enqueue_poster_cache(cur, origin, record.get("poster"))
+    # Posters are no longer enqueued here: the index mirrors the whole catalogue, so
+    # this queued a download for every release MovieVault knows, ahead of the covers
+    # of the discs actually in the collection. See `enqueue_collection_poster_cache`.
 
 
 POSTER_CACHE_JOB_TYPE = "movievault_v2.poster_cache"
@@ -3470,7 +3474,12 @@ def _enqueue_poster_cache(cur: Any, origin: str, poster: dict[str, Any] | None) 
     idempotent background caching job for each variant. Keyed by (asset_id, variant,
     checksum) so unchanged posters never re-enqueue and no remote MovieVault URL or
     request telemetry is persisted anywhere other than the transient job payload
-    needed to perform the anonymous, bounded fetch."""
+    needed to perform the anonymous, bounded fetch.
+
+    A row that ended at 'error' for a transient reason (rate limit, network, 5xx)
+    and never got a cover is re-armed when the poster shows up in a sync again, so
+    covers stranded by an earlier rate limit heal on the next sync instead of
+    waiting for a manual metadata refresh."""
     if poster is None:
         return
     asset_id = poster["assetId"]
@@ -3483,7 +3492,16 @@ def _enqueue_poster_cache(cur: Any, origin: str, poster: dict[str, Any] | None) 
                 asset_id, variant, checksum, status, created_at, checked_at
             )
             VALUES (%s, %s, %s, 'pending', now(), now())
-            ON CONFLICT (asset_id, variant, checksum) DO NOTHING
+            ON CONFLICT (asset_id, variant, checksum) DO UPDATE
+                SET status = 'pending', attempts = 0, checked_at = now()
+                WHERE movievault_v2_poster_cache.status = 'error'
+                  AND movievault_v2_poster_cache.media_asset_id IS NULL
+                  AND (
+                        movievault_v2_poster_cache.last_error IN
+                            ('rate_limited', 'network_error', 'http_error')
+                     OR movievault_v2_poster_cache.last_error LIKE 'http_status_5%%'
+                     OR movievault_v2_poster_cache.last_error LIKE 'storage_error:%%'
+                  )
             RETURNING id
             """,
             (asset_id, variant_name, checksum),
@@ -3511,6 +3529,105 @@ def _enqueue_poster_cache(cur: Any, origin: str, poster: dict[str, Any] | None) 
                 ),
             ),
         )
+
+
+POSTER_SWEEP_LIMIT = 500
+
+# Cache states that need no new job. 'error' is deliberately absent: a row stranded
+# there for a transient reason is re-armed by `_enqueue_poster_cache`.
+_POSTER_SWEEP_SETTLED = ("pending", "ready", "degraded", "evicted")
+
+_COLLECTION_RELEASE_POSTERS_SQL = """
+    SELECT DISTINCT r.poster
+    FROM movievault_v2_releases r
+    JOIN movievault_v2_sync_state s
+      ON s.plugin_id = %(plugin)s AND s.active_generation = r.generation
+    JOIN movie_identifiers mi
+      ON mi.provider_id = %(plugin)s
+     AND mi.identifier_type = 'movie_id'
+     AND mi.identifier = r.release_id::text
+    JOIN movies m ON m.id = mi.movie_id AND m.deleted_at IS NULL
+    WHERE r.poster IS NOT NULL
+      AND NOT EXISTS (
+            SELECT 1 FROM movievault_v2_poster_cache pc
+            WHERE pc.asset_id = r.poster->>'assetId'
+              AND pc.variant = 'display'
+              AND pc.checksum = r.poster->'display'->>'checksum'
+              AND pc.status = ANY(%(settled)s)
+      )
+    LIMIT %(limit)s
+"""
+
+_COLLECTION_BOX_SET_POSTERS_SQL = """
+    SELECT DISTINCT bs.poster
+    FROM movievault_v2_box_sets bs
+    JOIN movievault_v2_sync_state s
+      ON s.plugin_id = %(plugin)s AND s.active_generation = bs.generation
+    JOIN movievault_v2_lookup_hashes h
+      ON h.generation = bs.generation
+     AND h.entity_id = bs.box_set_id
+     AND h.entity_type = 'box_set'
+     AND h.source_type = 'box_set_ean'
+    JOIN containers c
+      ON encode(digest(c.barcode, 'sha256'), 'hex') = h.lookup_hash
+     AND c.container_type = 'box_set'
+     AND c.barcode IS NOT NULL
+     AND c.deleted_at IS NULL
+    WHERE bs.poster IS NOT NULL
+      AND NOT EXISTS (
+            SELECT 1 FROM movievault_v2_poster_cache pc
+            WHERE pc.asset_id = bs.poster->>'assetId'
+              AND pc.variant = 'display'
+              AND pc.checksum = bs.poster->'display'->>'checksum'
+              AND pc.status = ANY(%(settled)s)
+      )
+    LIMIT %(limit)s
+"""
+
+
+def enqueue_collection_poster_cache(
+    conn: Any, origin: str | None = None, *, limit: int = POSTER_SWEEP_LIMIT
+) -> dict[str, Any]:
+    """Queue poster downloads for the releases and box sets that are in the collection.
+
+    The index sync mirrors the whole MovieVault catalogue and used to queue a
+    download for every poster in it. That is tens of thousands of anonymous
+    requests from one address, in a first-come queue that every other job shares,
+    so the covers of the discs the owner actually has waited behind posters nobody
+    will ever look at -- and the burst is what MovieVault answers with its
+    anonymous rate limit.
+
+    This asks the question the other way round: which posters does the collection
+    need that have no download queued or finished? Set-based, so it costs one query
+    per kind however large the catalogue is, and bounded by `limit` per call so a
+    big first sync is paced across several syncs rather than queued at once.
+    Posters of discs that are not in the collection are fetched on demand, when a
+    lookup asks for them (`_release_details_poster_fields`)."""
+    origin = origin or enforced_origin()
+    summary = {"releases": 0, "boxSets": 0}
+    params = {
+        "plugin": MOVIEVAULT_V2_PLUGIN_ID,
+        "settled": list(_POSTER_SWEEP_SETTLED),
+        "limit": int(limit),
+    }
+    for key, sql in (
+        ("releases", _COLLECTION_RELEASE_POSTERS_SQL),
+        ("boxSets", _COLLECTION_BOX_SET_POSTERS_SQL),
+    ):
+        with conn.transaction():
+            with conn.cursor() as cur:
+                cur.execute(sql, params)
+                rows = cur.fetchall()
+                for row in rows:
+                    poster = _row_value(row, "poster", 0)
+                    if not isinstance(poster, dict):
+                        continue
+                    try:
+                        _enqueue_poster_cache(cur, origin, poster)
+                    except (KeyError, TypeError):
+                        continue  # a poster descriptor this build cannot read is skipped, not fatal
+                    summary[key] += 1
+    return summary
 
 
 def _apply_record(cur: Any, generation: str, record: dict[str, Any], origin: str) -> None:
@@ -4185,21 +4302,57 @@ def _release_details_poster_fields(
     with conn.transaction():
         with conn.cursor() as cur:
             _enqueue_poster_cache(cur, origin, poster)
-    fields = _poster_status_fields(conn, poster)
-    # The verified local copy wins the moment it exists. Until then the cover
-    # still has to reach the client: fall back to the stable anonymous asset URL
-    # rather than surfacing a URL-less ``pending``, which the metadata pipeline
-    # drops entirely (no ``poster_url`` -> no ``mediaUpdates.poster`` -> the
-    # client shows a placeholder despite MovieVault carrying the artwork). The
-    # cache job still runs, so a later lookup upgrades to the DiscVault-local URL.
-    if not fields.get("posterUrl") and remote_url:
-        return {
-            "posterUrl": remote_url,
-            "posterStatus": "remote",
-            "posterChecksum": display.get("checksum"),
-            "posterRevision": None,
-        }
-    return fields
+    _cache_display_poster_now(conn, origin, poster)
+    # The verified local copy is the only URL handed out. A remote MovieVault URL
+    # used to be returned here while the download was pending, and the metadata
+    # pipeline stored it as the film's `poster_url`: every client then loaded it
+    # straight from MovieVault, scrolling the library spent the anonymous request
+    # limit, and the cover stayed a remote reference after the cache had filled.
+    # A pending poster is a placeholder for a moment; the queued job (with backoff)
+    # finishes it, and the next refresh or sync delivers the local URL.
+    return _poster_status_fields(conn, poster)
+
+
+def _cache_display_poster_now(conn: Any, origin: str, poster: dict[str, Any]) -> None:
+    """Download the display variant inside the request, once, without waiting.
+
+    A single lookup is one poster, so there is no burst to protect MovieVault
+    from, and doing it here is what makes the local URL exist when the answer is
+    built. Best effort: any failure leaves the queued job to do it later."""
+    display = poster.get("display") if isinstance(poster.get("display"), dict) else {}
+    asset_id, checksum, path = poster.get("assetId"), display.get("checksum"), display.get("path")
+    if not (asset_id and checksum and path):
+        return
+    try:
+        try:
+            from .next_movievault_v2_posters import run_poster_cache_job
+        except ImportError:  # pragma: no cover - supports gunicorn next_app:app
+            from next_movievault_v2_posters import run_poster_cache_job
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, status FROM movievault_v2_poster_cache
+                WHERE asset_id = %s AND variant = 'display' AND checksum = %s
+                """,
+                (asset_id, checksum),
+            )
+            row = cur.fetchone()
+        if not row or _row_value(row, "status", 1) in ("ready", "evicted"):
+            return
+        run_poster_cache_job(
+            conn,
+            {
+                "cacheId": str(_row_value(row, "id", 0)),
+                "assetId": asset_id,
+                "variant": "display",
+                "checksum": checksum,
+                "origin": origin,
+                "path": path,
+            },
+            sleep=lambda _seconds: None,
+        )
+    except Exception:  # noqa: BLE001 - artwork must never fail a lookup
+        return
 
 
 def localize_release_details_posters(
@@ -4515,6 +4668,42 @@ def local_lookup(conn: Any, request: dict[str, Any]) -> dict[str, Any]:
             )
             if result:
                 results.append(result)
+    elif kind == "series":
+        # The releases of a television show, found by any id the show is known
+        # by. Matched on the ids and never on a title: the caller holds an
+        # identity and is asking what the catalogue states about it, which is
+        # the one thing that stays exact when the same show is titled
+        # differently per region.
+        stated = request.get("identifiers")
+        if not isinstance(stated, dict):
+            raise MovieVaultV2Error("lookup_invalid")
+        wanted = [
+            (key, str(stated.get(key)).strip())
+            for key in ("tvdb", "tmdb_tv", "imdb")
+            if stated.get(key) is not None and 0 < len(str(stated.get(key)).strip()) <= 40
+        ]
+        if wanted:
+            conditions = " OR ".join("provider_ids ->> %s = %s" for _ in wanted)
+            params: list[Any] = [generation]
+            for key, value in wanted:
+                params.extend([key, value])
+            params.append(limit)
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"""
+                    SELECT release_id
+                    FROM movievault_v2_releases
+                    WHERE generation = %s AND work_type = 'tv' AND ({conditions})
+                    ORDER BY revision DESC, release_id
+                    LIMIT %s
+                    """,
+                    params,
+                )
+                matches = cur.fetchall()
+            for match in matches:
+                result = _entity_payload(conn, generation, "release", match["release_id"])
+                if result:
+                    results.append(result)
     elif kind in {"release", "box_set"}:
         entity_key = "releaseId" if kind == "release" else "boxSetId"
         entity_id = _uuid(request.get(entity_key))

@@ -7,14 +7,15 @@ background chunks instead, which is a prerequisite for exporting "all movies".
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from flask import Flask, request
 
 try:  # pragma: no cover - exercised indirectly by both layouts
-    from .next_common import NextApiError, response, table_exists
+    from .next_common import NextApiError, response
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
-    from next_common import NextApiError, response, table_exists
+    from next_common import NextApiError, response
 
 
 DEFAULT_PAGE_SIZE = 200
@@ -24,12 +25,8 @@ DEFAULT_PAGE_SIZE = 200
 MAX_PAGE_SIZE = 1000
 
 
-def _next_app():
-    try:  # pragma: no cover - import shape depends on runtime layout
-        from . import next_app
-    except ImportError:  # pragma: no cover - supports gunicorn next_app:app
-        import next_app
-    return next_app
+Viewer = dict[str, Any] | None
+MovieRows = list[dict[str, Any]]
 
 
 def parse_page_params(args: Any) -> tuple[int, int]:
@@ -51,7 +48,12 @@ def parse_page_params(args: Any) -> tuple[int, int]:
     return min(limit, MAX_PAGE_SIZE), offset
 
 
-def library_movie_page(conn, *, user: dict[str, Any] | None, limit: int, offset: int) -> dict[str, Any]:
+def library_movie_page(
+    conn, *, user: Viewer, limit: int, offset: int,
+    count_movies: Callable[..., int],
+    preview_movies: Callable[..., MovieRows],
+    enrich_movies: Callable[[Any, MovieRows, Viewer], MovieRows],
+) -> dict[str, Any]:
     """Build one page of library movies plus the paging metadata.
 
     The rows go through the same enrichment helper as the first-paint snapshot,
@@ -59,10 +61,9 @@ def library_movie_page(conn, *, user: dict[str, Any] | None, limit: int, offset:
     of the very same list, and a row that arrives shaped differently depending on
     which side of offset 200 it fell on is a bug the client cannot repair.
     """
-    app = _next_app()
-    total = app.collection_movie_total_count(conn, actor=user)
-    items = app.collection_movie_preview_entities(conn, limit=limit, offset=offset, actor=user)
-    items = app.attach_library_movie_enrichments(conn, items, user)
+    total = count_movies(conn, actor=user)
+    items = preview_movies(conn, limit=limit, offset=offset, actor=user)
+    items = enrich_movies(conn, items, user)
     return {
         "items": items,
         "total": total,
@@ -72,18 +73,22 @@ def library_movie_page(conn, *, user: dict[str, Any] | None, limit: int, offset:
     }
 
 
-def register_next_library_data_routes(flask_app: Flask, *, connect) -> None:  # pragma: no cover - Flask integration
+def register_next_library_data_routes(
+    flask_app: Flask, *, connect,
+    resolve_viewer: Callable[[Any], tuple[bool, Viewer]],
+    count_movies: Callable[..., int],
+    preview_movies: Callable[..., MovieRows],
+    enrich_movies: Callable[[Any, MovieRows, Viewer], MovieRows],
+) -> None:
     @flask_app.get("/api/next/collection/movies")
     def collection_movies_page():
         limit, offset = parse_page_params(request.args)
-        app = _next_app()
         with connect() as conn:
-            auth_enabled = app.next_auth_effective_enabled(conn, table_exists)
-            user = app.next_auth_current_user(conn) if auth_enabled else None
+            auth_enabled, user = resolve_viewer(conn)
             if auth_enabled and not user:
                 return response({"status": "ok", "items": [], "total": 0, "limit": limit, "offset": offset, "hasMore": False})
-            if user:
-                user["role"] = app.next_user_primary_role(conn, user["id"])
-                user["permissions"] = sorted(app.next_user_permission_keys(conn, user["id"]))
-            page = library_movie_page(conn, user=user, limit=limit, offset=offset)
+            page = library_movie_page(
+                conn, user=user, limit=limit, offset=offset,
+                count_movies=count_movies, preview_movies=preview_movies, enrich_movies=enrich_movies,
+            )
         return response({"status": "ok", **page})

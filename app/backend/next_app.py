@@ -134,6 +134,7 @@ try:
     from .next_metadata import refresh_season_episodes
     from .next_metadata import available_series_seasons
     from .next_metadata import search_series_candidates
+    from .next_metadata import search_series_identifier_candidates
     from .next_metadata import (
         normalize_audio_tracks,
         normalize_movie_field_locks,
@@ -302,6 +303,7 @@ try:
     from .next_people import people_list_entities
     from .next_people import person_entity
     from .next_series import normalize_season_ids
+    from .next_series import normalize_series_identifier
     from .next_series import season_payload
     from .next_series import series_payload
     from .next_discs import DISC_COLUMNS
@@ -485,6 +487,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_metadata import refresh_season_episodes
     from next_metadata import available_series_seasons
     from next_metadata import search_series_candidates
+    from next_metadata import search_series_identifier_candidates
     from next_metadata import (
         normalize_audio_tracks,
         normalize_movie_field_locks,
@@ -653,6 +656,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_people import people_list_entities
     from next_people import person_entity
     from next_series import normalize_season_ids
+    from next_series import normalize_series_identifier
     from next_series import season_payload
     from next_series import series_payload
     from next_discs import DISC_COLUMNS
@@ -1678,7 +1682,7 @@ def pwa_manifest_payload(asset_prefix: str = "/api/next/assets", start_url: str 
         "start_url": start_url,
         "scope": "/",
         "display": "standalone",
-        "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+        "display_override": ["standalone", "minimal-ui"],
         "orientation": "any",
         "background_color": "#090F1A",
         "theme_color": "#090F1A",
@@ -5941,6 +5945,7 @@ def collection_series_preview_entities(
             (*visibility_params, limit),
         )
         rows = cur.fetchall()
+    digital = series_digital_items(conn, [row["id"] for row in rows])
     return [
         {
             "id": str(row["id"]),
@@ -5953,6 +5958,7 @@ def collection_series_preview_entities(
             "discCount": int(row["disc_count"] or 0),
             "posterUrl": series_poster_url(row),
             "seasonPosterUrl": series_season_poster_url(row),
+            "digitalItems": digital.get(row["id"], []),
         }
         for row in rows
     ]
@@ -6471,6 +6477,16 @@ def installation_count_announced_in_setup(conn, phase: str) -> bool:
     except Exception:  # noqa: BLE001 - never at the expense of the setup wizard
         logger.exception("Installation count: could not tell whether the count is on")
         return False
+
+
+def library_viewer(conn) -> tuple[bool, dict[str, Any] | None]:
+    """Distinguish a signed-out viewer from a server with authentication off."""
+    auth_enabled = next_auth_effective_enabled(conn, table_exists)
+    user = next_auth_current_user(conn) if auth_enabled else None
+    if user:
+        user["role"] = next_user_primary_role(conn, user["id"])
+        user["permissions"] = sorted(next_user_permission_keys(conn, user["id"]))
+    return auth_enabled, user
 
 
 def collection_dashboard_snapshot(conn, user: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -9398,6 +9414,7 @@ def season_episode_entities(conn, season_uuid: UUID, actor: dict[str, Any] | Non
             {"actor": actor_id, "season": season_uuid},
         )
         rows = cur.fetchall()
+    digital = episode_digital_items(conn, season_uuid) if rows else {}
     entities = []
     for row in rows:
         still_url = server_usable_image(clean_text(row.get("still_url"))) or None
@@ -9438,6 +9455,7 @@ def season_episode_entities(conn, season_uuid: UUID, actor: dict[str, Any] | Non
                 "id": str(row["id"]),
                 "publicId": row["public_id"],
                 "episodeNumber": row["episode_number"],
+                "digitalItems": digital.get(row["id"], []),
                 "title": row["title"],
                 "overview": row["overview"],
                 "airDate": row["air_date"],
@@ -13514,11 +13532,13 @@ def season_entities(conn, series_id: UUID) -> list[dict[str, Any]]:
             (series_id,),
         )
         rows = cur.fetchall()
+    digital = season_digital_items(conn, series_id) if rows else {}
     return [
         {
             "id": str(row["id"]),
             "publicId": row["public_id"],
             "seasonNumber": row["season_number"],
+            "digitalItems": digital.get(row["id"], []),
             "title": row["title"],
             "year": row["year"],
             "overview": row["overview"],
@@ -13633,6 +13653,7 @@ def series_list_entities(
         rows = cur.fetchall()
     has_more = len(rows) > limit
     rows = rows[:limit]
+    digital = series_digital_items(conn, [row["id"] for row in rows])
     return [
         {
             "id": str(row["id"]),
@@ -13644,6 +13665,7 @@ def series_list_entities(
             "seasonCount": int(row["season_count"] or 0),
             "discCount": int(row["disc_count"] or 0),
             "posterUrl": series_poster_url(row),
+            "digitalItems": digital.get(row["id"], []),
         }
         for row in rows
     ], has_more
@@ -14998,17 +15020,18 @@ def attach_digital_availability(conn, rows: list[dict[str, Any]]) -> list[dict[s
         cur.execute(
             """
             SELECT
-                dmi.matched_movie_id AS movie_id,
+                links.movie_id,
                 COUNT(DISTINCT dms.id)::int AS digital_count,
                 jsonb_agg(DISTINCT jsonb_build_object(
                     'pluginId', dms.plugin_id,
                     'name', dms.name,
                     'sourceType', dms.source_type
                 )) AS digital_sources
-            FROM digital_media_items dmi
+            FROM digital_media_disc_links links
+            JOIN digital_media_items dmi ON dmi.id = links.item_id
             JOIN digital_media_sources dms ON dms.id = dmi.source_id
-            WHERE dmi.matched_movie_id = ANY(%s)
-            GROUP BY dmi.matched_movie_id
+            WHERE links.movie_id = ANY(%s)
+            GROUP BY links.movie_id
             """,
             (ids,),
         )
@@ -17381,6 +17404,8 @@ def digital_item_web_url(row: dict[str, Any]) -> str | None:
     machine_id = str(row.get("machine_id") or "").strip()
 
     if "plex" in service:
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", machine_id):
+            machine_id = ""
         # No machine id means Plex's /identity call failed at sync time (the
         # plugin swallows that and stores ""), and there is no honest web URL to
         # build. Better no link than a malformed one.
@@ -17389,6 +17414,8 @@ def digital_item_web_url(row: dict[str, Any]) -> str | None:
             return f"https://app.plex.tv/desktop/#!/server/{machine_id}/details?key={key}"
         return None
     if "jellyfin" in service:
+        if not re.fullmatch(r"https?://[^/?#\s]+(?:/[^?#\s]*)?", base_url, re.IGNORECASE):
+            base_url = ""
         if base_url and external_id:
             return f"{base_url}/web/index.html#!/details?id={quote(external_id, safe='')}"
         return None
@@ -17415,6 +17442,7 @@ def movie_digital_item_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
                     dmi.title,
                     dmi.year,
                     dmi.tmdb_id,
+                    dmi.tmdb_tv_id,
                     dmi.imdb_id,
                     dmi.playback_url,
                     dmi.metadata,
@@ -17425,10 +17453,10 @@ def movie_digital_item_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
                     dms.base_url,
                     dms.machine_id,
                     COUNT(*) OVER (
-                        PARTITION BY dms.id, dmi.matched_movie_id
+                        PARTITION BY dms.id, links.movie_id
                     )::int AS variant_count,
                     ROW_NUMBER() OVER (
-                        PARTITION BY dms.id, dmi.matched_movie_id
+                        PARTITION BY dms.id, links.movie_id
                         ORDER BY
                             CASE
                                 WHEN dmi.playback_url IS NULL OR dmi.playback_url = '' THEN 1
@@ -17438,9 +17466,10 @@ def movie_digital_item_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
                             dmi.title,
                             dmi.external_id
                     ) AS source_rank
-                FROM digital_media_items dmi
+                FROM digital_media_disc_links links
+                JOIN digital_media_items dmi ON dmi.id = links.item_id
                 JOIN digital_media_sources dms ON dms.id = dmi.source_id
-                WHERE dmi.matched_movie_id=%s
+                WHERE links.movie_id=%s
             )
             SELECT
                 id,
@@ -17449,6 +17478,7 @@ def movie_digital_item_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
                 title,
                 year,
                 tmdb_id,
+                tmdb_tv_id,
                 imdb_id,
                 playback_url,
                 metadata,
@@ -17469,6 +17499,100 @@ def movie_digital_item_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
     for row in rows:
         row["web_url"] = digital_item_web_url(row)
     return rows
+
+
+def _digital_links_by_entity(rows) -> dict[UUID, list[dict[str, Any]]]:
+    links = {}
+    for row in rows:
+        web_url = digital_item_web_url(row)
+        if web_url:
+            links.setdefault(row["entity_id"], []).append({
+                "plugin_id": row["plugin_id"],
+                "source_name": row["source_name"],
+                "external_id": row["external_id"],
+                "playback_url": row["playback_url"],
+                "web_url": web_url,
+            })
+    return links
+
+
+def series_digital_items(conn, series_ids: list[UUID]) -> dict[UUID, list[dict[str, Any]]]:
+    if not series_ids or not table_exists(conn, "digital_media_matches"):
+        return {}
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT DISTINCT ON (dm.series_id, s.plugin_id)
+                   dm.series_id AS entity_id, s.plugin_id, s.name AS source_name,
+                   s.machine_id, s.base_url, d.external_id, d.playback_url
+            FROM digital_media_matches dm
+            JOIN digital_media_items d ON d.id = dm.item_id
+            JOIN digital_media_sources s ON s.id = d.source_id
+            WHERE dm.series_id = ANY(%s) AND s.enabled AND s.plugin_id IN ('jellyfin', 'plex')
+            ORDER BY dm.series_id, s.plugin_id, d.synced_at DESC, d.title, d.external_id
+            """,
+            (series_ids,),
+        )
+        return _digital_links_by_entity(cur.fetchall())
+
+
+def season_digital_items(conn, series_id: UUID) -> dict[UUID, list[dict[str, Any]]]:
+    """One explicit parent per source, independent of local episode metadata."""
+    if not table_exists(conn, "digital_media_episodes"):
+        return {}
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT ss.id AS entity_id, s.plugin_id, s.name AS source_name, s.machine_id, s.base_url,
+                   min(ep.season_external_id) AS external_id
+            FROM series_seasons ss
+            JOIN digital_media_matches dm ON dm.series_id = ss.series_id
+            JOIN digital_media_items d ON d.id = dm.item_id
+            JOIN digital_media_sources s ON s.id = d.source_id
+            JOIN digital_media_episodes ep ON ep.show_item_id = d.id AND ep.season_number = ss.season_number
+            WHERE ss.series_id = %s AND ss.deleted_at IS NULL AND ep.season_external_id IS NOT NULL
+                AND s.enabled AND s.plugin_id IN ('jellyfin', 'plex')
+            GROUP BY ss.id, s.id
+            HAVING count(DISTINCT ep.season_external_id) = 1
+            ORDER BY ss.id, s.plugin_id
+            """,
+            (series_id,),
+        )
+        rows = cur.fetchall()
+    for row in rows:
+        row["playback_url"] = (
+            f"plex://server/{row['machine_id']}/details?key=/library/metadata/{row['external_id']}"
+            if row["plugin_id"] == "plex" else digital_item_web_url(row)
+        )
+    return _digital_links_by_entity(rows)
+
+
+def episode_digital_items(conn, season_id: UUID) -> dict[UUID, list[dict[str, Any]]]:
+    """Resolve a season at read time, never via a disc or a guessed show link."""
+    if not table_exists(conn, "digital_media_episodes"):
+        return {}
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT e.id AS entity_id, s.plugin_id, s.name AS source_name, s.machine_id, s.base_url,
+                   min(ep.external_id) AS external_id, min(ep.playback_url) AS playback_url
+            FROM series_seasons ss
+            JOIN series_episodes e ON e.season_id = ss.id AND e.series_id = ss.series_id
+            JOIN digital_media_matches dm ON dm.series_id = ss.series_id
+            JOIN digital_media_items d ON d.id = dm.item_id
+            JOIN digital_media_sources s ON s.id = d.source_id
+            JOIN digital_media_episodes ep ON ep.show_item_id = d.id
+                AND ep.season_number = ss.season_number
+                AND e.episode_number BETWEEN ep.episode_number AND ep.episode_number_end
+            WHERE ss.id = %s AND ss.deleted_at IS NULL AND e.deleted_at IS NULL
+                AND s.enabled AND s.plugin_id IN ('jellyfin', 'plex')
+            GROUP BY e.id, s.id
+            HAVING count(DISTINCT ep.external_id) = 1
+            ORDER BY e.id, s.plugin_id
+            """,
+            (season_id,),
+        )
+        return _digital_links_by_entity(cur.fetchall())
 
 
 def digital_source_entities(conn) -> list[dict[str, Any]]:
@@ -17493,9 +17617,10 @@ def digital_source_entities(conn) -> list[dict[str, Any]]:
                 dms.created_at,
                 dms.updated_at,
                 COUNT(dmi.id)::int AS stored_item_count,
-                COUNT(dmi.matched_movie_id)::int AS matched_item_count
+                COUNT(dm.item_id)::int AS matched_item_count
             FROM digital_media_sources dms
             LEFT JOIN digital_media_items dmi ON dmi.source_id = dms.id
+            LEFT JOIN digital_media_matches dm ON dm.item_id = dmi.id
             GROUP BY dms.id
             ORDER BY lower(dms.name), dms.plugin_id
             """
@@ -17784,18 +17909,23 @@ def digital_item_entities(conn, *, limit: int = 200, offset: int = 0) -> list[di
                 dmi.title,
                 dmi.year,
                 dmi.tmdb_id,
+                dmi.tmdb_tv_id,
                 dmi.imdb_id,
                 dmi.playback_url,
-                dmi.matched_movie_id,
+                dm.movie_id AS matched_movie_id,
+                dm.series_id AS matched_series_id,
                 dmi.metadata,
                 dmi.synced_at,
                 dms.plugin_id,
                 dms.name AS source_name,
                 dms.source_type,
-                m.title AS matched_movie_title
+                m.title AS matched_movie_title,
+                s.title AS matched_series_title
             FROM digital_media_items dmi
             JOIN digital_media_sources dms ON dms.id = dmi.source_id
-            LEFT JOIN movies m ON m.id = dmi.matched_movie_id
+            LEFT JOIN digital_media_matches dm ON dm.item_id = dmi.id
+            LEFT JOIN movies m ON m.id = dm.movie_id
+            LEFT JOIN series s ON s.id = dm.series_id
             ORDER BY dms.name, lower(dmi.title)
             LIMIT %s OFFSET %s
             """,
@@ -23113,7 +23243,16 @@ def container_detail_entity(conn, container_id: UUID, actor: dict[str, Any] | No
     # Barcode import builds an unscoped detail; it must not read user values.
     if actor is not None:
         attach_custom_values(conn, [container], target="container", actor=actor)
+    member_movies = container_member_movie_entities(conn, container_id, actor=actor)
     aggregate_movies = container_aggregate_movie_entities(conn, container_id, actor=actor)
+    if container["container_type"] == "box_set" and actor and actor.get("id"):
+        order = _next_preferences.box_set_movie_order(conn, actor["id"], container_id)
+        if order:
+            # Sort only the visible detail rows. Unranked additions keep their source
+            # order, and MovieVault matching and sync still read the original links.
+            rank = {movie_id: index for index, movie_id in enumerate(order)}
+            for rows in (member_movies, aggregate_movies):
+                rows.sort(key=lambda movie: rank.get(str(movie["id"]), len(rank)))
     aggregate_assets = container_aggregate_media_asset_entities(conn, aggregate_movies)
     aggregate_videos = container_aggregate_video_entities(aggregate_movies)
     aggregate_own_images = container_aggregate_own_image_entities(conn, aggregate_movies)
@@ -23125,7 +23264,7 @@ def container_detail_entity(conn, container_id: UUID, actor: dict[str, Any] | No
     return {
         "container": container,
         "identifiers": container_identifier_entities(conn, container_id),
-        "memberMovies": container_member_movie_entities(conn, container_id, actor=actor),
+        "memberMovies": member_movies,
         "collectionItems": collection_item_entities(conn, container_id, actor=actor),
         "mediaAssets": entity_media_asset_entities(conn, "container", container_id),
         "ownImages": entity_scan_entities(conn, "container", container_id),
@@ -23177,6 +23316,37 @@ def series_disc_entities(conn, series_id: UUID, actor: dict[str, Any] | None = N
     """
     if not table_exists(conn, "movies"):
         return []
+    # A database without the media tables has no stored posters to prefer.
+    media_join = table_exists(conn, "entity_media") and table_exists(conn, "media_assets")
+    poster_columns = (
+        """,
+                poster_asset.id AS poster_asset_id,
+                poster_asset.storage_backend AS poster_asset_storage_backend,
+                poster_asset.storage_key AS poster_asset_storage_key,
+                poster_asset.source_url AS poster_asset_source_url,
+                poster_asset.kind AS poster_asset_kind,
+                poster_asset.provider_id AS poster_asset_provider_id"""
+        if media_join
+        else ""
+    )
+    poster_join = (
+        """
+            LEFT JOIN LATERAL (
+                SELECT ma.id, ma.storage_backend, ma.storage_key, ma.source_url, ma.kind, ma.provider_id
+                FROM entity_media em
+                JOIN media_assets ma ON ma.id = em.media_id
+                WHERE em.entity_type='movie'
+                  AND em.entity_id=m.id
+                  AND em.deleted_at IS NULL
+                  AND em.hidden_at IS NULL
+                  AND ma.kind='poster'
+                ORDER BY em.is_primary DESC, em.sort_order, ma.created_at
+                LIMIT 1
+            ) poster_asset ON true
+"""
+        if media_join
+        else ""
+    )
     visibility_where, visibility_params = visible_movie_where_sql(conn, actor, "m") if actor else ("TRUE", [])
     with conn.cursor() as cur:
         cur.execute(
@@ -23203,15 +23373,32 @@ def series_disc_entities(conn, series_id: UUID, actor: dict[str, Any] | None = N
                 m.created_at,
                 m.updated_at,
                 m.metadata->>'poster_url' AS poster_url,
-                m.metadata->>'backdrop_url' AS backdrop_url
+                m.metadata->>'backdrop_url' AS backdrop_url{poster_columns}
             FROM movies m
-            WHERE m.series_id=%s
+{poster_join}            WHERE m.series_id=%s
               AND {visibility_where}
             ORDER BY lower(COALESCE(m.sort_title, m.title)), m.year NULLS LAST
             """,
             (series_id, *visibility_params),
         )
-        return cur.fetchall()
+        rows = cur.fetchall()
+    # The disc's own page serves the poster stored for it; metadata.poster_url is
+    # only the address a source once gave, which may no longer load. A card must
+    # show what the page it opens shows, so the stored poster wins and the
+    # metadata address is the fallback for a disc that has none.
+    for row in rows:
+        asset = {
+            "id": row.pop("poster_asset_id", None),
+            "storage_backend": row.pop("poster_asset_storage_backend", None),
+            "storage_key": row.pop("poster_asset_storage_key", None),
+            "source_url": row.pop("poster_asset_source_url", None),
+            "kind": row.pop("poster_asset_kind", None),
+            "provider_id": row.pop("poster_asset_provider_id", None),
+        }
+        stored = media_asset_public_url(asset) if asset["id"] else ""
+        if stored:
+            row["poster_url"] = stored
+    return rows
 
 
 def series_detail_entity(
@@ -23244,6 +23431,7 @@ def series_detail_entity(
     ]
     return {
         "series": series,
+        "digitalItems": series_digital_items(conn, [series_id]).get(series_id, []),
         "identifiers": series_identifier_entities(conn, series_id),
         "discs": discs,
         "seasonCoverage": coverage,
@@ -28429,7 +28617,14 @@ def register_routes(flask_app: Flask) -> None:
     register_next_discover_routes(flask_app, connect=connect)
     register_next_push_routes(flask_app, connect=connect)
     register_next_static_routes(flask_app, connect=connect)
-    register_next_library_data_routes(flask_app, connect=connect)
+    register_next_library_data_routes(
+        flask_app,
+        connect=connect,
+        resolve_viewer=library_viewer,
+        count_movies=collection_movie_total_count,
+        preview_movies=collection_movie_preview_entities,
+        enrich_movies=attach_library_movie_enrichments,
+    )
     register_next_export_routes(flask_app, connect=connect)
     register_demo_library_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_film_grouping_routes(flask_app, connect=connect, api=sys.modules[__name__])
@@ -28635,13 +28830,9 @@ def register_routes(flask_app: Flask) -> None:
     @flask_app.get("/api/next/app/snapshot")
     def app_snapshot():
         with connect() as conn:
-            auth_enabled = next_auth_effective_enabled(conn, table_exists)
-            user = next_auth_current_user(conn) if auth_enabled else None
+            auth_enabled, user = library_viewer(conn)
             if auth_enabled and not user:
                 return response({"status": "ok", "snapshot": empty_collection_dashboard_snapshot()})
-            if user:
-                user["role"] = next_user_primary_role(conn, user["id"])
-                user["permissions"] = sorted(next_user_permission_keys(conn, user["id"]))
             # Before the snapshot, so that its unread count already includes a
             # notice this request created.
             notice = installation_count_notice_for(conn, user)
@@ -30346,6 +30537,13 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("identifierType and identifier are required", 400)
         if len(identifier_type) > 64 or len(identifier) > 160:
             raise NextApiError("identifierType or identifier is too long", 400)
+        # A typed id is checked against the namespace it was typed into, and a
+        # pasted page address is reduced to the id. Without this a typo is stored
+        # and surfaces only as a source that quietly answers nothing.
+        canonical = normalize_series_identifier(identifier_type, identifier)
+        if canonical is None:
+            raise NextApiError(f"{identifier} is not a valid {identifier_type} identifier", 400)
+        identifier = canonical
 
         with connect() as conn:
             actor = require_next_permission(conn, "containers.edit")
@@ -30414,6 +30612,13 @@ def register_routes(flask_app: Flask) -> None:
                 # the path anyone testing by hand exercises, so the gap only shows
                 # up on a fresh install.
                 emit_series_change(conn, series_uuid, operation="upsert")
+            # A caller setting several ids in a row says `refresh: false` on all
+            # but the last, so the sources are consulted once with every id in
+            # hand instead of once per id -- each consultation is a round of
+            # requests to sources that ask for restraint.
+            if body.get("refresh") is False:
+                detail = series_detail_entity(conn, series_uuid, actor=actor)
+                return response({"status": "ok", "result": {"status": "deferred"}, "detail": detail})
             # Refreshed in the same request. The identifier exists to be used, and
             # a separate "now press refresh" step is a way to leave a series that
             # was just identified still looking empty.
@@ -31897,7 +32102,7 @@ def register_routes(flask_app: Flask) -> None:
                     },
                 )
                 emit_container_change(conn, container_uuid, operation="upsert")
-            detail = container_detail_entity(conn, container_uuid)
+            detail = container_detail_entity(conn, container_uuid, actor=actor)
         return response({"status": "ok", "detail": detail, "artworkLocks": updates})
 
     @flask_app.delete("/api/next/containers/<container_id>")
@@ -32524,7 +32729,8 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Container order request body must be an object", 400)
-        movie_ids = parse_uuid_list(body.get("movieIds") or body.get("movie_ids"), "movieIds", maximum=1000)
+        requested_ids = body.get("movieIds") or body.get("movie_ids")
+        movie_ids = parse_uuid_list(requested_ids, "movieIds", maximum=1000)
         if not movie_ids:
             raise NextApiError("movieIds must be a non-empty array", 400)
         with connect() as conn:
@@ -32534,18 +32740,20 @@ def register_routes(flask_app: Flask) -> None:
             container_type = container_type_for_id(conn, container_uuid)
             if container_type not in {"box_set", "vault"}:
                 raise NextApiError("Target container must be a box-set or vault", 400)
-            with conn.cursor() as cur:
-                cur.execute("SELECT movie_id FROM container_movies WHERE container_id=%s", (container_uuid,))
-                current = {row["movie_id"] for row in cur.fetchall()}
-            missing = [str(item) for item in movie_ids if item not in current]
-            if missing:
-                raise NextApiError(f"Movie is not linked to this container: {', '.join(missing)}", 400)
-            # The client can only echo back the members it was shown, and
-            # container_member_movie_entities hides links whose movie is
-            # tombstoned (soft delete keeps the container_movies row) or outside
-            # the actor's visibility scope. Requiring the raw link set here made
-            # such containers permanently un-reorderable, so only the members
-            # the actor can see are required; hidden links keep their order.
+            personal_order = container_type == "box_set" and actor.get("id") is not None
+            if personal_order:
+                if not actor_can_view_container(conn, actor, container_uuid):
+                    raise NextApiError("Container not found", 404)
+                if len(requested_ids) != len(movie_ids):
+                    raise NextApiError("movieIds must not contain duplicates", 400)
+            else:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT movie_id FROM container_movies WHERE container_id=%s", (container_uuid,))
+                    current = {row["movie_id"] for row in cur.fetchall()}
+                missing = [str(item) for item in movie_ids if item not in current]
+                if missing:
+                    raise NextApiError(f"Movie is not linked to this container: {', '.join(missing)}", 400)
+            # Match the detail query: a soft-deleted movie can still have a link.
             visibility_where, visibility_params = visible_movie_where_sql(conn, actor, "m")
             with conn.cursor() as cur:
                 cur.execute(
@@ -32559,18 +32767,24 @@ def register_routes(flask_app: Flask) -> None:
                     (container_uuid, *visibility_params),
                 )
                 required = {row["movie_id"] for row in cur.fetchall()}
-            omitted = [str(item) for item in required if item not in set(movie_ids)]
-            if omitted:
+            submitted = set(movie_ids)
+            if personal_order and submitted - required:
+                raise NextApiError("Movie is not linked to this container or not visible", 400)
+            if required - submitted:
                 raise NextApiError("movieIds must include every linked movie for this container", 400)
             with conn.transaction():
-                with conn.cursor() as cur:
-                    for index, movie_uuid in enumerate(movie_ids, start=1):
-                        cur.execute(
-                            "UPDATE container_movies SET sort_order=%s WHERE container_id=%s AND movie_id=%s",
-                            (index, container_uuid, movie_uuid),
-                        )
-                    cur.execute("UPDATE containers SET updated_at=now() WHERE id=%s", (container_uuid,))
-                emit_container_membership_change(conn, container_uuid)
+                if personal_order:
+                    _next_preferences.set_box_set_movie_order(conn, actor["id"], container_uuid, movie_ids)
+                else:
+                    # Vaults and auth-disabled installations retain shared ordering.
+                    with conn.cursor() as cur:
+                        for index, movie_uuid in enumerate(movie_ids, start=1):
+                            cur.execute(
+                                "UPDATE container_movies SET sort_order=%s WHERE container_id=%s AND movie_id=%s",
+                                (index, container_uuid, movie_uuid),
+                            )
+                        cur.execute("UPDATE containers SET updated_at=now() WHERE id=%s", (container_uuid,))
+                    emit_container_membership_change(conn, container_uuid)
             detail = container_detail_entity(conn, container_uuid, actor=actor)
         return response({"status": "ok", "detail": detail})
 
@@ -34992,6 +35206,26 @@ def register_routes(flask_app: Flask) -> None:
         with connect() as conn:
             actor = require_any_next_permission(conn, ("collection.edit_all", "metadata.search"))
             result = search_movie_identifier_candidates(conn, provider, title, year, actor)
+        return response({"status": "ok", "search": result})
+
+    @flask_app.get("/api/next/series/identifier-search")
+    def search_series_identifier():
+        """Catalogue records for a series title, so an id can be picked, not typed.
+
+        The television twin of `/movies/identifier-search`, with TMDb, TheTVDB and
+        IMDb as the ids the series page can fill in. Static segment, so it wins over
+        `/series/<series_id>`.
+        """
+        provider = (clean_text(request.args.get("provider")) or "").lower()
+        title = clean_text(request.args.get("title")) or ""
+        year = clean_text(request.args.get("year")) or ""
+        if provider not in {"tmdb", "tvdb", "imdb"}:
+            raise NextApiError("provider must be tmdb, tvdb or imdb", 400)
+        if not title:
+            raise NextApiError("title is required", 400)
+        with connect() as conn:
+            actor = require_next_permission(conn, "containers.edit")
+            result = search_series_identifier_candidates(conn, provider, title, year, actor)
         return response({"status": "ok", "search": result})
 
     @flask_app.get("/api/next/movies/<movie_id>/identifiers")

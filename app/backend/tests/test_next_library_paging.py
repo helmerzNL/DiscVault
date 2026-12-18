@@ -3,6 +3,9 @@ import os
 import re
 import sys
 import unittest
+from unittest.mock import MagicMock, Mock
+
+from flask import Flask
 
 
 BACKEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -61,6 +64,72 @@ class LibraryPageParamTests(unittest.TestCase):
                     next_library_data.parse_page_params(FakeArgs(args))
 
 
+class LibraryPageRouteTests(unittest.TestCase):
+    url = "/api/next/collection/movies"
+
+    def setUp(self):
+        app = Flask(__name__)
+        app.testing = True
+        self.connection = MagicMock()
+        self.conn = self.connection.__enter__.return_value
+        self.viewer = Mock(return_value=(True, {"id": "reader", "permissions": ["collection.view"]}))
+        self.count = Mock(return_value=4)
+        self.preview = Mock(return_value=[{"id": "visible"}])
+        self.enrich = Mock(return_value=[{"id": "visible", "series": None}])
+        next_library_data.register_next_library_data_routes(
+            app, connect=lambda: self.connection, resolve_viewer=self.viewer,
+            count_movies=self.count, preview_movies=self.preview, enrich_movies=self.enrich,
+        )
+        app.register_error_handler(
+            next_library_data.NextApiError,
+            lambda error: ({"status": "error", "error": str(error)}, error.status_code),
+        )
+        self.client = app.test_client()
+
+    def test_visible_total_rows_and_enrichment_share_one_viewer_and_connection(self):
+        result = self.client.get(self.url + "?limit=1&offset=2")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.get_json(), {
+            "status": "ok", "items": [{"id": "visible", "series": None}],
+            "total": 4, "limit": 1, "offset": 2, "hasMore": True,
+        })
+        user = self.viewer.return_value[1]
+        self.connection.__enter__.assert_called_once()
+        self.viewer.assert_called_once_with(self.conn)
+        self.count.assert_called_once_with(self.conn, actor=user)
+        self.preview.assert_called_once_with(self.conn, actor=user, limit=1, offset=2)
+        self.enrich.assert_called_once_with(self.conn, self.preview.return_value, user)
+        self.connection.__exit__.assert_called_once_with(None, None, None)
+
+    def test_signed_out_is_empty_but_auth_disabled_reads_the_library(self):
+        self.viewer.return_value = (True, None)
+        result = self.client.get(self.url)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.get_json(), {
+            "status": "ok", "items": [], "total": 0, "limit": 200, "offset": 0, "hasMore": False,
+        })
+        for read in (self.count, self.preview, self.enrich):
+            read.assert_not_called()
+        self.viewer.return_value = (False, None)
+        result = self.client.get(self.url + "?offset=3")
+        self.count.assert_called_once_with(self.conn, actor=None)
+        self.assertEqual(result.get_json()["items"], self.enrich.return_value)
+        self.assertFalse(result.get_json()["hasMore"])
+
+    def test_bad_input_is_rejected_before_opening_the_page_transaction(self):
+        result = self.client.get(self.url + "?offset=-1")
+        self.assertEqual(result.status_code, 400)
+        self.assertEqual(result.get_json(), {"status": "error", "error": "offset must not be negative"})
+        self.connection.__enter__.assert_not_called()
+
+    def test_read_failure_propagates_to_the_connection_for_rollback(self):
+        self.preview.side_effect = RuntimeError("read failed")
+        with self.assertRaisesRegex(RuntimeError, "read failed"):
+            self.client.get(self.url)
+        self.assertIs(self.connection.__exit__.call_args.args[0], RuntimeError)
+        self.enrich.assert_not_called()
+
+
 class LibraryStaticScriptTests(unittest.TestCase):
     def test_only_whitelisted_scripts_are_addressable(self):
         self.assertIn("library-paging.js", next_static.NEXT_SCRIPT_ASSETS)
@@ -108,9 +177,7 @@ class LibraryPagingSourceTests(unittest.TestCase):
 
     def test_new_route_modules_are_registered(self):
         self.assertIn("register_next_static_routes(flask_app, connect=connect)", self.app_source)
-        self.assertIn(
-            "register_next_library_data_routes(flask_app, connect=connect)", self.app_source
-        )
+        self.assertIn("register_next_library_data_routes(", self.app_source)
         self.assertIn('f"{NEXT_SCRIPT_URL_PREFIX}/",', self.app_source)
 
     def test_library_render_cap_is_gone(self):

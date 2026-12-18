@@ -1,6 +1,8 @@
+import json
 import os
 import sys
 import unittest
+from pathlib import Path
 
 
 repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -33,6 +35,20 @@ class NextPushModuleTests(unittest.TestCase):
     def test_pwa_manifest_uses_asset_prefix(self):
         manifest = next_push.pwa_manifest_payload(asset_prefix="/assets")
         self.assertEqual(manifest["icons"][0]["src"], "/assets/pwa-icon-192.png")
+
+    def test_installed_pwa_keeps_the_browser_title_bar(self):
+        frontend = Path(repo_root) / "app" / "frontend"
+        client = next_app.app.test_client()
+        for path in ("/manifest.json", "/api/next/manifest.json", "manifest.json", "manifest-beta.json"):
+            with self.subTest(path=path):
+                if path.startswith("/"):
+                    response = client.get(path)
+                    self.assertEqual(response.status_code, 200)
+                    manifest = response.get_json()
+                else:
+                    manifest = json.loads((frontend / path).read_text(encoding="utf-8"))
+                self.assertEqual(manifest["display"], "standalone")
+                self.assertNotIn("window-controls-overlay", manifest.get("display_override", []))
 
 
 if __name__ == "__main__":

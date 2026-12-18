@@ -1195,6 +1195,7 @@ class NextMovieUpsertBarcodeConflictTests(unittest.TestCase):
 
     def _fields(self, barcode):
         return {
+            "disc_count": None,
             "metadata": {},
             "barcode": barcode,
             "title": "The Matrix",
