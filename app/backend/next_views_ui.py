@@ -10888,6 +10888,15 @@ def ui_preview_html(
     .own-image-option .art-option-preview img {
       object-fit: contain;
     }
+    /* A case drawn around a scan is the picture, so it is fitted into the square
+       like any other and sits on the matte rather than touching the edges. */
+    .own-image-option .art-option-preview svg.own-image-case {
+      width: 100%;
+      height: 100%;
+      display: block;
+      padding: 4px;
+      box-sizing: border-box;
+    }
     .own-image-option:focus-visible .art-option-preview {
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 68%, transparent);
     }
@@ -37406,7 +37415,10 @@ def ui_preview_html(
       });
       renderMovieArtworkGallery(detail, "poster");
       renderMovieArtworkGallery(detail, "backdrop");
-      renderOwnImages("movie", detail);
+      renderOwnImages("movie", detail, {
+        format: movie.format || specs.format || metadata.format || "",
+        carrier: releaseCarrier || ""
+      });
       renderMovieArtworkManagerStatus(detail);
       reflectArtworkLockButtons(detail, "movie");
       document.getElementById("movieDetailVideos").innerHTML = videoCardsHtml(movieVideoItems(movie, metadata));
@@ -51070,6 +51082,9 @@ def ui_preview_html(
     // the wizard can open its frame on the release's own case and refuse at the limit.
     const ownImagesFormat = {movie: "", container: "", series: ""};
     const ownImagesLimit = {movie: 10, container: 10, series: 10};
+    // What the case frame needs to know about the release. Only a film has a single
+    // format; a box set and a series carry none, so they are never framed.
+    const ownImagesCaseContext = {movie: null, container: null, series: null};
 
     function ownImageLabelText(label) {
       const key = String(label || "other").toLowerCase();
@@ -51106,6 +51121,8 @@ def ui_preview_html(
         isPrimary: Boolean(asset.is_primary),
         hidden: Boolean(asset.hidden),
         sortOrder: Number(asset.sort_order || 0),
+        width: Number(asset.width || 0),
+        height: Number(asset.height || 0),
       }));
     }
     // One tile, no button row. Every action lives behind the long-press menu,
@@ -51115,9 +51132,18 @@ def ui_preview_html(
     // part the picture happens to cover.
     function ownImageCardHtml(image, entity) {
       const label = ownImageLabelText(image.label);
-      const preview = image.url
-        ? `<img src="${escapeHtml(image.url)}" alt="${escapeHtml(label)}" loading="lazy" draggable="false">`
-        : `<span>${escapeHtml(tNext("collection.noPoster", "No poster"))}</span>`;
+      // The case is drawn around the scan here, at display time; the stored
+      // image and the URL on the tile stay the clean crop.
+      const framer = window.DiscVaultCaseFrames;
+      const context = ownImagesCaseContext[entity];
+      const frame = framer && context && image.url
+        ? framer.decide({label: image.label, format: context.format, carrier: context.carrier, width: image.width, height: image.height})
+        : null;
+      const framed = frame ? framer.svg(frame, image.url, label) : "";
+      const preview = framed
+        || (image.url
+          ? `<img src="${escapeHtml(image.url)}" alt="${escapeHtml(label)}" loading="lazy" draggable="false">`
+          : `<span>${escapeHtml(tNext("collection.noPoster", "No poster"))}</span>`);
       const actionLabel = `${tNext("ownImages.tab", "Images")}: ${label}`;
       return `
         <div class="art-option own-image-option responsive-grid-item${image.hidden ? " is-hidden" : ""}"
@@ -51166,9 +51192,10 @@ def ui_preview_html(
       // un-collapses a grid the 'more' button had folded.
       updateResponsiveGridLimit(grid);
     }
-    function renderOwnImages(entity, detail) {
+    function renderOwnImages(entity, detail, caseContext = null) {
       const panel = ownImagePanel(entity);
       if (!panel) return;
+      ownImagesCaseContext[entity] = caseContext;
       const images = ownImagesFromDetail(detail);
       ownImagesState[entity] = images;
       paintOwnImagesGrid(entity);
@@ -58653,6 +58680,7 @@ def ui_preview_html(
   </script>
   <script src="/api/next/app/js/library-paging.js" defer></script>
   <script src="/api/next/app/js/library-export.js" defer></script>
+  <script src="/api/next/app/js/own-image-case-frames.js" defer></script>
 </body>
 </html>
 """

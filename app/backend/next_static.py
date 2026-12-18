@@ -25,6 +25,7 @@ NEXT_SCRIPT_ASSETS = {
     "library-paging.js",
     "library-export.js",
     "library-wall.js",
+    "own-image-case-frames.js",
 }
 
 NEXT_SCRIPT_URL_PREFIX = "/api/next/app/js"
