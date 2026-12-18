@@ -16380,7 +16380,7 @@ def ui_preview_html(
             </button>
             <div class="toolbar-menu hidden" id="collectionWallSizeMenu" data-wall-size-menu>
               <button type="button" class="icon-button toolbar-menu-trigger" id="collectionWallSizeTrigger" aria-haspopup="true" aria-expanded="false" aria-label="Poster size" data-next-i18n-aria="collection.wallSize" title="Poster size" data-next-i18n-title="collection.wallSize">
-                <span class="wall-size-icon" data-wall-size-icon="current" aria-hidden="true"></span>
+                <span class="wall-size-icon" data-wall-size-icon="current" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.00 3.00h5.00v8.25h-5.00zM9.50 3.00h5.00v8.25h-5.00zM16.00 3.00h5.00v8.25h-5.00zM3.00 12.75h5.00v8.25h-5.00zM9.50 12.75h5.00v8.25h-5.00zM16.00 12.75h5.00v8.25h-5.00z"/></svg></span>
               </button>
               <div class="toolbar-menu-panel hidden" id="collectionWallSizePanel" role="menu" aria-label="Poster size" data-next-i18n-aria="collection.wallSize">
                 <span class="toolbar-menu-heading" data-next-i18n="collection.wallSize">Poster size</span>
@@ -18928,7 +18928,7 @@ def ui_preview_html(
               <span class="collection-controls-spacer" aria-hidden="true"></span>
               <div class="toolbar-menu hidden" id="locationDetailWallSizeMenu" data-wall-size-menu>
                 <button type="button" class="icon-button toolbar-menu-trigger" id="locationDetailWallSizeTrigger" aria-haspopup="true" aria-expanded="false" aria-label="Poster size" data-next-i18n-aria="collection.wallSize" title="Poster size" data-next-i18n-title="collection.wallSize">
-                  <span class="wall-size-icon" data-wall-size-icon="current" aria-hidden="true"></span>
+                  <span class="wall-size-icon" data-wall-size-icon="current" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.00 3.00h5.00v8.25h-5.00zM9.50 3.00h5.00v8.25h-5.00zM16.00 3.00h5.00v8.25h-5.00zM3.00 12.75h5.00v8.25h-5.00zM9.50 12.75h5.00v8.25h-5.00zM16.00 12.75h5.00v8.25h-5.00z"/></svg></span>
                 </button>
                 <div class="toolbar-menu-panel hidden" id="locationDetailWallSizePanel" role="menu" aria-label="Poster size" data-next-i18n-aria="collection.wallSize">
                   <span class="toolbar-menu-heading" data-next-i18n="collection.wallSize">Poster size</span>
