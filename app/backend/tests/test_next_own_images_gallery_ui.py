@@ -167,6 +167,21 @@ class OwnImagesGalleryUiTests(unittest.TestCase):
         ]
         self.assertEqual(upload.count('ownImagesPending[entity] = [];'), 2)
 
+    def test_making_an_image_primary_also_makes_it_the_poster(self):
+        """The image the user picks as primary is the cover the library shows.
+
+        Primary alone only reorders the gallery; the library reads the poster
+        kind. So the menu action pins the image and then promotes it, in that
+        order, and reloads the library so the new cover is visible at once.
+        """
+        menu = self.own_image_menu_source()
+        self.assertIn("makeOwnImagePrimary(entity, mediaId)", menu)
+        start = self.source.index("async function makeOwnImagePrimary(")
+        body = self.source[start : self.source.index("function bindOwnImagePanels(", start)]
+        self.assertLess(body.index("/primary"), body.index("/use-as-artwork"))
+        self.assertIn('JSON.stringify({kind: "poster"})', body)
+        self.assertIn("refreshLibrary: true", body)
+
     def test_every_ios_action_is_in_the_long_press_menu(self):
         menu = self.own_image_menu_source()
         for key in OWN_IMAGE_MENU_KEYS:
