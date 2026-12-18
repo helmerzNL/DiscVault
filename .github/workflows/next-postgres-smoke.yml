@@ -512,6 +512,13 @@ jobs:
           python -m playwright install --with-deps chromium
           python tests/e2e_mcp_oauth_playwright.py
 
+      # The poster wall in a real browser: edge-to-edge geometry, columns per
+      # size from the container's width, the size menu, pinch, persistence and
+      # long-press selection. Uses the preview shell, so no server or database.
+      - name: Test the library poster wall in a real browser (Playwright)
+        working-directory: .
+        run: python -m app.backend.tests.e2e_library_wall_playwright
+
       # The half of the installation count a dict cannot stand in for. "One
       # report a day across workers" and "the owner is told once" are both
       # claims about what a second connection sees: that it waits for the
@@ -802,6 +809,13 @@ jobs:
       # reads the inline script's source and wants no database at all.
       - name: Test the library list and its sort order
         run: python -m tests.smoke tests.test_next_library_list_ui
+
+      # The library's third view. The sizing rule is shared with the iOS app
+      # (App-Guidance library-poster-wall.md section 3), so the real
+      # library-wall.js runs under node against the iOS table, and the locale
+      # catalogues are checked for the five wall strings. No database needed.
+      - name: Test the library poster wall sizing
+        run: python -m tests.smoke tests.test_next_library_wall
 
       # The key every name ordering shares: the sort title as typed, else the
       # name with one leading article skipped -- English for every viewer, plus

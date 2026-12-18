@@ -2607,6 +2607,90 @@ def ui_preview_html(
         gap: 14px;
       }
     }
+    /* The poster wall: posters edge to edge, 2:3, no gaps, no corners. The column count is
+       set from the container's width by library-wall.js (see syncLibraryWall). */
+    .library-wall {
+      display: grid;
+      grid-template-columns: repeat(var(--wall-columns, 3), minmax(0, 1fr));
+      gap: 0;
+      touch-action: pan-y;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .library-wall .preview-empty { grid-column: 1 / -1; }
+    .library-wall-tile {
+      position: relative;
+      display: block;
+      min-width: 0;
+      aspect-ratio: 2 / 3;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      overflow: hidden;
+      cursor: pointer;
+      color: rgba(255,255,255,.78);
+      background: linear-gradient(145deg, #30343c, #181a1f);
+      -webkit-tap-highlight-color: transparent;
+    }
+    .library-wall-tile img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      -webkit-user-drag: none;
+    }
+    .library-wall-title {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8%;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.2;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+    }
+    .library-wall-tile:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+      z-index: 1;
+    }
+    .library-wall-tile.bulk-selected {
+      box-shadow: inset 0 0 0 3px var(--accent);
+    }
+    .library-wall-tile.bulk-selected::after {
+      content: "\2713";
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 800;
+      line-height: 1;
+      color: var(--accent-contrast);
+      background: var(--accent);
+    }
+    .toolbar-menu-heading {
+      display: block;
+      padding: 6px 10px 4px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+    }
+    .wall-size-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; }
+    .wall-size-icon svg { width: 100%; height: 100%; fill: currentColor; }
+    .wall-size-option { display: flex; align-items: center; gap: 10px; }
+    .wall-size-option .wall-size-icon { width: 20px; height: 20px; }
     .preview-poster {
       width: 100%;
       min-width: 0;
@@ -16303,12 +16387,26 @@ def ui_preview_html(
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"/></svg>
               <span class="visually-hidden" data-next-i18n="collection.exportLibrary">Export</span>
             </button>
-            <div class="view-mode-control" id="libraryViewModeControl" role="group" aria-label="View mode" data-next-i18n-aria="collection.viewMode">
-              <button type="button" class="icon-button view-mode-button" data-library-view-mode="list" aria-label="List view" data-next-i18n-aria="collection.viewList" title="List" data-next-i18n-title="collection.viewList">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7,5H21V7H7V5M7,13V11H21V13H7M4,4.5A1.5,1.5 0 0,1 5.5,6A1.5,1.5 0 0,1 4,7.5A1.5,1.5 0 0,1 2.5,6A1.5,1.5 0 0,1 4,4.5M4,10.5A1.5,1.5 0 0,1 5.5,12A1.5,1.5 0 0,1 4,13.5A1.5,1.5 0 0,1 2.5,12A1.5,1.5 0 0,1 4,10.5M7,19V17H21V19H7M4,16.5A1.5,1.5 0 0,1 5.5,18A1.5,1.5 0 0,1 4,19.5A1.5,1.5 0 0,1 2.5,18A1.5,1.5 0 0,1 4,16.5Z"/></svg>
+            <div class="toolbar-menu hidden" id="collectionWallSizeMenu" data-wall-size-menu>
+              <button type="button" class="icon-button toolbar-menu-trigger" id="collectionWallSizeTrigger" aria-haspopup="true" aria-expanded="false" aria-label="Poster size" data-next-i18n-aria="collection.wallSize" title="Poster size" data-next-i18n-title="collection.wallSize">
+                <span class="wall-size-icon" data-wall-size-icon="current" aria-hidden="true"></span>
               </button>
+              <div class="toolbar-menu-panel hidden" id="collectionWallSizePanel" role="menu" aria-label="Poster size" data-next-i18n-aria="collection.wallSize">
+                <span class="toolbar-menu-heading" data-next-i18n="collection.wallSize">Poster size</span>
+                <button type="button" class="toolbar-menu-option wall-size-option" role="menuitemradio" aria-checked="false" data-wall-size-option="small"><span class="wall-size-icon" data-wall-size-icon="small" aria-hidden="true"></span><span data-next-i18n="collection.wallSizeSmall">Small posters</span></button>
+                <button type="button" class="toolbar-menu-option wall-size-option" role="menuitemradio" aria-checked="false" data-wall-size-option="medium"><span class="wall-size-icon" data-wall-size-icon="medium" aria-hidden="true"></span><span data-next-i18n="collection.wallSizeMedium">Medium posters</span></button>
+                <button type="button" class="toolbar-menu-option wall-size-option" role="menuitemradio" aria-checked="false" data-wall-size-option="large"><span class="wall-size-icon" data-wall-size-icon="large" aria-hidden="true"></span><span data-next-i18n="collection.wallSizeLarge">Large posters</span></button>
+              </div>
+            </div>
+            <div class="view-mode-control" id="libraryViewModeControl" role="group" aria-label="View mode" data-next-i18n-aria="collection.viewMode">
               <button type="button" class="icon-button view-mode-button active" data-library-view-mode="poster" aria-label="Poster view" data-next-i18n-aria="collection.viewPoster" title="Posters" data-next-i18n-title="collection.viewPoster">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3H11V11H3V3M13 3H21V11H13V3M3 13H11V21H3V13M13 13H21V21H13V13Z"/></svg>
+              </button>
+              <button type="button" class="icon-button view-mode-button" data-library-view-mode="wall" aria-label="Poster Wall" data-next-i18n-aria="collection.viewWall" title="Poster Wall" data-next-i18n-title="collection.viewWall">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h3.88v5.67h-3.88zM7.38 2h3.88v5.67h-3.88zM12.75 2h3.88v5.67h-3.88zM18.12 2h3.88v5.67h-3.88zM2 9.17h3.88v5.67h-3.88zM7.38 9.17h3.88v5.67h-3.88zM12.75 9.17h3.88v5.67h-3.88zM18.12 9.17h3.88v5.67h-3.88zM2 16.33h3.88v5.67h-3.88zM7.38 16.33h3.88v5.67h-3.88zM12.75 16.33h3.88v5.67h-3.88zM18.12 16.33h3.88v5.67h-3.88z"/></svg>
+              </button>
+              <button type="button" class="icon-button view-mode-button" data-library-view-mode="list" aria-label="List view" data-next-i18n-aria="collection.viewList" title="List" data-next-i18n-title="collection.viewList">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7,5H21V7H7V5M7,13V11H21V13H7M4,4.5A1.5,1.5 0 0,1 5.5,6A1.5,1.5 0 0,1 4,7.5A1.5,1.5 0 0,1 2.5,6A1.5,1.5 0 0,1 4,4.5M4,10.5A1.5,1.5 0 0,1 5.5,12A1.5,1.5 0 0,1 4,13.5A1.5,1.5 0 0,1 2.5,12A1.5,1.5 0 0,1 4,10.5M7,19V17H21V19H7M4,16.5A1.5,1.5 0 0,1 5.5,18A1.5,1.5 0 0,1 4,19.5A1.5,1.5 0 0,1 2.5,18A1.5,1.5 0 0,1 4,16.5Z"/></svg>
               </button>
             </div>
           </div>
@@ -18837,12 +18935,26 @@ def ui_preview_html(
                 </div>
               </div>
               <span class="collection-controls-spacer" aria-hidden="true"></span>
-              <div class="view-mode-control" id="locationDetailViewModeControl" role="group" aria-label="View mode" data-next-i18n-aria="collection.viewMode">
-                <button type="button" class="icon-button view-mode-button" data-library-view-mode="list" aria-label="List view" data-next-i18n-aria="collection.viewList" title="List" data-next-i18n-title="collection.viewList">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7,5H21V7H7V5M7,13V11H21V13H7M4,4.5A1.5,1.5 0 0,1 5.5,6A1.5,1.5 0 0,1 4,7.5A1.5,1.5 0 0,1 2.5,6A1.5,1.5 0 0,1 4,4.5M4,10.5A1.5,1.5 0 0,1 5.5,12A1.5,1.5 0 0,1 4,13.5A1.5,1.5 0 0,1 2.5,12A1.5,1.5 0 0,1 4,10.5M7,19V17H21V19H7M4,16.5A1.5,1.5 0 0,1 5.5,18A1.5,1.5 0 0,1 4,19.5A1.5,1.5 0 0,1 2.5,18A1.5,1.5 0 0,1 4,16.5Z"/></svg>
+              <div class="toolbar-menu hidden" id="locationDetailWallSizeMenu" data-wall-size-menu>
+                <button type="button" class="icon-button toolbar-menu-trigger" id="locationDetailWallSizeTrigger" aria-haspopup="true" aria-expanded="false" aria-label="Poster size" data-next-i18n-aria="collection.wallSize" title="Poster size" data-next-i18n-title="collection.wallSize">
+                  <span class="wall-size-icon" data-wall-size-icon="current" aria-hidden="true"></span>
                 </button>
+                <div class="toolbar-menu-panel hidden" id="locationDetailWallSizePanel" role="menu" aria-label="Poster size" data-next-i18n-aria="collection.wallSize">
+                  <span class="toolbar-menu-heading" data-next-i18n="collection.wallSize">Poster size</span>
+                  <button type="button" class="toolbar-menu-option wall-size-option" role="menuitemradio" aria-checked="false" data-wall-size-option="small"><span class="wall-size-icon" data-wall-size-icon="small" aria-hidden="true"></span><span data-next-i18n="collection.wallSizeSmall">Small posters</span></button>
+                  <button type="button" class="toolbar-menu-option wall-size-option" role="menuitemradio" aria-checked="false" data-wall-size-option="medium"><span class="wall-size-icon" data-wall-size-icon="medium" aria-hidden="true"></span><span data-next-i18n="collection.wallSizeMedium">Medium posters</span></button>
+                  <button type="button" class="toolbar-menu-option wall-size-option" role="menuitemradio" aria-checked="false" data-wall-size-option="large"><span class="wall-size-icon" data-wall-size-icon="large" aria-hidden="true"></span><span data-next-i18n="collection.wallSizeLarge">Large posters</span></button>
+                </div>
+              </div>
+              <div class="view-mode-control" id="locationDetailViewModeControl" role="group" aria-label="View mode" data-next-i18n-aria="collection.viewMode">
                 <button type="button" class="icon-button view-mode-button active" data-library-view-mode="poster" aria-label="Poster view" data-next-i18n-aria="collection.viewPoster" title="Posters" data-next-i18n-title="collection.viewPoster">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3H11V11H3V3M13 3H21V11H13V3M3 13H11V21H3V13M13 13H21V21H13V13Z"/></svg>
+                </button>
+                <button type="button" class="icon-button view-mode-button" data-library-view-mode="wall" aria-label="Poster Wall" data-next-i18n-aria="collection.viewWall" title="Poster Wall" data-next-i18n-title="collection.viewWall">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h3.88v5.67h-3.88zM7.38 2h3.88v5.67h-3.88zM12.75 2h3.88v5.67h-3.88zM18.12 2h3.88v5.67h-3.88zM2 9.17h3.88v5.67h-3.88zM7.38 9.17h3.88v5.67h-3.88zM12.75 9.17h3.88v5.67h-3.88zM18.12 9.17h3.88v5.67h-3.88zM2 16.33h3.88v5.67h-3.88zM7.38 16.33h3.88v5.67h-3.88zM12.75 16.33h3.88v5.67h-3.88zM18.12 16.33h3.88v5.67h-3.88z"/></svg>
+                </button>
+                <button type="button" class="icon-button view-mode-button" data-library-view-mode="list" aria-label="List view" data-next-i18n-aria="collection.viewList" title="List" data-next-i18n-title="collection.viewList">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7,5H21V7H7V5M7,13V11H21V13H7M4,4.5A1.5,1.5 0 0,1 5.5,6A1.5,1.5 0 0,1 4,7.5A1.5,1.5 0 0,1 2.5,6A1.5,1.5 0 0,1 4,4.5M4,10.5A1.5,1.5 0 0,1 5.5,12A1.5,1.5 0 0,1 4,13.5A1.5,1.5 0 0,1 2.5,12A1.5,1.5 0 0,1 4,10.5M7,19V17H21V19H7M4,16.5A1.5,1.5 0 0,1 5.5,18A1.5,1.5 0 0,1 4,19.5A1.5,1.5 0 0,1 2.5,18A1.5,1.5 0 0,1 4,16.5Z"/></svg>
                 </button>
               </div>
             </div>
@@ -21039,6 +21151,7 @@ def ui_preview_html(
       <span data-next-i18n="uiPreview.profile">Profile</span>
     </button>
   </nav>
+  <script src="/api/next/app/js/library-wall.js"></script>
   <script>
     document.addEventListener("gesturestart", (event) => event.preventDefault(), {passive: false});
     document.addEventListener("gesturechange", (event) => event.preventDefault(), {passive: false});
@@ -21097,6 +21210,14 @@ def ui_preview_html(
     let hideWatched = localStorage.getItem("dv_next_hide_watched") === "true";
     let collectionItemFilter = localStorage.getItem("dv_next_collection_item_filter") || "all";
     let activeCollectionGroupFilter = localStorage.getItem("dv_next_collection_group_filter") || "";
+    // The poster wall's sizing rule lives in js/library-wall.js, shared in spirit with the
+    // iOS app (App-Guidance: projects/discvault/specs/library-poster-wall.md). Without the
+    // script the wall is simply not offered; the other two views are unaffected.
+    const libraryWall = window.DiscVaultLibraryWall || null;
+    // A per-device preference, like the grid density: a phone and a desktop rarely want the
+    // same size. An unknown or missing value is medium, which is what the wall was before it
+    // had sizes.
+    let libraryWallSize = libraryWall ? libraryWall.normalizeWallSize(localStorage.getItem("dv_next_library_wall_size")) : "medium";
     let libraryViewMode = normalizeLibraryViewMode(localStorage.getItem("dv_next_library_view_mode"));
     let libraryDetailSort = parseLocalJson("dv_next_library_detail_sort", {key: "title", direction: "asc"});
     let advancedSearchOpen = localStorage.getItem("dv_next_advanced_search_open") === "true";
@@ -28854,6 +28975,7 @@ def ui_preview_html(
         button.classList.toggle("active", active);
         button.setAttribute("aria-checked", active ? "true" : "false");
       });
+      syncLibraryWallControls();
       const mainLibraryListActive = libraryViewMode === "list" && !locationDetailPageVisible();
       const sortTrigger = document.getElementById("collectionSortTrigger");
       const sortMenu = document.getElementById("collectionSortMenu");
@@ -29262,6 +29384,8 @@ def ui_preview_html(
       {menu: "collectionFilterMenu", trigger: "collectionFilterTrigger", panel: "collectionFilterPanel"},
       {menu: "locationDetailSortMenu", trigger: "locationDetailSortTrigger", panel: "locationDetailSortPanel"},
       {menu: "locationDetailFilterMenu", trigger: "locationDetailFilterTrigger", panel: "locationDetailFilterPanel"},
+      {menu: "collectionWallSizeMenu", trigger: "collectionWallSizeTrigger", panel: "collectionWallSizePanel"},
+      {menu: "locationDetailWallSizeMenu", trigger: "locationDetailWallSizeTrigger", panel: "locationDetailWallSizePanel"},
       // The Lists menu rides the same machinery -- open/close, outside-click,
       // Escape and viewport positioning are all registry-driven -- while
       // keeping its own option attribute so it drives its own state.
@@ -30969,7 +31093,77 @@ def ui_preview_html(
       return ["poster", "list", "detail"].includes(value) ? value : "poster";
     }
     function normalizeLibraryViewMode(value) {
-      return value === "list" ? "list" : "poster";
+      if (value === "list") return "list";
+      if (value === "wall" && window.DiscVaultLibraryWall) return "wall";
+      return "poster";
+    }
+    // The icon shows the current size: more, smaller cells for a smaller poster. Same idea as
+    // the iOS symbols square.grid.4x3 / 3x2 / 2x2.
+    function libraryWallSizeIconSvg(size) {
+      const grid = {small: [4, 3], medium: [3, 2], large: [2, 2]}[size] || [3, 2];
+      const cols = grid[0];
+      const rows = grid[1];
+      const gap = 1.5;
+      const box = 18;
+      const cellWidth = (box - gap * (cols - 1)) / cols;
+      const cellHeight = (box - gap * (rows - 1)) / rows;
+      let path = "";
+      for (let row = 0; row < rows; row += 1) {
+        for (let col = 0; col < cols; col += 1) {
+          const x = 3 + col * (cellWidth + gap);
+          const y = 3 + row * (cellHeight + gap);
+          path += `M${x.toFixed(2)} ${y.toFixed(2)}h${cellWidth.toFixed(2)}v${cellHeight.toFixed(2)}h${(-cellWidth).toFixed(2)}z`;
+        }
+      }
+      return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+    }
+    // The size button only exists next to the wall; the grid keeps its own.
+    function syncLibraryWallControls() {
+      const wallActive = libraryViewMode === "wall";
+      document.querySelectorAll("[data-wall-size-menu]").forEach((menu) => menu.classList.toggle("hidden", !wallActive));
+      document.querySelectorAll("[data-wall-size-icon]").forEach((node) => {
+        const size = node.dataset.wallSizeIcon === "current" ? libraryWallSize : node.dataset.wallSizeIcon;
+        node.innerHTML = libraryWallSizeIconSvg(size);
+      });
+      document.querySelectorAll("[data-wall-size-option]").forEach((button) => {
+        const active = button.dataset.wallSizeOption === libraryWallSize;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-checked", active ? "true" : "false");
+      });
+    }
+    // Columns follow the width of the wall's own container, never the screen's, so a narrow
+    // window, a sidebar or a rotation each get a count that ends exactly at the edge.
+    function applyLibraryWallColumns(rail) {
+      if (!rail || !libraryWall) return;
+      if (!rail.classList.contains("library-wall")) {
+        rail.style.removeProperty("--wall-columns");
+        return;
+      }
+      rail.style.setProperty("--wall-columns", String(libraryWall.wallColumnCount(rail.clientWidth, libraryWallSize)));
+    }
+    function syncLibraryWall(rail) {
+      if (!rail || !libraryWall) return;
+      applyLibraryWallColumns(rail);
+      if (rail.dataset.wallBound === "1") return;
+      rail.dataset.wallBound = "1";
+      if (typeof ResizeObserver === "function") {
+        new ResizeObserver(() => applyLibraryWallColumns(rail)).observe(rail);
+      } else {
+        window.addEventListener("resize", () => applyLibraryWallColumns(rail));
+      }
+      libraryWall.bindPinch(rail, (scale) => {
+        if (!rail.classList.contains("library-wall")) return;
+        setLibraryWallSize(libraryWall.sizeAfterPinch(libraryWallSize, scale));
+      });
+    }
+    function setLibraryWallSize(size) {
+      if (!libraryWall) return;
+      const next = libraryWall.normalizeWallSize(size);
+      if (next === libraryWallSize) return;
+      libraryWallSize = next;
+      localStorage.setItem("dv_next_library_wall_size", libraryWallSize);
+      syncLibraryWallControls();
+      document.querySelectorAll(".library-wall").forEach(applyLibraryWallColumns);
     }
     function splitCreditText(value, limit = 5) {
       return String(value || "")
@@ -32115,6 +32309,14 @@ def ui_preview_html(
     document.addEventListener("error", (event) => {
       const image = event.target;
       if (!(image instanceof HTMLImageElement)) return;
+      // On the wall the stand-in is the title alone on the neutral tile.
+      const wallTile = image.closest(".library-wall-tile");
+      if (wallTile) {
+        const wallHolder = document.createElement("template");
+        wallHolder.innerHTML = libraryWallTitleHtml((wallTile.getAttribute("aria-label") || "").trim());
+        image.replaceWith(wallHolder.content.firstElementChild);
+        return;
+      }
       const art = image.closest(".preview-poster-art");
       if (!art) return;
       const title = art.closest(".preview-poster")?.querySelector(".preview-poster-title")?.textContent || "";
@@ -32190,6 +32392,22 @@ def ui_preview_html(
       return links
         ? `<div class="series-tile-links">${button}<div class="digital-source-badges">${links}</div></div>`
         : button;
+    }
+    // A wall tile is the poster and nothing else: no title, year or badge. A film with no poster
+    // of any kind shows its title on a neutral tile - the only text the wall ever draws - so it
+    // stays recognisable. A poster that is still loading keeps the quiet tile without a title.
+    // The data attribute is the same one the grid uses, so tapping, long-pressing and selecting
+    // go through the very same handlers.
+    function libraryWallTitleHtml(title) {
+      return `<span class="library-wall-title">${escapeHtml(title)}</span>`;
+    }
+    function libraryWallTileHtml(item) {
+      const title = itemTitleValue(item);
+      const poster = itemPosterUrl(item);
+      const art = poster
+        ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" decoding="async" draggable="false">`
+        : libraryWallTitleHtml(title);
+      return `<button type="button" class="library-wall-tile${item.kind === "series" ? " series-tile" : ""}" ${itemPreviewAttr(item)} aria-label="${escapeHtml(title)}" aria-pressed="false">${art}</button>`;
     }
     function libraryPosterCardHtml(item, index) {
       if (item.kind === "series") return seriesPosterCardHtml(item, index);
@@ -52250,11 +52468,14 @@ def ui_preview_html(
         rail.classList.toggle("mode-list-grid", libraryViewMode === "list");
         rail.classList.remove("mode-detail-grid");
         rail.classList.toggle("poster-rail", libraryViewMode === "poster");
+        rail.classList.toggle("library-wall", libraryViewMode === "wall");
         rail.innerHTML = displayItems.length
           ? libraryVisibleSlice(displayItems).map((item, index) => (
               libraryViewMode === "list"
                 ? libraryListItemHtml(item)
-                : libraryPosterCardHtml(item, index)
+                : libraryViewMode === "wall"
+                  ? libraryWallTileHtml(item)
+                  : libraryPosterCardHtml(item, index)
             )).join("") + libraryRenderSentinelHtml(displayItems.length)
           : `<div class="preview-empty">${escapeHtml(
               activeLocationRouteMissing
@@ -52262,6 +52483,7 @@ def ui_preview_html(
                 : tNext("locations.emptyRoute", "No media is stored at this location yet.")
             )}</div>`;
       }
+      syncLibraryWall(rail);
       bindCollectionCardInteractions(document.getElementById("locationDetailPage") || document);
       bindViewModeInteractions(document.getElementById("locationDetailPage") || document);
       updateBulkBar();
@@ -52444,16 +52666,20 @@ def ui_preview_html(
         rail.classList.remove("mode-detail-grid");
         rail.classList.toggle("library-list-surface", libraryViewMode === "list");
         rail.classList.toggle("poster-rail", libraryViewMode === "poster");
+        rail.classList.toggle("library-wall", libraryViewMode === "wall");
         rail.innerHTML = displayItems.length
           ? (
               (
                 libraryViewMode === "list"
                   ? libraryListTableHtml(displayItems)
-                  : visibleLibraryRows(displayItems).map((item, index) => libraryPosterCardHtml(item, index)).join("")
+                  : visibleLibraryRows(displayItems).map((item, index) => (
+                      libraryViewMode === "wall" ? libraryWallTileHtml(item) : libraryPosterCardHtml(item, index)
+                    )).join("")
               ) + libraryRenderSentinelHtml(displayItems.length)
             )
           : `<div class="preview-empty">${escapeHtml(tNext("collection.emptyMovies", "No movies match the current filter."))}</div>`;
       }
+      syncLibraryWall(rail);
       bindCollectionCardInteractions(document.getElementById("libraryView") || document);
       bindViewModeInteractions(document.getElementById("libraryView") || document);
       const summary = document.getElementById("librarySummary");
@@ -52568,6 +52794,9 @@ def ui_preview_html(
       updateBulkBar();
     }
     function updateBulkBar() {
+      document.querySelectorAll(".library-wall-tile").forEach((tile) => {
+        tile.setAttribute("aria-pressed", tile.classList.contains("bulk-selected") ? "true" : "false");
+      });
       const bar = document.getElementById("bulkBar");
       const movieCount = selectedMovieIds.size;
       const containerCount = selectedContainerIds.size;
@@ -56851,6 +57080,12 @@ def ui_preview_html(
           localStorage.setItem("dv_next_lists_sort", listsSortMode);
           closeAllCollectionMenus();
           renderListsView();
+        });
+      });
+      document.querySelectorAll("[data-wall-size-option]").forEach((button) => {
+        button.addEventListener("click", () => {
+          setLibraryWallSize(button.dataset.wallSizeOption);
+          closeAllCollectionMenus();
         });
       });
       document.querySelectorAll("[data-library-view-mode]").forEach((button) => {

@@ -24,6 +24,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
 NEXT_SCRIPT_ASSETS = {
     "library-paging.js",
     "library-export.js",
+    "library-wall.js",
     "own-image-case-frames.js",
 }
 
