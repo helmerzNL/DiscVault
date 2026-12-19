@@ -78,6 +78,8 @@ try:
     from .next_movievault_v2 import RELEASE_CONTRIBUTION_JOB_TYPE
     from .next_movievault_v2 import CONTRIBUTION_STATUS_JOB_TYPE
     from .next_movievault_v2 import FIELD_CORRECTION_JOB_TYPE
+    from .next_movievault_v2 import ASSET_CONTRIBUTION_JOB_TYPE
+    from . import next_movievault_v2_assets as movievault_assets
     from .next_movievault_v2_field_corrections import update_contribution_by_contribution_id
     from .next_notifications import create_user_notification
     from .next_movievault_v2_field_corrections import update_contribution_by_job
@@ -89,6 +91,8 @@ try:
         record_failure,
         submit_field_correction,
         submit_release_technical,
+        submit_asset,
+        upload_asset,
     )
     from .next_movievault_v2_posters import POSTER_CACHE_JOB_TYPE
     from .next_movievault_v2_posters import POSTER_RETRY_BACKOFF_MINUTES
@@ -151,6 +155,8 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_movievault_v2 import RELEASE_CONTRIBUTION_JOB_TYPE
     from next_movievault_v2 import CONTRIBUTION_STATUS_JOB_TYPE
     from next_movievault_v2 import FIELD_CORRECTION_JOB_TYPE
+    from next_movievault_v2 import ASSET_CONTRIBUTION_JOB_TYPE
+    import next_movievault_v2_assets as movievault_assets
     from next_movievault_v2_field_corrections import update_contribution_by_contribution_id
     from next_notifications import create_user_notification
     from next_movievault_v2_field_corrections import update_contribution_by_job
@@ -162,6 +168,8 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
         record_failure,
         submit_field_correction,
         submit_release_technical,
+        submit_asset,
+        upload_asset,
     )
     from next_movievault_v2_posters import POSTER_CACHE_JOB_TYPE
     from next_movievault_v2_posters import POSTER_RETRY_BACKOFF_MINUTES
@@ -618,6 +626,9 @@ def process_job(job: dict[str, Any], worker_id: str) -> dict[str, Any]:
 
     if job_type == CONTRIBUTION_STATUS_JOB_TYPE:
         return process_movievault_v2_contribution_status(job, payload, worker_id)
+
+    if job_type == ASSET_CONTRIBUTION_JOB_TYPE:
+        return process_movievault_v2_asset_contribution(job, payload, worker_id)
 
     if job_type == POSTER_CACHE_JOB_TYPE:
         return process_movievault_v2_poster_cache(job, payload, worker_id)
@@ -1086,7 +1097,113 @@ def process_movievault_v2_field_correction(
     }
 
 
-def _queue_contribution_status_poll(contribution_id: str, worker_id: str) -> None:
+def _stored_scan_bytes(media_id: Any) -> bytes:
+    """The stored clean scan of one own image, as the upload saved it.
+
+    Read by media id rather than through the film's image list: a scan hidden
+    since the user confirmed is still the image they confirmed, and the row
+    already names it.
+    """
+    try:
+        from .next_app import legacy_data_dir
+    except ImportError:  # pragma: no cover - supports python next_worker.py
+        from next_app import legacy_data_dir
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT storage_key FROM media_assets WHERE id = %s", (media_id,))
+        row = cur.fetchone()
+    path = movievault_assets.stored_image_path(legacy_data_dir(), (row or {}).get("storage_key"))
+    if path is None:
+        raise movievault_assets.refusal("image_unavailable")
+    return path.read_bytes()
+
+
+def process_movievault_v2_asset_contribution(
+    job: dict[str, Any], payload: dict[str, Any], worker_id: str
+) -> dict[str, Any]:
+    """Send one own cover scan: leg 1, then the bytes, until they have arrived.
+
+    The retry ladder is the field correction's. What differs is that one
+    attempt is two requests, and an attempt that stops between them is
+    finished by the next one: leg 1 is sent again (MovieVault answers with the
+    contribution it holds) and the upload follows.
+    """
+    row_id = clean_text(payload.get("assetContributionId"))
+    if not row_id:
+        raise RuntimeError("Asset contribution job carries no row id")
+    attempts = int(job.get("attempts") or 0)
+    with connect() as conn:
+        row = movievault_assets.contribution_by_id(conn, row_id)
+    if not row:
+        # The log row was removed; there is nothing left to send for.
+        return {"workerId": worker_id, "handled": True, "jobType": ASSET_CONTRIBUTION_JOB_TYPE, "outcome": "gone"}
+
+    def update(**values: Any) -> None:
+        with connect() as conn:
+            movievault_assets.update_contribution(conn, row_id, **values)
+
+    def submit(asset_payload: dict[str, Any]) -> dict[str, Any]:
+        with connect() as conn:
+            return submit_asset(conn, asset_payload)
+
+    def upload(asset_id: str, body: bytes) -> dict[str, Any]:
+        with connect() as conn:
+            return upload_asset(conn, asset_id, body)
+
+    try:
+        outcome = movievault_assets.run_send(
+            row,
+            read_image=lambda: _stored_scan_bytes(row["media_id"]),
+            submit=submit,
+            upload=upload,
+            update=update,
+        )
+    except MovieVaultContributionError as exc:
+        retrying = exc.retryable and attempts < len(RELEASE_CONTRIBUTION_BACKOFF_MINUTES)
+        with connect() as conn:
+            if exc.code == "instance_blocked":
+                disable_after_block(conn)
+                movievault_assets.update_contribution(conn, row_id, status="failed", last_error=exc.code)
+                raise RuntimeError("MovieVault blocked this instance: contribution disabled") from exc
+            record_failure(conn, exc.code)
+            movievault_assets.update_contribution(
+                conn,
+                row_id,
+                last_error=exc.code,
+                **({} if retrying or not exc.retryable else {"status": "failed"}),
+            )
+        if retrying:
+            raise JobRetry(
+                exc.code,
+                delay_seconds=RELEASE_CONTRIBUTION_BACKOFF_MINUTES[attempts] * 60,
+                result={"jobType": ASSET_CONTRIBUTION_JOB_TYPE, "attempt": attempts + 1},
+            ) from exc
+        raise RuntimeError(f"MovieVault refused the image: {exc.code}") from exc
+
+    contribution_id = clean_text(outcome.get("contributionId"))
+    status = clean_text(outcome.get("status"))
+    if outcome.get("outcome") == "uploaded" and contribution_id and status not in TERMINAL_CONTRIBUTION_STATUSES:
+        _queue_contribution_status_poll(contribution_id, worker_id, log=ASSET_STATUS_LOG)
+    elif outcome.get("outcome") == "closed" and contribution_id:
+        # Decided before the upload: record the verdict the way a poll would,
+        # so the person hears about it once, like any other verdict.
+        with connect() as conn:
+            settled = movievault_assets.settle_by_contribution_id(conn, contribution_id, status)
+            if settled:
+                notify_asset_contribution_settled(conn, settled)
+    return {
+        "workerId": worker_id,
+        "handled": True,
+        "jobType": ASSET_CONTRIBUTION_JOB_TYPE,
+        **outcome,
+    }
+
+
+#: Which log a status poll writes its answer to. Absent means the field
+#: correction log, so polls queued before image sends existed keep working.
+ASSET_STATUS_LOG = "asset"
+
+
+def _queue_contribution_status_poll(contribution_id: str, worker_id: str, *, log: str | None = None) -> None:
     with connect() as conn, conn.cursor() as cur:
         cur.execute(
             """
@@ -1108,7 +1225,7 @@ def _queue_contribution_status_poll(contribution_id: str, worker_id: str) -> Non
             """,
             (
                 CONTRIBUTION_STATUS_JOB_TYPE,
-                Jsonb({"contributionId": contribution_id, "workerId": worker_id}),
+                Jsonb({"contributionId": contribution_id, "workerId": worker_id, **({"log": log} if log else {})}),
                 CONTRIBUTION_STATUS_BACKOFF_MINUTES[0],
             ),
         )
@@ -1157,18 +1274,25 @@ def process_movievault_v2_contribution_status(
         "duplicateOf": result.get("duplicateOf"),
     }
     with connect() as conn:
-        settled = update_contribution_by_contribution_id(
-            conn,
-            contribution_id,
-            status=status or "pending",
-            canonical_target_id=result.get("canonicalTargetId"),
-            duplicate_of=result.get("duplicateOf"),
-        )
-        # Only on the transition, and only once - the update guards it. A
-        # verdict arrives days after the person stopped looking, so this is the
-        # difference between a decision they find and one they are told.
-        if settled:
-            notify_contribution_settled(conn, settled)
+        if payload.get("log") == ASSET_STATUS_LOG:
+            # An image send keeps its own log; the update guards the
+            # transition the same way, so the verdict is announced once.
+            settled_asset = movievault_assets.settle_by_contribution_id(conn, contribution_id, status or "pending")
+            if settled_asset:
+                notify_asset_contribution_settled(conn, settled_asset)
+        else:
+            settled = update_contribution_by_contribution_id(
+                conn,
+                contribution_id,
+                status=status or "pending",
+                canonical_target_id=result.get("canonicalTargetId"),
+                duplicate_of=result.get("duplicateOf"),
+            )
+            # Only on the transition, and only once - the update guards it. A
+            # verdict arrives days after the person stopped looking, so this is the
+            # difference between a decision they find and one they are told.
+            if settled:
+                notify_contribution_settled(conn, settled)
     if status in TERMINAL_CONTRIBUTION_STATUSES:
         return summary
     if attempts < len(CONTRIBUTION_STATUS_BACKOFF_MINUTES):
@@ -1212,6 +1336,47 @@ def notify_contribution_settled(conn, settled: dict[str, Any]) -> None:
             url="/profile",
             pref_key="contributions",
             payload={"contributionStatus": settled.get("status")},
+        )
+    except Exception:  # pragma: no cover - delivery is never the job's problem
+        pass
+
+
+ASSET_CONTRIBUTION_VERDICT_TITLES = {
+    "accepted": "MovieVault accepted your cover photo",
+    "partially_accepted": "MovieVault accepted your cover photo",
+    "rejected": "MovieVault declined your cover photo",
+}
+
+
+def notify_asset_contribution_settled(conn, settled: dict[str, Any]) -> None:
+    """Tell the person who confirmed a send what a moderator decided.
+
+    `failed` is ours, not a verdict, and is not announced: the sheet shows it
+    the next time it is opened. Silent when nobody can be told, for the reason
+    `notify_contribution_settled` gives.
+    """
+    user_id = settled.get("submitted_by")
+    title = ASSET_CONTRIBUTION_VERDICT_TITLES.get(str(settled.get("status") or ""))
+    if not user_id or not title:
+        return
+    side = "back" if settled.get("asset_type") == "back_cover" else "front"
+    if settled.get("status") == "rejected":
+        body = f"The {side} cover you sent was not accepted."
+    elif side == "front":
+        body = "The front cover you sent is now a candidate cover for its release."
+    else:
+        body = "The back cover you sent is now an approved image on its release."
+    try:
+        create_user_notification(
+            conn,
+            user_id,
+            title=title,
+            body=body,
+            pref_key="contributions",
+            payload={
+                "contributionStatus": settled.get("status"),
+                "movieId": str(settled["movie_id"]) if settled.get("movie_id") else None,
+            },
         )
     except Exception:  # pragma: no cover - delivery is never the job's problem
         pass

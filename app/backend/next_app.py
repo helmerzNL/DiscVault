@@ -216,6 +216,9 @@ try:
     from .next_movievault_v2 import enforced_origin as enforced_movievault_v2_origin
     from .next_movievault_v2 import RELEASE_CONTRIBUTION_JOB_TYPE
     from .next_movievault_v2 import FIELD_CORRECTION_JOB_TYPE
+    from .next_movievault_v2 import ASSET_CONTRIBUTION_JOB_TYPE
+    from . import next_movievault_v2_assets as movievault_assets
+    from .next_movievault_v2_contributions import owner_contribution_enabled
     from .next_movievault_v2 import release_technical_contribution_payload
     from .next_movievault_v2_contributions import release_contribution_enabled
     from .next_movievault_v2_contributions import field_correction_enabled
@@ -569,6 +572,9 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_movievault_v2 import enforced_origin as enforced_movievault_v2_origin
     from next_movievault_v2 import RELEASE_CONTRIBUTION_JOB_TYPE
     from next_movievault_v2 import FIELD_CORRECTION_JOB_TYPE
+    from next_movievault_v2 import ASSET_CONTRIBUTION_JOB_TYPE
+    import next_movievault_v2_assets as movievault_assets
+    from next_movievault_v2_contributions import owner_contribution_enabled
     from next_movievault_v2 import release_technical_contribution_payload
     from next_movievault_v2_contributions import release_contribution_enabled
     from next_movievault_v2_contributions import field_correction_enabled
@@ -28672,7 +28678,11 @@ def register_routes(flask_app: Flask) -> None:
         payload = {"status": "error", "error": str(error)}
         if error.code:
             payload["errorCode"] = error.code
-        return response(payload, error.status_code)
+        body, status = response(payload, error.status_code)
+        retry_after = getattr(error, "retry_after", None)
+        if retry_after:
+            body.headers["Retry-After"] = str(int(retry_after))
+        return body, status
 
     @flask_app.errorhandler(HTTPException)
     def handle_http_error(error: HTTPException):
@@ -38719,6 +38729,137 @@ def register_routes(flask_app: Flask) -> None:
                     )
             return response({"status": "ok", **result})
 
+        def movievault_contribution_route(entity_id: str, media_id: str):
+            """Send this own image to MovieVault as a cover, through this server.
+
+            App-Guidance `contributing-own-photos-as-posters.md` §5b. `GET`
+            answers what the confirmation sheet shows and never contacts
+            MovieVault; `POST` records the send and queues it. The network work
+            happens in the worker, as for every other contribution.
+            """
+            entity_uuid = scan_route_entity(entity_type, entity_id, id_field)
+            media_uuid = parse_uuid(media_id, "mediaId")
+            if not media_uuid:
+                raise NextApiError("mediaId is required", 400)
+            sending = request.method == "POST"
+            if sending:
+                body = request.get_json(silent=True) or {}
+                if not isinstance(body, dict):
+                    raise NextApiError("Contribution body must be an object", 400)
+                # The JSON value true and nothing else. `"yes"`, `1` or a
+                # missing key would let a client send `original` on the user's
+                # behalf without the user having said it.
+                if body.get("confirmedOriginal") is not True:
+                    raise NextApiError(
+                        "Confirm that you took this photo or made this scan yourself.",
+                        400,
+                        "confirmation_required",
+                    )
+            with connect() as conn:
+                actor = authorize_scan_entity(conn, entity_type, entity_uuid, write=True)
+                movie = movie_entity(conn, entity_uuid) or {}
+                if is_demo_metadata(movie.get("metadata")):
+                    raise NextApiError("Demo library records are never sent to MovieVault.", 409, "demo_library")
+                scan = _scan_link_row(conn, entity_type, entity_uuid, media_uuid)
+                if scan is None or scan.get("deleted_at"):
+                    raise NextApiError("Image is not linked to this item", 404)
+                offer = movievault_assets.evaluate_offer(
+                    conn,
+                    movie=movie,
+                    scan=scan,
+                    data_dir=legacy_data_dir(),
+                    owner_enabled=owner_contribution_enabled(conn),
+                )
+                release = offer["release"]
+                existing = (
+                    movievault_assets.find_contribution(
+                        conn,
+                        media_id=media_uuid,
+                        release_id=release["releaseId"],
+                        asset_type=offer["assetType"],
+                    )
+                    if release and offer["assetType"]
+                    else None
+                )
+                reason = offer["reason"]
+                retry_after = 0
+                if not reason and existing is None:
+                    # Only a new send counts against the hour; finishing one
+                    # already recorded is the same contribution.
+                    sent, retry_after = movievault_assets.recent_send_count(conn)
+                    if sent >= movievault_assets.SENDS_PER_HOUR:
+                        reason = "rate_limited"
+                if not sending:
+                    return response(
+                        {
+                            "status": "ok",
+                            "mediaId": str(media_uuid),
+                            "assetType": offer["assetType"],
+                            "offer": {"available": reason is None, "reason": reason},
+                            "release": release,
+                            "check": offer["check"],
+                            "contribution": movievault_assets.contribution_state(existing),
+                        }
+                    )
+                if existing is not None and not movievault_assets.needs_send(existing):
+                    # Finished, or refused for good: the same answer again,
+                    # never a second contribution.
+                    return response(
+                        {"status": "ok", "queued": False, "contribution": movievault_assets.contribution_state(existing)},
+                        202,
+                    )
+                if existing is not None and reason in {"image_too_small", "image_aspect_invalid"}:
+                    reason = None  # cannot have changed since it was accepted; the worker re-checks
+                if reason == "rate_limited":
+                    error = NextApiError("Too many images were sent from this server in the last hour.", 429, "rate_limited")
+                    error.retry_after = retry_after
+                    raise error
+                if reason:
+                    refused = movievault_assets.refusal(reason)
+                    raise NextApiError(refused.message, refused.status, refused.code)
+                with conn.transaction():
+                    row, created = movievault_assets.create_contribution(
+                        conn,
+                        media_id=media_uuid,
+                        movie_id=entity_uuid,
+                        release_id=release["releaseId"],
+                        asset_type=offer["assetType"],
+                        submitted_by=actor.get("id") if actor else None,
+                    )
+                    queued = False
+                    if movievault_assets.needs_send(row) and not movievault_assets.send_in_flight(conn, row):
+                        job = create_background_job(
+                            conn,
+                            job_type=ASSET_CONTRIBUTION_JOB_TYPE,
+                            payload={
+                                "assetContributionId": str(row["id"]),
+                                "requestedBy": actor_job_payload(actor or {}),
+                            },
+                        )
+                        movievault_assets.update_contribution(conn, row["id"], job_id=job.get("id"))
+                        queued = True
+                    if created:
+                        audit_event(
+                            conn,
+                            event_type="movie.image_contributed",
+                            category="admin",
+                            actor=actor,
+                            target_type="movie",
+                            target_id=entity_uuid,
+                            summary="Sent an own image to MovieVault",
+                            metadata={
+                                "mediaId": str(media_uuid),
+                                "assetType": offer["assetType"],
+                                "releaseId": release["releaseId"],
+                                "assetId": str(row["asset_id"]),
+                            },
+                        )
+                    row = movievault_assets.contribution_by_id(conn, row["id"]) or row
+            return response(
+                {"status": "ok", "queued": queued, "contribution": movievault_assets.contribution_state(row)},
+                202,
+            )
+
         def delete_route(entity_id: str, media_id: str):
             entity_uuid = scan_route_entity(entity_type, entity_id, id_field)
             media_uuid = parse_uuid(media_id, "mediaId")
@@ -38770,6 +38911,16 @@ def register_routes(flask_app: Flask) -> None:
             use_as_artwork_route,
             methods=["POST"],
         )
+        if entity_type == "movie":
+            # Films only: a box set or a series has no MovieVault release to
+            # receive a cover (§5b), so the route does not exist for them and a
+            # client probing it gets the honest 404.
+            flask_app.add_url_rule(
+                f"{base}/<media_id>/movievault-contribution",
+                f"{entity_type}_images_movievault_contribution",
+                movievault_contribution_route,
+                methods=["GET", "POST"],
+            )
 
     for _scan_entity_type, _scan_path_segment, _scan_id_field in (
         ("movie", "movies", "movieId"),
