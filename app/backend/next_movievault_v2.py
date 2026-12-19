@@ -3461,6 +3461,10 @@ POSTER_CACHE_JOB_TYPE = "movievault_v2.poster_cache"
 POSTER_CLEANUP_JOB_TYPE = "movievault_v2.poster_cleanup"
 RELEASE_CONTRIBUTION_JOB_TYPE = "movievault_v2.release_contribution"
 FIELD_CORRECTION_JOB_TYPE = "movievault_v2.field_correction"
+# One own cover scan sent through this server: leg 1 (metadata) and leg 2
+# (bytes), repeated until the bytes have arrived. The verdict is then read by
+# the same status poll as every other contribution.
+ASSET_CONTRIBUTION_JOB_TYPE = "movievault_v2.asset_contribution"
 # Moderation is a human act that takes days, so this is not a retry ladder for a
 # failure -- it is a poll for an answer that is not written yet. It lives on its
 # own job because the submit job is finished the moment MovieVault has the

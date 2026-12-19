@@ -1235,6 +1235,20 @@ jobs:
           tests.test_next_own_images
           tests.test_next_own_images_postgres
 
+      # An own cover scan sent to MovieVault through this server, for a client
+      # with a linked server (App-Guidance contributing-own-photos-as-posters.md
+      # §5b). The unit half pins what leaves -- the payload, the upload
+      # signature, a re-encode without metadata, the size and shape window to
+      # the pixel -- and the route's permission and confirmation. The postgres
+      # half is the idempotency: one row and one assetId per image, release and
+      # side, a repeated POST that queues nothing more, and a verdict announced
+      # once.
+      - name: Test own cover scans sent to MovieVault
+        run: >-
+          python -m tests.smoke
+          tests.test_next_movievault_v2_assets
+          tests.test_next_movievault_v2_assets_postgres
+
       # Series suggestions and edition Vaults. The PostgreSQL half is what shows
       # that a grouping reaches the sync stream and is never made twice.
       - name: Test series suggestions and edition Vaults

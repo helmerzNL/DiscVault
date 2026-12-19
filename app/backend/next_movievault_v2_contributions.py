@@ -85,6 +85,17 @@ REGISTER_PATH = "/v2/contributions/register"
 SUBMIT_PATH = "/v2/contributions"
 ROTATE_PATH = "/v2/contributions/keys/rotate"
 MERGE_PATH = "/v2/contributions/merge"
+ASSET_ENTITY = "asset"
+#: `PUT {ASSET_UPLOAD_PATH}/{assetId}` carries the bytes of an asset whose
+#: metadata contribution is already in the pending queue (contribution-1,
+#: "Asset Upload").
+ASSET_UPLOAD_PATH = "/v2/contributions/assets"
+#: The prefix of the bytes an upload signs. Not the body: the body may be
+#: megabytes, so MovieVault signs over its digest and streams the rest.
+ASSET_UPLOAD_SIGNATURE_PREFIX = "asset-upload-1."
+#: Own idempotency namespace: an asset payload and a release payload are not
+#: comparable, and a shared prefix would let one answer for the other.
+ASSET_IDEMPOTENCY_PREFIX = "dv-as1"
 
 #: The protocol string MovieVault's ``MergeRequest`` pins with a ``Literal``.
 #: A mismatch is a 422 ``payload_invalid`` there, so it is fixed, not derived.
@@ -270,6 +281,40 @@ def _http(url: str, *, body: bytes, headers: dict[str, str], timeout_seconds: in
         # A timeout proves nothing: MovieVault may have stored this already.
         # The idempotency key makes a repeat safe anyway, which is the only
         # reason this is retryable at all.
+        raise MovieVaultContributionError("contribution_network_error", retryable=True) from exc
+
+
+def _http_put_binary(
+    url: str, *, body: bytes, content_type: str, headers: dict[str, str], timeout_seconds: int
+) -> tuple[int, bytes]:
+    """The upload half of the transport: raw image bytes, not JSON.
+
+    A third function rather than a `method=` on `_http`, for the reason
+    `_http_get` gives: what is signed differs, not only the verb. An upload
+    signs the body's digest, `_http` signs the body itself.
+    """
+    request_headers = {
+        "Accept": "application/json",
+        "Content-Type": content_type,
+        "User-Agent": "DiscVault-MovieVault-v2",
+        **headers,
+    }
+    request = urllib.request.Request(url, data=body, method="PUT", headers=request_headers)
+    opener = urllib.request.build_opener(_NoRedirect())
+    try:
+        with opener.open(request, timeout=timeout_seconds) as response:
+            return int(response.status), response.read(MAX_RESPONSE_BYTES + 1)
+    except urllib.error.HTTPError as exc:
+        if 300 <= exc.code < 400:
+            raise MovieVaultContributionError("redirect_rejected") from exc
+        return int(exc.code), exc.read(MAX_RESPONSE_BYTES + 1)
+    except (urllib.error.URLError, TimeoutError, socket.timeout) as exc:
+        reason = getattr(exc, "reason", exc)
+        if isinstance(reason, (ConnectionRefusedError, socket.gaierror)):
+            raise MovieVaultContributionError("contribution_unreachable", retryable=True) from exc
+        # As for leg 1: a timeout proves nothing. A repeat of the same bytes is
+        # accepted while the asset is processing and answers
+        # `asset_upload_closed` after, which the caller reads as "arrived".
         raise MovieVaultContributionError("contribution_network_error", retryable=True) from exc
 
 
@@ -694,6 +739,134 @@ def submit_field_correction(
     return _raise_for_status(status, content)
 
 
+def asset_source_reference(asset_id: str) -> dict[str, str]:
+    """A non-personal reference for an asset contribution.
+
+    Derived from the asset id rather than from anything local: the media id
+    and the film id are this server's database ids, which the contract forbids
+    in a contribution, and the asset id already names exactly one image sent
+    to one release as one side.
+    """
+    digest = hashlib.sha256(str(asset_id).encode("ascii")).hexdigest()[:32]
+    return {"type": "discvault_asset", "key": f"as1.{digest}"}
+
+
+def asset_upload_signed_bytes(timestamp: str, nonce: str, asset_id: str, body_sha256: str) -> bytes:
+    """Exactly what an upload signs (contribution-1, "Asset Upload")."""
+    return (
+        ASSET_UPLOAD_SIGNATURE_PREFIX
+        + timestamp
+        + "."
+        + nonce
+        + "."
+        + str(asset_id)
+        + "."
+        + body_sha256
+    ).encode("utf-8")
+
+
+def _asset_upload_headers(private_key_pem: str, asset_id: str, body_sha256: str) -> dict[str, str]:
+    from cryptography.hazmat.primitives import serialization
+
+    timestamp = _timestamp()
+    nonce = _nonce()
+    private_key = serialization.load_pem_private_key(private_key_pem.encode("ascii"), password=None)
+    signature = private_key.sign(asset_upload_signed_bytes(timestamp, nonce, asset_id, body_sha256))
+    return {
+        "X-Content-SHA256": body_sha256,
+        "X-DiscVault-Timestamp": timestamp,
+        "X-DiscVault-Nonce": nonce,
+        "X-DiscVault-Signature": f"key-v1={_b64url(signature)}",
+    }
+
+
+def asset_envelope(payload: dict[str, Any]) -> dict[str, Any]:
+    """The leg 1 envelope for one asset, without signing anything.
+
+    The idempotency key is taken over the payload only, never the envelope: the
+    envelope carries `sourceVersion`, and a key that moved with every DiscVault
+    release would turn the re-send after an upgrade into a second contribution.
+    """
+    return {
+        "protocolVersion": CONTRIBUTION_PROTOCOL,
+        "sourceClient": "discvault",
+        "sourceVersion": backend_version()[:80],
+        "idempotencyKey": idempotency_key(payload, prefix=ASSET_IDEMPOTENCY_PREFIX),
+        "entityType": ASSET_ENTITY,
+        "sourceReference": asset_source_reference(_text(payload.get("assetId"))),
+        "payload": payload,
+    }
+
+
+def submit_asset(
+    conn,
+    payload: dict[str, Any],
+    *,
+    timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+) -> dict[str, Any]:
+    """Leg 1 of an image contribution: the signed metadata.
+
+    Idempotent upstream on the payload-derived key, which is what lets the
+    sender repeat it until the upload has gone through: MovieVault answers a
+    repeat with the contribution it already holds.
+    """
+    if not _text(payload.get("assetId")) or not _text(payload.get("releaseId")):
+        raise MovieVaultContributionError("payload_invalid")
+    state = ensure_registration(conn, timeout_seconds=timeout_seconds)
+    if not state.get("registered"):
+        raise MovieVaultContributionError("contribution_not_registered")
+    token = _decrypt_secret_value(_setting_value(conn, TOKEN_KEY, "", include_secret=True))
+    key_id = _text(_setting_value(conn, KEY_ID_KEY, ""))
+    private_pem = _decrypt_secret_value(_setting_value(conn, PRIVATE_KEY_KEY, "", include_secret=True))
+    body = canonical_json(asset_envelope(payload))
+    headers = _signed_headers(private_pem, body)
+    headers["Authorization"] = f"Bearer {token}"
+    headers["X-DiscVault-Key-Id"] = key_id
+    status, content = _http(
+        f"{enforced_origin()}{SUBMIT_PATH}",
+        body=body,
+        headers=headers,
+        timeout_seconds=timeout_seconds,
+    )
+    return _raise_for_status(status, content)
+
+
+def upload_asset(
+    conn,
+    asset_id: str,
+    body: bytes,
+    *,
+    content_type: str = "image/jpeg",
+    timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+) -> dict[str, Any]:
+    """Leg 2 of an image contribution: the bytes, signed over their digest.
+
+    Does not register: an upload belongs to a leg 1 this identity already sent,
+    and a fresh identity here would upload under an instance that holds no
+    such contribution.
+    """
+    identifier = _text(asset_id)
+    if not identifier or not body:
+        raise MovieVaultContributionError("payload_invalid")
+    token = _decrypt_secret_value(_setting_value(conn, TOKEN_KEY, "", include_secret=True))
+    key_id = _text(_setting_value(conn, KEY_ID_KEY, ""))
+    private_pem = _decrypt_secret_value(_setting_value(conn, PRIVATE_KEY_KEY, "", include_secret=True))
+    if not token or not key_id or not private_pem:
+        raise MovieVaultContributionError("contribution_not_registered")
+    digest = hashlib.sha256(body).hexdigest()
+    headers = _asset_upload_headers(private_pem, identifier, digest)
+    headers["Authorization"] = f"Bearer {token}"
+    headers["X-DiscVault-Key-Id"] = key_id
+    status, content = _http_put_binary(
+        f"{enforced_origin()}{ASSET_UPLOAD_PATH}/{urllib.parse.quote(identifier, safe='')}",
+        body=body,
+        content_type=content_type,
+        headers=headers,
+        timeout_seconds=timeout_seconds,
+    )
+    return _raise_for_status(status, content)
+
+
 # MovieVault's whole status vocabulary is pending, quarantined, accepted,
 # partially_accepted and rejected (migration 0041). Only the last three are
 # decisions. `quarantined` deliberately is not: a moderator may still review a
@@ -774,6 +947,20 @@ def field_correction_gate(conn, user_id: Any = None) -> dict[str, bool]:
         from next_preferences import app_effective_preferences
     preferences = app_effective_preferences(conn, user_id)
     return {"owner": owner, "user": bool(preferences.get("share_field_corrections"))}
+
+
+def owner_contribution_enabled(conn) -> bool:
+    """The owner switch alone: does anything leave this instance at all.
+
+    An own image send has no user preference beside it. The confirmation the
+    user gives for that one image is the consent, given at the moment of
+    sending; a standing preference would ask the same question twice
+    (App-Guidance `contributing-own-photos-as-posters.md` §5b.1).
+    """
+    if not _table_exists(conn, "app_settings"):
+        return False
+    enabled = _setting_value(conn, CONTRIBUTION_ENABLED_KEY, False)
+    return enabled is True or _text(enabled).lower() in {"1", "true", "yes", "on"}
 
 
 def record_failure(conn, code: str) -> None:
