@@ -590,5 +590,46 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(resp.status_code, 404, segment)
 
 
+class SheetSourceTests(unittest.TestCase):
+    """The PWA half, in the source-text idiom the other UI tests here use.
+
+    The behaviour was driven in Chromium against a real server while it was
+    built; these pin the decisions that a later edit could undo silently.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        path = os.path.join(os.path.dirname(__file__), "..", "next_views_ui.py")
+        with open(path, encoding="utf-8") as handle:
+            source = handle.read()
+        start = source.index("---- Send an own cover scan to MovieVault, through this server")
+        cls.sheet = source[start:source.index("    function openOwnImageLabelMenu(tile) {", start)]
+        menu_start = source.index("function openOwnImageActionsMenu(tile)")
+        cls.menu = source[menu_start:source.index("function openOwnImageLabelMenu(tile)", menu_start)]
+
+    def test_the_action_is_offered_only_for_a_film_front_or_back_to_an_editor(self):
+        self.assertIn('entity === "movie" && (labelValue === "front" || labelValue === "back")', self.menu)
+        self.assertIn('hasAnyPermission(["collection.edit_all"])', self.menu)
+
+    def test_the_confirmation_starts_off_and_gates_the_send(self):
+        self.assertIn("confirmed: false", self.sheet)
+        self.assertIn("&& state.confirmed", self.sheet)
+        self.assertIn('role="switch" data-contribute-confirm', self.sheet)
+
+    def test_the_post_sends_the_confirmation_and_nothing_else(self):
+        self.assertIn("JSON.stringify({confirmedOriginal: true})", self.sheet)
+        self.assertIn("/movievault-contribution", self.sheet)
+
+    def test_the_preview_is_the_bare_scan_without_a_case(self):
+        self.assertNotIn("framer", self.sheet)
+        self.assertNotIn(".svg(", self.sheet)
+        self.assertIn('<img src="${escapeHtml(state.url)}"', self.sheet)
+
+    def test_the_sheet_says_cc0_and_what_happens_next_for_both_sides(self):
+        for key in ("ownImages.contribute.licence", "ownImages.contribute.nextFront", "ownImages.contribute.nextBack",
+                    "ownImages.contribute.confirm", "ownImages.contribute.check"):
+            self.assertIn(f'tNext("{key}"', self.sheet)
+
+
 if __name__ == "__main__":
     unittest.main()

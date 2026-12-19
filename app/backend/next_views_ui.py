@@ -11079,6 +11079,22 @@ def ui_preview_html(
     }
     .own-image-wizard-lead, .own-image-wizard-hint { margin: 0; color: var(--muted); font-size: .88rem; text-align: center; }
     .own-image-wizard-error { margin: 0; color: var(--bad, #ff6b6b); font-size: .88rem; text-align: center; }
+    /* Send an own cover scan to MovieVault. The image is shown bare: the case the
+       gallery draws around a scan is never sent, so the sheet shows exactly what
+       leaves (App-Guidance contributing-own-photos-as-posters.md 2.1). */
+    .own-image-contribute .own-image-wizard-body { align-items: stretch; gap: 14px; }
+    .own-image-contribute-preview { flex: 0 0 auto; display: grid; place-items: center; min-height: 160px; max-height: 42dvh; background: #000; border-radius: 10px; overflow: hidden; }
+    .own-image-contribute-preview img { display: block; max-width: 100%; max-height: 42dvh; object-fit: contain; }
+    .own-image-contribute-facts { display: grid; gap: 10px; margin: 0; }
+    .own-image-contribute-facts div { display: grid; gap: 2px; }
+    .own-image-contribute-facts dt { color: var(--muted); font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+    .own-image-contribute-facts dd { margin: 0; font-size: .92rem; }
+    .own-image-contribute-check.is-bad, .own-image-contribute-reason { color: var(--bad, #ff6b6b); }
+    .own-image-contribute-note { margin: 0; color: var(--muted); font-size: .86rem; line-height: 1.45; }
+    .own-image-contribute .filter-toggle-row { align-items: flex-start; font-size: .92rem; font-weight: 600; line-height: 1.4; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+    .own-image-contribute .filter-toggle-row input[type="checkbox"] { margin-top: 2px; }
+    .own-image-contribute .primary-button:disabled { opacity: .45; cursor: not-allowed; }
+    .own-image-contribute-status { margin: 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: .9rem; }
     .own-image-kinds { display: grid; gap: 8px; }
     .own-image-kind {
       display: flex;
@@ -52040,6 +52056,16 @@ def ui_preview_html(
           run: () => openOwnImageLabelMenu(tile)
         });
       }
+      // Only a film has a MovieVault release to receive a cover, and only the
+      // front and the back are covers. The server sends it under its own
+      // MovieVault identity; this client never contributes directly.
+      if (entity === "movie" && (labelValue === "front" || labelValue === "back")
+          && hasAnyPermission(["collection.edit_all"])) {
+        actions.push({
+          label: tNext("ownImages.contribute.action", "Send to MovieVault"),
+          run: () => openOwnImageContributeSheet(entity, mediaId, url, labelValue)
+        });
+      }
       if (url) {
         actions.push({
           label: tNext("common.share", "Share"),
@@ -52063,6 +52089,224 @@ def ui_preview_html(
         });
       }
       openArtworkActionSheet(tile, tNext("ownImages.tab", "Images"), actions);
+    }
+    // ---- Send an own cover scan to MovieVault, through this server ------------
+    // App-Guidance contributing-own-photos-as-posters.md 5b. GET says what the
+    // sheet shows and never contacts MovieVault; POST queues the send. The
+    // confirmation is the user's own statement, so the switch starts off and the
+    // send button stays disabled until they turn it on.
+    const ownImageContribute = {active: null};
+    function ownImageContributeDialog() {
+      let dialog = document.getElementById("ownImageContribute");
+      if (dialog) return dialog;
+      dialog = document.createElement("dialog");
+      dialog.id = "ownImageContribute";
+      dialog.className = "own-image-wizard own-image-contribute";
+      dialog.setAttribute("aria-labelledby", "ownImageContributeTitle");
+      dialog.addEventListener("click", onOwnImageContributeClick);
+      dialog.addEventListener("change", (event) => {
+        if (!event.target.matches("[data-contribute-confirm]")) return;
+        const state = ownImageContribute.active;
+        if (!state) return;
+        state.confirmed = event.target.checked;
+        const send = dialog.querySelector("[data-contribute-send]");
+        if (send) send.disabled = !ownImageContributeCanSend(state);
+      });
+      // `close` is delivered as a task, after a reopen in the same turn may
+      // already have put a new sheet in place; only an actually closed dialog
+      // forgets its state.
+      dialog.addEventListener("close", () => { if (!dialog.open) ownImageContribute.active = null; });
+      document.body.appendChild(dialog);
+      return dialog;
+    }
+    // A send the server is still working on, with nothing gone wrong: there is
+    // nothing for the user to do but look again later. One that stopped with an
+    // error can be finished, under the same assetId, by sending again.
+    function ownImageContributeInProgress(contribution) {
+      return Boolean(contribution && !contribution.uploaded && !contribution.settled && !contribution.error);
+    }
+    function ownImageContributeUrl(state) {
+      return `/api/next/movies/${encodeURIComponent(state.movieId)}/images/${encodeURIComponent(state.mediaId)}/movievault-contribution`;
+    }
+    function ownImageContributeReasonText(code) {
+      const fallbacks = {
+        not_a_cover: "Only an image labelled front or back can be sent as a cover.",
+        contribution_disabled: "Sending to MovieVault is switched off on this server. Its owner can switch it on.",
+        release_unresolved: "This film is not linked to a MovieVault release yet, so there is nowhere to send it.",
+        image_unavailable: "The stored image file is missing on the server.",
+        image_too_small: "Too small for a cover. It needs at least 600 by 850 pixels.",
+        image_aspect_invalid: "Not the shape of a cover. Crop it to the sleeve and add it again.",
+        rate_limited: "This server has sent many images in the last hour. Try again later.",
+        confirmation_required: "Confirm that you took this photo or made this scan yourself.",
+        demo_library: "Items in the demo library are never sent to MovieVault."
+      };
+      // MovieVault's own refusals of the same two conditions read the same.
+      const aliases = {asset_resolution_too_low: "image_too_small", asset_aspect_ratio_invalid: "image_aspect_invalid"};
+      const key = aliases[code] || code;
+      if (!key) return "";
+      if (fallbacks[key]) return tNext(`ownImages.contribute.reason.${key}`, fallbacks[key]);
+      return tNext("ownImages.contribute.refused", "MovieVault refused it ({code}).").replace("{code}", key);
+    }
+    function ownImageContributeStatusText(contribution, side) {
+      if (!contribution) return "";
+      const status = contribution.status || "queued";
+      if (status === "accepted" || status === "partially_accepted") {
+        return side === "back"
+          ? tNext("ownImages.contribute.status.acceptedBack", "Approved. It is now an image on this release.")
+          : tNext("ownImages.contribute.status.acceptedFront", "Approved. It is now a candidate cover for this release.");
+      }
+      if (status === "rejected") return tNext("ownImages.contribute.status.rejected", "A moderator declined it.");
+      if (status === "failed") {
+        const reason = contribution.error ? ownImageContributeReasonText(contribution.error) : "";
+        return `${tNext("ownImages.contribute.status.failed", "It could not be sent.")}${reason ? ` ${reason}` : ""}`;
+      }
+      if (contribution.uploaded) return tNext("ownImages.contribute.status.waiting", "Sent. Waiting for a MovieVault moderator.");
+      if (status === "queued" && !contribution.contributionId) return tNext("ownImages.contribute.status.queued", "Waiting to be sent.");
+      return tNext("ownImages.contribute.status.sending", "Being sent to MovieVault.");
+    }
+    function ownImageContributeCanSend(state) {
+      if (!state || state.busy || !state.info) return false;
+      const contribution = state.info.contribution;
+      if (contribution && (contribution.uploaded || contribution.settled)) return false;
+      if (ownImageContributeInProgress(contribution)) return false;
+      if (contribution) return state.confirmed;
+      return Boolean(state.info.offer?.available) && state.confirmed;
+    }
+    async function openOwnImageContributeSheet(entity, mediaId, url, side) {
+      const target = detailArtworkEntity(entity);
+      const movieId = target.activeId();
+      if (!movieId || !mediaId) return;
+      ownImageContribute.active = {movieId, mediaId, url, side, info: null, confirmed: false, busy: true, error: ""};
+      const dialog = ownImageContributeDialog();
+      renderOwnImageContributeSheet();
+      if (!dialog.open) dialog.showModal();
+      await loadOwnImageContribution();
+    }
+    async function loadOwnImageContribution() {
+      const state = ownImageContribute.active;
+      if (!state) return;
+      try {
+        const info = await authApiJson(ownImageContributeUrl(state));
+        if (ownImageContribute.active !== state) return;
+        state.info = info;
+        state.error = "";
+      } catch (error) {
+        if (ownImageContribute.active !== state) return;
+        state.error = error.message || String(error);
+      }
+      state.busy = false;
+      renderOwnImageContributeSheet();
+    }
+    async function sendOwnImageContribution() {
+      const state = ownImageContribute.active;
+      if (!ownImageContributeCanSend(state)) return;
+      state.busy = true;
+      state.error = "";
+      renderOwnImageContributeSheet();
+      try {
+        const result = await authApiJson(ownImageContributeUrl(state), {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({confirmedOriginal: true})
+        });
+        if (ownImageContribute.active !== state) return;
+        state.info = Object.assign({}, state.info || {}, {contribution: result.contribution});
+        state.sent = true;
+      } catch (error) {
+        if (ownImageContribute.active !== state) return;
+        const code = error.payload?.errorCode;
+        state.error = code ? ownImageContributeReasonText(code) : (error.message || String(error));
+      }
+      state.busy = false;
+      renderOwnImageContributeSheet();
+    }
+    function onOwnImageContributeClick(event) {
+      if (event.target.closest("[data-contribute-cancel]")) {
+        event.preventDefault();
+        document.getElementById("ownImageContribute")?.close();
+        return;
+      }
+      if (event.target.closest("[data-contribute-refresh]")) {
+        event.preventDefault();
+        const state = ownImageContribute.active;
+        if (state) { state.busy = true; renderOwnImageContributeSheet(); loadOwnImageContribution(); }
+        return;
+      }
+      if (event.target.closest("[data-contribute-send]")) {
+        event.preventDefault();
+        sendOwnImageContribution();
+      }
+    }
+    function renderOwnImageContributeSheet() {
+      const state = ownImageContribute.active;
+      const dialog = ownImageContributeDialog();
+      if (!state) return;
+      const sideText = state.side === "back"
+        ? tNext("ownImages.contribute.sideBack", "Back cover")
+        : tNext("ownImages.contribute.sideFront", "Front cover");
+      const info = state.info;
+      const contribution = info?.contribution || null;
+      const release = info?.release || null;
+      const check = info?.check || null;
+      const releaseText = release
+        ? [release.title || release.filmTitle, [release.edition, release.format].filter(Boolean).join(" · ")].filter(Boolean).join(" — ")
+        : tNext("ownImages.contribute.noRelease", "No MovieVault release");
+      const checkText = check && check.width && check.height
+        ? `${check.width} × ${check.height} px. ${check.passes
+            ? tNext("ownImages.contribute.checkOk", "The right size and shape for a cover.")
+            : ownImageContributeReasonText(check.reason)}`
+        : "";
+      const reason = !contribution && info && !info.offer?.available ? info.offer?.reason : "";
+      // The size line already says it in red; a second copy below adds nothing.
+      const reasonShownInCheck = Boolean(reason && check && check.reason === reason && checkText);
+      const nextText = state.side === "back"
+        ? tNext("ownImages.contribute.nextBack", "A moderator checks it first. Once approved it is an image on this release; a back cover never becomes the release's cover.")
+        : tNext("ownImages.contribute.nextFront", "A moderator checks it first. Once approved it becomes a candidate cover for this release; whether it becomes the cover is decided later, which can take days.");
+      // Nothing to confirm or send: finished, refused for good, or still under way.
+      const settled = Boolean(contribution && (contribution.uploaded || contribution.settled || ownImageContributeInProgress(contribution)));
+      const facts = `
+        <dl class="own-image-contribute-facts">
+          <div><dt>${escapeHtml(tNext("ownImages.contribute.side", "Sends as"))}</dt><dd>${escapeHtml(sideText)}</dd></div>
+          <div><dt>${escapeHtml(tNext("ownImages.contribute.release", "Release"))}</dt><dd>${escapeHtml(releaseText)}</dd></div>
+          ${checkText ? `<div><dt>${escapeHtml(tNext("ownImages.contribute.check", "Size and shape"))}</dt><dd class="own-image-contribute-check ${check.passes ? "" : "is-bad"}">${escapeHtml(checkText)}</dd></div>` : ""}
+        </dl>`;
+      const statusBlock = contribution
+        ? `<p class="own-image-contribute-status" role="status"><strong>${escapeHtml(tNext("ownImages.contribute.statusLabel", "Status"))}:</strong> ${escapeHtml(ownImageContributeStatusText(contribution, state.side))}</p>`
+        : "";
+      const confirmBlock = settled ? "" : `
+        <label class="filter-toggle-row">
+          <span>${escapeHtml(tNext("ownImages.contribute.confirm", "I took this photo or made this scan myself, of my own copy. It isn't a picture copied from elsewhere."))}</span>
+          <input type="checkbox" role="switch" data-contribute-confirm ${state.confirmed ? "checked" : ""} ${state.busy ? "disabled" : ""}>
+        </label>`;
+      const body = `
+        <div class="own-image-contribute-preview">
+          ${state.url ? `<img src="${escapeHtml(state.url)}" alt="${escapeHtml(sideText)}">` : ""}
+        </div>
+        ${info ? facts : `<p class="own-image-wizard-lead">${escapeHtml(tNext("collection.loading", "Loading..."))}</p>`}
+        ${reason && !reasonShownInCheck ? `<p class="own-image-contribute-reason" role="alert">${escapeHtml(ownImageContributeReasonText(reason))}</p>` : ""}
+        ${statusBlock}
+        ${info && !reason && !settled ? confirmBlock : ""}
+        <p class="own-image-contribute-note">${escapeHtml(tNext("ownImages.contribute.licence", "It is shared as public domain (CC0). Once published it cannot be withdrawn."))}</p>
+        <p class="own-image-contribute-note">${escapeHtml(nextText)}</p>
+        ${state.error ? `<p class="own-image-wizard-error" role="alert">${escapeHtml(state.error)}</p>` : ""}`;
+      // A refusal about this image itself cannot change by looking again; the
+      // switch, the release link and the hourly limit can.
+      const finalReason = ["not_a_cover", "image_too_small", "image_aspect_invalid", "image_unavailable", "demo_library"].includes(reason);
+      const foot = finalReason
+        ? ""
+        : settled || reason
+        ? `<button type="button" class="secondary-button" data-contribute-refresh ${state.busy ? "disabled" : ""}>${escapeHtml(tNext("ownImages.contribute.refresh", "Check status"))}</button>`
+        : `<button type="button" class="primary-button" data-contribute-send ${ownImageContributeCanSend(state) ? "" : "disabled"}>${escapeHtml(state.busy && info
+            ? tNext("ownImages.contribute.sending", "Sending...")
+            : (contribution ? tNext("ownImages.contribute.resend", "Finish sending") : tNext("ownImages.contribute.send", "Send to MovieVault")))}</button>`;
+      dialog.innerHTML = `
+        <header class="own-image-wizard-head">
+          <button type="button" class="secondary-button" data-contribute-cancel>${escapeHtml(state.sent || settled ? tNext("common.close", "Close") : tNext("common.cancel", "Cancel"))}</button>
+          <h3 id="ownImageContributeTitle">${escapeHtml(tNext("ownImages.contribute.title", "Send to MovieVault"))}</h3>
+          <span class="own-image-wizard-action"></span>
+        </header>
+        <div class="own-image-wizard-body">${body}</div>
+        ${foot ? `<footer class="own-image-wizard-foot">${foot}</footer>` : ""}`;
     }
     function openOwnImageLabelMenu(tile) {
       const entity = tile?.dataset?.ownImageEntity || "";
