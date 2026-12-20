@@ -31444,7 +31444,18 @@ def ui_preview_html(
         return `<span class="inline-person-text">${escapeHtml(credit.name)}</span>`;
       }).join("");
     }
+    // The title a movie is shown under. "Local language movie title" on: the
+    // release title (`title`). Off: the original title, falling back to the
+    // release title when none is stored. Display only -- search and the
+    // sort title keep reading both fields.
+    function movieDisplayTitle(movie) {
+      if (!movie) return "";
+      const local = String(movie.title || "").trim();
+      const original = String(movie.original_title || movie.originalTitle || "").trim();
+      return preferences.show_local_title === false ? (original || local) : (local || original);
+    }
     function itemTitleValue(item) {
+      if (item?.kind === "movie" && item.movie) return movieDisplayTitle(item.movie) || tNext("common.untitled", "Untitled");
       return itemEntity(item)?.title || tNext("common.untitled", "Untitled");
     }
     // What the library orders on, as opposed to what it displays. A user who
@@ -31604,7 +31615,7 @@ def ui_preview_html(
       const overflow = allMembers.length - members.length;
       return `
         <div class="mode-card-members">
-          ${members.map((movie) => `<button type="button" data-member-movie="${escapeHtml(movie.id)}">${escapeHtml(movie.title || tNext("common.untitled", "Untitled"))}</button>`).join("")}
+          ${members.map((movie) => `<button type="button" data-member-movie="${escapeHtml(movie.id)}">${escapeHtml(movieDisplayTitle(movie) || tNext("common.untitled", "Untitled"))}</button>`).join("")}
           ${overflow > 0 ? `<span>+${escapeHtml(overflow)}</span>` : ""}
         </div>
       `;
@@ -32542,7 +32553,7 @@ def ui_preview_html(
       return `
         <button type="button" class="preview-poster${selected}" data-preview-movie="${escapeHtml(movie.id)}">
           <span class="preview-poster-art">${posterHtml}${digitalSourceBadgeHtml(movie)}${posterRatingBadgeHtml(movie)}${physicalFormatBadgeHtml(movie.format || movie.edition_type || movie.metadata?.format)}</span>
-          <span class="preview-poster-title">${escapeHtml(movie.title || tNext("common.untitled", "Untitled"))}</span>
+          <span class="preview-poster-title">${escapeHtml(movieDisplayTitle(movie) || tNext("common.untitled", "Untitled"))}</span>
           <span class="preview-poster-meta">${escapeHtml(meta)}</span>
           ${debugIdHtml(movie.id, "Movie ID")}
         </button>
@@ -33320,7 +33331,7 @@ def ui_preview_html(
     function containerMemberMovieCardHtml(movie, index, total, canEdit, options = {}) {
       const metadata = movie.metadata || {};
       const poster = usableImage(movie.poster_url || metadata.poster_url || metadata.posterUrl || metadata.poster);
-      const title = movie.title || tNext("common.untitled", "Untitled");
+      const title = movieDisplayTitle(movie) || tNext("common.untitled", "Untitled");
       const subtitle = [movie.year, physicalFormatLabel(movie.format), movie.edition].filter(Boolean).join(" / ");
       const href = `/movies/${encodeURIComponent(movie.id)}`;
       const removeAttrs = options.removeKind === "item"
@@ -37367,7 +37378,7 @@ def ui_preview_html(
       const specs = detail.technicalSpecs || {};
       const poster = mediaAssetImage(detail.mediaAssets, "poster") || usableImage(movie.poster_url || metadata.poster_url || metadata.posterUrl || metadata.poster);
       const backdrop = mediaAssetImage(detail.mediaAssets, "backdrop") || usableImage(movie.backdrop_url || metadata.backdrop_url || metadata.backdropUrl || metadata.backdrop);
-      const title = movie.title || tNext("common.untitled", "Untitled");
+      const title = movieDisplayTitle(movie) || tNext("common.untitled", "Untitled");
       setBackdropImage(document.getElementById("movieDetailBackdrop"), backdrop);
       const movieHeroNode = document.getElementById("movieDetailHero");
       if (movieHeroNode) movieHeroNode.classList.toggle("is-flat", !backdrop);
@@ -39983,7 +39994,7 @@ def ui_preview_html(
     }
     function containerMemberMovieListHtml(movie, index, total, canEdit, options = {}) {
       const poster = itemPosterUrl({kind: "movie", movie});
-      const title = movie.title || tNext("common.untitled", "Untitled");
+      const title = movieDisplayTitle(movie) || tNext("common.untitled", "Untitled");
       const credits = moviePreviewCredits(movie);
       return `
         <article class="mode-list-card" data-open-movie="${escapeHtml(movie.id || "")}" tabindex="0" title="${escapeHtml(title)}">
@@ -40020,7 +40031,7 @@ def ui_preview_html(
       const isMovie = entry.type === "movie";
       const item = entry.item || {};
       const movie = isMovie ? item : null;
-      const title = isMovie ? (movie.title || tNext("common.untitled", "Untitled")) : (item.title || tNext("common.untitled", "Untitled"));
+      const title = isMovie ? (movieDisplayTitle(movie) || tNext("common.untitled", "Untitled")) : (item.title || tNext("common.untitled", "Untitled"));
       const itemId = isMovie ? (movie.id || "") : (item.entity_id || item.item_id || item.id || "");
       const itemType = isMovie ? "movie" : (item.item_type || item.container_type || item.entity_type || "container");
       const credits = isMovie ? moviePreviewCredits(movie) : {directors: [], actors: []};
@@ -46366,7 +46377,7 @@ def ui_preview_html(
       return `
         <button type="button" class="preview-poster" data-list-movie="${escapeHtml(movieId)}" ${exists ? "" : "disabled"}>
           <span class="preview-poster-art">${posterHtml}${personalListVersionBadgesHtml(movie)}</span>
-          <span class="preview-poster-title">${escapeHtml(movie.title || tNext("common.untitled", "Untitled"))}</span>
+          <span class="preview-poster-title">${escapeHtml(movieDisplayTitle(movie) || tNext("common.untitled", "Untitled"))}</span>
           <span class="preview-poster-meta">${escapeHtml(meta)}${personalListEpisodeLabelHtml(movie)}${unavailableMovieLabelHtml(movie)}</span>
           ${debugIdHtml(movieId, "Movie ID")}
         </button>
@@ -57440,7 +57451,7 @@ def ui_preview_html(
     }
     function selectMovie(movieId) {
       const movie = movies.find((item) => String(item.id) === String(movieId)) || movies[0] || {};
-      const title = movie.title || tNext("common.untitled", "Untitled");
+      const title = movieDisplayTitle(movie) || tNext("common.untitled", "Untitled");
       const backdrop = usableImage(movie.backdrop_url);
       const poster = usableImage(movie.poster_url);
       document.getElementById("heroTitle").textContent = title;

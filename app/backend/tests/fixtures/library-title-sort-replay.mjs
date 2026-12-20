@@ -29,6 +29,7 @@ const payload = JSON.parse(payloadJson);
 const LIBRARY_FUNCTIONS = [
   "itemIsGroup",
   "itemEntity",
+  "movieDisplayTitle",
   "itemTitleValue",
   "itemTitleSortKey",
   "itemSortTitleValue",
@@ -52,6 +53,7 @@ const extracted = [
 // name ordering; each stub returns what an item with no such data would.
 const environment = `
 const tNext = (key, fallback) => fallback || key;
+const preferences = {};
 const itemMovieRows = () => [];
 const libraryListCompactMode = () => false;
 const customFieldDefinitions = () => [];

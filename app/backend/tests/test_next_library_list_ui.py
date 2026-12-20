@@ -272,6 +272,7 @@ class NextLibraryListUiTests(unittest.TestCase):
         # the exported cell to read "The Matrix".
         self.assertIn(
             "function itemTitleValue(item) {\n"
+            '      if (item?.kind === "movie" && item.movie) return movieDisplayTitle(item.movie) || tNext("common.untitled", "Untitled");\n'
             '      return itemEntity(item)?.title || tNext("common.untitled", "Untitled");',
             self.source,
         )
