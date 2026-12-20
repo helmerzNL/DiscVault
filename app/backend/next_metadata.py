@@ -4771,18 +4771,22 @@ def metadata_lookup_cache_key(
 
 def read_metadata_lookup_cache(conn, plugin_id: str, cache_key: str) -> dict[str, Any] | None:
     try:
-        if not table_exists(conn, "metadata_lookup_cache"):
-            return None
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT payload
-                FROM metadata_lookup_cache
-                WHERE plugin_id=%s AND cache_key=%s AND expires_at > now()
-                """,
-                (plugin_id, cache_key),
-            )
-            row = cur.fetchone()
+        # A savepoint, so a failing statement is undone here instead of leaving
+        # the caller's transaction aborted ("current transaction is aborted,
+        # commands ignored until end of transaction block") for whatever runs next.
+        with conn.transaction():
+            if not table_exists(conn, "metadata_lookup_cache"):
+                return None
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT payload
+                    FROM metadata_lookup_cache
+                    WHERE plugin_id=%s AND cache_key=%s AND expires_at > now()
+                    """,
+                    (plugin_id, cache_key),
+                )
+                row = cur.fetchone()
     except Exception:
         # A cache is never worth failing a lookup over, and the pipeline is
         # deliberately callable with a stand-in connection that has no cursor --
@@ -4799,24 +4803,28 @@ def write_metadata_lookup_cache(
     conn, plugin_id: str, cache_key: str, execution: dict[str, Any]
 ) -> None:
     try:
-        if not table_exists(conn, "metadata_lookup_cache"):
-            return
-        with conn.cursor() as cur:
-            # Sweep on write rather than on a schedule: the expiry index makes it
-            # cheap, and it keeps the table from growing without adding another
-            # thing that has to be remembered to run.
-            cur.execute("DELETE FROM metadata_lookup_cache WHERE expires_at < now()")
-            cur.execute(
-                """
-                INSERT INTO metadata_lookup_cache (plugin_id, cache_key, payload, expires_at)
-                VALUES (%s, %s, %s, now() + make_interval(secs => %s))
-                ON CONFLICT (plugin_id, cache_key) DO UPDATE SET
-                    payload=EXCLUDED.payload,
-                    expires_at=EXCLUDED.expires_at,
-                    created_at=now()
-                """,
-                (plugin_id, cache_key, Jsonb(execution), METADATA_LOOKUP_CACHE_TTL_SECONDS),
-            )
+        # A savepoint: the foreign key to `metadata_plugins` makes this INSERT
+        # fail for a source that is not mirrored there, and an uncontained failure
+        # would abort the caller's transaction and break every later statement.
+        with conn.transaction():
+            if not table_exists(conn, "metadata_lookup_cache"):
+                return
+            with conn.cursor() as cur:
+                # Sweep on write rather than on a schedule: the expiry index makes it
+                # cheap, and it keeps the table from growing without adding another
+                # thing that has to be remembered to run.
+                cur.execute("DELETE FROM metadata_lookup_cache WHERE expires_at < now()")
+                cur.execute(
+                    """
+                    INSERT INTO metadata_lookup_cache (plugin_id, cache_key, payload, expires_at)
+                    VALUES (%s, %s, %s, now() + make_interval(secs => %s))
+                    ON CONFLICT (plugin_id, cache_key) DO UPDATE SET
+                        payload=EXCLUDED.payload,
+                        expires_at=EXCLUDED.expires_at,
+                        created_at=now()
+                    """,
+                    (plugin_id, cache_key, Jsonb(execution), METADATA_LOOKUP_CACHE_TTL_SECONDS),
+                )
     except Exception:
         # Two expected causes, neither of them a problem. The table references
         # `metadata_plugins`, so a source not mirrored there cannot be cached;
@@ -7080,11 +7088,14 @@ def enqueue_series_metadata_refresh(conn, series_id: UUID | str) -> None:
         except ImportError:  # pragma: no cover - supports direct module execution
             from next_app import create_background_job
 
-        create_background_job(
-            conn,
-            job_type=SERIES_METADATA_REFRESH_JOB_TYPE,
-            payload={"seriesId": str(series_id)},
-        )
+        # A savepoint, so a failed insert does not leave the caller's
+        # transaction aborted when the failure is swallowed below.
+        with conn.transaction():
+            create_background_job(
+                conn,
+                job_type=SERIES_METADATA_REFRESH_JOB_TYPE,
+                payload={"seriesId": str(series_id)},
+            )
     except Exception:
         logger.warning(
             "series metadata refresh could not be queued for %s", series_id, exc_info=True
