@@ -416,6 +416,15 @@ jobs:
       - name: Test series artwork merging
         run: python -m tests.smoke tests.test_next_series_artwork
 
+      # One artwork lock button over three stores of the same pin. "Set primary"
+      # wrote two of them and the button read the third, so a pinned poster
+      # showed every badge locked while the button still offered to lock it, and
+      # toggling it twice changed nothing anybody could see. Each store on its
+      # own was always written correctly -- the defect was that no path owned all
+      # three, which only a run against real rows can show.
+      - name: Test the artwork lock and its pin
+        run: python -m tests.smoke tests.test_next_artwork_lock_pin_sync
+
       # Two self-hosted instances were findable in Google without anything being
       # misconfigured, and every layer that now prevents it can regress silently:
       # a robots.txt that stops disallowing, a noindex header that stops being

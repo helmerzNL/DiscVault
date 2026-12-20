@@ -52436,12 +52436,20 @@ def ui_preview_html(
       if (raw == null) raw = metadata.fieldLocks;
       return new Set((Array.isArray(raw) ? raw : []).map((item) => String(item)));
     }
+    // The movie-level half of the artwork pin -- exactly the keys
+    // `artworkLockBadgeHtml` reads, so the lock button and the "Locked" badge
+    // can never disagree about one poster. "Set primary" writes these and not
+    // `field_locks`, which is the whole of #957.
+    function movieArtworkPinned(detail, kind) {
+      const metadata = (((detail || {}).movie || {}).metadata) || {};
+      return Boolean(metadata.primary_artwork_locked || metadata.artwork_locked || metadata[`${kind}_locked`]);
+    }
     function artworkLockState(entity, kind) {
       if (entity === "container") {
         const metadata = (((activeContainerPayload || {}).container || {}).metadata) || {};
         return Boolean(metadata[`${kind}_locked`]);
       }
-      return movieArtworkLockSet(activeDetailPayload).has(kind);
+      return movieArtworkLockSet(activeDetailPayload).has(kind) || movieArtworkPinned(activeDetailPayload, kind);
     }
     function reflectArtworkLockButtons(detail, entity) {
       const kinds = ["poster", "backdrop"];
@@ -52457,7 +52465,7 @@ def ui_preview_html(
           const metadata = (((detail || {}).container || {}).metadata) || {};
           locked = Boolean(metadata[`${kind}_locked`]);
         } else {
-          locked = movieArtworkLockSet(detail).has(kind);
+          locked = movieArtworkLockSet(detail).has(kind) || movieArtworkPinned(detail, kind);
         }
         button.classList.toggle("locked", locked);
         button.setAttribute("aria-pressed", locked ? "true" : "false");
@@ -52490,7 +52498,10 @@ def ui_preview_html(
       }
       if (!hasPermission("collection.edit_all") || !activeDetailMovieId) return;
       const locks = movieArtworkLockSet(activeDetailPayload);
-      const nextLocked = !locks.has(kind);
+      // Not `!locks.has(kind)`: a poster pinned by "set primary" is locked
+      // without sitting in `field_locks`, so deriving the next state from that
+      // list alone made the first click a re-lock the user could not see.
+      const nextLocked = !artworkLockState("movie", kind);
       if (nextLocked) locks.add(kind); else locks.delete(kind);
       if (typeof movieEditLockedFields !== "undefined" && movieEditLockedFields) {
         if (nextLocked) movieEditLockedFields.add(kind); else movieEditLockedFields.delete(kind);

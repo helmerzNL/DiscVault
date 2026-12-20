@@ -14238,6 +14238,84 @@ def movie_series_assignment(body: dict[str, Any]) -> dict[str, Any] | None:
     return {"series_id": series_id, "season_ids": normalize_season_ids(raw_seasons)}
 
 
+# The kinds whose field lock is also an artwork pin -- see
+# `sync_movie_artwork_pin`.
+_ARTWORK_LOCK_FIELDS: tuple[str, ...] = ("poster", "backdrop")
+
+#: The asset-level pin flags `has_locked_primary_media` consults, both
+#: spellings of each, plus the `source` value that only a pin ever writes.
+_PRIMARY_PIN_FLAGS: tuple[str, ...] = (
+    "lockedPrimary",
+    "locked_primary",
+    "userSelectedPrimary",
+    "user_selected_primary",
+)
+_PIN_ONLY_SOURCE = "manual_selection"
+
+
+def sync_movie_artwork_pin(cur, movie_uuid: UUID, locks: list[str]) -> dict[str, bool]:
+    """Bring the pin behind `poster`/`backdrop` in step with the field locks.
+
+    The web UI offers one artwork lock button, but the pin behind it has been
+    stored in three places since long before that button existed:
+
+    * `movies.metadata.field_locks` -- what the button reads and writes;
+    * `movies.metadata.{kind}_locked` -- the §4.8b stored truth (see
+      `_MOVIE_PIN_MARKERS`) that every refresh guard, the sync wire and the
+      PWA's "Locked" badge consult;
+    * `lockedPrimary` / `userSelectedPrimary` on the primary media asset, which
+      `has_locked_primary_media` reads.
+
+    Setting a primary poster writes the second and third and not the first, so
+    the button read "Lock poster" over an already-pinned poster and toggling it
+    twice changed nothing the user could see, while every badge stayed locked
+    (#957). Writing `field_locks` therefore carries the other two with it.
+
+    What this deliberately does **not** touch: `{kind}_url`, the asset rows, and
+    `is_primary`. Unlocking means the chosen poster stops being *protected*, not
+    that it stops being the poster -- it stays selected and every file stays
+    where it is. Only the pin's own keys are cleared, so an unrelated field lock
+    and an image whose `source` records a real provenance (`upload`,
+    `user_selected`) are both left alone; `manual_selection` is not a provenance
+    at all -- a pin is its only writer -- so it goes with the rest of the pin.
+    """
+    wanted = {kind: kind in locks for kind in _ARTWORK_LOCK_FIELDS}
+    cur.execute(
+        "UPDATE movies SET metadata = COALESCE(metadata, '{}'::jsonb) || %s WHERE id=%s",
+        (
+            Jsonb(json_ready({f"{kind}_locked": value for kind, value in wanted.items()})),
+            movie_uuid,
+        ),
+    )
+    unlocked = [kind for kind, value in wanted.items() if not value]
+    if unlocked:
+        cur.execute(
+            """
+            UPDATE media_assets ma
+            SET metadata = CASE
+                    WHEN ma.metadata->>'source' = %s
+                        THEN (ma.metadata - %s::text[]) - 'source'
+                    ELSE ma.metadata - %s::text[]
+                END
+            FROM entity_media em
+            WHERE em.media_id = ma.id
+              AND em.entity_type='movie'
+              AND em.entity_id=%s
+              AND em.deleted_at IS NULL
+              AND ma.kind = ANY(%s)
+              AND ma.metadata IS NOT NULL
+            """,
+            (
+                _PIN_ONLY_SOURCE,
+                list(_PRIMARY_PIN_FLAGS),
+                list(_PRIMARY_PIN_FLAGS),
+                movie_uuid,
+                unlocked,
+            ),
+        )
+    return wanted
+
+
 def set_movie_field_locks(movie_uuid: UUID, body: dict[str, Any], *, permission: str) -> list[str]:
     """Persist the set of locked field names for a movie and return the stored list."""
     locks = normalize_movie_field_locks(body.get("fieldLocks", body.get("field_locks")))
@@ -14256,6 +14334,7 @@ def set_movie_field_locks(movie_uuid: UUID, body: dict[str, Any], *, permission:
                     "UPDATE movies SET metadata = COALESCE(metadata, '{}'::jsonb) || %s, updated_at=now() WHERE id=%s",
                     (Jsonb(json_ready({MOVIE_METADATA_LOCKS_KEY: locks})), movie_uuid),
                 )
+                sync_movie_artwork_pin(cur, movie_uuid, locks)
     return locks
 
 
