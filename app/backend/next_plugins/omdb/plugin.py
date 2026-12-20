@@ -129,6 +129,41 @@ def search_title(payload, context=None):
     return {"status": "hit" if items else "miss", "provider": "omdb", "items": items[:8]}
 
 
+def search_series(payload, context=None):
+    """Candidate series for a title a person typed, keyed by their IMDb id.
+
+    The television sibling of `search_title`, and the reason it exists: IMDb has
+    no search of its own, and OMDb is keyed on IMDb ids, so this is how a person
+    typing a show's title gets the `tt` id for the series page. A person chooses
+    from the list; nothing here establishes identity by itself (§7b of the
+    media-type document). `type=series` keeps films out of it.
+    """
+    title = str((payload or {}).get("title") or "").strip()
+    year = str((payload or {}).get("year") or "").strip()
+    if not title:
+        return {"status": "skipped", "provider": "omdb", "items": []}
+    data = _request(context or {}, s=title, y=year, type="series")
+    items = []
+    for item in data.get("Search") or []:
+        imdb_id = str(item.get("imdbID") or "").strip()
+        if not imdb_id:
+            continue
+        items.append(
+            {
+                "provider": "omdb",
+                "providerLabel": "OMDb",
+                "identifierType": "imdb",
+                "identifier": imdb_id,
+                "title": item.get("Title") or "",
+                # A running show is "2008\u2013" and a finished one "2008\u20132013";
+                # the first year is the one a person recognises it by.
+                "year": str(item.get("Year") or "")[:4],
+                "posterUrl": _clean(item.get("Poster")),
+            }
+        )
+    return {"status": "hit" if items else "miss", "provider": "omdb", "items": items[:8]}
+
+
 def lookup_external_id(payload, context=None):
     imdb_id = str((payload or {}).get("imdbId") or (payload or {}).get("imdb_id") or "").strip()
     if not imdb_id:

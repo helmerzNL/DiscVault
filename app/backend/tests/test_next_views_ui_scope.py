@@ -26,6 +26,7 @@ Source-text assertions, in the idiom the other UI tests here use.
 
 import os
 import re
+import textwrap
 import unittest
 
 
@@ -42,6 +43,8 @@ class InlineScriptScopeTests(unittest.TestCase):
     def setUpClass(cls):
         with open(NEXT_VIEWS_UI_PATH, encoding="utf-8") as handle:
             cls.source = handle.read()
+        with open(os.path.join(BACKEND_DIR, "next_views_import_barcodes.js"), encoding="utf-8") as handle:
+            cls.source = cls.source.replace('""" + IMPORT_BARCODES_JS + """', textwrap.indent(handle.read(), "    "))
 
     def declarations(self) -> dict[str, list[int]]:
         """Every top-level `function name(` in the inline script, by line.
@@ -61,6 +64,7 @@ class InlineScriptScopeTests(unittest.TestCase):
     def test_no_function_is_declared_twice_in_one_scope(self):
         declarations = self.declarations()
         self.assertGreater(len(declarations), 100, "the scan found no functions to check")
+        self.assertIn("parseImportBatchBarcodes", declarations)
         duplicates = {
             name: lines
             for name, lines in declarations.items()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manual re-publish of the catalog into the sync change log.
+r"""Manual re-publish of the catalog into the sync change log.
 
 The repair itself is automatic: migration 084 enqueues one
 `sync.catalog_republish` job and the worker runs it on upgrade, so a person

@@ -183,6 +183,23 @@ class PosterCacheJobTests(unittest.TestCase):
             with self.subTest(case=name):
                 self.assertEqual(posters._retry_after_seconds(header), expected)
 
+    def test_failure_summary_carries_the_error_for_the_worker(self):
+        cursor = _FakeCursor([{"id": "cache-1", "media_asset_id": None}, None])
+        with patch.object(posters, "_request", return_value=(429, b"", {})):
+            result = posters.run_poster_cache_job(
+                _FakeConn(cursor), self._payload(checksum="a" * 64), sleep=lambda _s: None
+            )
+        self.assertEqual(result["outcome"], "failed")
+        self.assertEqual(result["error"], "rate_limited")
+
+    def test_transient_errors_are_retryable_and_permanent_ones_are_not(self):
+        for error in ("rate_limited", "network_error", "http_error", "http_status_503", "storage_error:disk"):
+            with self.subTest(error=error):
+                self.assertTrue(posters.is_transient_poster_error(error))
+        for error in ("http_status_404", "http_status_403", "checksum_mismatch", "content_type_invalid", "", None):
+            with self.subTest(error=error):
+                self.assertFalse(posters.is_transient_poster_error(error))
+
     def test_rate_limited_beyond_retries_degrades_without_raising(self):
         cursor = _FakeCursor(
             [

@@ -19,6 +19,7 @@ here rather than being enforced only at write time:
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Any
 from uuid import UUID
@@ -213,13 +214,50 @@ SERIES_IDENTIFIER_TYPE = "tmdb_tv"
 # two number spaces overlap, so the type is what makes an id mean one show.
 TVDB_IDENTIFIER_TYPE = "tvdb"
 
+# IMDb's title namespace, stored against the series. An IMDb id names exactly one
+# title of either kind, so on a series it is as unambiguous as the other two --
+# but it is a *lookup key*, not an anchor: a source that speaks it (TMDB's
+# `/find`, TheTVDB's `remoteid`) resolves it to its own id and then describes the
+# show by that. It is therefore asked after the two namespaces above, and never
+# decides which series a disc belongs to when a stronger id is available.
+IMDB_IDENTIFIER_TYPE = "imdb"
+
 # The order in which a series' ids are asked when looking it up. The TMDB
 # television id comes first because it is the namespace every series the feed
 # ever placed was created under; when two ids name *different* series, the one
 # found first wins and the other id is not added to it (App-Guidance
 # media-type-and-series-hierarchy §7r). Any other namespace a source states is
-# asked after these two.
-SERIES_IDENTIFIER_ORDER = (SERIES_IDENTIFIER_TYPE, TVDB_IDENTIFIER_TYPE)
+# asked after these three.
+SERIES_IDENTIFIER_ORDER = (SERIES_IDENTIFIER_TYPE, TVDB_IDENTIFIER_TYPE, IMDB_IDENTIFIER_TYPE)
+
+_IMDB_ID = re.compile(r"^tt\d{5,12}$")
+_IMDB_URL = re.compile(r"imdb\.com/(?:[a-z]{2}/)?title/(tt\d+)", re.IGNORECASE)
+_TVDB_URL = re.compile(r"thetvdb\.com/.*[?&]id=(\d+)", re.IGNORECASE)
+_TMDB_TV_URL = re.compile(r"themoviedb\.org/tv/(\d+)", re.IGNORECASE)
+
+
+def normalize_series_identifier(identifier_type: str, value: Any) -> str | None:
+    """A typed identifier in its canonical form, or None when it is not one.
+
+    Returns None for a value that does not fit the namespace it was typed into;
+    a namespace this module does not know is passed through trimmed, because a
+    source may speak one nobody here has a format for. A page address is
+    accepted and the id taken from it, because whoever is looking an id up has
+    that page open -- the same courtesy the edit screen's own fields extend.
+    """
+    text = clean_text(value)
+    if text is None:
+        return None
+    if identifier_type == IMDB_IDENTIFIER_TYPE:
+        match = _IMDB_URL.search(text)
+        candidate = (match.group(1) if match else text).lower()
+        return candidate if _IMDB_ID.fullmatch(candidate) else None
+    if identifier_type in (TVDB_IDENTIFIER_TYPE, SERIES_IDENTIFIER_TYPE):
+        pattern = _TVDB_URL if identifier_type == TVDB_IDENTIFIER_TYPE else _TMDB_TV_URL
+        match = pattern.search(text)
+        candidate = match.group(1) if match else text
+        return candidate if candidate.isdigit() and 0 < len(candidate) <= 12 else None
+    return text
 
 
 def series_id_for_identifier(
@@ -512,6 +550,9 @@ def provider_series_payload(value: Any) -> dict[str, Any] | None:
     tvdb_id = clean_text(value.get("tvdbId"))
     if tvdb_id:
         stated[TVDB_IDENTIFIER_TYPE] = tvdb_id
+    imdb_id = normalize_series_identifier(IMDB_IDENTIFIER_TYPE, value.get("imdbId"))
+    if imdb_id:
+        stated[IMDB_IDENTIFIER_TYPE] = imdb_id
     named = clean_text(value.get("identifier"))
     named_type = (
         clean_text(value.get("identifierType") or value.get("identifier_type"))

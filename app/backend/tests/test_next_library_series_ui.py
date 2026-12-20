@@ -79,10 +79,8 @@ class SeriesLibraryGroupingTests(unittest.TestCase):
         self.assertIn("attach_personal_list_state(conn, movies, user_id)", body)
         self.assertIn("attach_movie_series_membership(conn, movies)", body)
 
-        self.assertIn(
-            "items = app.attach_library_movie_enrichments(conn, items, user)",
-            self.library_data_source,
-        )
+        self.assertIn("enrich_movies=attach_library_movie_enrichments,", self.app_source)
+        self.assertIn("items = enrich_movies(conn, items, user)", self.library_data_source)
         self.assertNotIn(
             "attach_personal_list_state",
             self.library_data_source,

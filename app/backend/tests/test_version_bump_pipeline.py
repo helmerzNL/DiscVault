@@ -96,6 +96,18 @@ class DockerPublishWiringTests(unittest.TestCase):
     def setUpClass(cls):
         cls.source = read(os.path.join(WORKFLOW_DIR, "docker-publish.yml"))
 
+    def test_beta_image_marker_survives_a_publish_retry(self):
+        builds = self.source.split("build-args: |")[1:]
+        self.assertTrue(builds)
+        for build in builds:
+            self.assertIn(
+                "BUILD_CHANNEL=${{ github.ref == 'refs/heads/beta' && 'beta' || 'stable' }}",
+                build.split("platforms:", 1)[0],
+            )
+        dockerfile = read(os.path.join(REPO_ROOT, "app", "Dockerfile.v26"))
+        self.assertIn("ARG BUILD_CHANNEL=stable", dockerfile)
+        self.assertIn("DISCVAULT_IMAGE_CHANNEL=${BUILD_CHANNEL}", dockerfile)
+
     def test_the_bump_runs_only_on_a_push_to_beta(self):
         """Not on main -- main receives promotion merges that already carry beta's
         bump commits, and a second bump there would make the two branches diverge

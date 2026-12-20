@@ -1331,5 +1331,36 @@ console.log(JSON.stringify([
         self.assertNotIn('id="movieEditIdentifierAdd" class="secondary"', self.source)
 
 
+    def test_local_title_preference_switches_between_release_and_original_title(self):
+        # "Local language movie title" off must show the original title; the
+        # preference used to be saved but never read, so every surface kept
+        # showing `title`.
+        match = re.search(
+            r"function movieDisplayTitle\(movie\) \{.*?\n    \}", self.source, re.S
+        )
+        self.assertIsNotNone(match)
+        helper = match.group(0)
+        self.assertIn("preferences.show_local_title === false", helper)
+        self.assertIn("original || local", helper)
+        self.assertIn("local || original", helper)
+        # The library tiles, the detail page and the preview posters all go
+        # through the helper rather than reading movie.title directly.
+        self.assertIn("return movieDisplayTitle(item.movie)", self.source)
+        self.assertIn(
+            'const title = movieDisplayTitle(movie) || tNext("common.untitled", "Untitled");\n'
+            '      setBackdropImage(document.getElementById("movieDetailBackdrop"), backdrop);',
+            self.source,
+        )
+        self.assertIn(
+            '<span class="preview-poster-title">${escapeHtml(movieDisplayTitle(movie)',
+            self.source,
+        )
+        # Changing the preference re-renders both the library and the open film.
+        update = self.source[self.source.index("async function updatePreference("):]
+        update = update[: update.index("function setContainerManagerMessage")]
+        self.assertIn("renderCollectionSurface();", update)
+        self.assertIn("renderMovieDetail(activeDetailPayload)", update)
+
+
 if __name__ == "__main__":
     unittest.main()

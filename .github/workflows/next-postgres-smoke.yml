@@ -31,6 +31,11 @@ jobs:
     services:
       postgres:
         image: postgres:17-alpine
+        # Authenticated pulls: an anonymous pull from a shared runner is
+        # rate-limited or refused. The token is read-only on public images.
+        credentials:
+          username: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           POSTGRES_DB: discvault_next
           POSTGRES_USER: discvault_next
@@ -67,8 +72,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install backend requirements
-        run: python -m pip install -r requirements.txt
+      - name: Install the same backend and MCP packages as the image
+        run: |
+          python -m pip install -r runtime.lock -r requirements.txt -r ../mcp-server/requirements.txt
+          python -m pip check
+
+      - name: Install the workflow parser for the pipeline tests
+        run: python -m pip install PyYAML==6.0.3
 
       - name: Compile Next tooling
         run: python -m py_compile dedup_identity.py identity_fixture_contract.py next_metadata.py scripts/sync_dedup_merge.py scripts/validate_identity_ladder_fixture.py next_database.py next_import.py next_app.py next_auth.py next_crawlers.py next_legacy_auth.py next_runtime_secrets.py next_settings_store.py next_plugin_runtime.py next_movievault_v2.py next_movievault_v2_contributions.py next_artwork_trash.py next_installation_count.py next_worker.py next_demo_library.py next_film_grouping.py next_film_grouping_store.py
@@ -89,13 +99,13 @@ jobs:
       # suppressed. The false-positive half matters just as much -- a gate
       # that refuses working modules gets switched off.
       - name: Test the unresolvable-name gate itself
-        run: python -m unittest tests.test_check_undefined_names
+        run: python -m tests.smoke tests.test_check_undefined_names
 
       - name: Validate pinned identity-ladder fixture coverage
         run: python scripts/validate_identity_ladder_fixture.py
 
       - name: Test identity fixture and identifier extraction
-        run: python -m unittest tests.test_identity_ladder_fixture tests.test_identity_ladder_validator tests.test_identity_identifier_extraction
+        run: python -m tests.smoke tests.test_identity_ladder_fixture tests.test_identity_ladder_validator tests.test_identity_identifier_extraction
 
       # Both halves of the same fail-closed rule. `next_runtime_secrets` refuses
       # to invent a secret; `next_settings_store` refuses to store a credential
@@ -104,7 +114,7 @@ jobs:
       # unmarked value is read back as legacy plaintext without complaint.
       - name: Test runtime secret configuration
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_runtime_secrets
           tests.test_next_settings_store
 
@@ -113,7 +123,7 @@ jobs:
       # without anything failing to say so.
       - name: Test authentication throttling
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_auth_throttle
           tests.test_next_legacy_auth
           tests.test_next_mobile_auth
@@ -125,7 +135,7 @@ jobs:
       # single-user testing: the challenge race needs two people at once, and
       # the counter check needs an authenticator that actually counts.
       - name: Test the passkey login ceremony
-        run: python -m unittest tests.test_next_passkey_ceremony
+        run: python -m tests.smoke tests.test_next_passkey_ceremony
 
       # The other front door, and it had never been listed here at all. This
       # half reads the module as source -- the callback's wiring rules, which
@@ -133,7 +143,7 @@ jobs:
       # database half is listed below them, because source text is exactly what
       # could not see #799.
       - name: Test the OIDC callback wiring
-        run: python -m unittest tests.test_next_oidc
+        run: python -m tests.smoke tests.test_next_oidc
 
       # Reads the routing table out of the source and checks that the token the
       # server hands its own native clients can actually pass every gate the
@@ -142,7 +152,7 @@ jobs:
       # silently in the field instead, and only once token scopes are binding.
       - name: Test token scope sufficiency
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_token_scope_sufficiency
           tests.test_next_api_token
           tests.test_next_api_tokens
@@ -154,7 +164,7 @@ jobs:
       # with no permission that could grant them. Source-level agreement is the
       # only place this is checkable: both sides are internally consistent.
       - name: Test that the MCP tool catalogue agrees with the MCP server
-        run: python -m unittest tests.test_next_mcp_tool_catalog
+        run: python -m tests.smoke tests.test_next_mcp_tool_catalog
 
       # /mcp on the API port is a proxy, and its target was hardcoded to
       # loopback: right for the all-in-one image, and the API's own loopback in
@@ -162,7 +172,7 @@ jobs:
       # MCP server was. Nothing failed in CI because both halves were fine on
       # their own -- only the compose file that wires them was wrong.
       - name: Test where the MCP proxy forwards to
-        run: python -m unittest tests.test_next_mcp_proxy_target
+        run: python -m tests.smoke tests.test_next_mcp_proxy_target
 
       # A token's scope is only a limit if both halves have to agree, and only
       # honestly a limit if the gates that consult no permission at all -- role
@@ -171,7 +181,7 @@ jobs:
       # which looks identical from the outside to an enforced one.
       - name: Test that token scopes bind
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_token_binding
           tests.test_next_plugin_authorization
 
@@ -184,7 +194,7 @@ jobs:
       # asset nobody is authorized for is one nobody may view.
       - name: Test media asset authorization and backdrop headers
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_media_authorization
           tests.test_next_backdrop_header_ui
 
@@ -196,7 +206,7 @@ jobs:
       # A version that refreshed less would feel faster still and be a
       # regression rather than a fix.
       - name: Test the queued movie-detail refresh
-        run: python -m unittest tests.test_next_movie_detail_lazy_refresh
+        run: python -m tests.smoke tests.test_next_movie_detail_lazy_refresh
 
       # Three memos that each remove work a request was doing twice, and whose
       # every risk is a *stale* answer rather than a slow one. The tests that
@@ -206,7 +216,7 @@ jobs:
       # assertions leaves something that still looks fast and starts answering
       # yesterday's question.
       - name: Test the request-scoped authentication memos
-        run: python -m unittest tests.test_next_request_scoped_auth
+        run: python -m tests.smoke tests.test_next_request_scoped_auth
 
       # One parser, and nothing parses its own. The value here is the invariant
       # rather than the nine unit cases: nineteen routes each had their own
@@ -214,7 +224,7 @@ jobs:
       # and a new route written the old way reintroduces a 500 on a typo without
       # anything failing to say so.
       - name: Test query-argument parsing
-        run: python -m unittest tests.test_next_query_argument_parsing
+        run: python -m tests.smoke tests.test_next_query_argument_parsing
 
       # The Discover feed, and above all its paging. This workflow lists rather
       # than discovers, and this module had never been listed -- so the route
@@ -222,7 +232,7 @@ jobs:
       # films forever (#736), had tests beside it that no job ever ran. A test
       # no job names does not exist.
       - name: Test the Discover feed and its paging
-        run: python -m unittest tests.test_next_discover
+        run: python -m tests.smoke tests.test_next_discover
 
       # Reading the plugin list must not make the reader a writer. Losing the
       # memo would silently restore the coupling that let one slow provider call
@@ -230,7 +240,7 @@ jobs:
       # test that only checks the registry ends up correct.
       - name: Test the plugin registry cache
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_plugin_registry_cache
           tests.test_next_plugin_runtime
           tests.test_next_plugin_runtime_module_reuse
@@ -241,13 +251,13 @@ jobs:
       # pushes, imports, syncs, health checks -- and losing those assertions
       # would not fail anything until something was replayed for real.
       - name: Test the metadata lookup cache
-        run: python -m unittest tests.test_next_metadata_lookup_cache
+        run: python -m tests.smoke tests.test_next_metadata_lookup_cache
 
       - name: Test MovieVault v2 contract and privacy policy
-        run: python -m unittest tests.test_next_movievault_v2
+        run: python -m tests.smoke tests.test_next_movievault_v2
 
       - name: Test MovieVault v2 release contributions
-        run: python -m unittest tests.test_next_movievault_v2_contributions
+        run: python -m tests.smoke tests.test_next_movievault_v2_contributions
 
       # The couple-and-merge merge-target route: what the identity endpoint
       # exposes (I_srv only), what it withholds (token/key/key id, and the id
@@ -255,7 +265,7 @@ jobs:
       # gate. Listed explicitly because this workflow lists rather than
       # discovers, and the route test lives in its own file.
       - name: Test couple-and-merge identity route
-        run: python -m unittest tests.test_next_movievault_contribution_identity_route
+        run: python -m tests.smoke tests.test_next_movievault_contribution_identity_route
 
       # The couple-and-merge trigger itself: the request shape it accepts, that
       # it fails closed on the permission gate before any MovieVault call, and
@@ -265,7 +275,7 @@ jobs:
       # stops offering the merge instead of inviting a retry. Its own file, so
       # it has to be listed here like the identity route above.
       - name: Test couple-and-merge merge route
-        run: python -m unittest tests.test_next_movievault_contribution_merge_route
+        run: python -m tests.smoke tests.test_next_movievault_contribution_merge_route
 
       # The iOS release-selection front door, and mostly what it refuses: a
       # selection when the gate is off, for a film the sync has not landed here
@@ -276,21 +286,21 @@ jobs:
       # lists rather than discovers -- had never been given it, and the module
       # sat red on beta with nothing reporting it.
       - name: Test the iOS release-selection route
-        run: python -m unittest tests.test_next_movievault_release_selection_route
+        run: python -m tests.smoke tests.test_next_movievault_release_selection_route
 
       # The conversions a field correction makes on the way out - two packaging
       # axes flattened to one list, free-text ratios filtered to the bounded
       # form, and the audio/subtitle union refused rather than half-sent. Pure
       # functions, so they run here rather than after the migrations.
       - name: Test the field-correction technical conversions
-        run: python -m unittest tests.test_next_movievault_field_correction_technical
+        run: python -m tests.smoke tests.test_next_movievault_field_correction_technical
 
       # Another module the hand-written list had simply never been given, in the
       # same class as the three below. It holds the plugin's own mapping tests -
       # what a release proposes, and which series a television disc belongs to -
       # so without it those assertions ran only on a contributor's machine.
       - name: Test the MovieVault v2 plugin mapping
-        run: python -m unittest tests.test_next_movievault_v2_plugin
+        run: python -m tests.smoke tests.test_next_movievault_v2_plugin
 
       # The per-contract parsing guards, never listed here either. Their cost is
       # not hypothetical: the v3 module asserts that an unsupported contract is
@@ -299,7 +309,7 @@ jobs:
       # nothing invoked the file. A guard nobody runs is not a guard.
       - name: Test the MovieVault distribution contract parsers
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_movievault_distribution_v3
           tests.test_next_movievault_distribution_v4
           tests.test_next_movievault_distribution_v6
@@ -312,11 +322,24 @@ jobs:
       # and five days later `finishes` broke the identical path.
       - name: Test the release-details resolver contract
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_release_details_search
           tests.test_next_release_details_subtitles
           tests.test_next_release_details_finishes
           tests.test_next_release_fallback_ui
+
+      # The collection import: what a row of another app's export becomes, and
+      # the wizard that imports it. None of these were named here, so the rules
+      # in App-Guidance collection-import-normalization.md were checked on the
+      # author's machine and nowhere else. No database: the preview test patches
+      # the one query, the rest read files and the page source.
+      - name: Test the collection import rules and wizard
+        run: >-
+          python -m tests.smoke
+          tests.test_next_collection_import_normalization
+          tests.test_next_collection_import_sources
+          tests.test_next_import_wizard_preview
+          tests.test_next_import_ui
 
       # Translations are part of "done" in this repository, and this suite is
       # what makes that checkable: it holds all 29 locales to the exact key set
@@ -324,7 +347,7 @@ jobs:
       # file and leave twenty-eight showing the English fallback.
       - name: Test the i18n catalog completeness
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_i18n
           tests.test_next_i18n_completeness
 
@@ -333,7 +356,7 @@ jobs:
       # nothing failed. This holds the badge on every entry that leads to the
       # inbox, the one function that fills it, and its name in all 29 locales.
       - name: Test the unread-notification badge
-        run: python -m unittest tests.test_next_notification_badge
+        run: python -m tests.smoke tests.test_next_notification_badge
 
       # The allowlist that decides whether a declared capability can run at all.
       # It disagreed with both bundled manifests for the whole life of the series
@@ -343,19 +366,19 @@ jobs:
       # two fail, every series assertion below is testing something the
       # application cannot reach.
       - name: Test that declared capabilities are runnable
-        run: python -m unittest tests.test_next_plugin_entrypoint_coverage
+        run: python -m tests.smoke tests.test_next_plugin_entrypoint_coverage
 
       # Which release-level fields stop being authored once a release has
       # discs, held across all three copies of that answer: the server's set,
       # the browser's constant, and the fields actually tagged in the markup.
       # No database -- it reads source text -- so it runs up here.
       - name: Test the derived release-field parity
-        run: python -m unittest tests.test_next_derived_release_fields
+        run: python -m tests.smoke tests.test_next_derived_release_fields
 
       # The TMDB series shaping needs no database, so it runs before the
       # migrations with the other pure-Python modules.
       - name: Test the TMDB series mapping
-        run: python -m unittest tests.test_next_tmdb_series
+        run: python -m tests.smoke tests.test_next_tmdb_series
 
       # TheTVDB, same reason and one more: its API is unreachable from the
       # environment the plugin was written in, so the URLs and field names came
@@ -364,28 +387,34 @@ jobs:
       # the season-ordering one especially, since a show with a DVD order returns
       # season 1 twice and nothing else would notice.
       - name: Test the TheTVDB series mapping
-        run: python -m unittest tests.test_next_tvdb_series
+        run: python -m tests.smoke tests.test_next_tvdb_series
+
+      # A series identified by an id a person typed (TheTVDB, IMDb): the format
+      # rules, the by-id-only resolution in each source, and MovieVault stating
+      # identity and structure without prose. No database, no network.
+      - name: Test series identification by external id
+        run: python -m tests.smoke tests.test_next_series_external_ids
 
       # Attribution is a licence obligation: the wording belongs to the source
       # and is rendered as the source's manifest states it. These tests are the
       # guard against that being "improved" into composed or translated copy,
       # which would break a licence while every screen still looked fine.
       - name: Test per-source attribution
-        run: python -m unittest tests.test_next_source_attribution
+        run: python -m tests.smoke tests.test_next_source_attribution
 
       # Where the version bump happens. Nothing else in this repository fails when
       # the bump job stops running: the next image simply keeps carrying the
       # previous version number, which looks exactly like a build that was not
       # needed. Only these assertions tell the difference.
       - name: Test the version bump pipeline
-        run: python -m unittest tests.test_version_bump_pipeline
+        run: python -m tests.smoke tests.test_version_bump_pipeline
 
       # How several sources' artwork becomes one answer. Text is forgiving -- a
       # missing overview leaves a blank somebody notices. A poster that quietly
       # did not arrive looks exactly like a series whose source has none, because
       # the borrowed disc artwork underneath hides the difference.
       - name: Test series artwork merging
-        run: python -m unittest tests.test_next_series_artwork
+        run: python -m tests.smoke tests.test_next_series_artwork
 
       # Two self-hosted instances were findable in Google without anything being
       # misconfigured, and every layer that now prevents it can regress silently:
@@ -394,12 +423,12 @@ jobs:
       # reports a live instance as down. No database -- it asserts on strings and
       # a user agent -- so it runs up here.
       - name: Test crawler and AI-scraper exclusion
-        run: python -m unittest tests.test_next_crawlers
+        run: python -m tests.smoke tests.test_next_crawlers
 
       # The demo library for App Review: the environment gate, the shipped data
       # and the rule that no source is ever asked about an invented film.
       - name: Test the demo library gate and data
-        run: python -m unittest tests.test_next_demo_library
+        run: python -m tests.smoke tests.test_next_demo_library
 
       # Plugins run from a writable install directory that is seeded once, not
       # from the image, so "removed from the bundle" only became an uninstall
@@ -409,7 +438,7 @@ jobs:
       # take the plugin out of the bundle. No database; it works on temporary
       # directories.
       - name: Test that a dropped bundled plugin is uninstalled
-        run: python -m unittest tests.test_next_plugin_removal_on_upgrade
+        run: python -m tests.smoke tests.test_next_plugin_removal_on_upgrade
 
       # The repository's own guard scripts had no coverage running anywhere.
       # They are the enforcement points every MUST rule in the baseline leans
@@ -442,7 +471,7 @@ jobs:
       # archives in a temporary directory, so neither needs the database.
       - name: Test backup validation and the archive summary cache
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_backup
           tests.test_next_backup_summary_cache
 
@@ -455,7 +484,7 @@ jobs:
       # lists rather than discovers, and an unlisted module here would be a
       # privacy promise nobody checks.
       - name: Test the anonymous installation count
-        run: python -m unittest tests.test_next_installation_count
+        run: python -m tests.smoke tests.test_next_installation_count
 
       # ======================================================================
       # EVERY STEP ABOVE THIS LINE RUNS AGAINST AN EMPTY DATABASE.
@@ -469,6 +498,11 @@ jobs:
       - name: Show migration status
         run: python next_database.py status
 
+      - name: Rehearse upgrade and worker restore in disposable databases
+        env:
+          DISCVAULT_TEST_CREATE_DATABASES: "1"
+        run: python -m tests.smoke tests.test_next_worker_restore
+
       # AI apps: OAuth 2.1 for the MCP endpoint. Listed by hand like the rest.
       # The ceiling test pins the destructive tool set; the other two need the
       # migrated schema because the rules they check are SQL (single-use codes,
@@ -477,7 +511,7 @@ jobs:
       # shown not to be accepted on each other's endpoints.
       - name: Test MCP OAuth (AI apps)
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_mcp_oauth_ceiling
           tests.test_next_mcp_oauth
           tests.test_next_mcp_oauth_http
@@ -491,6 +525,13 @@ jobs:
           python -m playwright install --with-deps chromium
           python tests/e2e_mcp_oauth_playwright.py
 
+      # The poster wall in a real browser: edge-to-edge geometry, columns per
+      # size from the container's width, the size menu, pinch, persistence and
+      # long-press selection. Uses the preview shell, so no server or database.
+      - name: Test the library poster wall in a real browser (Playwright)
+        working-directory: .
+        run: python -m app.backend.tests.e2e_library_wall_playwright
+
       # The half of the installation count a dict cannot stand in for. "One
       # report a day across workers" and "the owner is told once" are both
       # claims about what a second connection sees: that it waits for the
@@ -498,7 +539,7 @@ jobs:
       # transaction that rolled back. Without a DATABASE_URL every case skips
       # and the module reads green while proving nothing.
       - name: Test the installation count's claims against PostgreSQL
-        run: python -m unittest tests.test_next_installation_count_postgres
+        run: python -m tests.smoke tests.test_next_installation_count_postgres
 
       # The database half of the OIDC front door, and the half that matters:
       # #799 was two `uuid` columns disagreeing. The callback's lookup returned
@@ -508,7 +549,7 @@ jobs:
       # login, ever. Nothing type-errored and the source read correctly, which
       # is why the module above it was blind to this and a real schema is not.
       - name: Test signing in twice with the same OIDC identity
-        run: python -m unittest tests.test_next_oidc_login_identity
+        run: python -m tests.smoke tests.test_next_oidc_login_identity
 
       # #804: a failed callback rolled back oidc_auth_transactions.used_at
       # along with everything else, because require_tables() issuing a SELECT
@@ -518,7 +559,7 @@ jobs:
       # database observes this: it is PostgreSQL/psycopg transaction-scoping
       # behaviour, not something the source text can show.
       - name: Test the OIDC used_at mark survives a failed callback
-        run: python -m unittest tests.test_next_oidc_used_at
+        run: python -m tests.smoke tests.test_next_oidc_used_at
 
       # Below the migrations for the reason the block further down gives, and
       # for a second one specific to this pair: they do not merely read tables,
@@ -527,7 +568,7 @@ jobs:
       # called. Neither question exists without the schema. Placed above the
       # migrations first, where both died on `relation "people" does not exist`.
       - name: Test the person-identifier lookup index
-        run: python -m unittest tests.test_next_person_identifier_index
+        run: python -m tests.smoke tests.test_next_person_identifier_index
 
       # Beside the person-identifier index for the same reason -- it asserts which
       # plan the planner picks, and whether two OFFSET pages of the library overlap,
@@ -539,7 +580,7 @@ jobs:
       # no job names does not exist, and this file is the only place that can name it.
       - name: Test the library paging contract and its sort index
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_library_paging
           tests.test_next_library_sort_index
 
@@ -548,7 +589,7 @@ jobs:
       # while the library stopped at 700 of 2,509 movies -- a string cannot notice
       # a case nobody thought of. Needs node, which ubuntu-latest ships.
       - name: Replay library hydration against the real module
-        run: python -m unittest tests.test_next_library_hydration_replay
+        run: python -m tests.smoke tests.test_next_library_hydration_replay
 
       # The other half of #719: deleting a movie must take it off every
       # watchlist while watched history keeps its snapshot entries. Needs the
@@ -556,7 +597,7 @@ jobs:
       # which rows a delete removes, what the LEFT JOIN's tombstone filter
       # hides, and what the relink writes back.
       - name: Test the watchlist deletion policy
-        run: python -m unittest tests.test_next_watchlist_deletion
+        run: python -m tests.smoke tests.test_next_watchlist_deletion
 
       # Its sibling: watch history keeps its entries when the movie goes, so
       # the address of its poster has to survive too. The one it froze was
@@ -565,7 +606,7 @@ jobs:
       # reads as a deliberate black poster. Real PostgreSQL again: the whole
       # claim is about what a delete leaves behind in a jsonb snapshot.
       - name: Test that a surviving watched entry keeps a loadable poster
-        run: python -m unittest tests.test_next_watch_history_poster
+        run: python -m tests.smoke tests.test_next_watch_history_poster
 
       # The third half of the same report: whether history survives a delete at
       # all is the user's call, not the app's. Most of what this covers is the
@@ -574,7 +615,7 @@ jobs:
       # lists, and only the owner of a history may decide whether it is
       # history. Real PostgreSQL: two users, two settings, one delete.
       - name: Test the watch-history deletion preference
-        run: python -m unittest tests.test_next_watch_history_deletion_preference
+        run: python -m tests.smoke tests.test_next_watch_history_deletion_preference
 
       # Sorting the personal lists. Half of this module reads the source and
       # half of it runs the comparator under node, and the split is deliberate:
@@ -584,7 +625,7 @@ jobs:
       # node half catches what a string cannot, the way #715 got past every
       # source-text assertion in test_next_library_paging.
       - name: Test personal-list sorting
-        run: python -m unittest tests.test_next_lists_sorting
+        run: python -m tests.smoke tests.test_next_lists_sorting
 
       # The sort button that came out of that work drew nothing: the icon
       # sizing rule was scoped to `.collection-controls`, and the Lists
@@ -593,7 +634,7 @@ jobs:
       # show it. This pins the rule to the trigger's own class so a new
       # trigger works wherever it is dropped.
       - name: Test that toolbar menu triggers draw their icon
-        run: python -m unittest tests.test_next_toolbar_menu_trigger_icon
+        run: python -m tests.smoke tests.test_next_toolbar_menu_trigger_icon
 
       # The last of the #719 follow-ups: recording a watch takes its subject
       # off the watchlist. The half worth guarding is the scope -- the plugin
@@ -603,7 +644,7 @@ jobs:
       # rest needs real PostgreSQL, including that an actor with no id clears
       # nothing rather than everything.
       - name: Test that recording a watch clears the watchlist
-        run: python -m unittest tests.test_next_watch_clears_watchlist
+        run: python -m tests.smoke tests.test_next_watch_clears_watchlist
 
       # The same collection that could not delete a movie cleanly also could not
       # see past the 500th entry of its own lists. The ceiling sat in four places
@@ -611,30 +652,30 @@ jobs:
       # asserts on all four and then proves, against the real database, that more
       # than 500 rows actually come back.
       - name: Test the personal-list ceiling
-        run: python -m unittest tests.test_next_personal_list_paging
+        run: python -m tests.smoke tests.test_next_personal_list_paging
 
       # Custom fields are defined at runtime, so an import mapping could not
       # name one and a column holding them could only be dropped. The property
       # that needs a real database is the writing: fill-only, and reporting a
       # refused cell instead of ending a run of thousands of rows.
       - name: Test custom fields as import mapping targets
-        run: python -m unittest tests.test_next_import_custom_fields
+        run: python -m tests.smoke tests.test_next_import_custom_fields
 
       # Series-level IMDb/TMDb ids must not merge distinct season releases, but
       # they still identify the same compatible release when title or year alone differs.
       - name: Test imported movie identity precedence
-        run: python -m unittest tests.test_next_import_identity
+        run: python -m tests.smoke tests.test_next_import_identity
 
       - name: Test the import transaction boundary
-        run: python -m unittest tests.test_next_import_transaction_boundary
+        run: python -m tests.smoke tests.test_next_import_transaction_boundary
 
       - name: Test photo recognition integration
-        run: python -m unittest tests.test_next_photo_recognition
+        run: python -m tests.smoke tests.test_next_photo_recognition
 
       # A series pressing picked from MovieVault's candidate list is added as a
       # series in its season, through the real import route (#826).
       - name: Test a picked series pressing imports as a series
-        run: python -m unittest tests.test_next_import_release_candidate_series
+        run: python -m tests.smoke tests.test_next_import_release_candidate_series
 
       # Needs the real PostgreSQL, because the property is about what the
       # database returns across page boundaries rather than about the shape of
@@ -643,7 +684,7 @@ jobs:
       # cut list must not look like a complete one -- which is precisely how
       # this endpoint failed before.
       - name: Test the series list paging
-        run: python -m unittest tests.test_next_series_paging
+        run: python -m tests.smoke tests.test_next_series_paging
 
       # The sync contract calls the bootstrap a complete snapshot and it could
       # quietly not be one. The assertions that matter are the two negative
@@ -652,7 +693,7 @@ jobs:
       # client. Both are the kind of mistake that leaves a passing endpoint
       # returning subtly wrong data.
       - name: Test bootstrap completeness reporting
-        run: python -m unittest tests.test_next_bootstrap_completeness
+        run: python -m tests.smoke tests.test_next_bootstrap_completeness
 
       # How big the library is, answered without a bootstrap that stops at 5000.
       # The cases that matter are the two that keep the answer honest -- the
@@ -660,7 +701,7 @@ jobs:
       # the plain /sync/state stays the cheap one-integer route -- plus that the
       # path never joins the public list, which nothing else would notice.
       - name: Test the sync state library counts
-        run: python -m unittest tests.test_next_sync_state_counts
+        run: python -m tests.smoke tests.test_next_sync_state_counts
 
       # The People list answered 500 to its own default request: the page sends
       # no `q` until something is typed, and a missing `q` was the one input the
@@ -668,7 +709,7 @@ jobs:
       # the route, so only the first page load could find it. Below the
       # migrations because it executes the route against the `people` table.
       - name: Test the People list with and without a search term
-        run: python -m unittest tests.test_next_people_list_route
+        run: python -m tests.smoke tests.test_next_people_list_route
 
       # The same rule one level deeper, and the one the user's own
       # pg_stat_activity sample specified: five backends idle in transaction for
@@ -678,7 +719,7 @@ jobs:
       # moment a provider is called -- and structurally that every call site
       # releases, because a new one is how this comes back.
       - name: Test the provider-call transaction boundary
-        run: python -m unittest tests.test_next_provider_call_transaction_boundary
+        run: python -m tests.smoke tests.test_next_provider_call_transaction_boundary
 
       # A liveness probe that deletes rows and unlinks files can outlast its own
       # timeout and get a healthy container restarted, so `/api/next/health` has
@@ -688,7 +729,7 @@ jobs:
       # matter -- a probe that stopped purging because the purge broke would
       # pass the first assertion on its own.
       - name: Test that the health probe does no write work
-        run: python -m unittest tests.test_next_health_is_read_only
+        run: python -m tests.smoke tests.test_next_health_is_read_only
 
       # The statistics page had no coverage here at all, which is how its two
       # credit charts shipped reading empty on a full collection: the query
@@ -700,7 +741,7 @@ jobs:
       # not direct the film, so a substring match would refill these charts
       # with the wrong people and still look fixed.
       - name: Test the statistics top-credit predicates
-        run: python -m unittest tests.test_next_stats_top_credits_postgres
+        run: python -m tests.smoke tests.test_next_stats_top_credits_postgres
 
       # What the same charts count as one thing. A shelf holds releases, so
       # two editions of a film and a season box set are several rows, and
@@ -710,23 +751,44 @@ jobs:
       # over-merging is the failure that silently deletes entries from a chart
       # while still looking like a working page.
       - name: Test the statistics work key and media filter
-        run: python -m unittest tests.test_next_stats_work_dedup_postgres
+        run: python -m tests.smoke tests.test_next_stats_work_dedup_postgres
 
       - name: Test MovieVault v2 PostgreSQL synchronization
-        run: python -m unittest tests.test_next_movievault_v2_postgres
+        run: python -m tests.smoke tests.test_next_movievault_v2_postgres
 
       - name: Test MovieVault poster precedence and manual-primary alternatives
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_movievault_poster_precedence
           tests.test_next_movievault_poster_postgres
+
+      # TMDb artwork is downloaded once and served from DiscVault. The half worth a
+      # database: a converted row has to be found again by ensure_remote_media_asset
+      # (it keeps the old key in metadata, or the same deterministic id is inserted
+      # twice), and the sweep has to pick exactly what is due.
+      - name: Test downloaded provider artwork
+        run: python -m tests.smoke tests.test_next_remote_artwork
+
+      # One artwork lock button over three stores of the same pin. "Set primary"
+      # wrote two of them and the button read the third, so a pinned poster
+      # showed every badge locked while the button still offered to lock it, and
+      # toggling it twice changed nothing anybody could see. Each store on its
+      # own was always written correctly -- the defect was that no path owned all
+      # three, which only a run against real rows can show. Below the migrations
+      # for the reason the step after this one records: the route cases insert a
+      # real actor, a real movie and real assets, and every one of them died on
+      # `relation "users" does not exist` when this sat up with the pure-function
+      # steps. The source assertions in the same module passed there, which is
+      # exactly what makes the trap easy to walk into twice.
+      - name: Test the artwork lock and its pin
+        run: python -m tests.smoke tests.test_next_artwork_lock_pin_sync
 
       # Below the migrations, unlike the pure-function conversions near the top:
       # these read through the real readers, so they need the tables to exist.
       # Placed above them first, where every case died on a missing relation --
       # the same trap the parser step set once before.
       - name: Test the field corrections against the readers
-        run: python -m unittest tests.test_next_movievault_v2_field_corrections_postgres
+        run: python -m tests.smoke tests.test_next_movievault_v2_field_corrections_postgres
 
       # A release's seasons as a correction, and the series screen that sends
       # them for every release at once. The first reads `movie_seasons`,
@@ -735,7 +797,7 @@ jobs:
       # series routes against stubs and only needs the app to import.
       - name: Test season corrections, per release and per series
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_movievault_season_corrections_postgres
           tests.test_next_movievault_series_season_routes
 
@@ -746,7 +808,7 @@ jobs:
       # running anywhere but a contributor's machine.
       - name: Test the series hierarchy and its description refresh
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_series
           tests.test_next_series_postgres
 
@@ -756,7 +818,7 @@ jobs:
       # series with no visible disc is listed is a visibility rule, not a mapping.
       - name: Test the series as a Library grouping
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_library_series_ui
           tests.test_next_library_series_postgres
 
@@ -773,7 +835,14 @@ jobs:
       # Not grouped with the paging step above, which needs the schema. This one
       # reads the inline script's source and wants no database at all.
       - name: Test the library list and its sort order
-        run: python -m unittest tests.test_next_library_list_ui
+        run: python -m tests.smoke tests.test_next_library_list_ui
+
+      # The library's third view. The sizing rule is shared with the iOS app
+      # (App-Guidance library-poster-wall.md section 3), so the real
+      # library-wall.js runs under node against the iOS table, and the locale
+      # catalogues are checked for the five wall strings. No database needed.
+      - name: Test the library poster wall sizing
+        run: python -m tests.smoke tests.test_next_library_wall
 
       # The key every name ordering shares: the sort title as typed, else the
       # name with one leading article skipped -- English for every viewer, plus
@@ -782,7 +851,7 @@ jobs:
       # node, with the iOS suite's cases, and fails when an app locale has
       # neither an article row nor a declaration that it needs none.
       - name: Test the title sort key and its leading articles
-        run: python -m unittest tests.test_next_library_title_sort_key
+        run: python -m tests.smoke tests.test_next_library_title_sort_key
 
       # The library page is one function with two SQL branches, and only the one
       # that finds entity_media/media_assets is ever exercised. A column added to
@@ -791,7 +860,7 @@ jobs:
       # never there. This is the same class of gap the two steps above closed by
       # naming their modules; it needs no database, only the source.
       - name: Test that both library preview branches select the same columns
-        run: python -m unittest tests.test_next_library_preview_branch_parity
+        run: python -m tests.smoke tests.test_next_library_preview_branch_parity
 
       # The vote count behind that score (#766). The claim nothing else can see
       # is the NULL/0 split: NULL means "never asked", 0 means "asked, nobody
@@ -801,7 +870,7 @@ jobs:
       # score column can no longer undo. Runs the normalizer and, under node, the
       # shipped client-side predicate. No database needed.
       - name: Test the rating vote count and its floor
-        run: python -m unittest tests.test_next_rating_votes tests.test_next_rating_refresh
+        run: python -m tests.smoke tests.test_next_rating_votes tests.test_next_rating_refresh
 
       # Filtering the Library on the external score (TMDB's vote average), asked
       # for on #719. The behavioural half lifts the helpers and the predicate out
@@ -810,7 +879,7 @@ jobs:
       # reading that as a score would open "Score to 5" -- the search for the duds
       # -- with every unscored film in the library. No database needed.
       - name: Test the library score filter
-        run: python -m unittest tests.test_next_score_filter tests.test_next_score_visibility tests.test_next_library_rating_columns
+        run: python -m tests.smoke tests.test_next_score_filter tests.test_next_score_visibility tests.test_next_library_rating_columns
 
       # The film's country of origin and original language -- distinct from
       # movies.country/movies.language, which describe the disc. The PostgreSQL
@@ -821,7 +890,7 @@ jobs:
       # and learns nothing about whether the database refuses 'jp'.
       - name: Test film origin capture and storage
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_origin
           tests.test_next_origin_postgres
           tests.test_next_origin_ui
@@ -836,7 +905,7 @@ jobs:
       # renderMovieLoan already carries a comment about.
       - name: Test the personal rating
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_movie_ratings
           tests.test_next_movie_rating_ui
 
@@ -849,7 +918,7 @@ jobs:
       # were named by language code. Nothing but this ties the picker's list and
       # the flag directory together.
       - name: Test the content-rating flag icons
-        run: python -m unittest tests.test_next_flag_icons
+        run: python -m tests.smoke tests.test_next_flag_icons
 
       # Instance-defined custom fields. The claim that needs a real database is
       # that a value lands in the column matching its declared type: that pairing
@@ -859,7 +928,7 @@ jobs:
       # never delete" more than a convention is equally untestable in a stub.
       - name: Test instance-defined custom fields
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_custom_fields
           tests.test_next_custom_fields_routes
           tests.test_next_custom_fields_ui
@@ -879,41 +948,45 @@ jobs:
       # unrun. Neither needs a database.
       - name: Test the export catalogue and the genre dimension
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_export
           tests.test_next_genres
 
       # Load, reload and removal of the demo library against a real database.
       # Removal deletes rows, so "exactly what it added" is what these hold.
       - name: Test loading and removing the demo library
-        run: python -m unittest tests.test_next_demo_library_postgres
+        run: python -m tests.smoke tests.test_next_demo_library_postgres
 
       # The series detail page. The PostgreSQL half is the one that matters: it
       # pins that series artwork really is stored with entity_type='series', a
       # value migration 003 leaves unconstrained and which therefore has nothing
       # but a test standing behind it.
       - name: Test the series detail page
-        run: python -m unittest tests.test_next_series_detail_postgres
+        run: python -m tests.smoke tests.test_next_series_detail_postgres
 
       # Giving a series the identifier that makes it enrichable at all. The
       # PostgreSQL half is the one that matters: that one identifier cannot name
       # two series, and that correcting one replaces rather than accumulates,
       # are both facts about rows.
       - name: Test series identity
-        run: python -m unittest tests.test_next_series_identity
+        run: python -m tests.smoke tests.test_next_series_identity
+
+      # The discs on a series page show the poster the disc's own page shows.
+      - name: Test series disc posters
+        run: python -m tests.smoke tests.test_next_series_disc_posters
 
       # Layer 4. The PostgreSQL half is what matters: whether the bootstrap and
       # the delta agree about a disc's seasons is a fact about two SELECT lists,
       # and the drift they can develop is invisible until somebody reinstalls.
       - name: Test the series sync wire
-        run: python -m unittest tests.test_next_series_sync_wire
+        run: python -m tests.smoke tests.test_next_series_sync_wire
 
       # Episodes. The two rules that matter are foreign keys rather than code --
       # an episode cannot be attached under a season it does not belong to, and a
       # season link must not imply every episode -- so only a real schema can
       # assert them.
       - name: Test series episodes
-        run: python -m unittest tests.test_next_series_episodes
+        run: python -m tests.smoke tests.test_next_series_episodes
 
       # No database in this one, and it is named here for exactly that reason:
       # this list is hand-written, so a module nobody adds is a module CI never
@@ -922,7 +995,7 @@ jobs:
       # candidate rebuilds that each silently dropped the fields making a series
       # a series.
       - name: Test adding a series from the title search
-        run: python -m unittest tests.test_next_series_add_flow
+        run: python -m tests.smoke tests.test_next_series_add_flow
 
       # The other direction of the same distinction, and named here for the
       # same reason: a module nobody lists is a module CI never runs. The one
@@ -933,7 +1006,7 @@ jobs:
       # artwork, shown as their current metadata. No database: the claims are
       # which questions get planned and what the merge does with the answers.
       - name: Test that a confirmed show is not described by the film namespace
-        run: python -m unittest tests.test_next_show_identity_namespace
+        run: python -m tests.smoke tests.test_next_show_identity_namespace
 
       # Named here for the same reason as the module above it. The database ids
       # a record is known by live in two different tables -- a film's in
@@ -942,7 +1015,7 @@ jobs:
       # blank an id the sources had found, which is a pure-function claim and
       # needs no database.
       - name: Test the database ids and where each one is stored
-        run: python -m unittest tests.test_next_movie_source_ids
+        run: python -m tests.smoke tests.test_next_movie_source_ids
 
       # Where a hand-created series gets its seasons. The PostgreSQL half is the
       # part that matters: that the offer writes nothing, and that a season
@@ -950,7 +1023,7 @@ jobs:
       # both are claims about rows, and the second is what keeps a complete
       # series from looking like an empty answer.
       - name: Test the season offer
-        run: python -m unittest tests.test_next_series_seasons_available
+        run: python -m tests.smoke tests.test_next_series_seasons_available
 
       # The discs inside a release, for the same reason as episodes above: the
       # guarantees are foreign keys, not code. A disc cannot carry a season the
@@ -960,7 +1033,7 @@ jobs:
       # real database can settle.
       - name: Test the discs inside a release
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_discs
           tests.test_next_discs_postgres
           tests.test_next_discs_ui
@@ -970,13 +1043,13 @@ jobs:
       # its mapping half is checked against the plugin's real output rather
       # than a fixture -- the failure mode that cost a day.
       - name: Test the disc enrichment from the catalogue
-        run: python -m unittest tests.test_next_disc_enrichment
+        run: python -m tests.smoke tests.test_next_disc_enrichment
 
       # The release row as the union of its discs, and the push-down that keeps
       # a leftover from being deleted by the derivation. Below the migrations:
       # the interesting assertions are about rows before and after a save.
       - name: Test the release row derived from the discs
-        run: python -m unittest tests.test_next_disc_union
+        run: python -m tests.smoke tests.test_next_disc_union
 
       # The one-time sweep that converges releases broken down before the
       # derivation existed. Also below the migrations, and for a sharper reason
@@ -984,14 +1057,14 @@ jobs:
       # ordinary write path cannot produce any more, so every interesting case
       # needs real rows written around the save path.
       - name: Test the one-time disc-union backfill
-        run: python -m unittest tests.test_next_disc_union_backfill
+        run: python -m tests.smoke tests.test_next_disc_union_backfill
 
       # `clears`, and the presence rule inside a disc entry. Below the
       # migrations because the acceptance case is a real push against real rows:
       # the last disc and the last note removed, and the derivation not putting
       # the removed value straight back.
       - name: Test the sync clears vocabulary and disc-entry presence
-        run: python -m unittest tests.test_next_sync_clears
+        run: python -m tests.smoke tests.test_next_sync_clears
 
       # That an upsert never leaves its own write in a tombstoned row. Below the
       # migrations because the assertion is what the row looks like afterwards,
@@ -1001,7 +1074,7 @@ jobs:
       # through `client_entity_mapping` against the database, not through the
       # ladder.
       - name: Test tombstone resurrection on a sync upsert
-        run: python -m unittest tests.test_next_sync_tombstone_resurrection_postgres
+        run: python -m tests.smoke tests.test_next_sync_tombstone_resurrection_postgres
 
       # The container half of the same guard. A container upsert that reached a
       # tombstone either failed with a unique violation (same token, new request:
@@ -1010,7 +1083,7 @@ jobs:
       # need real rows: the first is a database error, the second is what the
       # stream carries afterwards.
       - name: Test the container tombstone guard on a sync upsert
-        run: python -m unittest tests.test_next_sync_container_tombstone_postgres
+        run: python -m tests.smoke tests.test_next_sync_container_tombstone_postgres
 
       # The server half of the link wizard (sync-contract §5f): the permission,
       # the safety snapshot, the one destructive step, and the flag that lets a
@@ -1022,7 +1095,7 @@ jobs:
       # first half runs without a database; its migration half needs one.
       - name: Test the link wizard's server routes
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_sync_library_replace_permission
           tests.test_next_sync_snapshot_postgres
           tests.test_next_sync_retain_postgres
@@ -1034,19 +1107,19 @@ jobs:
       # into one list in one order. Without a DATABASE_URL those cases skip and
       # the module looks green while testing only the user-agent mapping.
       - name: Test the change history of a film
-        run: python -m unittest tests.test_next_movie_history
+        run: python -m tests.smoke tests.test_next_movie_history
 
       # This one has no database at all, but it guards the surface-id and route
       # registration that a new detail page has to join to be reachable.
       - name: Test the app surface router
-        run: python -m unittest tests.test_next_app_surface_router
+        run: python -m tests.smoke tests.test_next_app_surface_router
 
       # No database either. It guards the PWA's one shared scope: the frontend
       # is a single inline script, so two functions of one name is not an error
       # but a silent overwrite -- which is how language names stopped being
       # displayed anywhere, for months, with nothing red.
       - name: Test the inline script's scope
-        run: python -m unittest tests.test_next_views_ui_scope
+        run: python -m tests.smoke tests.test_next_views_ui_scope
 
       # The opposite failure in the pages that are *not* the PWA. The migration
       # wizard and the collection dashboard each emit their own script, and a
@@ -1058,7 +1131,7 @@ jobs:
       # against what the page declares. No database, no Flask and no node, so
       # it cannot be skipped into passing.
       - name: Test that standalone pages define the functions they call
-        run: python -m unittest tests.test_next_standalone_page_scripts
+        run: python -m tests.smoke tests.test_next_standalone_page_scripts
 
       # The same shape one layer down: the PWA has no global tone classes, so a
       # message container that grows a tone without the matching CSS renders it
@@ -1067,7 +1140,7 @@ jobs:
       # than an error, which is how every `warn` on every detail page read as
       # ordinary grey text.
       - name: Test that every message tone is styled
-        run: python -m unittest tests.test_next_views_message_tones
+        run: python -m tests.smoke tests.test_next_views_message_tones
 
       # These three had never run in CI: the workflow lists its test modules by
       # hand and they were simply never added. That is the same class of gap as
@@ -1075,7 +1148,7 @@ jobs:
       # is not a guard.
       - name: Test movie sync payload parity and the technical profile
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_movie_sync_payload_parity
           tests.test_next_technical_profile_sync
           tests.test_next_movie_estimated_value
@@ -1087,13 +1160,13 @@ jobs:
       # nine-value control with the axes, and nothing reported it.
       - name: Test the movie edit payload and the packaging axes
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_movies
           tests.test_next_movie_technical_specs_packaging_postgres
           tests.test_next_movie_detail_ui
 
       - name: Test API and MCP connection grouping
-        run: python -m unittest tests.test_next_api_connections
+        run: python -m tests.smoke tests.test_next_api_connections
 
       # Same hand-listed gap as the modules above: the container policy tests
       # had never been added here, and the reorder module guards the member
@@ -1101,7 +1174,7 @@ jobs:
       # holding a tombstoned movie was permanently un-reorderable).
       - name: Test container member routes and reordering
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_containers
           tests.test_next_container_reorder
 
@@ -1111,7 +1184,7 @@ jobs:
       # database -- what is under test is which rows the query sees -- so it
       # sits below the migrations, and skips without a DATABASE_URL.
       - name: Test that a deleted box-set does not hold its barcode
-        run: python -m unittest tests.test_next_container_barcode_tombstone_postgres
+        run: python -m tests.smoke tests.test_next_container_barcode_tombstone_postgres
 
       # The bulk membership routes the library's Select mode posts to. They had
       # no route-level test at all, which is how #720 shipped: adding a
@@ -1119,39 +1192,39 @@ jobs:
       # snapshot, and the collection half is here so the list route is covered
       # by the same reflex.
       - name: Test the bulk box-set and list membership routes
-        run: python -m unittest tests.test_next_bulk_container_movies
+        run: python -m tests.smoke tests.test_next_bulk_container_movies
 
       # The import preview's box-set branch, which only runs when a provider
       # actually answers with a proposal -- so nothing reached the line that
       # hashed each proposal's identity, and it named a module that does not
       # exist under that name.
       - name: Test import box-set proposal suggestions
-        run: python -m unittest tests.test_next_import_box_set_proposal_suggestions
+        run: python -m tests.smoke tests.test_next_import_box_set_proposal_suggestions
 
       # A MovieVault poster is served by its own route; the generic media route
       # refuses it. This pins that every reader of a box-set's linked cover
       # builds the URL that will actually serve it.
       - name: Test the poster URL a linked MovieVault cover resolves to
-        run: python -m unittest tests.test_next_container_poster_url
+        run: python -m tests.smoke tests.test_next_container_poster_url
 
       # Two cuts of one film share an IMDb id, so a box set holding both lost a
       # member to the dedupe. This guards that a collision only collapses two
       # members when nothing distinguishes them.
       - name: Test box-set member deduplication
-        run: python -m unittest tests.test_next_box_set_member_dedupe
+        run: python -m tests.smoke tests.test_next_box_set_member_dedupe
 
       # An imported box-set member is identified by the MovieVault release the
       # proposal names and by nothing else -- it has no year and its barcode is
       # synthetic. Dropping that id left every member unrefreshable while the
       # refresh still reported success.
       - name: Test box-set member identity survives the import
-        run: python -m unittest tests.test_next_box_set_member_identity
+        run: python -m tests.smoke tests.test_next_box_set_member_identity
 
       # A vault and a collection showed a cover on their page and an empty tile
       # in the library. This guards that every container surface resolves the
       # cover through the one shared chain.
       - name: Test the container tile's poster resolution
-        run: python -m unittest tests.test_next_container_tile_poster
+        run: python -m tests.smoke tests.test_next_container_tile_poster
 
       # The third surface reading the same containers. A container's artwork is
       # an entity_media row and never a metadata URL, so the collection-items
@@ -1160,7 +1233,7 @@ jobs:
       # (#811). Which columns a query selects is not decidable against a fake
       # cursor, so these need the schema this job has.
       - name: Test the poster a collection's nested items resolve
-        run: python -m unittest tests.test_next_collection_item_poster
+        run: python -m tests.smoke tests.test_next_collection_item_poster
 
       # The user's own photographs of a release, a box set or a series. These
       # are the only images in the app that no source can supply a second time,
@@ -1172,17 +1245,42 @@ jobs:
       # that matters here.
       - name: Test the user's own images
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_own_images
           tests.test_next_own_images_postgres
+
+      # An own cover scan sent to MovieVault through this server, for a client
+      # with a linked server (App-Guidance contributing-own-photos-as-posters.md
+      # §5b). The unit half pins what leaves -- the payload, the upload
+      # signature, a re-encode without metadata, the size and shape window to
+      # the pixel -- and the route's permission and confirmation. The postgres
+      # half is the idempotency: one row and one assetId per image, release and
+      # side, a repeated POST that queues nothing more, and a verdict announced
+      # once.
+      - name: Test own cover scans sent to MovieVault
+        run: >-
+          python -m tests.smoke
+          tests.test_next_movievault_v2_assets
+          tests.test_next_movievault_v2_assets_postgres
 
       # Series suggestions and edition Vaults. The PostgreSQL half is what shows
       # that a grouping reaches the sync stream and is never made twice.
       - name: Test series suggestions and edition Vaults
         run: >-
-          python -m unittest
+          python -m tests.smoke
           tests.test_next_film_grouping
           tests.test_next_film_grouping_postgres
+
+      - name: Run remaining backend tests on the migrated database
+        run: python -m tests.smoke --remaining
+
+      - name: Publish backend test IDs and skips
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-inventory
+          path: ${{ runner.temp }}/backend-tests.jsonl
+          if-no-files-found: error
 
       - name: Create minimal legacy SQLite fixture
         run: |
@@ -1393,31 +1491,49 @@ jobs:
           assert plex["orderIndex"] == 105, update_payload
           print("/api/next/plugins/plex", "admin-update-ok")
 
+          from unittest.mock import Mock, patch
+
+          # A .example server only reports configuration, never a completed
+          # snapshot. Exercise the real Plex sync with local XML responses.
+          plex_url = "https://plex.example.test"
+
+          def plex_response(url, params, timeout):
+              pages = {
+                  ("/", None): '<MediaContainer machineIdentifier="ci-server"/>',
+                  ("/identity", None): '<MediaContainer machineIdentifier="ci-server"/>',
+                  ("/library/sections", None): '<MediaContainer size="1"><Directory key="7" type="show" title="TV"/></MediaContainer>',
+                  ("/library/sections/7/all", "2"): '<MediaContainer totalSize="1"><Directory type="show" ratingKey="80" title="CI Series"><Guid id="tmdb://123"/></Directory></MediaContainer>',
+                  ("/library/sections/7/all", "4"): '<MediaContainer totalSize="1"><Video type="episode" ratingKey="92" grandparentRatingKey="80" parentIndex="1" index="2"/></MediaContainer>',
+              }
+              return Mock(text=pages[url.removeprefix(plex_url), params.get("type")])
+
           config = client.patch(
               "/api/next/plugins/plex/config",
               json={
-                  "settings": {"baseUrl": "https://plex.example"},
+                  "settings": {"baseUrl": plex_url},
                   "secrets": {"token": "ci-secret-token"},
               },
           )
           assert config.status_code == 200, config.data[:500]
           config_payload = config.get_json()
-          assert config_payload["config"]["settings"]["baseUrl"] == "https://plex.example", config_payload
+          assert config_payload["config"]["settings"]["baseUrl"] == plex_url, config_payload
           assert config_payload["config"]["secretsConfigured"] is True, config_payload
           assert "token" in config_payload["config"]["secretNames"], config_payload
           assert "ci-secret-token" not in config.get_data(as_text=True), config_payload
           print("/api/next/plugins/plex/config", "admin-config-ok")
 
-          health = client.get("/api/next/plugins/plex/health")
+          with patch("requests.get", side_effect=plex_response):
+              health = client.get("/api/next/plugins/plex/health")
           assert health.status_code == 200, health.data[:500]
           health_payload = health.get_json()
           assert health_payload["health"]["state"] in {"available", "configured"}, health_payload
           print("/api/next/plugins/plex/health", "admin-health-ok")
 
-          execute = client.post(
-              "/api/next/plugins/plex/execute",
-              json={"entrypoint": "discover_library", "payload": {"dryRun": True}},
-          )
+          with patch("requests.get", side_effect=plex_response):
+              execute = client.post(
+                  "/api/next/plugins/plex/execute",
+                  json={"entrypoint": "discover_library", "payload": {"dryRun": True}},
+              )
           assert execute.status_code == 200, execute.data[:500]
           execute_payload = execute.get_json()
           assert execute_payload["execution"]["status"] == "ok", execute_payload
@@ -1426,7 +1542,7 @@ jobs:
 
           queued = client.post(
               "/api/next/plugins/plex/jobs",
-              json={"entrypoint": "sync_library", "payload": {"dryRun": True}},
+              json={"entrypoint": "sync_library", "payload": {}},
           )
           assert queued.status_code == 201, queued.data[:500]
           queued_payload = queued.get_json()
@@ -1436,13 +1552,15 @@ jobs:
 
           from next_worker import run_once
 
-          assert run_once("ci-worker") == 0
+          with patch("requests.get", side_effect=plex_response):
+              assert run_once("ci-worker") == 0
           digital_sources = client.get("/api/next/digital-sources")
           assert digital_sources.status_code == 200, digital_sources.data[:500]
           digital_payload = digital_sources.get_json()
           plex_source = next((item for item in digital_payload["items"] if item["plugin_id"] == "plex"), None)
           assert plex_source is not None, digital_payload
-          assert plex_source["last_status"] == "configured", digital_payload
+          assert plex_source["last_status"] == "completed", digital_payload
+          assert plex_source["itemCount"] == 1, digital_payload
           print("/api/next/digital-sources", "worker-persistence-ok")
 
           with connect() as conn:
@@ -1459,6 +1577,15 @@ jobs:
                       duplicate_movie_id = cur.fetchone()["id"]
                       cur.execute("SELECT id FROM digital_media_sources WHERE plugin_id='plex'")
                       source_id = cur.fetchone()["id"]
+                      cur.execute(
+                          """
+                          SELECT ep.external_id FROM digital_media_episodes ep
+                          JOIN digital_media_items d ON d.id = ep.show_item_id
+                          WHERE d.source_id=%s AND d.external_id='80'
+                          """,
+                          (source_id,),
+                      )
+                      assert cur.fetchone()["external_id"] == "92"
                       cur.execute("DELETE FROM digital_media_items WHERE source_id=%s", (source_id,))
                       for index in (1, 2):
                           cur.execute(

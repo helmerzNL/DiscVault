@@ -357,10 +357,19 @@ def build_date(year: int, month: int, day: int) -> str:
         return ""
 
 
-def parse_release_date(value: Any) -> str:
+def parse_release_date(value: Any, *, slash_month_first: bool = False) -> str:
     raw = text(value)
     if not raw or re.fullmatch(r"\d{4}", raw):
         return ""
+    if slash_month_first:
+        # `7/10/2018` is the tenth of July in an export written by a US app and
+        # the seventh of October everywhere else. The digits cannot say which,
+        # so the source declares it (`slashDatesAreMonthFirst`); a dashed or
+        # dotted date is untouched by the flag.
+        match = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", raw)
+        if match:
+            month, day, year = (int(part) for part in match.groups())
+            return build_date(year, month, day)
     normalized = raw.replace("/", "-").strip()
     for pattern, order in (
         (r"^(\d{4})-(\d{1,2})-(\d{1,2})$", "ymd"),
@@ -502,6 +511,11 @@ def detect_box_set_title(title: Any, disc_count: int | None) -> str:
 
 def parse_runtime(value: Any) -> int | None:
     raw = text(value)
+    # A runtime written with a colon is hours and minutes, whatever the source:
+    # `1:49` is 109 minutes. Reading the digits alone made it 149.
+    clock = re.fullmatch(r"(\d{1,3}):([0-5]\d)(?::[0-5]\d)?", raw)
+    if clock:
+        return int(clock.group(1)) * 60 + int(clock.group(2))
     digits = "".join(ch for ch in raw if ch.isdigit())
     if not digits:
         return None
@@ -570,6 +584,75 @@ def extract_tmdb_id(value: Any) -> str:
     return match.group(1) if match else ""
 
 
+# A spreadsheet that opened the export turned a 12-digit barcode into
+# `8.83929E+11`. The digits behind the exponent are gone, so the value cannot be
+# repaired -- and left alone it would be stored as a barcode no scan can match.
+SPREADSHEET_DAMAGED_NUMBER_RE = re.compile(r"^\d+(?:[.,]\d+)?[eE]\+?\d+$")
+
+
+def is_spreadsheet_damaged_number(value: Any) -> bool:
+    return bool(SPREADSHEET_DAMAGED_NUMBER_RE.match(text(value)))
+
+
+# Entries of a format *list* that describe a licence rather than a disc. They
+# say nothing about what is on the shelf and are ignored when the list is read.
+DIGITAL_FORMAT_ENTRY_RE = re.compile(
+    r"digital|itunes|movies\s*anywhere|fandango|vudu|google\s*play|plex|amazon|prime\s*video"
+    r"|microsoft|ultraviolet|apple\s*tv|streaming",
+    re.IGNORECASE,
+)
+FORMAT_ENTRY_4K_RE = re.compile(r"4k|uhd|ultra\s*hd", re.IGNORECASE)
+FORMAT_ENTRY_BLURAY_RE = re.compile(r"blu[-\s]?ray", re.IGNORECASE)
+FORMAT_ENTRY_DVD_RE = re.compile(r"\bdvd\b", re.IGNORECASE)
+
+
+def resolve_format_list(value: Any) -> str:
+    """One DiscVault format from a list of what a release holds.
+
+    Some exports list every carrier in the box, digital copies included
+    (`Blu-ray, Digital Copy, 4K Ultra HD`). Digital entries are dropped; of the
+    physical ones, 4K with Blu-ray is the combo pack, 4K alone is `4K UHD`,
+    otherwise Blu-ray if present, otherwise DVD. A list with only digital
+    entries names no disc at all and returns `""`, so the caller falls back to
+    the title token or the source's default -- and can say that it did.
+    """
+    entries = [entry.strip() for entry in re.split(r"[,;|]", text(value)) if entry.strip()]
+    physical = [entry for entry in entries if not DIGITAL_FORMAT_ENTRY_RE.search(entry)]
+    if not physical:
+        return ""
+    has_4k = any(FORMAT_ENTRY_4K_RE.search(entry) for entry in physical)
+    has_bluray = any(
+        FORMAT_ENTRY_BLURAY_RE.search(entry) and not FORMAT_ENTRY_4K_RE.search(entry) for entry in physical
+    )
+    if has_4k:
+        return "4K UHD + Blu-ray" if has_bluray else "4K UHD"
+    if has_bluray:
+        return "Blu-ray"
+    if any(FORMAT_ENTRY_DVD_RE.search(entry) and "hd dvd" not in entry.casefold() for entry in physical):
+        return "DVD"
+    # Something physical this vocabulary does not know (VHS, LaserDisc, HD DVD):
+    # hand the first entry on as written rather than guess.
+    return physical[0]
+
+
+# My Movies writes `Audio Tracks` and `Subtitles` as two header columns and one
+# data field, so every later value lands one column early (the release date
+# under `Cover Type`). When the header has that pair and a row is exactly one
+# field short, the missing `Subtitles` field is put back.
+SHORT_ROW_REPAIR_PAIRS: tuple[tuple[str, str], ...] = (("audiotracks", "subtitles"),)
+
+
+def repair_short_row(header: list[str], values: list[str]) -> list[str]:
+    if len(values) != len(header) - 1:
+        return values
+    collapsed = [_collapse_key(name) for name in header]
+    for first, second in SHORT_ROW_REPAIR_PAIRS:
+        for position in range(len(collapsed) - 1):
+            if collapsed[position] == first and collapsed[position + 1] == second:
+                return [*values[: position + 1], "", *values[position + 1 :]]
+    return values
+
+
 class CollectionImportPlugin:
     def __init__(self, config: dict[str, Any]) -> None:
         self.config = config
@@ -588,6 +671,32 @@ class CollectionImportPlugin:
         self.normalize_title_formats = config.get("normalizeTitleFormats", True) is not False
         self.detect_box_sets_from_title = config.get("detectBoxSetsFromTitle", True) is not False
         self.release_date_is_edition_date = bool(config.get("releaseDateIsEditionDate", False))
+        # Per-source reading rules. Each is declared by the source and
+        # implemented once, here: a plugin never carries its own variant.
+        #   slashDatesAreMonthFirst  `7/10/2018` is July 10th.
+        #   formatIsList             the format column lists every carrier in
+        #                            the box, digital copies included.
+        #   exclusiveAliasFields     fields read from the source's own aliases
+        #                            only, never from COMMON_ALIASES -- for
+        #                            columns this source has and DiscVault does
+        #                            not import from it.
+        #   excludedAliases          per field, shared aliases that must not be
+        #                            read for it, because in this source that
+        #                            header holds something else (`Media Type`
+        #                            is "Movie", not a disc format).
+        #   notOwned                 the column and the values that mark a row
+        #                            as a wish rather than a disc on the shelf.
+        self.slash_dates_are_month_first = bool(config.get("slashDatesAreMonthFirst", False))
+        self.format_is_list = bool(config.get("formatIsList", False))
+        self.exclusive_alias_fields = frozenset(text(field) for field in config.get("exclusiveAliasFields") or ())
+        excluded = config.get("excludedAliases") if isinstance(config.get("excludedAliases"), dict) else {}
+        self.excluded_aliases = {
+            text(field): frozenset(_collapse_key(alias) for alias in aliases or ())
+            for field, aliases in excluded.items()
+        }
+        not_owned = config.get("notOwned") if isinstance(config.get("notOwned"), dict) else {}
+        self.not_owned_aliases = tuple(text(alias) for alias in not_owned.get("aliases") or () if text(alias))
+        self.not_owned_values = frozenset(text(item).casefold() for item in not_owned.get("values") or () if text(item))
 
     def settings(self, context: dict[str, Any] | None) -> dict[str, Any]:
         return (context or {}).get("settings") or {}
@@ -612,7 +721,20 @@ class CollectionImportPlugin:
         return {str(key): text(value) for key, value in raw.items() if text(value)}
 
     def field_aliases(self, field: str) -> tuple[str, ...]:
-        return merge_aliases(field, self.aliases.get(field, ()))
+        if field in self.exclusive_alias_fields:
+            return tuple(text(alias) for alias in self.aliases.get(field, ()) if text(alias))
+        excluded = self.excluded_aliases.get(field) or frozenset()
+        return tuple(
+            alias
+            for alias in merge_aliases(field, self.aliases.get(field, ()))
+            if _collapse_key(alias) not in excluded
+        )
+
+    def row_is_not_owned(self, row: dict[str, Any]) -> bool:
+        """True for a wishlist row: something the owner wants, not something owned."""
+        if not self.not_owned_aliases or not self.not_owned_values:
+            return False
+        return text(first_value(row, self.not_owned_aliases)).casefold() in self.not_owned_values
 
     def product_identifiers(
         self,
@@ -706,13 +828,32 @@ class CollectionImportPlugin:
                 dialect = csv.excel_tab if delimiter == "\t" else csv.excel
             else:
                 dialect = _sniff_csv_dialect(sample)
-            reader = csv.DictReader(
+            reader = csv.reader(
                 handle,
                 dialect=dialect,
                 delimiter=delimiter or dialect.delimiter,
                 doublequote=True,
             )
-            return [dict(row) for row in reader if any(text(value) for value in row.values())]
+            header: list[str] | None = None
+            rows: list[dict[str, Any]] = []
+            for values in reader:
+                if not any(text(value) for value in values):
+                    continue
+                if header is None:
+                    # Stripped: iCollect writes ` Collection/Wishlist` with a
+                    # leading space, and a header nobody can type is a column
+                    # nobody can map.
+                    header = [text(name) for name in values]
+                    continue
+                values = repair_short_row(header, values)
+                rows.append(
+                    {
+                        name: (values[position] if position < len(values) else None)
+                        for position, name in enumerate(header)
+                        if name
+                    }
+                )
+            return rows
 
     def read_json(self, path: Path) -> list[dict[str, Any]]:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -762,8 +903,17 @@ class CollectionImportPlugin:
             split_title_format_token(source_title) if self.normalize_title_formats else (source_title, "")
         )
         barcode = text(mapped_value(row, aliases["barcode"], column_mapping.get("barcode")))
-        product_identifiers = self.product_identifiers(row, aliases, column_mapping, barcode=barcode)
+        damaged_barcode = is_spreadsheet_damaged_number(barcode)
+        if damaged_barcode:
+            barcode = ""
+        product_identifiers = [
+            entry
+            for entry in self.product_identifiers(row, aliases, column_mapping, barcode=barcode)
+            if not is_spreadsheet_damaged_number(entry.get("value"))
+        ]
         explicit_format = text(mapped_value(row, aliases["format"], column_mapping.get("format")))
+        if self.format_is_list:
+            explicit_format = resolve_format_list(explicit_format)
         # A format named by the source's own column always wins; the title token
         # only beats the plugin's static default (e.g. Blu-ray.com's "Blu-ray").
         media_format = explicit_format or title_format or self.default_format
@@ -791,7 +941,7 @@ class CollectionImportPlugin:
         tmdb_id = extract_tmdb_id(mapped_value(row, aliases["tmdbId"], column_mapping.get("tmdbId")))
         raw_year = mapped_value(row, aliases["year"], column_mapping.get("year"))
         raw_release_date = mapped_value(row, aliases["releaseDate"], column_mapping.get("releaseDate"))
-        release_date = parse_release_date(raw_release_date)
+        release_date = parse_release_date(raw_release_date, slash_month_first=self.slash_dates_are_month_first)
         # For shop exports the date column is the *disc* release date, not the
         # film's. Deriving the film year from it dates Basic Instinct (1992) to
         # 2023, the year StudioCanal pressed the 4K disc, and then every
@@ -817,6 +967,10 @@ class CollectionImportPlugin:
             "barcode": barcode,
             "productIdentifiers": product_identifiers,
             "format": media_format,
+            # Bookkeeping for the import report, never written to a film: which
+            # rows got their format from a guess, and which lost a barcode.
+            "formatSource": "column" if explicit_format else "title" if title_format else "default" if media_format else "none",
+            "barcodeDropped": "spreadsheet_damaged" if damaged_barcode else "",
             "discCount": disc_count,
             "edition": text(mapped_value(row, aliases["edition"], column_mapping.get("edition"))),
             "country": text(mapped_value(row, aliases["country"], column_mapping.get("country"))),
@@ -957,6 +1111,10 @@ class CollectionImportPlugin:
         columns: list[str] = []
         seen_columns: set[str] = set()
         seen: set[tuple[str, str, str]] = set()
+        # Rows the file holds that do not become films, by reason. A report that
+        # says "done" while rows were left out is the failure this product has
+        # hit before, so every row that is dropped here is counted.
+        self.last_skipped = {"notOwned": 0, "noTitle": 0, "duplicate": 0}
         for path in files:
             try:
                 rows = self.read_rows(path)
@@ -969,8 +1127,12 @@ class CollectionImportPlugin:
                     if column and column not in seen_columns:
                         seen_columns.add(column)
                         columns.append(column)
+                if self.row_is_not_owned(row):
+                    self.last_skipped["notOwned"] += 1
+                    continue
                 item = self.normalize_row(row, path, index, column_mapping)
                 if not item:
+                    self.last_skipped["noTitle"] += 1
                     continue
                 key = (
                     text(item.get("barcode")),
@@ -978,10 +1140,23 @@ class CollectionImportPlugin:
                     f"{text(item.get('title')).casefold()}:{text(item.get('year'))}",
                 )
                 if key in seen:
+                    self.last_skipped["duplicate"] += 1
                     continue
                 seen.add(key)
                 items.append(item)
         return items, warnings, files, columns
+
+    def report_counts(self, items: list[dict[str, Any]]) -> dict[str, int]:
+        """What the import report must be able to say about this file."""
+        skipped = getattr(self, "last_skipped", {}) or {}
+        return {
+            "wishlist": int(skipped.get("notOwned") or 0),
+            "rowsWithoutTitle": int(skipped.get("noTitle") or 0),
+            "duplicateRows": int(skipped.get("duplicate") or 0),
+            "formatFromDefault": sum(1 for item in items if item.get("formatSource") in {"default", "none"}),
+            "barcodesDropped": sum(1 for item in items if item.get("barcodeDropped")),
+            "withoutBarcode": sum(1 for item in items if not item.get("barcode")),
+        }
 
     def detected_column_mapping(self, columns: list[str]) -> dict[str, str]:
         row = {column: column for column in columns}
@@ -1052,6 +1227,17 @@ class CollectionImportPlugin:
             if hint_text and hint_text in folded_columns:
                 score += 12
                 evidence.append(f"column:{folded_columns[hint_text]}")
+        # A set of columns that together name the export beyond doubt. Compared
+        # on letters and digits only, so `Collection/Wishlist` and
+        # ` collection wishlist` are the same header. The iOS app recognises a
+        # shared file by these same sets (collection-import-ios.md, 3b).
+        collapsed_columns = {_collapse_key(column) for column in columns}
+        for column_set in self.recognition.get("columnSets") or ():
+            wanted = [_collapse_key(column) for column in column_set if text(column)]
+            if wanted and all(column in collapsed_columns for column in wanted):
+                score += 60
+                evidence.append("columns:" + "+".join(text(column) for column in column_set))
+                break
         for field in self.recognition.get("requiredMappedFields") or ():
             if text(field) in detected_mapping:
                 score += 10
@@ -1096,6 +1282,7 @@ class CollectionImportPlugin:
                 "boxSets": sum(1 for item in items if item.get("itemType") == "box_set" or item.get("isBoxSet") is True),
                 "watchlist": sum(1 for item in items if (item.get("personal") or {}).get("watchlisted")),
                 "watched": sum(1 for item in items if (item.get("personal") or {}).get("watchedAt")),
+                **self.report_counts(items),
             },
             "mediaExtensions": {},
             "options": {
@@ -1190,6 +1377,7 @@ class CollectionImportPlugin:
                 "files": len(files),
                 "movies": len(items),
                 "boxSets": sum(1 for item in items if item.get("itemType") == "box_set" or item.get("isBoxSet") is True),
+                **self.report_counts(items),
             },
             "mapping": {
                 "availableColumns": columns,

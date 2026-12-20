@@ -1,12 +1,13 @@
 {
   "id": "omdb",
   "name": "OMDb",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "manifestVersion": 1,
   "discVaultPluginApi": "next-1",
   "categories": ["metadata_source"],
   "capabilities": [
     "search_title",
+    "search_series",
     "lookup_external_id",
     "movie_details",
     "ratings"

@@ -7,6 +7,9 @@ circular-import problem at load time.
 """
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 try:  # package import (Flask app factory)
     from .next_app import (
         APP_PREFERENCE_DEFAULTS,
@@ -41,6 +44,11 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
         supported_next_locales,
     )
     from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS
+
+
+# Ship the parser with its callers in the cached shell, including on older workers.
+IMPORT_BARCODES_JS = Path(__file__).with_name("next_views_import_barcodes.js").read_text(encoding="utf-8")
+MODERN_UI_CSS = Path(__file__).with_name("next_views_modern.css").read_text(encoding="utf-8")
 
 
 def ui_preview_movie_cards(movies: list[dict[str, Any]]) -> str:
@@ -190,6 +198,9 @@ def ui_preview_html(
     movie_cards = ui_preview_movie_cards(movies)
     container_cards = ui_preview_container_cards(containers)
     build = snapshot.get("build") or {}
+    # The admin's update preference need not match the image actually running.
+    ui_style_trial = os.environ.get("DISCVAULT_IMAGE_CHANNEL") == "beta"
+    modern_invitation = ui_style_trial and app_mode
     mode_label_key = "uiPreview.app" if app_mode else "uiPreview.preview"
     mode_label_fallback = "Library" if app_mode else "UI Preview"
     title = "DiscVault" if app_mode else "DiscVault UI Preview"
@@ -308,6 +319,7 @@ def ui_preview_html(
   <title>""" + h(title) + """</title>
 """ + pwa_head_tags() + """
   <script>
+""" + ('    const UI_STYLE_STORAGE_KEY = "dv_next_ui_style";' if ui_style_trial else "") + """
     (function () {
       try {
         const preference = localStorage.getItem("dv_next_theme") || "system";
@@ -324,6 +336,39 @@ def ui_preview_html(
       } catch (error) {
         document.documentElement.dataset.accent = "bluray";
       }
+""" + ("""
+      const root = document.documentElement;
+      try {
+        root.dataset.uiStyle = localStorage.getItem(UI_STYLE_STORAGE_KEY) === "modern" ? "modern" : "classic";
+      } catch (error) {
+        root.dataset.uiStyle = "classic";
+      }
+      document.addEventListener("DOMContentLoaded", () => {
+        const choices = document.querySelectorAll("[data-ui-style-choice]");
+        const warning = document.getElementById("uiStyleSaveWarning");
+        function syncChoices() {
+          window.syncModernDetailActions?.();
+          choices.forEach((button) => {
+            const selected = button.dataset.uiStyleChoice === root.dataset.uiStyle;
+            button.classList.toggle("active", selected);
+            button.setAttribute("aria-pressed", String(selected));
+          });
+        }
+        syncChoices();
+        choices.forEach((button) => button.addEventListener("click", () => {
+          root.dataset.uiStyle = button.dataset.uiStyleChoice;
+          syncChoices();
+          window.syncModernToolbar?.();
+          window.syncModernLocations?.();
+          try {
+            localStorage.setItem(UI_STYLE_STORAGE_KEY, root.dataset.uiStyle);
+            warning.hidden = true;
+          } catch (error) {
+            warning.hidden = false;
+          }
+        }));
+      });
+""" if ui_style_trial else "") + """
     })();
   </script>
   <style>
@@ -2562,6 +2607,90 @@ def ui_preview_html(
         gap: 14px;
       }
     }
+    /* The poster wall: posters edge to edge, 2:3, no gaps, no corners. The column count is
+       set from the container's width by library-wall.js (see syncLibraryWall). */
+    .library-wall {
+      display: grid;
+      grid-template-columns: repeat(var(--wall-columns, 3), minmax(0, 1fr));
+      gap: 0;
+      touch-action: pan-y;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .library-wall .preview-empty { grid-column: 1 / -1; }
+    .library-wall-tile {
+      position: relative;
+      display: block;
+      min-width: 0;
+      aspect-ratio: 2 / 3;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      overflow: hidden;
+      cursor: pointer;
+      color: rgba(255,255,255,.78);
+      background: linear-gradient(145deg, #30343c, #181a1f);
+      -webkit-tap-highlight-color: transparent;
+    }
+    .library-wall-tile img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      -webkit-user-drag: none;
+    }
+    .library-wall-title {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8%;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.2;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+    }
+    .library-wall-tile:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+      z-index: 1;
+    }
+    .library-wall-tile.bulk-selected {
+      box-shadow: inset 0 0 0 3px var(--accent);
+    }
+    .library-wall-tile.bulk-selected::after {
+      content: "\2713";
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 800;
+      line-height: 1;
+      color: var(--accent-contrast);
+      background: var(--accent);
+    }
+    .toolbar-menu-heading {
+      display: block;
+      padding: 6px 10px 4px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+    }
+    .wall-size-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; }
+    .wall-size-icon svg { width: 100%; height: 100%; fill: currentColor; }
+    .wall-size-option { display: flex; align-items: center; gap: 10px; }
+    .wall-size-option .wall-size-icon { width: 20px; height: 20px; }
     .preview-poster {
       width: 100%;
       min-width: 0;
@@ -2612,6 +2741,18 @@ def ui_preview_html(
     }
     .series-tile-seasons {
       opacity: .82;
+    }
+    .series-tile-links {
+      position: relative;
+      min-width: 0;
+    }
+    .series-tile-links .detail-service-chip {
+      padding: 3px;
+      min-height: 32px;
+    }
+    .series-tile-links .detail-service-chip > :not(.detail-service-chip-logo),
+    body.select-mode .series-tile-links .digital-source-badges {
+      display: none;
     }
     .container-tile-badge {
       position: absolute;
@@ -2729,6 +2870,44 @@ def ui_preview_html(
       object-fit: cover;
       display: block;
       transition: transform 180ms ease;
+    }
+    /* Stand-in for a cover that is missing or failed to load. Same footprint as the
+       image, so a tile never changes size or shows the browser's broken-image icon. */
+    .poster-placeholder {
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 14% 10%;
+      text-align: center;
+      background:
+        radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+        linear-gradient(160deg, #2a2f3a, #151821);
+      color: rgba(255,255,255,.72);
+    }
+    .poster-placeholder svg {
+      width: 38%;
+      max-width: 64px;
+      height: auto;
+      flex: none;
+      opacity: .75;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.4;
+    }
+    .poster-placeholder-title {
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.25;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow-wrap: anywhere;
     }
     .preview-poster:hover .preview-poster-art img,
     .preview-poster.selected .preview-poster-art img {
@@ -6473,6 +6652,278 @@ def ui_preview_html(
       background: color-mix(in srgb, var(--accent) 13%, var(--bg-solid));
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
     }
+    /* ---- Collection import wizard ---- */
+    .import-wizard {
+      display: grid;
+      gap: 18px;
+    }
+    .app-admin-role-wizard-steps.import-wizard-steps {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .import-wizard-steps .app-admin-role-wizard-step.done {
+      color: var(--text);
+    }
+    .import-wizard-steps .app-admin-role-wizard-step.done .app-admin-role-wizard-step-number {
+      background: color-mix(in srgb, var(--success) 22%, transparent);
+    }
+    .import-wizard-panel {
+      display: grid;
+      gap: 14px;
+      min-width: 0;
+    }
+    .import-wizard-panel.hidden {
+      display: none;
+    }
+    .import-wizard-heading h4,
+    .import-wizard-result h4 {
+      margin: 0 0 4px;
+      font-size: 1.12rem;
+    }
+    .import-wizard-heading h4:focus,
+    .import-wizard-result h4:focus {
+      outline: none;
+    }
+    .import-wizard-heading p {
+      margin: 0;
+      color: var(--muted);
+    }
+    .import-wizard-sources {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px;
+    }
+    .import-wizard-source {
+      display: grid;
+      gap: 4px;
+      align-content: start;
+      min-height: 84px;
+      cursor: pointer;
+    }
+    .import-wizard-source-name {
+      font-weight: 700;
+      font-size: 1rem;
+    }
+    .import-wizard-source:focus-within,
+    .import-drop-zone:focus-within {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .import-wizard-source.is-unavailable {
+      cursor: not-allowed;
+      opacity: .6;
+    }
+    .import-wizard-source .tag {
+      justify-self: start;
+    }
+    .import-wizard-source-note {
+      grid-column: 1 / -1;
+      margin: 0;
+    }
+    .import-drop-zone {
+      display: grid;
+      justify-items: center;
+      gap: 8px;
+      padding: 34px 18px;
+      border: 2px dashed var(--line-strong);
+      border-radius: var(--radius);
+      background: color-mix(in srgb, var(--bg-solid) 78%, transparent);
+      color: var(--text);
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .15s ease, background-color .15s ease;
+    }
+    .import-drop-zone svg {
+      width: 34px;
+      height: 34px;
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .import-drop-zone-title {
+      font-weight: 700;
+    }
+    .import-drop-zone-file {
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+    .import-drop-zone-file:empty {
+      display: none;
+    }
+    .import-drop-zone:hover,
+    .import-drop-zone.is-over {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 10%, var(--bg-solid));
+    }
+    .import-drop-zone.is-busy {
+      cursor: progress;
+      opacity: .6;
+      border-color: var(--line-strong);
+      background: color-mix(in srgb, var(--bg-solid) 78%, transparent);
+    }
+    .import-wizard-progress {
+      width: 100%;
+      height: 8px;
+      accent-color: var(--accent);
+    }
+    .import-wizard .login-message:empty {
+      display: none;
+    }
+    .import-wizard .login-message {
+      margin: 0;
+    }
+    .import-wizard-tiles {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .import-wizard-tile {
+      display: grid;
+      gap: 2px;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: color-mix(in srgb, var(--bg-solid) 78%, transparent);
+    }
+    .import-wizard-tile strong {
+      font-size: 1.7rem;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+    .import-wizard-tile span {
+      color: var(--muted);
+    }
+    .import-wizard-tile.good strong {
+      color: var(--success);
+    }
+    .import-wizard-tile.bad strong {
+      color: var(--danger);
+    }
+    .import-wizard-summary,
+    .import-wizard-choices,
+    .import-wizard-result {
+      display: grid;
+      gap: 12px;
+      min-width: 0;
+    }
+    .import-wizard-summary > p,
+    .import-wizard-result > p {
+      margin: 0;
+    }
+    .import-wizard-notes {
+      display: grid;
+      gap: 6px;
+      margin: 0;
+      padding-left: 20px;
+      color: var(--muted);
+    }
+    .import-wizard-choice {
+      display: grid;
+      gap: 8px;
+      min-width: 0;
+      margin: 0;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+    }
+    .import-wizard-choice legend {
+      padding: 0 6px;
+      font-weight: 700;
+    }
+    .import-wizard-choice > p {
+      margin: 0;
+    }
+    .import-wizard-option {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 10px;
+      align-items: start;
+      min-height: 44px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .import-wizard-option:hover {
+      background: color-mix(in srgb, var(--accent) 8%, transparent);
+    }
+    .import-wizard-option input {
+      margin-top: 3px;
+      accent-color: var(--accent);
+    }
+    .import-wizard-option span {
+      display: grid;
+      gap: 2px;
+    }
+    .import-wizard-option small {
+      color: var(--muted);
+      font-size: .9rem;
+    }
+    .import-wizard-outcome {
+      margin: 0;
+      font-weight: 600;
+    }
+    .import-wizard-details {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+    }
+    .import-wizard-details > summary {
+      cursor: pointer;
+      font-weight: 600;
+      min-height: 28px;
+    }
+    .import-wizard-details[open] {
+      display: grid;
+      gap: 12px;
+    }
+    .import-wizard-details > p {
+      margin: 0;
+    }
+    .import-wizard-details.hidden {
+      display: none;
+    }
+    .import-wizard-notice {
+      display: grid;
+      gap: 10px;
+      padding: 14px;
+      border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line));
+      border-radius: var(--radius);
+      background: color-mix(in srgb, var(--accent) 9%, transparent);
+    }
+    .import-wizard-notice p {
+      margin: 0;
+      font-weight: 600;
+    }
+    .import-wizard-actions {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .import-wizard-actions .primary-button {
+      margin-left: auto;
+      min-height: 44px;
+    }
+    .import-wizard-actions .secondary-button {
+      min-height: 44px;
+    }
+    @media (max-width: 640px) {
+      .app-admin-role-wizard-steps.import-wizard-steps {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .import-wizard-actions .primary-button {
+        flex: 1 1 100%;
+      }
+      .import-drop-zone {
+        padding: 26px 14px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .import-drop-zone {
+        transition: none;
+      }
+    }
     .import-result-action-footer {
       display: flex;
       justify-content: flex-end;
@@ -9352,6 +9803,23 @@ def ui_preview_html(
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 14px;
     }
+    .series-external-ids {
+      display: grid;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .series-external-ids-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-end;
+    }
+    .series-external-ids-row label {
+      display: grid;
+      gap: 4px;
+      flex: 1 1 140px;
+      font-size: 0.85rem;
+    }
     .series-identity-search {
       display: flex;
       gap: 8px;
@@ -9686,6 +10154,13 @@ def ui_preview_html(
     .series-episode-meta {
       color: var(--muted);
       font-size: 12px;
+    }
+    .series-season-links,
+    .series-episode-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 3px;
     }
     /* Clamped rather than truncated to one line: three lines of synopsis is
        usually the sentence that says which episode this is, and a season of
@@ -10565,6 +11040,99 @@ def ui_preview_html(
       color: var(--muted);
       background: color-mix(in srgb, var(--bg-elevated) 84%, transparent);
     }
+    .own-image-wizard {
+      width: min(560px, 100vw);
+      max-width: 100vw;
+      height: min(760px, 100dvh);
+      max-height: 100dvh;
+      padding: 0;
+      border: 1px solid var(--line, rgba(255,255,255,.12));
+      border-radius: 14px;
+      background: var(--panel, #15171c);
+      color: inherit;
+      overflow: hidden;
+    }
+    .own-image-wizard[open] { display: flex; flex-direction: column; }
+    .own-image-wizard::backdrop { background: rgba(0, 0, 0, .6); }
+    @media (max-width: 640px) {
+      .own-image-wizard { width: 100vw; height: 100dvh; border-radius: 0; }
+    }
+    .own-image-wizard-head {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line, rgba(255,255,255,.1));
+    }
+    .own-image-wizard-head h3 { margin: 0; font-size: 1rem; text-align: center; }
+    .own-image-wizard-head > :first-child { justify-self: start; }
+    .own-image-wizard-action { justify-self: end; }
+    .own-image-wizard-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 14px;
+      overflow-y: auto;
+    }
+    .own-image-wizard-lead, .own-image-wizard-hint { margin: 0; color: var(--muted); font-size: .88rem; text-align: center; }
+    .own-image-wizard-error { margin: 0; color: var(--bad, #ff6b6b); font-size: .88rem; text-align: center; }
+    /* Send an own cover scan to MovieVault. The image is shown bare: the case the
+       gallery draws around a scan is never sent, so the sheet shows exactly what
+       leaves (App-Guidance contributing-own-photos-as-posters.md 2.1). */
+    .own-image-contribute .own-image-wizard-body { align-items: stretch; gap: 14px; }
+    .own-image-contribute-preview { flex: 0 0 auto; display: grid; place-items: center; min-height: 160px; max-height: 42dvh; background: #000; border-radius: 10px; overflow: hidden; }
+    .own-image-contribute-preview img { display: block; max-width: 100%; max-height: 42dvh; object-fit: contain; }
+    .own-image-contribute-facts { display: grid; gap: 10px; margin: 0; }
+    .own-image-contribute-facts div { display: grid; gap: 2px; }
+    .own-image-contribute-facts dt { color: var(--muted); font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+    .own-image-contribute-facts dd { margin: 0; font-size: .92rem; }
+    .own-image-contribute-check.is-bad, .own-image-contribute-reason { color: var(--bad, #ff6b6b); }
+    .own-image-contribute-note { margin: 0; color: var(--muted); font-size: .86rem; line-height: 1.45; }
+    .own-image-contribute .filter-toggle-row { align-items: flex-start; font-size: .92rem; font-weight: 600; line-height: 1.4; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+    .own-image-contribute .filter-toggle-row input[type="checkbox"] { margin-top: 2px; }
+    .own-image-contribute .primary-button:disabled { opacity: .45; cursor: not-allowed; }
+    .own-image-contribute-status { margin: 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: .9rem; }
+    .own-image-kinds { display: grid; gap: 8px; }
+    .own-image-kind {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      padding: 12px 14px;
+      border: 1px solid var(--line, rgba(255,255,255,.12));
+      border-radius: 12px;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .own-image-kind:hover, .own-image-kind:focus-visible { border-color: var(--accent); outline: none; }
+    .own-image-kind-icon { color: var(--accent); display: grid; place-items: center; width: 28px; }
+    .own-image-kind-text { display: grid; gap: 2px; }
+    .own-image-kind-text small { color: var(--muted); }
+    .own-image-silhouette-wrap { flex: 1 1 auto; min-height: 160px; display: grid; place-items: center; }
+    .own-image-silhouette {
+      height: min(100%, 320px);
+      max-width: 100%;
+      display: grid;
+      place-items: center;
+      border: 2px dashed var(--accent);
+      border-radius: 10px;
+      color: var(--accent);
+    }
+    .own-image-silhouette.is-disc { border-radius: 50%; }
+    .own-image-wizard-foot { display: grid; gap: 8px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); width: 100%; max-width: 420px; margin: 0 auto; box-sizing: border-box; }
+    .own-image-crop { flex: 1 1 auto; min-height: 240px; background: #000; border-radius: 10px; overflow: hidden; }
+    .own-image-canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+    .own-image-crop-bar { display: grid; gap: 10px; }
+    .own-image-frames { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: color-mix(in srgb, currentColor 10%, transparent); }
+    .own-image-frame-choice { flex: 1; padding: 7px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font-weight: 700; cursor: pointer; }
+    .own-image-frame-choice.is-active { background: var(--accent); color: #fff; }
+    .own-image-tools { display: flex; justify-content: center; gap: 14px; }
+    .own-image-tools .icon-button:disabled { opacity: .4; }
     .own-images-intro {
       color: var(--muted);
       font-size: .88rem;
@@ -10607,6 +11175,15 @@ def ui_preview_html(
        photograph sitting in a frame instead of floating. */
     .own-image-option .art-option-preview img {
       object-fit: contain;
+    }
+    /* A case drawn around a scan is the picture, so it is fitted into the square
+       like any other and sits on the matte rather than touching the edges. */
+    .own-image-option .art-option-preview svg.own-image-case {
+      width: 100%;
+      height: 100%;
+      display: block;
+      padding: 4px;
+      box-sizing: border-box;
     }
     .own-image-option:focus-visible .art-option-preview {
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 68%, transparent);
@@ -15761,6 +16338,7 @@ def ui_preview_html(
     #discoverSentinel {
       height: 1px;
     }
+""" + (MODERN_UI_CSS if ui_style_trial else "") + """
   </style>
 </head>
 <body data-app-mode=""" + '"' + app_mode_json + '"' + """>
@@ -16097,12 +16675,26 @@ def ui_preview_html(
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"/></svg>
               <span class="visually-hidden" data-next-i18n="collection.exportLibrary">Export</span>
             </button>
-            <div class="view-mode-control" id="libraryViewModeControl" role="group" aria-label="View mode" data-next-i18n-aria="collection.viewMode">
-              <button type="button" class="icon-button view-mode-button" data-library-view-mode="list" aria-label="List view" data-next-i18n-aria="collection.viewList" title="List" data-next-i18n-title="collection.viewList">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7,5H21V7H7V5M7,13V11H21V13H7M4,4.5A1.5,1.5 0 0,1 5.5,6A1.5,1.5 0 0,1 4,7.5A1.5,1.5 0 0,1 2.5,6A1.5,1.5 0 0,1 4,4.5M4,10.5A1.5,1.5 0 0,1 5.5,12A1.5,1.5 0 0,1 4,13.5A1.5,1.5 0 0,1 2.5,12A1.5,1.5 0 0,1 4,10.5M7,19V17H21V19H7M4,16.5A1.5,1.5 0 0,1 5.5,18A1.5,1.5 0 0,1 4,19.5A1.5,1.5 0 0,1 2.5,18A1.5,1.5 0 0,1 4,16.5Z"/></svg>
+            <div class="toolbar-menu hidden" id="collectionWallSizeMenu" data-wall-size-menu>
+              <button type="button" class="icon-button toolbar-menu-trigger" id="collectionWallSizeTrigger" aria-haspopup="true" aria-expanded="false" aria-label="Poster size" data-next-i18n-aria="collection.wallSize" title="Poster size" data-next-i18n-title="collection.wallSize">
+                <span class="wall-size-icon" data-wall-size-icon="current" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.00 3.00h5.00v8.25h-5.00zM9.50 3.00h5.00v8.25h-5.00zM16.00 3.00h5.00v8.25h-5.00zM3.00 12.75h5.00v8.25h-5.00zM9.50 12.75h5.00v8.25h-5.00zM16.00 12.75h5.00v8.25h-5.00z"/></svg></span>
               </button>
+              <div class="toolbar-menu-panel hidden" id="collectionWallSizePanel" role="menu" aria-label="Poster size" data-next-i18n-aria="collection.wallSize">
+                <span class="toolbar-menu-heading" data-next-i18n="collection.wallSize">Poster size</span>
+                <button type="button" class="toolbar-menu-option wall-size-option" role="menuitemradio" aria-checked="false" data-wall-size-option="small"><span class="wall-size-icon" data-wall-size-icon="small" aria-hidden="true"></span><span data-next-i18n="collection.wallSizeSmall">Small posters</span></button>
+                <button type="button" class="toolbar-menu-option wall-size-option" role="menuitemradio" aria-checked="false" data-wall-size-option="medium"><span class="wall-size-icon" data-wall-size-icon="medium" aria-hidden="true"></span><span data-next-i18n="collection.wallSizeMedium">Medium posters</span></button>
+                <button type="button" class="toolbar-menu-option wall-size-option" role="menuitemradio" aria-checked="false" data-wall-size-option="large"><span class="wall-size-icon" data-wall-size-icon="large" aria-hidden="true"></span><span data-next-i18n="collection.wallSizeLarge">Large posters</span></button>
+              </div>
+            </div>
+            <div class="view-mode-control" id="libraryViewModeControl" role="group" aria-label="View mode" data-next-i18n-aria="collection.viewMode">
               <button type="button" class="icon-button view-mode-button active" data-library-view-mode="poster" aria-label="Poster view" data-next-i18n-aria="collection.viewPoster" title="Posters" data-next-i18n-title="collection.viewPoster">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3H11V11H3V3M13 3H21V11H13V3M3 13H11V21H3V13M13 13H21V21H13V13Z"/></svg>
+              </button>
+              <button type="button" class="icon-button view-mode-button" data-library-view-mode="wall" aria-label="Poster Wall" data-next-i18n-aria="collection.viewWall" title="Poster Wall" data-next-i18n-title="collection.viewWall">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h3.88v5.67h-3.88zM7.38 2h3.88v5.67h-3.88zM12.75 2h3.88v5.67h-3.88zM18.12 2h3.88v5.67h-3.88zM2 9.17h3.88v5.67h-3.88zM7.38 9.17h3.88v5.67h-3.88zM12.75 9.17h3.88v5.67h-3.88zM18.12 9.17h3.88v5.67h-3.88zM2 16.33h3.88v5.67h-3.88zM7.38 16.33h3.88v5.67h-3.88zM12.75 16.33h3.88v5.67h-3.88zM18.12 16.33h3.88v5.67h-3.88z"/></svg>
+              </button>
+              <button type="button" class="icon-button view-mode-button" data-library-view-mode="list" aria-label="List view" data-next-i18n-aria="collection.viewList" title="List" data-next-i18n-title="collection.viewList">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7,5H21V7H7V5M7,13V11H21V13H7M4,4.5A1.5,1.5 0 0,1 5.5,6A1.5,1.5 0 0,1 4,7.5A1.5,1.5 0 0,1 2.5,6A1.5,1.5 0 0,1 4,4.5M4,10.5A1.5,1.5 0 0,1 5.5,12A1.5,1.5 0 0,1 4,13.5A1.5,1.5 0 0,1 2.5,12A1.5,1.5 0 0,1 4,10.5M7,19V17H21V19H7M4,16.5A1.5,1.5 0 0,1 5.5,18A1.5,1.5 0 0,1 4,19.5A1.5,1.5 0 0,1 2.5,18A1.5,1.5 0 0,1 4,16.5Z"/></svg>
               </button>
             </div>
           </div>
@@ -16756,7 +17348,7 @@ def ui_preview_html(
           <div>
             <span class="eyebrow" data-next-i18n="importCenter.eyebrow">Import Center</span>
             <h2 id="importCenterTitle" data-next-i18n="importCenter.title">Import</h2>
-            <p data-next-i18n="importCenter.description">Bring collection data into DiscVault through plugin-backed import sources and barcode lookups.</p>
+            <p data-next-i18n="importWizard.pageDescription">Add titles one at a time, or bring a whole collection over from another app.</p>
           </div>
           <div class="profile-hero-actions">
             <button type="button" class="secondary-button" id="importCenterRefreshButton" data-next-i18n="common.refresh">Refresh</button>
@@ -16764,10 +17356,8 @@ def ui_preview_html(
         </section>
         <nav class="detail-submenu profile-dashboard-tabs import-section-tabs import-mode-tabs" role="tablist" aria-label="Import sections" data-next-i18n-aria="importCenter.sections">
           <button type="button" class="active" id="importTabAdd" role="tab" aria-selected="true" aria-controls="importPanelAdd" tabindex="0" data-import-tab="add">""" + nav_icon("import") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.addTab">Scan & add</span></button>
-          <button type="button" id="importTabSources" role="tab" aria-selected="false" aria-controls="importPanelSources" tabindex="-1" data-import-tab="sources">""" + nav_icon("structure") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.sources">Import sources</span></button>
-          <button type="button" id="importTabPlan" role="tab" aria-selected="false" aria-controls="importPanelPlan" tabindex="-1" data-import-tab="plan">""" + nav_icon("preferences") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.plan">Plan</span></button>
-          <button type="button" id="importTabReview" role="tab" aria-selected="false" aria-controls="importPanelReview" tabindex="-1" data-import-tab="review">""" + nav_icon("lists") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.review">Review</span></button>
-          <button type="button" id="importTabJobs" role="tab" aria-selected="false" aria-controls="importPanelJobs" tabindex="-1" data-import-tab="jobs">""" + nav_icon("statistics") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.jobs">Jobs</span></button>
+          <button type="button" id="importTabSources" role="tab" aria-selected="false" aria-controls="importPanelSources" tabindex="-1" data-import-tab="sources">""" + nav_icon("structure") + """<span class="profile-dashboard-tab-label" data-next-i18n="importWizard.tab">Import collection</span></button>
+          <button type="button" id="importTabJobs" role="tab" aria-selected="false" aria-controls="importPanelJobs" tabindex="-1" data-import-tab="jobs">""" + nav_icon("statistics") + """<span class="profile-dashboard-tab-label" data-next-i18n="importWizard.historyTab">History</span></button>
         </nav>
         <section class="import-tab-panel" id="importPanelAdd" role="tabpanel" aria-labelledby="importTabAdd" aria-hidden="false" data-import-panel="add">
           <div class="profile-dashboard import-dashboard">
@@ -16785,7 +17375,6 @@ def ui_preview_html(
               <button type="button" id="importMethodTabSingle" role="tab" aria-selected="false" aria-controls="importMethodPanelSingle" tabindex="-1" data-import-method="single">""" + nav_icon("discover") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.methodSingle">Single search</span></button>
               <button type="button" id="importMethodTabBatch" role="tab" aria-selected="false" aria-controls="importMethodPanelBatch" tabindex="-1" data-import-method="batch">""" + nav_icon("lists") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.methodBatch">Batch</span></button>
               <button type="button" id="importMethodTabBoxset" role="tab" aria-selected="false" aria-controls="importMethodPanelBoxset" tabindex="-1" data-import-method="boxset">""" + nav_icon("groups") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.methodBoxSet">Box-set builder</span></button>
-              <button type="button" id="importMethodTabCsv" role="tab" aria-selected="false" aria-controls="importMethodPanelCsv" tabindex="-1" data-import-method="csv">""" + nav_icon("import") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.methodCsv">CSV import</span></button>
             </nav>
             <div class="import-method-panel" id="importMethodPanelCamera" role="tabpanel" aria-labelledby="importMethodTabCamera" aria-hidden="false" data-import-method-panel="camera">
               <section class="profile-dashboard-card primary import-dashboard-card">
@@ -16905,26 +17494,6 @@ def ui_preview_html(
                 <div class="import-batch-list" id="importBatchList"></div>
               </section>
             </div>
-            <div class="import-method-panel hidden" id="importMethodPanelCsv" role="tabpanel" aria-labelledby="importMethodTabCsv" aria-hidden="true" data-import-method-panel="csv">
-              <section class="profile-dashboard-card primary import-dashboard-card" id="importFileUploadCard">
-                <div class="profile-dashboard-card-head">
-                  <div class="profile-dashboard-card-title">
-                    <span class="profile-dashboard-card-icon">""" + nav_icon("import") + """</span>
-                    <div>
-                      <h4 data-next-i18n="importCenter.fileTitle">Import file</h4>
-                      <p data-next-i18n="importCenter.fileHelp">Upload a CSV, TSV, JSON, XML or ZIP file. DiscVault asks the enabled import plugins which one recognizes it.</p>
-                    </div>
-                  </div>
-                  <div class="import-dashboard-card-actions">
-                    <input class="hidden" id="importFileInput" type="file" accept=".csv,.tsv,.json,.xml,.zip,application/json,text/csv,text/tab-separated-values,application/xml,text/xml,application/zip">
-                    <button type="button" class="primary-button" id="importFileBrowseButton" data-next-i18n="importCenter.fileBrowse">Import / browse</button>
-                  </div>
-                </div>
-                <div class="import-source-meta" id="importFileName" data-next-i18n="importCenter.fileSupported">Supported: CSV, TSV, JSON, XML and ZIP.</div>
-                <div class="login-message" id="importFileMessage"></div>
-                <div class="import-file-summary" id="importFileSummary"></div>
-              </section>
-            </div>
             <div class="import-method-panel hidden" id="importMethodPanelBoxset" role="tabpanel" aria-labelledby="importMethodTabBoxset" aria-hidden="true" data-import-method-panel="boxset">
               <section class="profile-dashboard-card primary import-dashboard-card" id="boxSetBuilderIdentifyCard">
                 <div class="profile-dashboard-card-head">
@@ -17012,134 +17581,81 @@ def ui_preview_html(
             <header class="profile-dashboard-intro">
               <span class="profile-dashboard-symbol">""" + nav_icon("structure") + """</span>
               <div class="profile-dashboard-copy">
-                <h4 data-next-i18n="importCenter.sources">Import sources</h4>
-                <p data-next-i18n="importCenter.sourcesHelp">Choose the plugin that should inspect and plan the import.</p>
+                <h4 data-next-i18n="importWizard.title">Import your collection</h4>
+                <p data-next-i18n="importWizard.intro">Bring your films over from another app in four steps. Nothing is added to your library until you confirm.</p>
               </div>
             </header>
-            <section class="profile-dashboard-card primary import-dashboard-card">
-              <div class="profile-dashboard-card-head">
-                <div class="profile-dashboard-card-title">
-                  <span class="profile-dashboard-card-icon">""" + nav_icon("api") + """</span>
-                  <div>
-                    <h4 data-next-i18n="importCenter.sources">Import sources</h4>
-                    <p data-next-i18n="importCenter.sourcesHelp">Choose the plugin that should inspect and plan the import.</p>
-                  </div>
+            <section class="profile-dashboard-card primary import-dashboard-card import-wizard" id="importFileUploadCard" aria-labelledby="importWizardStepTitle">
+              <ol class="app-admin-role-wizard-steps import-wizard-steps" id="importWizardSteps" aria-label="Import progress" data-next-i18n-aria="importWizard.progress">
+                <li><span class="app-admin-role-wizard-step" data-import-wizard-marker="source"><span class="app-admin-role-wizard-step-number">1</span><span data-next-i18n="importWizard.stepSource">App</span></span></li>
+                <li><span class="app-admin-role-wizard-step" data-import-wizard-marker="file"><span class="app-admin-role-wizard-step-number">2</span><span data-next-i18n="importWizard.stepFile">File</span></span></li>
+                <li><span class="app-admin-role-wizard-step" data-import-wizard-marker="check"><span class="app-admin-role-wizard-step-number">3</span><span data-next-i18n="importWizard.stepCheck">Check</span></span></li>
+                <li><span class="app-admin-role-wizard-step" data-import-wizard-marker="result"><span class="app-admin-role-wizard-step-number">4</span><span data-next-i18n="importWizard.stepResult">Import</span></span></li>
+              </ol>
+              <div class="import-wizard-panel" data-import-wizard-step="source">
+                <div class="import-wizard-heading">
+                  <h4 tabindex="-1" data-import-wizard-title data-next-i18n="importWizard.sourceTitle">Which app are you coming from?</h4>
+                  <p data-next-i18n="importWizard.sourceHelp">Pick the app your export file comes from, so DiscVault reads its columns the right way.</p>
                 </div>
-                <div class="import-dashboard-card-actions">
-                  <span class="tag" id="importCenterSourceCount">-</span>
-                </div>
+                <div class="import-wizard-sources" id="importCenterSources" role="radiogroup" aria-label="Which app are you coming from?" data-next-i18n-aria="importWizard.sourceTitle"></div>
               </div>
-              <div class="import-source-list" id="importCenterSources"></div>
-            </section>
-          </div>
-        </section>
-        <section class="import-tab-panel hidden" id="importPanelPlan" role="tabpanel" aria-labelledby="importTabPlan" aria-hidden="true" data-import-panel="plan">
-          <div class="profile-dashboard import-dashboard">
-            <header class="profile-dashboard-intro">
-              <span class="profile-dashboard-symbol">""" + nav_icon("preferences") + """</span>
-              <div class="profile-dashboard-copy">
-                <h4 data-next-i18n="importCenter.plan">Plan</h4>
-                <p data-next-i18n="importCenter.planHelp">Readiness, required actions and data counts for the selected source.</p>
+              <div class="import-wizard-panel hidden" data-import-wizard-step="file">
+                <div class="import-wizard-heading">
+                  <h4 tabindex="-1" data-import-wizard-title data-next-i18n="importWizard.fileTitle">Choose your export file</h4>
+                  <p id="importWizardFileIntro"></p>
+                </div>
+                <label class="import-drop-zone" id="importDropZone" for="importFileInput">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
+                  <span class="import-drop-zone-title" data-next-i18n="importWizard.dropTitle">Choose a file or drop it here</span>
+                  <span class="import-drop-zone-file" id="importFileName"></span>
+                  <input class="visually-hidden" id="importFileInput" type="file" accept=".csv,.tsv,.json,.xml,.zip,application/json,text/csv,text/tab-separated-values,application/xml,text/xml,application/zip" aria-describedby="importFileHelp">
+                </label>
+                <p class="import-source-meta" id="importFileHelp" data-next-i18n="importWizard.fileLimits">One CSV, TSV, XML, JSON or ZIP file, up to 50 MB. The file is only read; nothing is added yet.</p>
+                <progress class="import-wizard-progress" id="importFileProgress" aria-label="Upload progress" data-next-i18n-aria="importWizard.uploadProgress" hidden></progress>
+                <p class="login-message" id="importFileMessage" role="status" aria-live="polite"></p>
+                <div class="import-file-summary" id="importFileSummary"></div>
+                <details class="import-wizard-details" id="importServerPathDetails">
+                  <summary data-next-i18n="importWizard.serverPathSummary">The file is already on the server</summary>
+                  <p class="import-source-meta" data-next-i18n="importWizard.serverPathHelp">For server administrators: read an export from a folder on the server instead of uploading it.</p>
+                  <div class="import-source-config">
+                    <label>
+                      <span data-next-i18n="importCenter.sourcePath">Source path</span>
+                      <input id="importSourcePathInput" autocomplete="off" data-next-i18n-placeholder="importCenter.sourcePathPlaceholder" placeholder="/data/import/source">
+                    </label>
+                    <button type="button" class="secondary-button" id="importSourceInspectButton" data-next-i18n="importWizard.serverPathRead">Read this path</button>
+                  </div>
+                </details>
               </div>
-            </header>
-            <div class="import-dashboard-grid">
-              <section class="profile-dashboard-card primary import-dashboard-card full">
-                <div class="profile-dashboard-card-head">
-                  <div class="profile-dashboard-card-title">
-                    <span class="profile-dashboard-card-icon">""" + nav_icon("structure") + """</span>
-                    <div>
-                      <h4 data-next-i18n="importCenter.sourcePath">Source path</h4>
-                      <p data-next-i18n="importCenter.sourcePathHelp">Override the configured plugin path for one preview/import run.</p>
-                    </div>
-                  </div>
-                  <div class="import-dashboard-card-actions">
-                    <span class="tag" id="importCenterState">-</span>
-                    <button type="button" class="primary-button" id="importCenterStartButton" data-next-i18n="importCenter.start">Start import</button>
-                  </div>
+              <div class="import-wizard-panel hidden" data-import-wizard-step="check">
+                <div class="import-wizard-heading">
+                  <h4 tabindex="-1" data-import-wizard-title data-next-i18n="importWizard.checkTitle">Check before you import</h4>
+                  <p data-next-i18n="importWizard.checkHelp">This is what DiscVault found in your file. Nothing has been added yet.</p>
                 </div>
-                <div class="import-source-config">
-                  <label>
-                    <span data-next-i18n="importCenter.sourcePath">Source path</span>
-                    <input id="importSourcePathInput" autocomplete="off" data-next-i18n-placeholder="importCenter.sourcePathPlaceholder" placeholder="/data/import/source">
-                  </label>
-                  <button type="button" class="secondary-button" id="importSourceInspectButton" data-next-i18n="importCenter.inspect">Inspect source</button>
-                </div>
-                <div class="profile-meta" id="importCenterPlan"></div>
-                <div class="login-message" id="importCenterMessage"></div>
-              </section>
-              <section class="profile-dashboard-card import-dashboard-card full hidden" id="importCenterMappingCard">
-                <div class="profile-dashboard-card-head">
-                  <div class="profile-dashboard-card-title">
-                    <span class="profile-dashboard-card-icon">""" + nav_icon("library_preferences") + """</span>
-                    <div>
-                      <h4 data-next-i18n="importCenter.mappingTitle">Column mapping</h4>
-                      <p data-next-i18n="importCenter.mappingHelp">Adjust how DiscVault reads columns before previewing or importing.</p>
-                    </div>
-                  </div>
-                  <div class="import-dashboard-card-actions">
+                <div class="import-wizard-summary" id="importWizardSummary"></div>
+                <div class="import-wizard-choices" id="importWizardChoices"></div>
+                <details class="import-wizard-details" id="importWizardReviewDetails">
+                  <summary data-next-i18n="importWizard.reviewSummary">Check titles one by one</summary>
+                  <p class="import-source-meta" data-next-i18n="importWizard.reviewHelp">Optional. Skip single titles, or look up the right film for a title DiscVault is unsure about.</p>
+                  <div class="import-review-list" id="importCenterReview"></div>
+                </details>
+                <details class="import-wizard-details hidden" id="importCenterMappingCard">
+                  <summary data-next-i18n="importWizard.mappingSummary">Columns look wrong? Adjust how they are read</summary>
+                  <p class="import-source-meta" data-next-i18n="importWizard.mappingHelp">DiscVault recognises the columns of your export by itself. Change this only when a field ends up in the wrong place.</p>
+                  <div class="import-mapping-grid" id="importCenterMapping"></div>
+                  <div class="button-row compact">
                     <button type="button" class="secondary-button" id="importMappingResetButton" data-next-i18n="importCenter.mappingReset">Use detected mapping</button>
+                    <button type="button" class="primary-button" id="importMappingApplyButton" data-next-i18n="importWizard.mappingApply">Read the file again</button>
                   </div>
-                </div>
-                <div class="import-mapping-grid" id="importCenterMapping"></div>
-              </section>
-              <section class="profile-dashboard-card import-dashboard-card full">
-                <div class="profile-dashboard-card-head">
-                  <div class="profile-dashboard-card-title">
-                    <span class="profile-dashboard-card-icon">""" + nav_icon("statistics") + """</span>
-                    <div>
-                      <h4 data-next-i18n="importCenter.previewSummaryTitle">Import preview</h4>
-                      <p data-next-i18n="importCenter.previewSummaryHelp">Check source recognition, mapping and match confidence before writing to the library.</p>
-                    </div>
-                  </div>
-                </div>
-                <div class="import-preview-grid" id="importCenterPreview"></div>
-                <div class="import-counts" id="importCenterSourceCounts"></div>
-              </section>
-            </div>
-          </div>
-        </section>
-        <section class="import-tab-panel hidden" id="importPanelReview" role="tabpanel" aria-labelledby="importTabReview" aria-hidden="true" data-import-panel="review">
-          <div class="profile-dashboard import-dashboard">
-            <header class="profile-dashboard-intro">
-              <span class="profile-dashboard-symbol">""" + nav_icon("lists") + """</span>
-              <div class="profile-dashboard-copy">
-                <h4 data-next-i18n="importCenter.reviewTitle">Review import</h4>
-                <p data-next-i18n="importCenter.reviewHelp">Confirm creates, updates, skips and proposed container links before starting the job.</p>
+                </details>
               </div>
-            </header>
-            <section class="profile-dashboard-card primary import-dashboard-card">
-              <div class="profile-dashboard-card-head">
-                <div class="profile-dashboard-card-title">
-                  <span class="profile-dashboard-card-icon">""" + nav_icon("preferences") + """</span>
-                  <div>
-                    <h4 data-next-i18n="importCenter.reviewTitle">Review import</h4>
-                    <p data-next-i18n="importCenter.reviewHelp">Confirm creates, updates, skips and proposed container links before starting the job.</p>
-                  </div>
-                </div>
+              <div class="import-wizard-panel hidden" data-import-wizard-step="result">
+                <div class="import-wizard-result" id="importWizardResult"></div>
               </div>
-              <div class="button-row compact">
-                <button type="button" class="secondary-button" id="importReviewUseRecommendedButton" data-next-i18n="importCenter.reviewUseRecommended">Use recommended matches</button>
-                <button type="button" class="secondary-button" id="importReviewSkipLowButton" data-next-i18n="importCenter.reviewSkipLow">Skip low confidence</button>
-                <button type="button" class="secondary-button" id="importReviewExistingOnlyButton" data-next-i18n="importCenter.reviewExistingOnly">Existing only</button>
-                <button type="button" class="secondary-button" id="importReviewHighConfidenceButton" data-next-i18n="importCenter.reviewHighConfidence">High confidence only</button>
-                <button type="button" class="secondary-button" id="importReviewAllButton" data-next-i18n="importCenter.reviewImportAll">Import all</button>
-                <button type="button" class="secondary-button" id="importReviewSkipUpdatesButton" data-next-i18n="importCenter.reviewSkipUpdates">Skip updates</button>
-                <button type="button" class="primary-button" id="importReviewStartButton" data-next-i18n="importCenter.start">Start import</button>
+              <p class="login-message" id="importCenterMessage" role="status" aria-live="polite"></p>
+              <div class="import-wizard-actions">
+                <button type="button" class="secondary-button" id="importWizardBackButton" data-next-i18n="importWizard.back">Back</button>
+                <button type="button" class="primary-button" id="importWizardNextButton"></button>
               </div>
-            </section>
-            <section class="profile-dashboard-card import-dashboard-card">
-              <div class="profile-dashboard-card-head">
-                <div class="profile-dashboard-card-title">
-                  <span class="profile-dashboard-card-icon">""" + nav_icon("lists") + """</span>
-                  <div>
-                    <h4 data-next-i18n="importCenter.reviewQueue">Import review queue</h4>
-                    <p data-next-i18n="importCenter.reviewQueueHelp">Choose create, update or skip for each detected import item.</p>
-                  </div>
-                </div>
-              </div>
-              <div class="plugin-operation-panel" id="importReviewWorkbench"></div>
-              <div class="import-review-summary" id="importCenterReviewSummary"></div>
-              <div class="import-review-list" id="importCenterReview"></div>
             </section>
           </div>
         </section>
@@ -17157,7 +17673,7 @@ def ui_preview_html(
                 <div class="profile-dashboard-card-title">
                   <span class="profile-dashboard-card-icon">""" + nav_icon("statistics") + """</span>
                   <div>
-                    <h4 data-next-i18n="importCenter.jobs">Jobs</h4>
+                    <h4 data-next-i18n="importWizard.historyCard">Earlier imports</h4>
                     <p data-next-i18n="importCenter.historyHelp">Review completed imports, created items, warnings and linked containers.</p>
                   </div>
                 </div>
@@ -17874,11 +18390,7 @@ def ui_preview_html(
               <div class="art-option-grid own-image-grid" id="movieOwnImagesGrid" data-own-images-grid></div>
               <button type="button" class="responsive-more-button hidden" id="movieOwnImagesMore" data-next-i18n="common.more">More</button>
               <div class="art-upload-row own-image-upload-row" data-art-upload-row>
-                <input type="file" accept="image/*" multiple data-own-images-input>
-                <input type="file" accept="image/*" capture="environment" class="hidden" data-own-images-camera tabindex="-1" aria-hidden="true">
-                <select data-own-images-label aria-label="Image label" data-next-i18n-aria="ownImages.label"></select>
-                <button type="button" class="secondary-button hidden" data-own-images-capture data-next-i18n="ownImages.capture">Take photo</button>
-                <button type="button" class="secondary-button" data-own-images-upload data-next-i18n="ownImages.upload">Add images</button>
+                <button type="button" class="secondary-button" data-own-images-add data-next-i18n="ownImages.add">Add image</button>
                 <span class="own-images-count" data-own-images-count></span>
               </div>
             </div>
@@ -18204,11 +18716,7 @@ def ui_preview_html(
                 <div class="art-option-grid own-image-grid" id="containerOwnImagesGrid" data-own-images-grid></div>
                 <button type="button" class="responsive-more-button hidden" id="containerOwnImagesMore" data-next-i18n="common.more">More</button>
                 <div class="art-upload-row own-image-upload-row" data-art-upload-row>
-                  <input type="file" accept="image/*" multiple data-own-images-input>
-                  <input type="file" accept="image/*" capture="environment" class="hidden" data-own-images-camera tabindex="-1" aria-hidden="true">
-                  <select data-own-images-label aria-label="Image label" data-next-i18n-aria="ownImages.label"></select>
-                  <button type="button" class="secondary-button hidden" data-own-images-capture data-next-i18n="ownImages.capture">Take photo</button>
-                  <button type="button" class="secondary-button" data-own-images-upload data-next-i18n="ownImages.upload">Add images</button>
+                  <button type="button" class="secondary-button" data-own-images-add data-next-i18n="ownImages.add">Add image</button>
                   <span class="own-images-count" data-own-images-count></span>
                 </div>
                 <div id="containerMemberOwnImages"></div>
@@ -18260,41 +18768,102 @@ def ui_preview_html(
           </nav>
           <div class="detail-card full series-edit-card" id="seriesEditCard" hidden>
             <div class="detail-card-head movie-edit-head">
-              <h3 data-next-i18n="seriesDetail.editSeries">Edit series</h3>
+              <div>
+                <h3 data-next-i18n="seriesDetail.editSeries">Edit series</h3>
+              </div>
             </div>
-            <form id="seriesEditForm" class="movie-edit-grid" autocomplete="off">
-              <label for="seriesEditTitle">
-                <span data-next-i18n="seriesDetail.fieldTitle">Title</span>
-                <input id="seriesEditTitle" name="title" maxlength="160" required>
-              </label>
-              <label for="seriesEditSortTitle">
-                <span data-next-i18n="seriesDetail.fieldSortTitle">Sort title</span>
-                <input id="seriesEditSortTitle" name="sortTitle" maxlength="160">
-              </label>
-              <label for="seriesEditOriginalTitle">
-                <span data-next-i18n="seriesDetail.fieldOriginalTitle">Original title</span>
-                <input id="seriesEditOriginalTitle" name="originalTitle" maxlength="160">
-              </label>
-              <label for="seriesEditStartYear">
-                <span data-next-i18n="seriesDetail.fieldStartYear">First year</span>
-                <input id="seriesEditStartYear" name="startYear" maxlength="20">
-              </label>
-              <label for="seriesEditEndYear">
-                <span data-next-i18n="seriesDetail.fieldEndYear">Last year</span>
-                <input id="seriesEditEndYear" name="endYear" maxlength="20">
-              </label>
-              <label for="seriesEditOverview" class="wide">
-                <span data-next-i18n="movieDetail.overview">Overview</span>
-                <textarea id="seriesEditOverview" name="overview" maxlength="4000"></textarea>
-              </label>
-              <div class="button-row compact wide">
-                <button type="submit" class="primary-button" data-next-i18n="common.save">Save</button>
-                <button type="button" class="secondary-button" id="seriesEditCancelButton" data-next-i18n="common.cancel">Cancel</button>
+            <form id="seriesEditForm" class="profile-form movie-edit-layout" autocomplete="off">
+              <nav class="detail-submenu movie-edit-nav" role="tablist" aria-label="Edit series" data-next-i18n-aria="seriesDetail.editSeries">
+                <button type="button" class="active" id="seriesEditTabRelease" role="tab" aria-controls="seriesEditSectionRelease" aria-selected="true" data-detail-tab="seriesEditSections" data-detail-panel="seriesEditSectionRelease" aria-label="Release" title="Release" data-next-i18n-aria="movieDetail.release" data-next-i18n-title="movieDetail.release">""" + nav_icon("edit_release") + """<span class="profile-tab-label" data-next-i18n="movieDetail.release">Release</span></button>
+                <button type="button" id="seriesEditTabSeasons" role="tab" aria-controls="seriesEditSectionSeasons" aria-selected="false" data-detail-tab="seriesEditSections" data-detail-panel="seriesEditSectionSeasons" aria-label="Seasons" title="Seasons" data-next-i18n-aria="movieDetail.seasons" data-next-i18n-title="movieDetail.seasons">""" + nav_icon("library") + """<span class="profile-tab-label" data-next-i18n="movieDetail.seasons">Seasons</span></button>
+                <button type="button" id="seriesEditTabIdentifiers" role="tab" aria-controls="seriesEditSectionIdentifiers" aria-selected="false" data-detail-tab="seriesEditSections" data-detail-panel="seriesEditSectionIdentifiers" aria-label="Identifiers" title="Identifiers" data-next-i18n-aria="containerDetail.identifiers" data-next-i18n-title="containerDetail.identifiers">""" + nav_icon("edit_technical") + """<span class="profile-tab-label" data-next-i18n="containerDetail.identifiers">Identifiers</span></button>
+                <button type="button" id="seriesEditTabText" role="tab" aria-controls="seriesEditSectionText" aria-selected="false" data-detail-tab="seriesEditSections" data-detail-panel="seriesEditSectionText" aria-label="Overview &amp; notes" title="Overview &amp; notes" data-next-i18n-aria="movieDetail.editSectionText" data-next-i18n-title="movieDetail.editSectionText">""" + nav_icon("edit_notes") + """<span class="profile-tab-label" data-next-i18n="movieDetail.editSectionText">Overview &amp; notes</span></button>
+              </nav>
+              <div class="movie-edit-sections">
+                <div class="detail-subsection" id="seriesEditSectionRelease" role="tabpanel" aria-labelledby="seriesEditTabRelease" data-detail-panel-group="seriesEditSections">
+                  <h4 class="detail-subsection-title" data-next-i18n="movieDetail.release">Release</h4>
+                  <div class="movie-edit-grid">
+                    <label for="seriesEditTitle">
+                      <span data-next-i18n="seriesDetail.fieldTitle">Title</span>
+                      <input id="seriesEditTitle" name="title" maxlength="160" required>
+                    </label>
+                    <label for="seriesEditSortTitle">
+                      <span data-next-i18n="seriesDetail.fieldSortTitle">Sort title</span>
+                      <input id="seriesEditSortTitle" name="sortTitle" maxlength="160">
+                    </label>
+                    <label for="seriesEditOriginalTitle">
+                      <span data-next-i18n="seriesDetail.fieldOriginalTitle">Original title</span>
+                      <input id="seriesEditOriginalTitle" name="originalTitle" maxlength="160">
+                    </label>
+                    <label for="seriesEditStartYear">
+                      <span data-next-i18n="seriesDetail.fieldStartYear">First year</span>
+                      <input id="seriesEditStartYear" name="startYear" maxlength="20">
+                    </label>
+                    <label for="seriesEditEndYear">
+                      <span data-next-i18n="seriesDetail.fieldEndYear">Last year</span>
+                      <input id="seriesEditEndYear" name="endYear" maxlength="20">
+                    </label>
+                  </div>
+                </div>
+                <div class="detail-subsection hidden" id="seriesEditSectionSeasons" role="tabpanel" aria-labelledby="seriesEditTabSeasons" data-detail-panel-group="seriesEditSections">
+                  <div id="seriesEditSeasonsSlot"></div>
+                </div>
+                <div class="detail-subsection hidden" id="seriesEditSectionIdentifiers" role="tabpanel" aria-labelledby="seriesEditTabIdentifiers" data-detail-panel-group="seriesEditSections">
+                  <h4 class="detail-subsection-title" data-next-i18n="containerDetail.identifiers">Identifiers</h4>
+                  <div class="series-external-ids" id="seriesExternalIds">
+                    <p class="import-source-meta" data-next-i18n="seriesDetail.externalIdsHelp">Know the TheTVDB or IMDb id? Enter it to fetch this series from MovieVault and your enabled plugins.</p>
+                    <div class="series-external-ids-row">
+                      <label>
+                        <span data-next-i18n="movieDetail.tmdbId">TMDb id</span>
+                        <span class="movie-edit-source-id-input">
+                          <input type="text" id="seriesTmdbIdInput" inputmode="numeric" autocomplete="off" maxlength="160" placeholder="1396">
+                          <button type="button" class="ghost-button" data-series-id-search="tmdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
+                        </span>
+                      </label>
+                      <label>
+                        <span data-next-i18n="movieDetail.tvdbId">TheTVDB id</span>
+                        <span class="movie-edit-source-id-input">
+                          <input type="text" id="seriesTvdbIdInput" inputmode="numeric" autocomplete="off" maxlength="160" placeholder="81189">
+                          <button type="button" class="ghost-button" data-series-id-search="tvdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
+                        </span>
+                      </label>
+                      <label>
+                        <span data-next-i18n="movieDetail.imdbId">IMDb id</span>
+                        <span class="movie-edit-source-id-input">
+                          <input type="text" id="seriesImdbIdInput" autocomplete="off" maxlength="160" placeholder="tt0903747">
+                          <button type="button" class="ghost-button" data-series-id-search="imdb" data-next-i18n="movieDetail.sourceIdSearch">Search</button>
+                        </span>
+                      </label>
+                      <button type="button" class="secondary-button" id="seriesExternalIdsSave" data-next-i18n="seriesDetail.externalIdsSave">Save and fetch details</button>
+                    </div>
+                    <div id="seriesIdSearch" class="movie-edit-source-id-search hidden">
+                      <div class="movie-edit-source-id-search-query">
+                        <input id="seriesIdSearchTitle" maxlength="200" autocomplete="off" data-next-i18n-placeholder="movieDetail.sourceIdSearchTitle" placeholder="Title">
+                        <input id="seriesIdSearchYear" maxlength="4" autocomplete="off" inputmode="numeric" data-next-i18n-placeholder="movieDetail.sourceIdSearchYear" placeholder="Year">
+                        <button type="button" class="ghost-button" id="seriesIdSearchClose" data-next-i18n="movieDetail.sourceIdSearchClose">Close</button>
+                      </div>
+                      <div id="seriesIdSearchResults" class="movie-edit-source-id-results" role="listbox" aria-live="polite"></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="detail-subsection hidden" id="seriesEditSectionText" role="tabpanel" aria-labelledby="seriesEditTabText" data-detail-panel-group="seriesEditSections">
+                  <h4 class="detail-subsection-title" data-next-i18n="movieDetail.editSectionText">Overview &amp; notes</h4>
+                  <div class="movie-edit-grid">
+                    <label for="seriesEditOverview" class="wide">
+                      <span data-next-i18n="movieDetail.overview">Overview</span>
+                      <textarea id="seriesEditOverview" name="overview" maxlength="4000"></textarea>
+                    </label>
+                  </div>
+                </div>
+                <div class="button-row compact wide">
+                  <button type="submit" class="primary-button" data-next-i18n="common.save">Save</button>
+                  <button type="button" class="secondary-button" id="seriesEditCancelButton" data-next-i18n="common.cancel">Cancel</button>
+                </div>
               </div>
             </form>
           </div>
           <div class="detail-subpanel series-detail-panel series-view-only" data-detail-panel-group="seriesDetail" id="seriesDetailDiscsPanel">
-            <div class="detail-card full container-content-card">
+            <div class="detail-card full container-content-card" id="seriesDetailDiscsCard">
               <div class="detail-card-head">
                 <div>
                   <h3 data-next-i18n="seriesDetail.discs">Discs</h3>
@@ -18308,7 +18877,7 @@ def ui_preview_html(
               </div>
               <div class="container-member-grid" id="seriesDetailDiscs"></div>
             </div>
-            <div class="detail-card full">
+            <div class="detail-card full" id="seriesDetailSeasonsCard">
               <div class="detail-card-head">
                 <div>
                   <h3 data-next-i18n="movieDetail.seasons">Seasons</h3>
@@ -18412,11 +18981,7 @@ def ui_preview_html(
                 <div class="art-option-grid own-image-grid" id="seriesOwnImagesGrid" data-own-images-grid></div>
                 <button type="button" class="responsive-more-button hidden" id="seriesOwnImagesMore" data-next-i18n="common.more">More</button>
                 <div class="art-upload-row own-image-upload-row" data-art-upload-row>
-                  <input type="file" accept="image/*" multiple data-own-images-input>
-                  <input type="file" accept="image/*" capture="environment" class="hidden" data-own-images-camera tabindex="-1" aria-hidden="true">
-                  <select data-own-images-label aria-label="Image label" data-next-i18n-aria="ownImages.label"></select>
-                  <button type="button" class="secondary-button hidden" data-own-images-capture data-next-i18n="ownImages.capture">Take photo</button>
-                  <button type="button" class="secondary-button" data-own-images-upload data-next-i18n="ownImages.upload">Add images</button>
+                  <button type="button" class="secondary-button" data-own-images-add data-next-i18n="ownImages.add">Add image</button>
                   <span class="own-images-count" data-own-images-count></span>
                 </div>
               </div>
@@ -18582,12 +19147,26 @@ def ui_preview_html(
                 </div>
               </div>
               <span class="collection-controls-spacer" aria-hidden="true"></span>
-              <div class="view-mode-control" id="locationDetailViewModeControl" role="group" aria-label="View mode" data-next-i18n-aria="collection.viewMode">
-                <button type="button" class="icon-button view-mode-button" data-library-view-mode="list" aria-label="List view" data-next-i18n-aria="collection.viewList" title="List" data-next-i18n-title="collection.viewList">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7,5H21V7H7V5M7,13V11H21V13H7M4,4.5A1.5,1.5 0 0,1 5.5,6A1.5,1.5 0 0,1 4,7.5A1.5,1.5 0 0,1 2.5,6A1.5,1.5 0 0,1 4,4.5M4,10.5A1.5,1.5 0 0,1 5.5,12A1.5,1.5 0 0,1 4,13.5A1.5,1.5 0 0,1 2.5,12A1.5,1.5 0 0,1 4,10.5M7,19V17H21V19H7M4,16.5A1.5,1.5 0 0,1 5.5,18A1.5,1.5 0 0,1 4,19.5A1.5,1.5 0 0,1 2.5,18A1.5,1.5 0 0,1 4,16.5Z"/></svg>
+              <div class="toolbar-menu hidden" id="locationDetailWallSizeMenu" data-wall-size-menu>
+                <button type="button" class="icon-button toolbar-menu-trigger" id="locationDetailWallSizeTrigger" aria-haspopup="true" aria-expanded="false" aria-label="Poster size" data-next-i18n-aria="collection.wallSize" title="Poster size" data-next-i18n-title="collection.wallSize">
+                  <span class="wall-size-icon" data-wall-size-icon="current" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.00 3.00h5.00v8.25h-5.00zM9.50 3.00h5.00v8.25h-5.00zM16.00 3.00h5.00v8.25h-5.00zM3.00 12.75h5.00v8.25h-5.00zM9.50 12.75h5.00v8.25h-5.00zM16.00 12.75h5.00v8.25h-5.00z"/></svg></span>
                 </button>
+                <div class="toolbar-menu-panel hidden" id="locationDetailWallSizePanel" role="menu" aria-label="Poster size" data-next-i18n-aria="collection.wallSize">
+                  <span class="toolbar-menu-heading" data-next-i18n="collection.wallSize">Poster size</span>
+                  <button type="button" class="toolbar-menu-option wall-size-option" role="menuitemradio" aria-checked="false" data-wall-size-option="small"><span class="wall-size-icon" data-wall-size-icon="small" aria-hidden="true"></span><span data-next-i18n="collection.wallSizeSmall">Small posters</span></button>
+                  <button type="button" class="toolbar-menu-option wall-size-option" role="menuitemradio" aria-checked="false" data-wall-size-option="medium"><span class="wall-size-icon" data-wall-size-icon="medium" aria-hidden="true"></span><span data-next-i18n="collection.wallSizeMedium">Medium posters</span></button>
+                  <button type="button" class="toolbar-menu-option wall-size-option" role="menuitemradio" aria-checked="false" data-wall-size-option="large"><span class="wall-size-icon" data-wall-size-icon="large" aria-hidden="true"></span><span data-next-i18n="collection.wallSizeLarge">Large posters</span></button>
+                </div>
+              </div>
+              <div class="view-mode-control" id="locationDetailViewModeControl" role="group" aria-label="View mode" data-next-i18n-aria="collection.viewMode">
                 <button type="button" class="icon-button view-mode-button active" data-library-view-mode="poster" aria-label="Poster view" data-next-i18n-aria="collection.viewPoster" title="Posters" data-next-i18n-title="collection.viewPoster">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3H11V11H3V3M13 3H21V11H13V3M3 13H11V21H3V13M13 13H21V21H13V13Z"/></svg>
+                </button>
+                <button type="button" class="icon-button view-mode-button" data-library-view-mode="wall" aria-label="Poster Wall" data-next-i18n-aria="collection.viewWall" title="Poster Wall" data-next-i18n-title="collection.viewWall">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h3.88v5.67h-3.88zM7.38 2h3.88v5.67h-3.88zM12.75 2h3.88v5.67h-3.88zM18.12 2h3.88v5.67h-3.88zM2 9.17h3.88v5.67h-3.88zM7.38 9.17h3.88v5.67h-3.88zM12.75 9.17h3.88v5.67h-3.88zM18.12 9.17h3.88v5.67h-3.88zM2 16.33h3.88v5.67h-3.88zM7.38 16.33h3.88v5.67h-3.88zM12.75 16.33h3.88v5.67h-3.88zM18.12 16.33h3.88v5.67h-3.88z"/></svg>
+                </button>
+                <button type="button" class="icon-button view-mode-button" data-library-view-mode="list" aria-label="List view" data-next-i18n-aria="collection.viewList" title="List" data-next-i18n-title="collection.viewList">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7,5H21V7H7V5M7,13V11H21V13H7M4,4.5A1.5,1.5 0 0,1 5.5,6A1.5,1.5 0 0,1 4,7.5A1.5,1.5 0 0,1 2.5,6A1.5,1.5 0 0,1 4,4.5M4,10.5A1.5,1.5 0 0,1 5.5,12A1.5,1.5 0 0,1 4,13.5A1.5,1.5 0 0,1 2.5,12A1.5,1.5 0 0,1 4,10.5M7,19V17H21V19H7M4,16.5A1.5,1.5 0 0,1 5.5,18A1.5,1.5 0 0,1 4,19.5A1.5,1.5 0 0,1 2.5,18A1.5,1.5 0 0,1 4,16.5Z"/></svg>
                 </button>
               </div>
             </div>
@@ -18731,6 +19310,19 @@ def ui_preview_html(
                         <p data-next-i18n="preferences.categoryAppearanceHelp">Theme, accent, navigation and language.</p>
                       </div>
                       <div class="preference-control-list">
+""" + ("""
+                        <div class="preference-control-row">
+                          <span>
+                            <strong id="uiStyleLabel" data-next-i18n="appearance.style">Interface style</strong>
+                            <span id="uiStyleHelp" data-next-i18n="appearance.styleHelp">Try a new look in this browser. Switch back at any time.</span>
+                            <span id="uiStyleSaveWarning" role="status" hidden data-next-i18n="appearance.styleNotSaved">Could not save this choice. It applies until you reload.</span>
+                          </span>
+                          <div class="segmented" role="group" aria-labelledby="uiStyleLabel" aria-describedby="uiStyleHelp">
+                            <button type="button" data-ui-style-choice="classic" data-next-i18n="appearance.classic">Classic</button>
+                            <button type="button" data-ui-style-choice="modern" data-next-i18n="appearance.modern">Modern</button>
+                          </div>
+                        </div>
+""" if ui_style_trial else "") + """
                         <div class="preference-control-row">
                           <span>
                             <strong data-next-i18n="preferences.theme">Theme</strong>
@@ -20700,6 +21292,31 @@ def ui_preview_html(
       <p class="support-prompt-foot" data-next-i18n="support.promptFoot">You can find this again under Profile → About.</p>
     </div>
   </section>
+""" + ("""
+  <dialog id="modernPrompt" aria-labelledby="modernPromptTitle" aria-describedby="modernPromptBody">
+    <form method="dialog">
+      <button class="icon-button support-prompt-close" id="modernPromptCloseButton" aria-label="Close" data-next-i18n-aria="common.close" autofocus>×</button>
+      <h2 id="modernPromptTitle" data-next-i18n="appearance.promptTitle">Try the new Modern view</h2>
+      <div class="modern-comparison" aria-hidden="true">
+        <div>
+          <strong data-next-i18n="appearance.classic">Classic</strong>
+          <div class="mini-toolbar"><span></span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 13H18V11H6M3 6V8H21V6M10 18H14V16H10V18Z"/></svg></div>
+          <div class="mini-posters"><i></i><i></i><i></i></div>
+        </div>
+        <div>
+          <strong data-next-i18n="appearance.modern">Modern</strong>
+          <div class="mini-toolbar"><b data-next-i18n="collection.format4k">4K UHD</b><b data-next-i18n="collection.formatBluray">Blu-ray</b><b data-next-i18n="collection.formatDvd">DVD</b></div>
+          <div class="mini-posters"><i></i><i></i><i></i></div>
+        </div>
+      </div>
+      <p id="modernPromptBody" data-next-i18n="appearance.promptBody">Filter by format faster and see where your movies are stored at a glance. Your collection stays the same. Switch back to Classic anytime under Profile → Preferences → Appearance.</p>
+      <div class="support-prompt-actions">
+        <button class="primary-button" id="modernPromptTryButton" value="modern" data-next-i18n="appearance.promptTry">Try Modern</button>
+        <button class="secondary-button" id="modernPromptClassicButton" value="classic" data-next-i18n="appearance.promptStay">Stay with Classic</button>
+      </div>
+    </form>
+  </dialog>
+""" if modern_invitation else "") + """
   <section class="location-qr-backdrop hidden" id="locationQrBackdrop" aria-modal="true" role="dialog" aria-labelledby="locationQrTitle">
     <div class="location-qr-panel">
       <div class="preferences-head location-qr-head">
@@ -20746,6 +21363,7 @@ def ui_preview_html(
       <span data-next-i18n="uiPreview.profile">Profile</span>
     </button>
   </nav>
+  <script src="/api/next/app/js/library-wall.js"></script>
   <script>
     document.addEventListener("gesturestart", (event) => event.preventDefault(), {passive: false});
     document.addEventListener("gesturechange", (event) => event.preventDefault(), {passive: false});
@@ -20804,6 +21422,14 @@ def ui_preview_html(
     let hideWatched = localStorage.getItem("dv_next_hide_watched") === "true";
     let collectionItemFilter = localStorage.getItem("dv_next_collection_item_filter") || "all";
     let activeCollectionGroupFilter = localStorage.getItem("dv_next_collection_group_filter") || "";
+    // The poster wall's sizing rule lives in js/library-wall.js, shared in spirit with the
+    // iOS app (App-Guidance: projects/discvault/specs/library-poster-wall.md). Without the
+    // script the wall is simply not offered; the other two views are unaffected.
+    const libraryWall = window.DiscVaultLibraryWall || null;
+    // A per-device preference, like the grid density: a phone and a desktop rarely want the
+    // same size. An unknown or missing value is medium, which is what the wall was before it
+    // had sizes.
+    let libraryWallSize = libraryWall ? libraryWall.normalizeWallSize(localStorage.getItem("dv_next_library_wall_size")) : "medium";
     let libraryViewMode = normalizeLibraryViewMode(localStorage.getItem("dv_next_library_view_mode"));
     let libraryDetailSort = parseLocalJson("dv_next_library_detail_sort", {key: "title", direction: "asc"});
     let advancedSearchOpen = localStorage.getItem("dv_next_advanced_search_open") === "true";
@@ -20815,6 +21441,9 @@ def ui_preview_html(
     let containerMoviesViewMode = localStorage.getItem("dv_next_container_movies_view_mode") || "poster";
     let containerItemsViewMode = localStorage.getItem("dv_next_container_items_view_mode") || "poster";
     let selectionMode = false;
+    let detailVisit = 0;
+    let detailSession = null;
+    let libraryReturnPoint = null;
     let activeDetailMovieId = "";
     let activeDetailPayload = null;
     const movieArtworkHiddenKinds = new Set();
@@ -22199,6 +22828,7 @@ def ui_preview_html(
       return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
     }
     function setGate(name) {
+      if (name !== "library") resetDetailNavigation();
       const authScreen = document.getElementById("authScreen");
       const startupScreen = document.getElementById("startupScreen");
       const shell = document.getElementById("libraryShell");
@@ -22867,14 +23497,12 @@ def ui_preview_html(
       }
       const importCanStart = hasPermission("collection.import");
       const importCanAdd = hasAnyPermission(APP_PERMISSION_GROUPS.mediaAdd);
-      document.getElementById("importCenterStartButton")?.classList.toggle("hidden", !importCanStart);
       setElementVisible(document.getElementById("importFileUploadCard"), importCanStart);
-      document.querySelectorAll('[data-import-tab="sources"], [data-import-tab="plan"], [data-import-tab="jobs"]').forEach((button) => {
+      document.querySelectorAll('[data-import-tab="sources"], [data-import-tab="jobs"]').forEach((button) => {
         setElementVisible(button, importCanStart);
       });
       setElementVisible(document.querySelector('[data-import-tab="add"]'), importCanAdd);
       setElementVisible(document.querySelector('[data-import-panel="sources"]'), importCanStart);
-      setElementVisible(document.querySelector('[data-import-panel="plan"]'), importCanStart);
       setElementVisible(document.querySelector('[data-import-panel="jobs"]'), importCanStart);
       setElementVisible(document.querySelector('[data-import-panel="add"]'), importCanAdd);
       const activeImportTab = Array.from(document.querySelectorAll("[data-import-tab]")).find((button) => button.dataset.importTab === (importCenter.activeTab || "add"));
@@ -22892,6 +23520,7 @@ def ui_preview_html(
         const first = allowedAppAdminTabs()[0];
         if (first) setAppAdminTab(first);
       }
+""" + ("      syncModernLocations();" if ui_style_trial else "") + """
     }
     function renderAppRegistrationMode(auth) {
       if (auth) currentAuthStatus = auth || {};
@@ -28556,6 +29185,7 @@ def ui_preview_html(
         button.classList.toggle("active", active);
         button.setAttribute("aria-checked", active ? "true" : "false");
       });
+      syncLibraryWallControls();
       const mainLibraryListActive = libraryViewMode === "list" && !locationDetailPageVisible();
       const sortTrigger = document.getElementById("collectionSortTrigger");
       const sortMenu = document.getElementById("collectionSortMenu");
@@ -28566,6 +29196,7 @@ def ui_preview_html(
       if (sortMenu) sortMenu.classList.toggle("is-disabled", mainLibraryListActive);
       if (mainLibraryListActive) closeCollectionMenu("collectionSortMenu");
       renderCollectionFilterMenu();
+""" + ("      syncModernToolbar();" if ui_style_trial else "") + """
       syncAdvancedSearchControls();
       syncSelectModeButton();
       syncLibraryAdaptiveGroups();
@@ -28687,8 +29318,242 @@ def ui_preview_html(
         locationDetailBadge.classList.toggle("hidden", count === 0);
       }
     }
+""" + ("""
+    function modernLocationHtml(location) {
+      // Free-text release locations and provider metadata are not storage assignments.
+      if (!location || typeof location !== "object") return "";
+      const path = Array.isArray(location.path) ? location.path.filter(Boolean).join(" · ") : "";
+      return locationRouteLinkHtml(location, path);
+    }
+    function modernLocationRows(kind, detail, canViewMovies) {
+      const rows = [];
+      const own = detail.movie || detail.container;
+      if (own) {
+        const location = modernLocationHtml(own.location || (own.location_id && locationById(own.location_id)));
+        const label = detail.container ? containerTypeLabel(own.container_type) : "";
+        if (location) rows.push(`<li class="modern-location-row">${label ? `<span>${escapeHtml(label)}</span>` : ""}<strong>${location}</strong></li>`);
+      }
+      // A movie can itself link to a series. Its discs are parts of that
+      // release, not the movie records returned by a series detail.
+      if (kind === "movie" || !canViewMovies) return rows;
+      const members = kind === "series" ? detail.discs : detail.memberMovies;
+      if (!members?.length) return rows;
+      const byId = new Map(movies.map((movie) => [String(movie.id), movie]));
+      // A rename, move or deletion refreshes the tree but not the library rows.
+      const tree = new Map(locations.map((location) => [String(location.id), location]));
+      for (const member of members) {
+        const id = String(member.id || "");
+        const movie = byId.get(id);
+        if (!id || !movie || !movieMatchesGroup(movie)) continue;
+        // Member payloads omit locations. A library page still in flight is
+        // not evidence of an unassigned release.
+        const location = modernLocationHtml(movie.location_id ? tree.get(String(movie.location_id)) : movie.location);
+        if (!location) continue;
+        const label = [
+          member.title || movie.title || tNext("common.untitled", "Untitled"),
+          physicalFormatLabel(member.format || movie.format),
+          member.edition || movie.edition,
+          kind === "series" ? seriesDiscSeasonLabel(detail, id) : ""
+        ].filter(Boolean).join(" · ");
+        rows.push(`<li class="modern-location-row"><a href="/movies/${encodeURIComponent(id)}" data-open-movie="${escapeHtml(id)}">${escapeHtml(label)}</a><strong>${location}</strong></li>`);
+      }
+      return rows;
+    }
+    function syncModernLocations() {
+      const previous = document.getElementById("modernLocations");
+      const modern = document.documentElement.dataset.uiStyle === "modern";
+      const canViewMovies = modern && hasAnyPermission(["collection.view", "collection.view_own", "collection.view_group", "collection.view_all"]);
+      const [kind, detail] = (modern && [
+        ["movie", canViewMovies && activeDetailPayload],
+        ["container", collectorsModeEnabled() && (canViewMovies || hasPermission("containers.view")) && activeContainerPayload],
+        ["series", hasPermission("collection.view") && activeSeriesPayload]
+      ].find(([key, payload]) => payload && !document.getElementById(`${key}DetailPage`).classList.contains("hidden"))) || [];
+      const rows = detail ? modernLocationRows(kind, detail, canViewMovies) : [];
+      if (!rows.length) {
+        previous?.remove();
+        return;
+      }
+      const hero = document.getElementById(`${kind}DetailHero`);
+      const multiple = rows.length > 1;
+      const tag = multiple ? "details" : "div";
+      const key = `${kind}:${detail[kind]?.id}`;
+      // Keep the disclosure open as later collection pages fill in this same detail.
+      let panel = previous;
+      if (panel?.localName !== tag || panel.dataset.detail !== key) {
+        previous?.remove();
+        panel = document.createElement(tag);
+        panel.id = "modernLocations";
+        panel.className = "modern-locations";
+        panel.dataset.detail = key;
+        hero.after(panel);
+      }
+      const label = multiple ? tNext("locations.storageLocations", "Storage locations") : tNext("locations.assign", "Storage location");
+      const heading = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"></path><circle cx="12" cy="10" r="2.7"></circle></svg><strong id="modernLocationsLabel">${escapeHtml(label)}</strong>`;
+      const header = multiple
+        ? `<summary>${heading}<span class="modern-location-count">${rows.length}</span><span class="modern-location-show">${escapeHtml(tNext("common.show", "Show"))}</span><span class="modern-location-hide">${escapeHtml(tNext("common.hide", "Hide"))}</span></summary>`
+        : `<div class="modern-location-heading">${heading}</div>`;
+      const html = `${header}<ul aria-labelledby="modernLocationsLabel">${rows.join("")}</ul>`;
+      if (panel.innerHTML !== html) {
+        panel.innerHTML = html;
+        bindContainerDetailLinks(panel.id);
+      }
+    }
+    const modernDetailCleanups = [];
+    function syncModernDetailActions() {
+      if (!modernLibraryEnabled()) {
+        for (const restore of modernDetailCleanups.splice(0)) restore();
+      } else if (!modernDetailCleanups.length) {
+        for (const kind of ["movie", "container", "series"]) {
+          modernDetailCleanups.push(mountModernDetailActions(kind));
+        }
+      }
+    }
+    function mountModernDetailActions(kind) {
+      const page = document.getElementById(`${kind}DetailPage`);
+      const actions = page.querySelector(".movie-detail-hero-actions");
+      const remove = document.getElementById(`${kind}DeleteButton`);
+      const contribute = document.getElementById(`${kind}ContributeButton`);
+      const more = document.createElement("button");
+      more.type = "button";
+      more.id = `${kind}DetailMoreButton`;
+      more.className = "movie-detail-icon-action modern-detail-more";
+      more.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></svg><span class="button-label" data-next-i18n="common.more"></span>`;
+      more.lastElementChild.textContent = tNext("common.more", "More");
+      const panel = document.createElement("div");
+      panel.id = `${kind}DetailMorePanel`;
+      panel.className = "modern-detail-panel";
+      panel.hidden = true;
+      more.setAttribute("aria-controls", panel.id);
+      more.setAttribute("aria-expanded", "false");
+
+      function labelContribution(key, fallback, accessible = fallback) {
+        if (!contribute) return;
+        const label = contribute.querySelector(".button-label");
+        label.dataset.nextI18n = key;
+        contribute.dataset.nextI18nAria = key;
+        contribute.dataset.nextI18nTitle = key;
+        label.textContent = tNext(key, fallback);
+        contribute.title = tNext(key, accessible);
+        contribute.setAttribute("aria-label", contribute.title);
+      }
+      // Move the actual controls, including the box-set-only wrapper. The
+      // permission and asynchronous eligibility checks still own visibility.
+      panel.append(actions.querySelector(".metadata"));
+      if (contribute) panel.append(contribute.closest(".container-value-field") || contribute);
+      const originalLabel = contribute?.querySelector(".button-label").textContent;
+      const originalTitle = contribute?.title;
+      labelContribution("preferences.cardMovieVaultContribution", "Contribute to MovieVault");
+      actions.append(more);
+      actions.after(panel);
+      page.append(remove);
+
+      function close(restoreFocus = false) {
+        if (panel.hidden) return;
+        panel.hidden = true;
+        more.setAttribute("aria-expanded", "false");
+        document.removeEventListener("click", outside, true);
+        document.removeEventListener("focusin", outside);
+        document.removeEventListener("keydown", onKey);
+        if (restoreFocus) more.focus();
+      }
+      function outside(event) {
+        if (!more.contains(event.target) && !panel.contains(event.target)) close();
+      }
+      function onKey(event) {
+        if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+        event.preventDefault();
+        close(true);
+      }
+      function available() {
+        return [...panel.querySelectorAll("button")].filter(button => !button.closest(".hidden"));
+      }
+      function syncVisibility() {
+        const items = available();
+        const editing = page.matches(".movie-editing, .container-editing, .series-editing");
+        more.classList.toggle("hidden", editing || !items.length);
+        if (editing || !items.length) close();
+      }
+      const observer = new MutationObserver(syncVisibility);
+      observer.observe(page, {attributes: true, attributeFilter: ["class"]});
+      observer.observe(panel, {attributes: true, attributeFilter: ["class"], subtree: true});
+      syncVisibility();
+      more.addEventListener("click", () => {
+        if (!panel.hidden) return close(true);
+        panel.hidden = false;
+        more.setAttribute("aria-expanded", "true");
+        document.addEventListener("click", outside, true);
+        document.addEventListener("focusin", outside);
+        document.addEventListener("keydown", onKey);
+        available().find(button => !button.disabled)?.focus();
+      });
+      panel.addEventListener("click", event => {
+        if (event.target.closest("button")) close(true);
+      }, true);
+      return () => {
+        observer.disconnect();
+        close();
+        labelContribution("contribute.action", originalLabel, originalTitle);
+        more.replaceWith(...panel.children, remove);
+        panel.remove();
+      };
+    }
+    function modernSortLabel() {
+      if (libraryViewMode !== "list") {
+        const panel = document.getElementById("collectionSortPanel");
+        const option = panel.querySelector('[aria-checked="true"]') || panel.querySelector('[data-sort-option="title_asc"]');
+        return option.textContent;
+      }
+      // List order belongs to the column headers, not the disabled poster menu.
+      const {key, direction} = normalizeLibraryDetailSort(libraryDetailSort);
+      const column = {studios: "studio", rating: "contentRating", behavior: "watchActivity"}[key] || key;
+      const label = window.DiscVaultLibrary.getExportColumnLabels()[column];
+      const pattern = direction === "desc"
+        ? tNext("collection.sortDescending", "{column} (descending)")
+        : tNext("collection.sortAscending", "{column} (ascending)");
+      return pattern.replace("{column}", () => label);
+    }
+    function syncModernToolbar() {
+      const trigger = document.getElementById("collectionSortTrigger");
+      let label = document.getElementById("collectionSortLabel");
+      let formats = document.getElementById("collectionQuickFormats");
+      if (document.documentElement.dataset.uiStyle !== "modern") {
+        resetDetailNavigation();
+        if (label) {
+          label.remove();
+          trigger.removeAttribute("aria-labelledby");
+          formats.remove();
+        }
+        return;
+      }
+      if (!label) {
+        label = document.createElement("span");
+        label.id = "collectionSortLabel";
+        trigger.append(label);
+        trigger.setAttribute("aria-labelledby", "collectionSortTrigger collectionSortLabel");
+        formats = document.createElement("div");
+        formats.id = "collectionQuickFormats";
+        formats.setAttribute("role", "group");
+        for (const value of ["4K UHD", "Blu-ray", "DVD"]) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.dataset.quickFormat = value;
+          button.addEventListener("click", () => setCollectionFormatFilter(value, !collectionFormatFilters.has(value)));
+          formats.append(button);
+        }
+        trigger.closest(".collection-toolbar-row").after(formats);
+      }
+      label.textContent = modernSortLabel();
+      formats.setAttribute("aria-label", tNext("collection.filterFormat", "Format"));
+      for (const button of formats.children) {
+        const value = button.dataset.quickFormat;
+        button.textContent = formatFilterLabel(value);
+        button.setAttribute("aria-pressed", String(collectionFormatFilters.has(value)));
+      }
+    }
+""" if ui_style_trial else "") + """
     function formatFilterLabel(value) {
       const map = {
+        "4K UHD": tNext("collection.format4k", "4K UHD"),
         "Ultra HD Blu-ray": tNext("collection.format4k", "4K UHD"),
         "4K UHD + Blu-ray": tNext("collection.format4kBluray", "4K UHD + Blu-ray"),
         "Blu-ray": tNext("collection.formatBluray", "Blu-ray"),
@@ -28698,6 +29563,12 @@ def ui_preview_html(
     }
     function persistCollectionFormatFilters() {
       localStorage.setItem("dv_next_collection_formats", JSON.stringify([...collectionFormatFilters]));
+    }
+    function setCollectionFormatFilter(value, checked) {
+      if (checked) collectionFormatFilters.add(value);
+      else collectionFormatFilters.delete(value);
+      persistCollectionFormatFilters();
+      renderCollectionSurface();
     }
     function persistCollectionBehaviorFilters() {
       localStorage.setItem("dv_next_hide_watchlist", hideWatchlist ? "true" : "false");
@@ -28723,6 +29594,8 @@ def ui_preview_html(
       {menu: "collectionFilterMenu", trigger: "collectionFilterTrigger", panel: "collectionFilterPanel"},
       {menu: "locationDetailSortMenu", trigger: "locationDetailSortTrigger", panel: "locationDetailSortPanel"},
       {menu: "locationDetailFilterMenu", trigger: "locationDetailFilterTrigger", panel: "locationDetailFilterPanel"},
+      {menu: "collectionWallSizeMenu", trigger: "collectionWallSizeTrigger", panel: "collectionWallSizePanel"},
+      {menu: "locationDetailWallSizeMenu", trigger: "locationDetailWallSizeTrigger", panel: "locationDetailWallSizePanel"},
       // The Lists menu rides the same machinery -- open/close, outside-click,
       // Escape and viewport positioning are all registry-driven -- while
       // keeping its own option attribute so it drives its own state.
@@ -28863,7 +29736,7 @@ def ui_preview_html(
     // nobody's to guess -- but a negative floor is meaningless and becomes 0,
     // which has its own meaning ("the count is known") rather than being dropped.
     function normalizeVoteFloor(value) {
-      const raw = String(value ?? "").trim().replace(/[\s,.\u00a0\u202f']/g, "");
+      const raw = String(value ?? "").trim().replace(/[\\s,.\u00a0\u202f']/g, "");
       if (!raw) return "";
       const parsed = Number.parseInt(raw, 10);
       if (!Number.isFinite(parsed)) return "";
@@ -29846,7 +30719,7 @@ def ui_preview_html(
     function movieVoteCount(movie) {
       const raw = movie?.rating_votes ?? movie?.ratingVotes ?? movie?.metadata?.rating_votes;
       if (raw === null || raw === undefined || raw === "") return null;
-      const value = Number.parseInt(String(raw).trim().replace(/[\s,.\u00a0\u202f']/g, ""), 10);
+      const value = Number.parseInt(String(raw).trim().replace(/[\\s,.\u00a0\u202f']/g, ""), 10);
       return Number.isFinite(value) && value >= 0 ? value : null;
     }
     function movieDigitalSourceNames(movie) {
@@ -30430,7 +31303,77 @@ def ui_preview_html(
       return ["poster", "list", "detail"].includes(value) ? value : "poster";
     }
     function normalizeLibraryViewMode(value) {
-      return value === "list" ? "list" : "poster";
+      if (value === "list") return "list";
+      if (value === "wall" && window.DiscVaultLibraryWall) return "wall";
+      return "poster";
+    }
+    // The icon shows the current size: more, smaller cells for a smaller poster. Same idea as
+    // the iOS symbols square.grid.4x3 / 3x2 / 2x2.
+    function libraryWallSizeIconSvg(size) {
+      const grid = {small: [4, 3], medium: [3, 2], large: [2, 2]}[size] || [3, 2];
+      const cols = grid[0];
+      const rows = grid[1];
+      const gap = 1.5;
+      const box = 18;
+      const cellWidth = (box - gap * (cols - 1)) / cols;
+      const cellHeight = (box - gap * (rows - 1)) / rows;
+      let path = "";
+      for (let row = 0; row < rows; row += 1) {
+        for (let col = 0; col < cols; col += 1) {
+          const x = 3 + col * (cellWidth + gap);
+          const y = 3 + row * (cellHeight + gap);
+          path += `M${x.toFixed(2)} ${y.toFixed(2)}h${cellWidth.toFixed(2)}v${cellHeight.toFixed(2)}h${(-cellWidth).toFixed(2)}z`;
+        }
+      }
+      return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+    }
+    // The size button only exists next to the wall; the grid keeps its own.
+    function syncLibraryWallControls() {
+      const wallActive = libraryViewMode === "wall";
+      document.querySelectorAll("[data-wall-size-menu]").forEach((menu) => menu.classList.toggle("hidden", !wallActive));
+      document.querySelectorAll("[data-wall-size-icon]").forEach((node) => {
+        const size = node.dataset.wallSizeIcon === "current" ? libraryWallSize : node.dataset.wallSizeIcon;
+        node.innerHTML = libraryWallSizeIconSvg(size);
+      });
+      document.querySelectorAll("[data-wall-size-option]").forEach((button) => {
+        const active = button.dataset.wallSizeOption === libraryWallSize;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-checked", active ? "true" : "false");
+      });
+    }
+    // Columns follow the width of the wall's own container, never the screen's, so a narrow
+    // window, a sidebar or a rotation each get a count that ends exactly at the edge.
+    function applyLibraryWallColumns(rail) {
+      if (!rail || !libraryWall) return;
+      if (!rail.classList.contains("library-wall")) {
+        rail.style.removeProperty("--wall-columns");
+        return;
+      }
+      rail.style.setProperty("--wall-columns", String(libraryWall.wallColumnCount(rail.clientWidth, libraryWallSize)));
+    }
+    function syncLibraryWall(rail) {
+      if (!rail || !libraryWall) return;
+      applyLibraryWallColumns(rail);
+      if (rail.dataset.wallBound === "1") return;
+      rail.dataset.wallBound = "1";
+      if (typeof ResizeObserver === "function") {
+        new ResizeObserver(() => applyLibraryWallColumns(rail)).observe(rail);
+      } else {
+        window.addEventListener("resize", () => applyLibraryWallColumns(rail));
+      }
+      libraryWall.bindPinch(rail, (scale) => {
+        if (!rail.classList.contains("library-wall")) return;
+        setLibraryWallSize(libraryWall.sizeAfterPinch(libraryWallSize, scale));
+      });
+    }
+    function setLibraryWallSize(size) {
+      if (!libraryWall) return;
+      const next = libraryWall.normalizeWallSize(size);
+      if (next === libraryWallSize) return;
+      libraryWallSize = next;
+      localStorage.setItem("dv_next_library_wall_size", libraryWallSize);
+      syncLibraryWallControls();
+      document.querySelectorAll(".library-wall").forEach(applyLibraryWallColumns);
     }
     function splitCreditText(value, limit = 5) {
       return String(value || "")
@@ -30501,7 +31444,18 @@ def ui_preview_html(
         return `<span class="inline-person-text">${escapeHtml(credit.name)}</span>`;
       }).join("");
     }
+    // The title a movie is shown under. "Local language movie title" on: the
+    // release title (`title`). Off: the original title, falling back to the
+    // release title when none is stored. Display only -- search and the
+    // sort title keep reading both fields.
+    function movieDisplayTitle(movie) {
+      if (!movie) return "";
+      const local = String(movie.title || "").trim();
+      const original = String(movie.original_title || movie.originalTitle || "").trim();
+      return preferences.show_local_title === false ? (original || local) : (local || original);
+    }
     function itemTitleValue(item) {
+      if (item?.kind === "movie" && item.movie) return movieDisplayTitle(item.movie) || tNext("common.untitled", "Untitled");
       return itemEntity(item)?.title || tNext("common.untitled", "Untitled");
     }
     // What the library orders on, as opposed to what it displays. A user who
@@ -30661,7 +31615,7 @@ def ui_preview_html(
       const overflow = allMembers.length - members.length;
       return `
         <div class="mode-card-members">
-          ${members.map((movie) => `<button type="button" data-member-movie="${escapeHtml(movie.id)}">${escapeHtml(movie.title || tNext("common.untitled", "Untitled"))}</button>`).join("")}
+          ${members.map((movie) => `<button type="button" data-member-movie="${escapeHtml(movie.id)}">${escapeHtml(movieDisplayTitle(movie) || tNext("common.untitled", "Untitled"))}</button>`).join("")}
           ${overflow > 0 ? `<span>+${escapeHtml(overflow)}</span>` : ""}
         </div>
       `;
@@ -30698,6 +31652,8 @@ def ui_preview_html(
         // is "personalRating": reusing the key would silently repurpose the
         // content-rating column. Both score columns stay available in compact mode.
         : new Set(["title", "director", "actors", "studios", "rating", "personalRating", "externalScore", "tags", "behavior"]);
+      // Keep the visible Format column sortable across the breakpoint in the beta trial.
+      if (!compact && globalThis.document?.documentElement?.dataset?.uiStyle === "modern") allowed.add("format");
       // A custom field is sortable on the wide layout too, but it cannot be in a
       // literal set: the keys only exist at runtime. Shape check plus a lookup
       // against the live definitions, so a sort naming a field that no longer
@@ -31098,7 +32054,7 @@ def ui_preview_html(
         libraryDetailSort = normalizedSort;
         localStorage.setItem("dv_next_library_detail_sort", JSON.stringify(normalizedSort));
       }
-      const sorted = libraryVisibleSlice(sortLibraryListItems(items, normalizedSort));
+      const sorted = visibleLibraryRows(sortLibraryListItems(items, normalizedSort));
       return `
         <div class="library-list-scroll">
           <table class="library-list-table" aria-label="${escapeHtml(tNext("collection.viewList", "List"))}">
@@ -31561,15 +32517,43 @@ def ui_preview_html(
       if (!Number.isFinite(score) || score <= 0) return "";
       return `<span class="poster-rating-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${RATING_STAR_PATH}"></path></svg>${escapeHtml(formatRatingScore(score))}</span>`;
     }
+    const POSTER_PLACEHOLDER_ICON = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="18"></circle><circle cx="24" cy="24" r="4.5"></circle><path d="M12 15.5a16 16 0 0 1 8-6" stroke-linecap="round"></path></svg>';
+    // The stand-in for a cover that is missing or did not load: a disc and the title,
+    // never an empty box and never the browser's broken-image icon.
+    function posterPlaceholderHtml(title) {
+      const label = tNext("collection.noPoster", "No poster");
+      return `<span class="poster-placeholder" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${POSTER_PLACEHOLDER_ICON}<span class="poster-placeholder-title">${escapeHtml(title || "")}</span></span>`;
+    }
+    // An image that fails to load (a 404, a rate limit, a file that is gone) is swapped
+    // for the placeholder. `error` does not bubble, hence the capture phase; one listener
+    // covers every tile, however it was rendered.
+    document.addEventListener("error", (event) => {
+      const image = event.target;
+      if (!(image instanceof HTMLImageElement)) return;
+      // On the wall the stand-in is the title alone on the neutral tile.
+      const wallTile = image.closest(".library-wall-tile");
+      if (wallTile) {
+        const wallHolder = document.createElement("template");
+        wallHolder.innerHTML = libraryWallTitleHtml((wallTile.getAttribute("aria-label") || "").trim());
+        image.replaceWith(wallHolder.content.firstElementChild);
+        return;
+      }
+      const art = image.closest(".preview-poster-art");
+      if (!art) return;
+      const title = art.closest(".preview-poster")?.querySelector(".preview-poster-title")?.textContent || "";
+      const holder = document.createElement("template");
+      holder.innerHTML = posterPlaceholderHtml(title.trim());
+      image.replaceWith(holder.content.firstElementChild);
+    }, true);
     function posterCardHtml(movie, index) {
       const poster = usableImage(movie.poster_url);
-      const posterHtml = poster ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" decoding="async">` : `<span>${escapeHtml(tNext("collection.noPoster", "No poster"))}</span>`;
+      const posterHtml = poster ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" decoding="async">` : posterPlaceholderHtml(movie.title);
       const meta = movie.year || "";
       const selected = index === 0 ? " selected" : "";
       return `
         <button type="button" class="preview-poster${selected}" data-preview-movie="${escapeHtml(movie.id)}">
           <span class="preview-poster-art">${posterHtml}${digitalSourceBadgeHtml(movie)}${posterRatingBadgeHtml(movie)}${physicalFormatBadgeHtml(movie.format || movie.edition_type || movie.metadata?.format)}</span>
-          <span class="preview-poster-title">${escapeHtml(movie.title || tNext("common.untitled", "Untitled"))}</span>
+          <span class="preview-poster-title">${escapeHtml(movieDisplayTitle(movie) || tNext("common.untitled", "Untitled"))}</span>
           <span class="preview-poster-meta">${escapeHtml(meta)}</span>
           ${debugIdHtml(movie.id, "Movie ID")}
         </button>
@@ -31581,7 +32565,7 @@ def ui_preview_html(
       const showFormatBadge = String(container.container_type || "") !== "collection" && preferences.show_container_format_badges !== false;
       const showMemberBadge = preferences.show_container_member_badges !== false;
       const memberCount = movieIdSetForContainer(container.id).size;
-      const posterHtml = poster ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" decoding="async">` : `<span>${escapeHtml(typeLabel)}</span>`;
+      const posterHtml = poster ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" decoding="async">` : posterPlaceholderHtml(container.title || typeLabel);
       const meta = [
         typeLabel,
         showMemberBadge && memberCount ? `${memberCount} ${tNext("collection.movies", "Movies").toLowerCase()}` : "",
@@ -31608,7 +32592,7 @@ def ui_preview_html(
       const typeLabel = tNext("collection.seriesTile", "Series");
       const posterHtml = poster
         ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" decoding="async">`
-        : `<span>${escapeHtml(typeLabel)}</span>`;
+        : posterPlaceholderHtml(series.title || series.name || typeLabel);
       const meta = [
         typeLabel,
         discCount ? `${discCount} ${tNext("collection.discs", "discs")}` : "",
@@ -31616,7 +32600,7 @@ def ui_preview_html(
       ].filter(Boolean).join(" / ");
       const seasonSummary = seriesSeasonSummaryText(item);
       const selected = index === 0 ? " selected" : "";
-      return `
+      const button = `
         <button type="button" class="preview-poster container-tile series-tile${selected}" data-preview-series="${escapeHtml(series.id)}">
           <span class="preview-poster-art">${posterHtml}${discCount ? `<span class="container-member-badge">${escapeHtml(discCount)}</span>` : ""}<span class="container-tile-badge">${escapeHtml(typeLabel)}</span></span>
           <span class="preview-poster-title">${escapeHtml(series.title || tNext("common.untitled", "Untitled"))}</span>
@@ -31625,6 +32609,26 @@ def ui_preview_html(
           ${debugIdHtml(series.id, "Series ID")}
         </button>
       `;
+      const links = preferences.show_digital_badge_on_tiles === false ? "" : seriesDigitalLinksHtml(series);
+      return links
+        ? `<div class="series-tile-links">${button}<div class="digital-source-badges">${links}</div></div>`
+        : button;
+    }
+    // A wall tile is the poster and nothing else: no title, year or badge. A film with no poster
+    // of any kind shows its title on a neutral tile - the only text the wall ever draws - so it
+    // stays recognisable. A poster that is still loading keeps the quiet tile without a title.
+    // The data attribute is the same one the grid uses, so tapping, long-pressing and selecting
+    // go through the very same handlers.
+    function libraryWallTitleHtml(title) {
+      return `<span class="library-wall-title">${escapeHtml(title)}</span>`;
+    }
+    function libraryWallTileHtml(item) {
+      const title = itemTitleValue(item);
+      const poster = itemPosterUrl(item);
+      const art = poster
+        ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" decoding="async" draggable="false">`
+        : libraryWallTitleHtml(title);
+      return `<button type="button" class="library-wall-tile${item.kind === "series" ? " series-tile" : ""}" ${itemPreviewAttr(item)} aria-label="${escapeHtml(title)}" aria-pressed="false">${art}</button>`;
     }
     function libraryPosterCardHtml(item, index) {
       if (item.kind === "series") return seriesPosterCardHtml(item, index);
@@ -31800,10 +32804,20 @@ def ui_preview_html(
       if (variant) bits.push(variant);
       return bits.join(" / ");
     }
-    function artworkLockBadgeHtml(asset, kind, metadata = {}) {
+    // Only the pinned primary is locked. The entity-level `{kind}_locked` flag
+    // used to be read here for every card, so choosing one poster painted
+    // "Locked" on all of them -- one pin, three badges, and no way to tell which
+    // image the pin was actually on.
+    function artworkLockedState(asset, kind, metadata = {}) {
+      if (!asset?.is_primary) return false;
       const assetMetadata = asset?.metadata || {};
-      const locked = assetMetadata.lockedPrimary || assetMetadata.userSelectedPrimary || metadata.primary_artwork_locked || metadata.artwork_locked || metadata[`${kind}_locked`];
-      return locked ? `<span class="art-option-badge locked">${escapeHtml(tNext("movieDetail.locked", "Locked"))}</span>` : "";
+      return Boolean(assetMetadata.lockedPrimary || assetMetadata.userSelectedPrimary
+        || metadata.primary_artwork_locked || metadata.artwork_locked || metadata[`${kind}_locked`]);
+    }
+    function artworkLockBadgeHtml(asset, kind, metadata = {}) {
+      return artworkLockedState(asset, kind, metadata)
+        ? `<span class="art-option-badge locked">${escapeHtml(tNext("movieDetail.locked", "Locked"))}</span>`
+        : "";
     }
     function artworkOptionActionsHtml({asset, entity, kind, canDelete}) {
       const url = mediaAssetUrl(asset);
@@ -31940,6 +32954,11 @@ def ui_preview_html(
       return href
         ? `<a class="detail-service-chip" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${body}</a>`
         : `<span class="detail-service-chip" title="${escapeHtml(label)}">${body}</span>`;
+    }
+    function seriesDigitalLinksHtml(entity) {
+      return (entity.digitalItems || [])
+        .filter((item) => /^https?:\\/\\//i.test(item?.web_url || ""))
+        .map((item) => digitalPlaybackLinkCard(item)).join("");
     }
     function personImageUrl(credit) {
       return usableImage(credit?.profile_url || credit?.profileUrl || "");
@@ -32322,7 +33341,7 @@ def ui_preview_html(
     function containerMemberMovieCardHtml(movie, index, total, canEdit, options = {}) {
       const metadata = movie.metadata || {};
       const poster = usableImage(movie.poster_url || metadata.poster_url || metadata.posterUrl || metadata.poster);
-      const title = movie.title || tNext("common.untitled", "Untitled");
+      const title = movieDisplayTitle(movie) || tNext("common.untitled", "Untitled");
       const subtitle = [movie.year, physicalFormatLabel(movie.format), movie.edition].filter(Boolean).join(" / ");
       const href = `/movies/${encodeURIComponent(movie.id)}`;
       const removeAttrs = options.removeKind === "item"
@@ -32442,6 +33461,7 @@ def ui_preview_html(
           <div class="${className}${asset.hidden ? " is-hidden" : ""}" tabindex="0" role="button" aria-haspopup="dialog" aria-label="${escapeHtml(actionLabel)}"
                data-movie-artwork-menu="${escapeHtml(asset.id || "")}" data-kind="${escapeHtml(kind)}"
                data-artwork-url="${escapeHtml(url)}" data-artwork-primary="${asset.is_primary ? "true" : "false"}"
+               data-artwork-locked="${artworkLockedState(asset, kind, metadata) ? "true" : "false"}"
                data-artwork-hidden="${asset.hidden ? "true" : "false"}">
             <div class="art-option-preview">${preview}</div>
           </div>
@@ -34613,7 +35633,7 @@ def ui_preview_html(
       movieEditSourceIdSearchAbort = controller;
       movieEditSourceIdSearchSet(tNext("movieDetail.sourceIdSearchBusy", "Searching\u2026"));
       const query = new URLSearchParams({provider, title});
-      if (/^(19|20)\d{2}$/.test(year)) query.set("year", year);
+      if (/^(19|20)\\d{2}$/.test(year)) query.set("year", year);
       try {
         const payload = await authApiJson(`/api/next/movies/identifier-search?${query.toString()}`, {signal: controller.signal});
         if (controller.signal.aborted) return;
@@ -34633,7 +35653,7 @@ def ui_preview_html(
       const titleInput = document.getElementById("movieEditSourceIdSearchTitle");
       const yearInput = document.getElementById("movieEditSourceIdSearchYear");
       if (titleInput) titleInput.value = valueOf("movieEditTitle") || valueOf("movieEditOriginalTitle");
-      const yearMatch = valueOf("movieEditYear").match(/(19|20)\d{2}/);
+      const yearMatch = valueOf("movieEditYear").match(/(19|20)\\d{2}/);
       if (yearInput) yearInput.value = yearMatch ? yearMatch[0] : "";
       panel.classList.remove("hidden");
       runMovieEditSourceIdSearch();
@@ -34816,9 +35836,18 @@ def ui_preview_html(
         ? tNext("movieDetail.estimatedValueLockedBy", "Managed by box-set {title}").replace("{title}", owner.title)
         : tNext("movieDetail.estimatedValueLocked", "Managed by the box-set this film belongs to");
     }
+    // The edit form submits `fieldLocks` whole, so a lock missing from this
+    // list reads as an unlock on save. A poster pinned by "set primary" is
+    // locked without sitting in `field_locks`, so the pin is folded in here --
+    // otherwise an ordinary title edit would release somebody's poster.
     function movie_locked_fields_from_metadata(metadata) {
       const raw = (metadata && (metadata.field_locks || metadata.fieldLocks)) || [];
-      return Array.isArray(raw) ? raw.map((item) => String(item || "").trim()).filter(Boolean) : [];
+      const fields = Array.isArray(raw) ? raw.map((item) => String(item || "").trim()).filter(Boolean) : [];
+      ["poster", "backdrop"].forEach((kind) => {
+        const pinned = metadata && (metadata.primary_artwork_locked || metadata.artwork_locked || metadata[`${kind}_locked`]);
+        if (pinned && !fields.includes(kind)) fields.push(kind);
+      });
+      return fields;
     }
     function renderMovieListState(detail) {
       const state = detail.userState || {};
@@ -36369,7 +37398,7 @@ def ui_preview_html(
       const specs = detail.technicalSpecs || {};
       const poster = mediaAssetImage(detail.mediaAssets, "poster") || usableImage(movie.poster_url || metadata.poster_url || metadata.posterUrl || metadata.poster);
       const backdrop = mediaAssetImage(detail.mediaAssets, "backdrop") || usableImage(movie.backdrop_url || metadata.backdrop_url || metadata.backdropUrl || metadata.backdrop);
-      const title = movie.title || tNext("common.untitled", "Untitled");
+      const title = movieDisplayTitle(movie) || tNext("common.untitled", "Untitled");
       setBackdropImage(document.getElementById("movieDetailBackdrop"), backdrop);
       const movieHeroNode = document.getElementById("movieDetailHero");
       if (movieHeroNode) movieHeroNode.classList.toggle("is-flat", !backdrop);
@@ -36627,7 +37656,10 @@ def ui_preview_html(
       });
       renderMovieArtworkGallery(detail, "poster");
       renderMovieArtworkGallery(detail, "backdrop");
-      renderOwnImages("movie", detail);
+      renderOwnImages("movie", detail, {
+        format: movie.format || specs.format || metadata.format || "",
+        carrier: releaseCarrier || ""
+      });
       renderMovieArtworkManagerStatus(detail);
       reflectArtworkLockButtons(detail, "movie");
       document.getElementById("movieDetailVideos").innerHTML = videoCardsHtml(movieVideoItems(movie, metadata));
@@ -36732,15 +37764,19 @@ def ui_preview_html(
       if (pushUrl && appMode) {
         const nextPath = `/movies/${encodeURIComponent(movieId)}`;
         if (window.location.pathname !== nextPath) {
-          history.pushState({movieId}, "", nextPath);
+          pushDetailHistory({movieId}, nextPath);
         }
       }
+      const visit = detailVisit;
       let loadedMovieDetail = false;
       try {
         const payload = await authApiJson(`/api/next/movies/${encodeURIComponent(movieId)}`);
+        if (visit !== detailVisit) return;
+""" + ('        if (document.documentElement.dataset.uiStyle === "modern" && activeDetailMovieId !== movieId) return;' if ui_style_trial else "") + """
         renderMovieDetail(payload.detail || {});
         loadedMovieDetail = true;
       } catch (error) {
+        if (visit !== detailVisit) return;
         setMovieDetailMessage(error.message || String(error), "bad");
       }
       if (loadedMovieDetail && hasPermission("metadata.refresh_one")
@@ -36814,12 +37850,54 @@ def ui_preview_html(
         history.pushState({}, "", "/");
       }
     }
+    function resetDetailNavigation() {
+      if (modernLibraryEnabled() || detailSession || libraryReturnPoint) detailVisit++;
+      detailSession = null;
+      libraryReturnPoint = null;
+    }
+    function modernLibraryEnabled() {
+      return document.documentElement.dataset.uiStyle === "modern";
+    }
+    function detailHistoryKey() {
+      return crypto.getRandomValues(new Uint32Array(3)).join("-");
+    }
+    function pushDetailHistory(entry, path) {
+      // History length includes other sites. Only traverse entries pushed by
+      // this signed-in shell; a bookmarked detail has no known predecessor.
+      if (modernLibraryEnabled()) {
+        if (!detailSession || detailSession.user !== currentUserId()) {
+          detailSession = {user: currentUserId(), key: detailHistoryKey()};
+        }
+        entry.detailSession = detailSession.key;
+      }
+      history.pushState(entry, "", path);
+    }
     function navigatePreviousFromDetail(fallback) {
       if (window.history.length > 1) {
         history.back();
         return;
       }
       if (typeof fallback === "function") fallback();
+    }
+    function returnFromLibraryDetail(close) {
+      if (!modernLibraryEnabled()) return navigatePreviousFromDetail(close);
+      if (detailSession && detailSession.user === currentUserId() && history.state?.detailSession === detailSession.key) {
+        history.back();
+      } else {
+        close();
+      }
+    }
+    function detailDialogOpen() {
+      return document.querySelector('dialog[open], .lists-modal-overlay, [aria-modal="true"]:not(.hidden):not([hidden])');
+    }
+    function escapeModernDetail(event) {
+      if (event.defaultPrevented || event.repeat || event.isComposing || detailDialogOpen()
+          || document.getElementById("libraryShell").classList.contains("app-shell-hidden")
+          || (event.target.closest?.("input, textarea, select, [contenteditable]") && event.target.getClientRects().length)) return;
+      const page = document.querySelector("#movieDetailPage:not(.hidden), #containerDetailPage:not(.hidden), #seriesDetailPage:not(.hidden), #personDetailPage:not(.hidden)");
+      if (!page || page.matches(".movie-editing, .container-editing, .series-editing")) return;
+      event.preventDefault();
+      page.querySelector(".movie-detail-back").click();
     }
     function setContainerDetailMessage(message, tone) {
       const node = document.getElementById("containerDetailMessage");
@@ -37201,6 +38279,17 @@ def ui_preview_html(
         !!show
       );
       setElementVisible(document.getElementById("seriesEditCancelTopButton"), show);
+      // The discs and seasons are the same two cards the read-only page shows,
+      // moved rather than copied: they are drawn by id, so one set of nodes keeps
+      // one set of listeners and cannot drift from the page it came from.
+      const home = document.getElementById("seriesDetailDiscsPanel");
+      const slot = document.getElementById("seriesEditSeasonsSlot");
+      ["seriesDetailDiscsCard", "seriesDetailSeasonsCard"].forEach((id) => {
+        const node = document.getElementById(id);
+        const target = show ? slot : home;
+        if (node && target && node.parentNode !== target) target.appendChild(node);
+      });
+      if (show) activateDetailTab("seriesEditSections", "seriesEditSectionRelease");
     }
     function seriesDiscSeasonLabel(detail, movieId) {
       const rows = (detail.seasonCoverage || []).filter((row) => String(row.movieId) === String(movieId));
@@ -37406,6 +38495,7 @@ def ui_preview_html(
     }
     function seriesSeasonStageHtml(seasons, owned, season) {
       if (!season) return "";
+      const links = seriesDigitalLinksHtml(season);
       const index = seasons.findIndex((entry) => String(entry.id) === String(season.id));
       const isOwned = owned.has(Number.parseInt(season.seasonNumber, 10));
       const meta = [
@@ -37431,6 +38521,7 @@ def ui_preview_html(
               )}</span>
               <h4>${escapeHtml(seriesSeasonTitle(season))}</h4>
               <span class="series-season-stage-meta">${escapeHtml(meta.join(" / "))}</span>
+              ${links ? `<div class="series-season-links">${links}</div>` : ""}
               ${season.overview ? `<p class="series-season-stage-overview">${escapeHtml(season.overview)}</p>` : ""}
             </div>
           </div>
@@ -37581,6 +38672,7 @@ def ui_preview_html(
       return progress + seriesSeasonBulkHtml(episodes, seasonId) + grid;
     }
     function seriesEpisodeCardHtml(episode, seasonNumber, canManage) {
+      const links = seriesDigitalLinksHtml(episode);
       const parts = [
         episode.airDate || "",
         episode.runtimeMinutes ? `${episode.runtimeMinutes} min` : "",
@@ -37644,6 +38736,7 @@ def ui_preview_html(
               <strong class="series-episode-title">${escapeHtml(episode.title || tNext("common.untitled", "Untitled"))}</strong>
             </div>
             <span class="series-episode-meta">${escapeHtml(parts.join(" / "))}</span>
+            ${links ? `<div class="series-episode-links">${links}</div>` : ""}
             ${episode.overview ? `<p class="series-episode-overview">${escapeHtml(episode.overview)}</p>` : ""}
           </div>
           ${actions}
@@ -37751,6 +38844,8 @@ def ui_preview_html(
       });
     }
     function renderSeriesDetail(detail) {
+      // A library sync may have changed availability since the last visit.
+      if (detail !== activeSeriesPayload) seriesSeasonEpisodeCache.clear();
       activeSeriesPayload = detail || {};
       const series = detail.series || {};
       activeSeriesId = String(series.id || activeSeriesId || "");
@@ -37771,7 +38866,7 @@ def ui_preview_html(
       document.getElementById("seriesDetailTags").innerHTML = [
         yearLabel,
         series.originalTitle && series.originalTitle !== series.title ? series.originalTitle : "",
-      ].filter(Boolean).map((value) => `<span class="tag">${escapeHtml(value)}</span>`).join("");
+      ].filter(Boolean).map((value) => `<span class="tag">${escapeHtml(value)}</span>`).join("") + seriesDigitalLinksHtml(detail);
       document.getElementById("seriesDetailOverview").textContent = series.overview || "";
       document.getElementById("seriesDetailOverviewText").textContent = series.overview
         || tNext("seriesDetail.noOverview", "No description yet.");
@@ -37795,6 +38890,7 @@ def ui_preview_html(
         || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noIdentifiers", "No identifiers yet."))}</div>`;
       // The search box is only useful to somebody who may change the series, and
       // only honest while it can actually do something.
+      renderSeriesExternalIds(detail);
       const identityBox = document.querySelector(".series-identity-search");
       if (identityBox) identityBox.classList.toggle("hidden", !hasPermission("containers.edit"));
       const identityInput = document.getElementById("seriesIdentitySearchInput");
@@ -37902,13 +38998,17 @@ def ui_preview_html(
       if (pushUrl && appMode) {
         const nextPath = `/series/${encodeURIComponent(seriesId)}`;
         if (window.location.pathname !== nextPath) {
-          history.pushState({seriesId}, "", nextPath);
+          pushDetailHistory({seriesId}, nextPath);
         }
       }
+      const visit = detailVisit;
       try {
         const payload = await authApiJson(`/api/next/series/${encodeURIComponent(seriesId)}/detail`);
+        if (visit !== detailVisit) return;
+""" + ('        if (document.documentElement.dataset.uiStyle === "modern" && activeSeriesId !== seriesId) return;' if ui_style_trial else "") + """
         renderSeriesDetail(payload.detail || {});
       } catch (error) {
+        if (visit !== detailVisit) return;
         setSeriesDetailMessage(error.message || String(error), "bad");
       }
     }
@@ -37943,6 +39043,14 @@ def ui_preview_html(
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify(body)
         });
+        // Ids typed in the Identifiers section are stored with the rest, so Save
+        // is one act and a typed id is never lost by pressing the wrong button.
+        const idsTyped = SERIES_EXTERNAL_ID_FIELDS.some((field) => {
+          const input = document.getElementById(field.inputId);
+          const value = input ? seriesExternalIdValue(field, input.value) : "";
+          return value && value !== (input.dataset.baseline || "");
+        });
+        if (idsTyped && !(await saveSeriesExternalIds())) return;
         const payload = await authApiJson(`/api/next/series/${encodeURIComponent(activeSeriesId)}/detail`);
         renderSeriesDetail(payload.detail || {});
         setSeriesEditPanelVisible(false);
@@ -38038,6 +39146,251 @@ def ui_preview_html(
       } catch (error) {
         setSeriesDetailMessage(error.message || String(error), "bad");
       }
+    }
+    // The ids a person may type on a series by hand, and the shape each must have
+    // before it is sent. Checked here as well as on the server so a typo is told
+    // to the person looking at the field rather than as a failed request.
+    const SERIES_EXTERNAL_ID_FIELDS = [
+      {
+        inputId: "seriesTmdbIdInput",
+        identifierType: "tmdb_tv",
+        provider: "tmdb",
+        patterns: [/themoviedb\\.org\\/tv\\/(\\d+)/i],
+        valid: /^\\d+$/,
+        invalidKey: "movieDetail.idDigitsOnly",
+        invalidText: "This id is a number, with no letters or punctuation."
+      },
+      {
+        inputId: "seriesTvdbIdInput",
+        identifierType: "tvdb",
+        provider: "tvdb",
+        patterns: [/thetvdb\\.com\\/.*[?&]id=(\\d+)/i],
+        valid: /^\\d+$/,
+        invalidKey: "movieDetail.idDigitsOnly",
+        invalidText: "This id is a number, with no letters or punctuation."
+      },
+      {
+        inputId: "seriesImdbIdInput",
+        identifierType: "imdb",
+        provider: "imdb",
+        patterns: [/imdb\\.com\\/(?:[a-z]{2}\\/)?title\\/(tt\\d+)/i],
+        valid: /^tt\\d{5,12}$/i,
+        invalidKey: "movieDetail.idImdbFormat",
+        invalidText: "An IMDb id looks like tt0123456."
+      }
+    ];
+    function seriesExternalIdValue(field, raw) {
+      const text = String(raw || "").trim();
+      if (!text) return "";
+      for (const pattern of field.patterns) {
+        const match = text.match(pattern);
+        if (match) return match[1].toLowerCase();
+      }
+      return text.toLowerCase();
+    }
+    function renderSeriesExternalIds(detail) {
+      const box = document.getElementById("seriesExternalIds");
+      if (!box) return;
+      box.classList.toggle("hidden", !hasPermission("containers.edit"));
+      const stored = {};
+      (detail.identifiers || []).forEach((item) => {
+        if (item.identifier_type && !stored[item.identifier_type]) stored[item.identifier_type] = item.identifier;
+      });
+      SERIES_EXTERNAL_ID_FIELDS.forEach((field) => {
+        const input = document.getElementById(field.inputId);
+        if (!input) return;
+        input.value = stored[field.identifierType] || "";
+        input.dataset.baseline = input.value;
+      });
+    }
+    // The same panel the film edit screen has, for the same reason: a person who
+    // knows the show by name should not have to leave to look its id up. The pick
+    // only fills the field; the save below is what stores it.
+    let seriesIdSearchProvider = "";
+    let seriesIdSearchTimer = 0;
+    let seriesIdSearchAbort = null;
+    function seriesIdSearchSet(message) {
+      const box = document.getElementById("seriesIdSearchResults");
+      if (!box) return;
+      box.replaceChildren();
+      if (!message) return;
+      const note = document.createElement("p");
+      note.className = "hint";
+      note.textContent = message;
+      box.appendChild(note);
+    }
+    function seriesIdSearchPick(provider, item) {
+      const field = SERIES_EXTERNAL_ID_FIELDS.find((entry) => entry.provider === provider);
+      const input = field && document.getElementById(field.inputId);
+      if (input && item.identifier) {
+        input.value = item.identifier;
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+      }
+      document.getElementById("seriesIdSearch")?.classList.add("hidden");
+    }
+    function seriesIdSearchRender(provider, search) {
+      const box = document.getElementById("seriesIdSearchResults");
+      if (!box) return;
+      const items = (search && search.items) || [];
+      if (!items.length) {
+        const status = (search && search.status) || "miss";
+        seriesIdSearchSet(
+          status === "needs_configuration" || status === "unavailable"
+            ? tNext("movieDetail.sourceIdSearchUnavailable", "This source is not set up, so it cannot be searched.")
+            : status === "error"
+              ? tNext("movieDetail.sourceIdSearchError", "The search failed. Try again in a moment.")
+              : tNext("movieDetail.sourceIdSearchEmpty", "Nothing found. Try a shorter title or leave the year out.")
+        );
+        return;
+      }
+      box.replaceChildren();
+      items.forEach((item) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "movie-edit-source-id-result";
+        button.setAttribute("role", "option");
+        if (item.posterUrl && /^https:/i.test(item.posterUrl)) {
+          const image = document.createElement("img");
+          image.src = item.posterUrl;
+          image.alt = "";
+          image.loading = "lazy";
+          button.appendChild(image);
+        } else {
+          const blank = document.createElement("span");
+          blank.className = "movie-edit-source-id-nothumb";
+          button.appendChild(blank);
+        }
+        const text = document.createElement("span");
+        const name = document.createElement("strong");
+        name.textContent = item.year ? `${item.title} (${item.year})` : item.title;
+        text.appendChild(name);
+        const detail = document.createElement("small");
+        const original = item.originalTitle && item.originalTitle !== item.title ? `${item.originalTitle} \u00b7 ` : "";
+        detail.textContent = `${original}${item.identifier}`;
+        text.appendChild(detail);
+        button.appendChild(text);
+        button.addEventListener("click", () => seriesIdSearchPick(provider, item));
+        box.appendChild(button);
+      });
+    }
+    async function runSeriesIdSearch() {
+      const provider = seriesIdSearchProvider;
+      const title = String(document.getElementById("seriesIdSearchTitle")?.value || "").trim();
+      const year = String(document.getElementById("seriesIdSearchYear")?.value || "").trim();
+      if (seriesIdSearchAbort) seriesIdSearchAbort.abort();
+      if (!provider || !title) {
+        seriesIdSearchSet(tNext("movieDetail.sourceIdSearchPrompt", "Type a title to search."));
+        return;
+      }
+      const controller = new AbortController();
+      seriesIdSearchAbort = controller;
+      seriesIdSearchSet(tNext("movieDetail.sourceIdSearchBusy", "Searching\u2026"));
+      const query = new URLSearchParams({provider, title});
+      if (/^(19|20)\\d{2}$/.test(year)) query.set("year", year);
+      try {
+        const payload = await authApiJson(`/api/next/series/identifier-search?${query.toString()}`, {signal: controller.signal});
+        if (controller.signal.aborted) return;
+        seriesIdSearchRender(provider, payload && payload.search);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        seriesIdSearchSet(error && error.message
+          ? error.message
+          : tNext("movieDetail.sourceIdSearchError", "The search failed. Try again in a moment."));
+      }
+    }
+    function openSeriesIdSearch(provider) {
+      const panel = document.getElementById("seriesIdSearch");
+      if (!panel) return;
+      seriesIdSearchProvider = provider;
+      const series = (activeSeriesPayload && activeSeriesPayload.series) || {};
+      const titleInput = document.getElementById("seriesIdSearchTitle");
+      const yearInput = document.getElementById("seriesIdSearchYear");
+      if (titleInput) titleInput.value = series.title || series.originalTitle || "";
+      const yearMatch = String(series.startYear || "").match(/(19|20)\\d{2}/);
+      if (yearInput) yearInput.value = yearMatch ? yearMatch[0] : "";
+      panel.classList.remove("hidden");
+      runSeriesIdSearch();
+    }
+    function bindSeriesIdSearch() {
+      document.querySelectorAll("[data-series-id-search]").forEach((button) => {
+        button.addEventListener("click", () => openSeriesIdSearch(button.getAttribute("data-series-id-search")));
+      });
+      const queue = () => {
+        window.clearTimeout(seriesIdSearchTimer);
+        seriesIdSearchTimer = window.setTimeout(runSeriesIdSearch, 250);
+      };
+      document.getElementById("seriesIdSearchTitle")?.addEventListener("input", queue);
+      document.getElementById("seriesIdSearchYear")?.addEventListener("input", queue);
+      document.getElementById("seriesIdSearchTitle")?.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          window.clearTimeout(seriesIdSearchTimer);
+          runSeriesIdSearch();
+        }
+      });
+      document.getElementById("seriesIdSearchClose")?.addEventListener("click", () => {
+        document.getElementById("seriesIdSearch")?.classList.add("hidden");
+      });
+    }
+    async function saveSeriesExternalIds() {
+      if (!activeSeriesId || !hasPermission("containers.edit")) return false;
+      const entries = [];
+      for (const field of SERIES_EXTERNAL_ID_FIELDS) {
+        const input = document.getElementById(field.inputId);
+        if (!input) continue;
+        const value = seriesExternalIdValue(field, input.value);
+        if (value && !field.valid.test(value)) {
+          setSeriesDetailMessage(tNext(field.invalidKey, field.invalidText), "bad");
+          input.focus();
+          return false;
+        }
+        entries.push({field, value, changed: value !== (input.dataset.baseline || "")});
+      }
+      // Only a set, never a removal: a series with no identifier is one no source
+      // can be asked about, so an emptied field must not be a way to reach that.
+      const changed = entries.filter((entry) => entry.value && entry.changed);
+      const held = entries.some((entry) => entry.value);
+      if (!held) {
+        setSeriesDetailMessage(tNext("seriesDetail.externalIdsEmpty", "Enter a TheTVDB or IMDb id first."), "info");
+        return false;
+      }
+      setSeriesDetailMessage(tNext("seriesDetail.identitySaving", "Linking series and fetching details..."));
+      try {
+        let payload = null;
+        for (let index = 0; index < changed.length; index += 1) {
+          const {field, value} = changed[index];
+          // Every id but the last is stored without consulting the sources, so
+          // they are asked once with all of them in hand.
+          payload = await authApiJson(`/api/next/series/${encodeURIComponent(activeSeriesId)}/identifiers`, {
+            method: "PUT",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+              identifierType: field.identifierType,
+              identifier: value,
+              providerId: field.provider,
+              refresh: index === changed.length - 1
+            })
+          });
+        }
+        if (!changed.length) {
+          // Nothing new typed: the person is asking again for the ids already held.
+          payload = await authApiJson(`/api/next/series/${encodeURIComponent(activeSeriesId)}/metadata/refresh`, {method: "POST"});
+        }
+        seriesIdentityCandidates = [];
+        renderSeriesDetail((payload && payload.detail) || {});
+        await loadAppSnapshot();
+        const status = ((payload && payload.result) || {}).status;
+        setSeriesDetailMessage(
+          status === "ok"
+            ? tNext("seriesDetail.metadataRefreshed", "Series metadata refreshed.")
+            : seriesRefreshExplanation((payload && payload.result) || {}),
+          status === "ok" ? "good" : "info"
+        );
+      } catch (error) {
+        setSeriesDetailMessage(error.message || String(error), "bad");
+        return false;
+      }
+      return true;
     }
     let seriesSeasonOffer = [];
     async function openSeriesSeasonPicker() {
@@ -38301,13 +39654,17 @@ def ui_preview_html(
       if (pushUrl && appMode) {
         const nextPath = `/containers/${encodeURIComponent(containerId)}`;
         if (window.location.pathname !== nextPath) {
-          history.pushState({containerId}, "", nextPath);
+          pushDetailHistory({containerId}, nextPath);
         }
       }
+      const visit = detailVisit;
       try {
         const payload = await authApiJson(`/api/next/containers/${encodeURIComponent(containerId)}`);
+        if (visit !== detailVisit) return;
+""" + ('        if (document.documentElement.dataset.uiStyle === "modern" && activeContainerId !== containerId) return;' if ui_style_trial else "") + """
         renderContainerDetail(payload.detail || {});
       } catch (error) {
+        if (visit !== detailVisit) return;
         setContainerDetailMessage(error.message || String(error), "bad");
       }
     }
@@ -38657,7 +40014,7 @@ def ui_preview_html(
     }
     function containerMemberMovieListHtml(movie, index, total, canEdit, options = {}) {
       const poster = itemPosterUrl({kind: "movie", movie});
-      const title = movie.title || tNext("common.untitled", "Untitled");
+      const title = movieDisplayTitle(movie) || tNext("common.untitled", "Untitled");
       const credits = moviePreviewCredits(movie);
       return `
         <article class="mode-list-card" data-open-movie="${escapeHtml(movie.id || "")}" tabindex="0" title="${escapeHtml(title)}">
@@ -38694,7 +40051,7 @@ def ui_preview_html(
       const isMovie = entry.type === "movie";
       const item = entry.item || {};
       const movie = isMovie ? item : null;
-      const title = isMovie ? (movie.title || tNext("common.untitled", "Untitled")) : (item.title || tNext("common.untitled", "Untitled"));
+      const title = isMovie ? (movieDisplayTitle(movie) || tNext("common.untitled", "Untitled")) : (item.title || tNext("common.untitled", "Untitled"));
       const itemId = isMovie ? (movie.id || "") : (item.entity_id || item.item_id || item.id || "");
       const itemType = isMovie ? "movie" : (item.item_type || item.container_type || item.entity_type || "container");
       const credits = isMovie ? moviePreviewCredits(movie) : {directors: [], actors: []};
@@ -39193,22 +40550,12 @@ def ui_preview_html(
     function importSourceId(source) {
       return String((source || {}).pluginId || (source || {}).id || "");
     }
-    function selectedImportSource(report) {
-      const sources = (report && report.importSources) || [];
-      const selectedId = importCenter.selectedSourceId || importSourceId(report?.source || {});
-      return sources.find((source) => importSourceId(source) === selectedId) || report?.source || sources[0] || {};
-    }
     function importCountChips(counts, maxItems = 8) {
       const entries = Object.entries(counts || {})
         .filter(([, value]) => value !== null && value !== undefined && String(value) !== "")
         .slice(0, maxItems);
       if (!entries.length) return "";
       return entries.map(([key, value]) => `<span class="tag">${escapeHtml(key)} ${escapeHtml(formatNumber(value))}</span>`).join("");
-    }
-    function importStateLabel(state) {
-      const key = String(state || "unknown");
-      if (key === "ok") return tNext("importCenter.ready", "Ready");
-      return tNext(`importCenter.state.${key}`, key.replace(/_/g, " "));
     }
     function setImportCenterTab(tab) {
       if (tab !== "add") closePhotoReview();
@@ -40102,84 +41449,652 @@ def ui_preview_html(
         return String(value);
       }
     }
-    function renderImportSources() {
-      const report = importCenter.report || {};
-      const sources = report.importSources || [];
+    // ---- Collection import wizard ---------------------------------------------
+    //
+    // Four steps: the app the export comes from, the file, a check that writes
+    // nothing, and the import with its report. The rules behind each step are
+    // App-Guidance `collection-import-normalization.md` (what a row becomes)
+    // and `collection-import-ios.md` (the flow, which the iOS app shares).
+    //
+    // The person picks the source. Recognition from the column names is a
+    // safety net that warns on a mismatch; it never decides for them.
+    const IMPORT_WIZARD_STEPS = ["source", "file", "check", "result"];
+    const IMPORT_WIZARD_EXTENSIONS = ["csv", "tsv", "json", "xml", "zip"];
+    // Mirrors MAX_IMPORT_UPLOAD_BYTES. The server check is the one that counts;
+    // this one only saves a person a wasted upload.
+    const IMPORT_WIZARD_MAX_BYTES = 50 * 1024 * 1024;
+    // The writer stops at this many rows per file (persist_collection_import).
+    const IMPORT_WIZARD_ROW_LIMIT = 5000;
+    const IMPORT_WIZARD_SOURCES = [
+      {id: "import_clz_movies", name: "CLZ Movies", hintKey: "importWizard.hintClz", hint: "Export your collection from CLZ Movies as a CSV or XML file."},
+      {id: "import_mymovies_dk", name: "My Movies", hintKey: "importWizard.hintMyMovies", hint: "Export your collection from the My Movies app as a CSV file. The app sends it to you by e-mail."},
+      {id: "import_bluray_com", name: "Blu-ray.com", hintKey: "importWizard.hintBluray", hint: "Export your collection on Blu-ray.com as a CSV file."},
+      {id: "import_icollect", name: "iCollect Movies", hintKey: "importWizard.hintIcollect", hint: "Export your collection from iCollect Movies as a CSV file."}
+    ];
+    function importWizardState() {
+      if (!importCenter.wizard) {
+        importCenter.wizard = {step: "source", existing: "update", boxSets: "skip", rowOverrides: {}, busy: false, uploading: false, suggestedSourceId: "", jobId: "", job: null, pollTimer: 0, pollError: "", leftOut: null};
+      }
+      return importCenter.wizard;
+    }
+    function importWizardText(key, fallback, values) {
+      let message = tNext(key, fallback);
+      Object.entries(values || {}).forEach(([name, value]) => {
+        message = message.split("{" + name + "}").join(String(value));
+      });
+      return message;
+    }
+    function importWizardSources() {
+      const enabled = ((importCenter.report || {}).importSources || [])
+        .filter((source) => importSourceId(source) && importSourceId(source) !== "discvault_legacy_import");
+      const enabledIds = new Set(enabled.map(importSourceId));
+      const known = IMPORT_WIZARD_SOURCES.map((source) => ({
+        id: source.id,
+        name: source.name,
+        hint: tNext(source.hintKey, source.hint),
+        available: enabledIds.has(source.id)
+      }));
+      const knownIds = new Set(known.map((source) => source.id));
+      const others = enabled
+        .filter((source) => !knownIds.has(importSourceId(source)))
+        .map((source) => ({
+          id: importSourceId(source),
+          // Plugins are named "<App> Import"; here the app's own name is the label.
+          name: pluginDisplayName(importSourceId(source), source.pluginName || importSourceId(source)).replace(/ Import$/, ""),
+          hint: "",
+          available: true
+        }));
+      return [...known, ...others];
+    }
+    function importWizardSource(sourceId) {
+      const wanted = sourceId || importCenter.selectedSourceId;
+      return importWizardSources().find((source) => source.id === wanted && source.available) || null;
+    }
+    function resetImportWizardFile() {
+      const wizard = importWizardState();
+      importCenter.upload = null;
+      importCenter.uploadCandidates = [];
+      importCenter.preview = null;
+      importCenter.sourcePath = "";
+      importCenter.columnMapping = {};
+      importCenter.reviewDecisions = {};
+      importCenter.reviewMatches = {};
+      importCenter.reviewManual = {};
+      wizard.rowOverrides = {};
+      wizard.existing = "update";
+      wizard.boxSets = "skip";
+      wizard.suggestedSourceId = "";
+      setImportFileMessage("");
+    }
+    function resetImportWizard() {
+      const wizard = importWizardState();
+      if (wizard.pollTimer) window.clearTimeout(wizard.pollTimer);
+      wizard.pollTimer = 0;
+      wizard.jobId = "";
+      wizard.job = null;
+      wizard.pollError = "";
+      wizard.leftOut = null;
+      resetImportWizardFile();
+      setImportCenterMessage("");
+      setImportWizardStep("source");
+    }
+    function setImportWizardStep(step, focus = true) {
+      const wizard = importWizardState();
+      wizard.step = IMPORT_WIZARD_STEPS.includes(step) ? step : "source";
+      renderImportWizard();
+      if (!focus) return;
+      // Moving focus to the step's heading is what tells a screen reader that
+      // the page changed; the panels swap without a navigation.
+      const panel = document.querySelector(`[data-import-wizard-step="${wizard.step}"]`);
+      const target = panel?.querySelector("[data-import-wizard-title]");
+      if (target) target.focus();
+    }
+    function renderImportWizardSteps() {
+      const wizard = importWizardState();
+      const activeIndex = IMPORT_WIZARD_STEPS.indexOf(wizard.step);
+      document.querySelectorAll("[data-import-wizard-marker]").forEach((marker) => {
+        const index = IMPORT_WIZARD_STEPS.indexOf(marker.dataset.importWizardMarker);
+        marker.classList.toggle("active", index === activeIndex);
+        marker.classList.toggle("done", index < activeIndex);
+        if (index === activeIndex) marker.setAttribute("aria-current", "step");
+        else marker.removeAttribute("aria-current");
+      });
+      document.querySelectorAll("[data-import-wizard-step]").forEach((panel) => {
+        panel.classList.toggle("hidden", panel.dataset.importWizardStep !== wizard.step);
+      });
+    }
+    function renderImportWizardSources() {
       const list = document.getElementById("importCenterSources");
-      const count = document.getElementById("importCenterSourceCount");
-      if (count) count.textContent = `${sources.length || 0}`;
       if (!list) return;
-      if (!sources.length) {
-        list.innerHTML = `<div class="preview-empty">${escapeHtml(tNext("importCenter.noSources", "No import source plugins are enabled."))}</div>`;
+      if (!importCenter.report) {
+        list.innerHTML = `<div class="preview-empty">${escapeHtml(tNext("common.loading", "Loading..."))}</div>`;
         return;
       }
-      const selectedId = importSourceId(selectedImportSource(report));
+      const sources = importWizardSources();
+      if (importCenter.selectedSourceId && !importWizardSource()) importCenter.selectedSourceId = "";
+      const anyUnavailable = sources.some((source) => !source.available);
       list.innerHTML = sources.map((source) => {
-        const sourceId = importSourceId(source);
-        const active = sourceId === selectedId;
-        const ready = source.found && source.readable;
-        const statusLabel = ready ? tNext("importCenter.ready", "Ready") : (source.status || source.runtimeState || "-");
-        const sampleCount = (source.sample || []).length;
+        const checked = source.available && source.id === importCenter.selectedSourceId;
         return `
-          <button type="button" class="import-source-card ${active ? "active" : ""}" data-import-source="${escapeHtml(sourceId)}">
-            <div class="import-source-head">
-              <strong>${escapeHtml(pluginDisplayName(sourceId, source.pluginName || sourceId || tNext("importCenter.source", "Source")))}</strong>
-              <span class="tag ${ready ? "good" : ""}">${escapeHtml(statusLabel)}</span>
-            </div>
-            <div class="import-source-meta">
-              ${escapeHtml(source.sourceKind || source.mediaMigrationMode || "-")}
-              &middot;
-              ${escapeHtml(source.sourcePath || source.sqliteDb || source.dataDir || "-")}
-            </div>
-            <div class="import-counts">
-              ${importCountChips(source.sourceCounts || source.counts || {}, 6)}
-              ${sampleCount ? `<span class="tag">${escapeHtml(tNext("importCenter.sample", "Sample"))} ${escapeHtml(sampleCount)}</span>` : ""}
-            </div>
-          </button>
+          <label class="import-source-card import-wizard-source ${checked ? "active" : ""} ${source.available ? "" : "is-unavailable"}">
+            <input class="visually-hidden" type="radio" name="importWizardSource" value="${escapeHtml(source.id)}" ${checked ? "checked" : ""} ${source.available ? "" : "disabled"}>
+            <span class="import-wizard-source-name">${escapeHtml(source.name)}</span>
+            ${source.hint ? `<span class="import-source-meta">${escapeHtml(source.hint)}</span>` : ""}
+            ${source.available ? "" : `<span class="tag">${escapeHtml(tNext("importWizard.sourceOff", "Switched off"))}</span>`}
+          </label>
         `;
-      }).join("");
+      }).join("") + (anyUnavailable
+        ? `<p class="import-source-meta import-wizard-source-note">${escapeHtml(tNext("importWizard.sourceOffHelp", "An app marked as switched off cannot be used on this server yet. An administrator can switch it on under Admin, Plugins."))}</p>`
+        : "");
     }
-    function renderImportFileUpload() {
-      const summary = document.getElementById("importFileSummary");
+    function renderImportWizardFile() {
+      const wizard = importWizardState();
+      const source = importWizardSource();
+      const intro = document.getElementById("importWizardFileIntro");
+      if (intro) {
+        intro.textContent = source
+          ? (source.hint || importWizardText("importWizard.fileIntro", "Choose the export file from {source}.", {source: source.name}))
+          : "";
+      }
+      const zone = document.getElementById("importDropZone");
+      const input = document.getElementById("importFileInput");
+      if (zone) {
+        zone.classList.toggle("is-busy", !!wizard.busy);
+        if (wizard.busy) zone.classList.remove("is-over");
+      }
+      if (input) input.disabled = !!wizard.busy;
       const fileName = document.getElementById("importFileName");
-      if (!summary) return;
       const upload = importCenter.upload || {};
-      const candidates = importCenter.uploadCandidates || [];
-      const selected = importPreviewSource();
       if (fileName) {
         fileName.textContent = upload.fileName
-          ? `${tNext("importCenter.fileSelected", "Selected file")}: ${upload.fileName}`
-          : tNext("importCenter.fileSupported", "Supported: CSV, TSV, JSON, XML and ZIP.");
+          ? `${upload.fileName}${upload.sizeBytes ? ` (${formatFileSize(upload.sizeBytes)})` : ""}`
+          : "";
       }
-      if (!upload.fileName && !candidates.length) {
+      const progress = document.getElementById("importFileProgress");
+      if (progress) progress.hidden = !wizard.uploading;
+      // Reading a path on the server is an operator's tool, not a step of the
+      // wizard: it is offered only to people who can manage the server's plugins.
+      setElementVisible(document.getElementById("importServerPathDetails"), hasPermission("metadata.manage_plugins"));
+      const pathInput = document.getElementById("importSourcePathInput");
+      if (pathInput && document.activeElement !== pathInput && !upload.fileName) pathInput.value = importCenter.sourcePath || "";
+      const summary = document.getElementById("importFileSummary");
+      if (!summary) return;
+      const suggested = wizard.suggestedSourceId && wizard.suggestedSourceId !== importCenter.selectedSourceId
+        ? importWizardSource(wizard.suggestedSourceId)
+        : null;
+      if (!suggested || !source) {
         summary.innerHTML = "";
         return;
       }
-      const recognized = !!(selected && importSourceId(selected) && selected.found && selected.readable);
       summary.innerHTML = `
-        <div class="import-counts">
-          ${upload.sizeBytes ? `<span class="tag">${escapeHtml(formatFileSize(upload.sizeBytes))}</span>` : ""}
-          ${upload.archive ? `<span class="tag">ZIP</span>` : ""}
-          ${recognized ? `<span class="tag good">${escapeHtml(tNext("importCenter.fileRecognized", "Recognized"))}</span>` : `<span class="tag">${escapeHtml(tNext("importCenter.fileNotRecognized", "Not recognized"))}</span>`}
+        <div class="import-wizard-notice warning">
+          <p>${escapeHtml(importWizardText("importWizard.mismatch", "This file looks like an export from {suggested}, not from {chosen}.", {suggested: suggested.name, chosen: source.name}))}</p>
+          <div class="button-row compact">
+            <button type="button" class="primary-button" data-import-wizard-switch="${escapeHtml(suggested.id)}">${escapeHtml(importWizardText("importWizard.mismatchSwitch", "Read it as {source}", {source: suggested.name}))}</button>
+            ${importWizardHasRows() ? `<button type="button" class="secondary-button" data-import-wizard-keep>${escapeHtml(importWizardText("importWizard.mismatchKeep", "Continue as {source}", {source: source.name}))}</button>` : ""}
+          </div>
         </div>
-        ${selected && importSourceId(selected) ? `
-          <div class="import-source-meta">
-            ${escapeHtml(tNext("importCenter.fileChosenSource", "Chosen source"))}: ${escapeHtml(pluginDisplayName(selected.pluginId, selected.pluginName || selected.pluginId || "-"))}
-          </div>
-        ` : ""}
-        ${candidates.length ? `
-          <div class="import-source-meta">${escapeHtml(tNext("importCenter.fileCandidates", "Plugin checks"))}</div>
-          <div class="import-counts">
-            ${candidates.map((candidate) => {
-              const ok = candidate.found && candidate.readable;
-              return `<span class="tag ${ok ? "good" : ""}">${escapeHtml(pluginDisplayName(candidate.pluginId, candidate.pluginName || candidate.pluginId || "-"))}</span>`;
-            }).join("")}
-          </div>
-        ` : ""}
       `;
     }
-    function importPreviewSource() {
-      return (importCenter.preview && importCenter.preview.source) || selectedImportSource(importCenter.report || {});
+    function importWizardHasRows() {
+      const action = (importCenter.preview || {}).actionPreview || {};
+      return (action.rowStates || []).length > 0;
+    }
+    // Everything the check step shows and the import sends, from one place: the
+    // file's rows, the two choices, and any title the person decided on by hand.
+    // The preview and the import both read this, so they cannot disagree.
+    function importWizardModel() {
+      const wizard = importWizardState();
+      const preview = importCenter.preview || {};
+      const action = preview.actionPreview || {};
+      const sourceCounts = (preview.source || {}).sourceCounts || {};
+      const rowStates = action.rowStates || [];
+      const candidates = (action.boxSetCandidates || []).filter((candidate) => candidate.needsConfirmation);
+      const candidateIndexes = new Set(candidates.map((candidate) => Number(candidate.index || 0)));
+      const overrides = wizard.rowOverrides || {};
+      const model = {
+        total: rowStates.length,
+        newTitles: 0,
+        existing: 0,
+        boxSets: candidates.length,
+        candidates,
+        missingTitle: 0,
+        willAdd: 0,
+        willFill: 0,
+        leftOutExisting: 0,
+        leftOutBoxSets: 0,
+        leftOutByHand: 0,
+        wishlist: Number(sourceCounts.wishlist || 0),
+        rowsWithoutTitle: Number(sourceCounts.rowsWithoutTitle || 0),
+        duplicateRows: Number(sourceCounts.duplicateRows || 0),
+        barcodesDropped: Number(sourceCounts.barcodesDropped || 0),
+        formatFromDefault: Number(sourceCounts.formatFromDefault || 0),
+        overLimit: Math.max(0, rowStates.length - IMPORT_WIZARD_ROW_LIMIT),
+        decisions: {}
+      };
+      rowStates.forEach((state) => {
+        const index = Number(state.index || 0);
+        if (!index) return;
+        const isCandidate = candidateIndexes.has(index);
+        const exists = state.action === "update";
+        let decision = exists ? "update" : "create";
+        let reason = "";
+        if (state.action === "skip") {
+          decision = "skip";
+          reason = "missingTitle";
+        } else if (overrides[index]) {
+          decision = overrides[index] === "skip" ? "skip" : decision;
+          reason = decision === "skip" ? "byHand" : "";
+        } else if (isCandidate && wizard.boxSets !== "import") {
+          decision = "skip";
+          reason = "boxSet";
+        } else if (exists && !isCandidate && wizard.existing === "skip") {
+          decision = "skip";
+          reason = "existing";
+        }
+        if (index > IMPORT_WIZARD_ROW_LIMIT && decision !== "skip") {
+          decision = "skip";
+          reason = "overLimit";
+        }
+        if (state.action === "skip") model.missingTitle += 1;
+        else if (!isCandidate && exists) model.existing += 1;
+        else if (!isCandidate) model.newTitles += 1;
+        if (decision === "create") model.willAdd += 1;
+        if (decision === "update") model.willFill += 1;
+        if (reason === "existing") model.leftOutExisting += 1;
+        if (reason === "boxSet") model.leftOutBoxSets += 1;
+        if (reason === "byHand") model.leftOutByHand += 1;
+        model.decisions[index] = decision;
+      });
+      model.willImport = model.willAdd + model.willFill;
+      return model;
+    }
+    function importWizardNotes(model) {
+      const notes = [];
+      const add = (count, key, fallback) => {
+        if (count > 0) notes.push(importWizardText(key, fallback, {count: formatNumber(count)}));
+      };
+      add(model.wishlist, "importWizard.noteWishlist", "On your wishlist, so not imported as films you own: {count}");
+      add(model.rowsWithoutTitle + model.missingTitle, "importWizard.noteNoTitle", "Rows without a title, skipped: {count}");
+      add(model.duplicateRows, "importWizard.noteDuplicates", "Rows that are in the file more than once, imported once: {count}");
+      add(model.barcodesDropped, "importWizard.noteBarcodes", "Barcodes damaged by a spreadsheet program, left empty: {count}");
+      add(model.formatFromDefault, "importWizard.noteFormat", "Titles without a disc format in the file: {count}");
+      add(model.overLimit, "importWizard.noteLimit", "Rows beyond the limit of 5,000 per file, not imported: {count}. Split the file to import them.");
+      return notes;
+    }
+    function renderImportWizardCheck() {
+      const summary = document.getElementById("importWizardSummary");
+      const choices = document.getElementById("importWizardChoices");
+      if (!summary || !choices) return;
+      const wizard = importWizardState();
+      const model = importWizardModel();
+      const source = importWizardSource();
+      const upload = importCenter.upload || {};
+      const tile = (value, label, tone) => `
+        <div class="import-wizard-tile ${tone || ""}">
+          <strong>${escapeHtml(formatNumber(value))}</strong>
+          <span>${escapeHtml(label)}</span>
+        </div>
+      `;
+      const notImported = model.wishlist + model.rowsWithoutTitle + model.missingTitle + model.overLimit;
+      const notes = importWizardNotes(model);
+      summary.innerHTML = `
+        <p class="import-source-meta">${escapeHtml([source ? source.name : "", upload.fileName || importCenter.sourcePath || ""].filter(Boolean).join(" · "))}</p>
+        <div class="import-wizard-tiles">
+          ${tile(model.newTitles, tNext("importWizard.tileNew", "New titles"), "good")}
+          ${tile(model.existing, tNext("importWizard.tileExisting", "Already in your library"))}
+          ${model.boxSets ? tile(model.boxSets, tNext("importWizard.tileBoxSets", "Possible box sets")) : ""}
+          ${notImported ? tile(notImported, tNext("importWizard.tileNotImported", "Not imported")) : ""}
+        </div>
+        ${notes.length ? `<ul class="import-wizard-notes">${notes.map((note) => `<li>${escapeHtml(note)}</li>`).join("")}</ul>` : ""}
+      `;
+      const radio = (group, value, label, help) => `
+        <label class="import-wizard-option">
+          <input type="radio" name="importWizard${group}" data-import-wizard-choice="${group}" value="${value}" ${wizard[group] === value ? "checked" : ""}>
+          <span><strong>${escapeHtml(label)}</strong>${help ? `<small>${escapeHtml(help)}</small>` : ""}</span>
+        </label>
+      `;
+      const active = document.activeElement;
+      const focusedChoice = active && choices.contains(active) ? `${active.dataset.importWizardChoice || ""}:${active.value || ""}` : "";
+      choices.innerHTML = `
+        ${model.existing ? `
+          <fieldset class="import-wizard-choice">
+            <legend>${escapeHtml(importWizardText("importWizard.existingLegend", "Already in your library: {count}", {count: formatNumber(model.existing)}))}</legend>
+            ${radio("existing", "update", tNext("importWizard.existingFill", "Fill in what is missing"), tNext("importWizard.existingFillHelp", "Empty fields are filled from the file. Nothing you already have is overwritten."))}
+            ${radio("existing", "skip", tNext("importWizard.existingSkip", "Leave them as they are"), tNext("importWizard.existingSkipHelp", "These titles are not touched."))}
+          </fieldset>
+        ` : ""}
+        ${model.boxSets ? `
+          <fieldset class="import-wizard-choice">
+            <legend>${escapeHtml(importWizardText("importWizard.boxSetLegend", "Possible box sets: {count}", {count: formatNumber(model.boxSets)}))}</legend>
+            <p class="import-source-meta">${escapeHtml(tNext("importWizard.boxSetHelp", "The title says there are several films in the box, but the file does not list which ones."))}</p>
+            ${radio("boxSets", "skip", tNext("importWizard.boxSetSkip", "Leave them out for now"), tNext("importWizard.boxSetSkipHelp", "You can add them later by scanning the box."))}
+            ${radio("boxSets", "import", tNext("importWizard.boxSetImport", "Add each one as an empty box set"), tNext("importWizard.boxSetImportHelp", "You add the films in each box set yourself afterwards."))}
+            <details class="import-wizard-details">
+              <summary>${escapeHtml(tNext("importWizard.boxSetList", "Show these titles"))}</summary>
+              <ul class="import-wizard-notes">${model.candidates.slice(0, 200).map((candidate) => `<li>${escapeHtml(candidate.title || "")}${candidate.format ? ` <span class="import-source-meta">${escapeHtml(candidate.format)}</span>` : ""}</li>`).join("")}</ul>
+            </details>
+          </fieldset>
+        ` : ""}
+        <p class="import-wizard-outcome" role="status" aria-live="polite">${escapeHtml(importWizardText(
+          "importWizard.outcome",
+          "With these choices: {add} added, {fill} completed, {skip} left out.",
+          {
+            add: formatNumber(model.willAdd),
+            fill: formatNumber(model.willFill),
+            skip: formatNumber(model.leftOutExisting + model.leftOutBoxSets + model.leftOutByHand)
+          }
+        ))}</p>
+      `;
+      if (focusedChoice) {
+        const [group, value] = focusedChoice.split(":");
+        choices.querySelector(`[data-import-wizard-choice="${group}"][value="${value}"]`)?.focus();
+      }
+      // The per-title list shows the same decisions the choices above produce.
+      importCenter.reviewDecisions = {};
+      importReviewRows().forEach((row) => {
+        const index = Number(row.index || 0);
+        if (index) importCenter.reviewDecisions[index] = model.decisions[index] || "skip";
+      });
+      renderImportReview();
+    }
+    function renderImportWizardActions() {
+      const wizard = importWizardState();
+      const back = document.getElementById("importWizardBackButton");
+      const next = document.getElementById("importWizardNextButton");
+      if (!back || !next) return;
+      const jobStatus = String((wizard.job || {}).status || "");
+      back.classList.toggle("hidden", wizard.step === "source" || wizard.step === "result");
+      back.disabled = !!wizard.busy;
+      next.classList.toggle("hidden", wizard.step === "result");
+      if (wizard.step === "source") {
+        next.textContent = tNext("importWizard.next", "Next");
+        next.disabled = !importWizardSource();
+      } else if (wizard.step === "file") {
+        next.textContent = tNext("importWizard.next", "Next");
+        next.disabled = !!wizard.busy || !importWizardHasRows();
+      } else if (wizard.step === "check") {
+        const model = importWizardModel();
+        next.textContent = model.willImport
+          ? importWizardText("importWizard.start", "Start import ({count})", {count: formatNumber(model.willImport)})
+          : tNext("importWizard.startNone", "Nothing to import");
+        next.disabled = !!wizard.busy || !model.willImport;
+      }
+      if (wizard.step === "result" && !jobStatus) back.classList.remove("hidden");
+    }
+    function renderImportWizardResult() {
+      const node = document.getElementById("importWizardResult");
+      if (!node) return;
+      const wizard = importWizardState();
+      const job = wizard.job || {};
+      const status = String(job.status || "pending");
+      const source = importWizardSource();
+      const heading = (text) => `<h4 tabindex="-1" data-import-wizard-title>${escapeHtml(text)}</h4>`;
+      // Drawn again only when what it shows changed. A redraw replaces the
+      // heading that holds the focus, and the page refreshes its other panels
+      // (the history, the library) more often than this result moves.
+      const resultKey = [wizard.jobId, status, importJobRollback(job).status || "", wizard.pollError, localeState.locale].join("|");
+      if (node.dataset.resultKey === resultKey) return;
+      node.dataset.resultKey = resultKey;
+      if (!wizard.jobId) {
+        node.innerHTML = "";
+        return;
+      }
+      if (status === "pending" || status === "running") {
+        node.innerHTML = `
+          ${heading(tNext("importWizard.runningTitle", "Importing your collection..."))}
+          <progress class="import-wizard-progress" aria-label="${escapeHtml(tNext("importWizard.runningTitle", "Importing your collection..."))}"></progress>
+          <p class="import-source-meta" role="status" aria-live="polite">${escapeHtml(tNext("importWizard.runningHelp", "This can take a few minutes for a large collection. You can leave this page: the import continues, and you will find it under History."))}</p>
+          ${wizard.pollError ? `<p class="login-message bad">${escapeHtml(wizard.pollError)}</p>` : ""}
+        `;
+        return;
+      }
+      if (status !== "completed") {
+        node.innerHTML = `
+          ${heading(tNext("importWizard.failedTitle", "The import did not finish"))}
+          <p class="login-message bad">${escapeHtml(job.error || tNext("importWizard.failedHelp", "Something went wrong while importing. Nothing is lost: you can try again."))}</p>
+          <div class="button-row compact">
+            <button type="button" class="primary-button" data-import-wizard-retry>${escapeHtml(tNext("importWizard.retry", "Back to the check"))}</button>
+          </div>
+        `;
+        return;
+      }
+      const persistence = importJobPersistence(job);
+      const stats = importPostReviewStats(persistence);
+      const errors = Array.isArray(persistence.errors) ? persistence.errors : [];
+      const leftOut = wizard.leftOut || {};
+      const leftOutTotal = Object.values(leftOut).reduce((sum, value) => sum + Number(value || 0), 0);
+      const reasons = [
+        [leftOut.existing, "importWizard.reasonExisting", "Already in your library, left as they are: {count}"],
+        [leftOut.boxSets, "importWizard.reasonBoxSets", "Possible box sets: {count}"],
+        [leftOut.byHand, "importWizard.reasonByHand", "Skipped by you: {count}"],
+        [leftOut.wishlist, "importWizard.reasonWishlist", "On your wishlist: {count}"],
+        [leftOut.noTitle, "importWizard.reasonNoTitle", "Rows without a title: {count}"],
+        [leftOut.overLimit, "importWizard.reasonLimit", "Beyond the limit of 5,000 rows per file: {count}"]
+      ].filter(([count]) => Number(count || 0) > 0)
+        .map(([count, key, fallback]) => importWizardText(key, fallback, {count: formatNumber(count)}));
+      const rolledBack = importJobRollback(job).status === "completed";
+      const tile = (value, label, tone) => `
+        <div class="import-wizard-tile ${tone || ""}">
+          <strong>${escapeHtml(formatNumber(value))}</strong>
+          <span>${escapeHtml(label)}</span>
+        </div>
+      `;
+      node.innerHTML = `
+        ${heading(rolledBack ? tNext("importWizard.undoneTitle", "This import was undone") : tNext("importWizard.doneTitle", "Your collection is imported"))}
+        <p class="import-source-meta">${escapeHtml([source ? source.name : "", (importCenter.upload || {}).fileName || ""].filter(Boolean).join(" · "))}</p>
+        <div class="import-wizard-tiles">
+          ${tile(stats.created, tNext("importWizard.resultAdded", "Added"), "good")}
+          ${tile(stats.updated, tNext("importWizard.resultFilled", "Completed"))}
+          ${tile(leftOutTotal, tNext("importWizard.resultLeftOut", "Left out"))}
+          ${errors.length ? tile(errors.length, tNext("importWizard.resultProblems", "Problems"), "bad") : ""}
+        </div>
+        ${reasons.length ? `<div><p class="import-source-meta">${escapeHtml(tNext("importWizard.leftOutTitle", "Left out:"))}</p><ul class="import-wizard-notes">${reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join("")}</ul></div>` : ""}
+        ${errors.length ? `
+          <details class="import-wizard-details" open>
+            <summary>${escapeHtml(tNext("importWizard.problemsTitle", "Titles that could not be imported"))}</summary>
+            <ul class="import-wizard-notes">${errors.slice(0, 50).map((error) => `<li><strong>${escapeHtml(error.title || tNext("common.untitled", "Untitled"))}</strong> <span class="import-source-meta">${escapeHtml(error.error || "")}</span></li>`).join("")}</ul>
+          </details>
+        ` : ""}
+        ${Number(persistence.metadataRefreshQueued || 0) > 0 && !rolledBack ? `<p class="import-source-meta">${escapeHtml(tNext("importWizard.metadataNote", "Covers and film details are being looked up in the background. They appear in your library as they arrive."))}</p>` : ""}
+        <div class="button-row compact">
+          <button type="button" class="primary-button" data-import-wizard-library>${escapeHtml(tNext("importWizard.openLibrary", "Go to my library"))}</button>
+          <button type="button" class="secondary-button" data-import-wizard-again>${escapeHtml(tNext("importWizard.again", "Import another file"))}</button>
+          ${canRollbackImportJob(job, persistence) ? `<button type="button" class="danger" data-import-rollback="${escapeHtml(job.id)}">${escapeHtml(tNext("importCenter.rollbackButton", "Undo import"))}</button>` : ""}
+        </div>
+        ${canRollbackImportJob(job, persistence) ? `<p class="import-source-meta">${escapeHtml(tNext("importWizard.undoHelp", "Undo removes the titles this import added. Details it filled in on titles you already had stay."))}</p>` : ""}
+      `;
+    }
+    function renderImportWizard() {
+      importWizardState();
+      const navState = document.getElementById("navImportState");
+      if (navState) navState.textContent = "";
+      renderImportWizardSteps();
+      renderImportWizardSources();
+      renderImportWizardFile();
+      renderImportMapping();
+      renderImportWizardCheck();
+      renderImportWizardResult();
+      renderImportWizardActions();
+    }
+    async function fetchImportWizardPreview(sourceId) {
+      const payload = await authApiJson("/api/next/import/source/inspect", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          importSourceId: sourceId,
+          sourcePath: importCenter.sourcePath,
+          columnMapping: importCenter.columnMapping || {},
+          metadataSuggestions: false
+        })
+      });
+      return payload.preview || null;
+    }
+    function applyImportWizardPreview(preview) {
+      const wizard = importWizardState();
+      importCenter.preview = preview || null;
+      importCenter.reviewDecisions = {};
+      importCenter.reviewMatches = {};
+      importCenter.reviewManual = {};
+      wizard.rowOverrides = {};
+    }
+    // The one way a file enters the wizard. The picker and the drop zone both
+    // end here, so they accept and refuse exactly the same files.
+    async function handleImportWizardFiles(fileList) {
+      const wizard = importWizardState();
+      if (!hasPermission("collection.import") || wizard.busy) return;
+      const files = Array.from(fileList || []);
+      if (!files.length) {
+        setImportFileMessage(tNext("importWizard.fileNone", "That was not a file. Choose your export file or drop it here."), "bad");
+        return;
+      }
+      if (files.length > 1) {
+        setImportFileMessage(tNext("importWizard.fileOne", "Choose one file at a time."), "bad");
+        return;
+      }
+      const file = files[0];
+      const extension = String(file.name || "").split(".").pop().toLowerCase();
+      if (!IMPORT_WIZARD_EXTENSIONS.includes(extension)) {
+        setImportFileMessage(tNext("importWizard.fileType", "This file type cannot be read. Choose a CSV, TSV, XML, JSON or ZIP file."), "bad");
+        return;
+      }
+      if (!file.size) {
+        setImportFileMessage(tNext("importWizard.fileEmpty", "This file is empty."), "bad");
+        return;
+      }
+      if (file.size > IMPORT_WIZARD_MAX_BYTES) {
+        setImportFileMessage(tNext("importWizard.fileTooLarge", "This file is larger than 50 MB."), "bad");
+        return;
+      }
+      await uploadImportSourceFile(file);
+    }
+    async function uploadImportSourceFile(file) {
+      const wizard = importWizardState();
+      const source = importWizardSource();
+      if (!hasPermission("collection.import") || !file || !source || wizard.busy) return;
+      resetImportWizardFile();
+      wizard.busy = true;
+      wizard.uploading = true;
+      importCenter.upload = {fileName: file.name, sizeBytes: file.size};
+      renderImportWizard();
+      setImportFileMessage(importWizardText("importWizard.fileReading", "Reading {file}...", {file: file.name}));
+      let advance = false;
+      try {
+        const uploadForm = new FormData();
+        uploadForm.append("file", file);
+        uploadForm.append("metadataSuggestions", "0");
+        const payload = await authApiJson("/api/next/import/source/upload", {method: "POST", body: uploadForm});
+        importCenter.upload = payload.upload || importCenter.upload;
+        importCenter.uploadCandidates = payload.candidates || [];
+        importCenter.sourcePath = (payload.upload || {}).sourcePath || "";
+        const bestId = payload.selectedSourceId || "";
+        let preview = payload.preview || null;
+        if (bestId !== source.id) {
+          const chosen = importCenter.uploadCandidates.find((candidate) => candidate.pluginId === source.id);
+          preview = chosen && chosen.found && chosen.readable ? await fetchImportWizardPreview(source.id) : null;
+          const best = importCenter.uploadCandidates.find((candidate) => candidate.pluginId === bestId);
+          if (best && (best.recognition || {}).label === "strong" && importWizardSource(bestId)) wizard.suggestedSourceId = bestId;
+        }
+        applyImportWizardPreview(preview);
+        if (wizard.suggestedSourceId) {
+          setImportFileMessage("");
+        } else if (importWizardHasRows()) {
+          setImportFileMessage(tNext("importWizard.fileRead", "File read."), "good");
+          advance = true;
+        } else {
+          setImportFileMessage(importWizardText("importWizard.fileNoFilms", "No films were found in this file. Check that it is the export from {source}.", {source: source.name}), "bad");
+        }
+      } catch (error) {
+        importCenter.upload = null;
+        setImportFileMessage(error.message || String(error), "bad");
+      } finally {
+        wizard.busy = false;
+        wizard.uploading = false;
+      }
+      if (advance) setImportWizardStep("check");
+      else renderImportWizard();
+    }
+    // Re-read the file that is already on the server: after switching to the
+    // app the columns point at, after a mapping change, or for a server path.
+    async function reloadImportWizardPreview(sourceId, messageSetter) {
+      const wizard = importWizardState();
+      const source = importWizardSource(sourceId);
+      if (!hasPermission("collection.import") || !source || wizard.busy) return false;
+      const report = messageSetter || setImportFileMessage;
+      wizard.busy = true;
+      wizard.uploading = wizard.step === "file";
+      importCenter.selectedSourceId = source.id;
+      wizard.suggestedSourceId = "";
+      renderImportWizard();
+      report(tNext("importWizard.rereading", "Reading the file..."));
+      let ok = false;
+      try {
+        applyImportWizardPreview(await fetchImportWizardPreview(source.id));
+        ok = importWizardHasRows();
+        report(
+          ok ? "" : importWizardText("importWizard.fileNoFilms", "No films were found in this file. Check that it is the export from {source}.", {source: source.name}),
+          ok ? "" : "bad"
+        );
+      } catch (error) {
+        report(error.message || String(error), "bad");
+      } finally {
+        wizard.busy = false;
+        wizard.uploading = false;
+      }
+      if (ok) setImportWizardStep("check");
+      else renderImportWizard();
+      return ok;
+    }
+    async function inspectSelectedImportSource() {
+      const input = document.getElementById("importSourcePathInput");
+      const path = String(input?.value || "").trim();
+      if (!path) {
+        setImportFileMessage(tNext("importWizard.serverPathMissing", "Enter the path of the export on the server."), "bad");
+        return;
+      }
+      resetImportWizardFile();
+      importCenter.sourcePath = path;
+      await reloadImportWizardPreview(importCenter.selectedSourceId);
+    }
+    function importWizardDecisions(model) {
+      // The titles in the per-title list carry everything a person can set
+      // there (a chosen film, a typed correction). Every other row only needs
+      // saying when it is left out: a row without a decision is imported.
+      const detailed = collectImportReview().decisions.map((decision) => ({
+        ...decision,
+        action: model.decisions[decision.index] || decision.action
+      }));
+      const seen = new Set(detailed.map((decision) => Number(decision.index)));
+      Object.entries(model.decisions).forEach(([index, action]) => {
+        if (action === "skip" && !seen.has(Number(index))) detailed.push({index: Number(index), action: "skip"});
+      });
+      return detailed;
+    }
+    async function pollImportWizardJob() {
+      const wizard = importWizardState();
+      if (!wizard.jobId) return;
+      wizard.pollTimer = 0;
+      try {
+        const payload = await authApiJson(`/api/next/jobs/${encodeURIComponent(wizard.jobId)}`);
+        wizard.job = payload.job || payload;
+        wizard.pollError = "";
+      } catch (error) {
+        wizard.pollError = error.message || String(error);
+      }
+      const status = String((wizard.job || {}).status || "pending");
+      const finished = status !== "pending" && status !== "running";
+      const hadFocus = document.getElementById("importWizardResult")?.contains(document.activeElement);
+      renderImportWizardResult();
+      renderImportWizardActions();
+      if (!finished) {
+        wizard.pollTimer = window.setTimeout(pollImportWizardJob, 2000);
+        return;
+      }
+      if (hadFocus || wizard.step === "result") document.querySelector("#importWizardResult [data-import-wizard-title]")?.focus();
+      // The library and the history both changed; neither is on screen, so
+      // refreshing them here costs the person nothing.
+      loadImportCenter();
+      if (status === "completed") loadAppSnapshot();
     }
     const IMPORT_MAPPING_FIELDS = [
       ["title", "Title"],
@@ -40206,9 +42121,7 @@ def ui_preview_html(
       ["tags", "Tags"]
     ];
     function importMappingSource() {
-      return (importCenter.preview && importCenter.preview.source && importCenter.preview.source.mapping)
-        || (selectedImportSource(importCenter.report || {}).mapping)
-        || {};
+      return (importCenter.preview && importCenter.preview.source && importCenter.preview.source.mapping) || {};
     }
     function effectiveImportColumnMapping() {
       const mapping = importMappingSource();
@@ -40227,10 +42140,8 @@ def ui_preview_html(
       return mapping;
     }
     function resetImportColumnMapping() {
-      const mapping = importMappingSource();
-      importCenter.columnMapping = {...(mapping.detected || {})};
-      importCenter.preview = null;
-      renderImportCenter();
+      importCenter.columnMapping = {};
+      reloadImportWizardPreview(importCenter.selectedSourceId, setImportCenterMessage);
     }
     // The fields the owner defined, as mapping targets named `custom:<key>` --
     // the same convention next_custom_fields.IMPORT_MAPPING_PREFIX states and
@@ -40477,40 +42388,6 @@ def ui_preview_html(
     function importDecisionValue(row, decisions) {
       return decisions[row.index] || row.action || "create";
     }
-    function setImportReviewMode(mode) {
-      const rows = importReviewRows();
-      const decisions = {};
-      if (mode === "useRecommended") {
-        if (!importCenter.reviewMatches) importCenter.reviewMatches = {};
-        rows.forEach((row) => {
-          const index = Number(row.index || 0);
-          const recommended = importRecommendedMatch(row);
-          if (index && recommended) importCenter.reviewMatches[index] = recommended;
-        });
-      }
-      rows.forEach((row) => {
-        const index = Number(row.index || 0);
-        if (!index) return;
-        if (mode === "skipUpdates" && row.action === "update") {
-          decisions[index] = "skip";
-        } else if (mode === "skipLow") {
-          decisions[index] = importRowNeedsResolverReview(row)
-            ? "skip"
-            : (row.action === "update" ? "update" : row.action === "skip" ? "skip" : "create");
-        } else if (mode === "existingOnly") {
-          decisions[index] = row.action === "update" || row.matchState === "existing" ? "update" : "skip";
-        } else if (mode === "highConfidence") {
-          const confidence = row.confidence || {};
-          decisions[index] = (confidence.label === "high" && row.matchState !== "missing_title")
-            ? (row.action === "update" ? "update" : "create")
-            : "skip";
-        } else {
-          decisions[index] = row.action === "skip" ? "skip" : row.action === "update" ? "update" : "create";
-        }
-      });
-      importCenter.reviewDecisions = decisions;
-      renderImportReview();
-    }
     function collectImportReview() {
       const decisions = [];
       if (!importCenter.reviewManual) importCenter.reviewManual = {};
@@ -40588,43 +42465,6 @@ def ui_preview_html(
       }
       renderImportReview();
     }
-    function renderImportProviderSummary(providerSummary) {
-      if (!providerSummary.length) return "";
-      return `
-        <section class="import-review-sections">
-          <div class="import-card-head">
-            <div>
-              <h3>${escapeHtml(tNext("importCenter.providerConfidence", "Provider confidence"))}</h3>
-              <p class="import-source-meta">${escapeHtml(tNext("importCenter.providerConfidenceHelp", "DiscVault uses plugin evidence to flag rows that need attention before commit."))}</p>
-            </div>
-          </div>
-          <div class="import-provider-grid">
-            ${providerSummary.map((provider) => {
-              const score = Math.max(0, Math.min(100, Number(provider.averageConfidence || 0)));
-              return `
-                <div class="import-provider-card">
-                  <div class="import-card-head">
-                    <strong>${escapeHtml(provider.provider || tNext("importCenter.source", "Source"))}</strong>
-                    <span class="tag">${escapeHtml(provider.total || 0)}</span>
-                  </div>
-                  <div class="import-provider-score">
-                    <span>${escapeHtml(tNext("importCenter.averageConfidence", "Average confidence"))}</span>
-                    <strong>${escapeHtml(score)}%</strong>
-                  </div>
-                  <div class="import-confidence-bar" style="--confidence:${escapeHtml(score)}%"><span></span></div>
-                  <div class="import-counts">
-                    <span class="tag good">${escapeHtml(tNext("importCenter.action.create", "Create"))} ${escapeHtml(provider.create || 0)}</span>
-                    <span class="tag">${escapeHtml(tNext("importCenter.action.update", "Update"))} ${escapeHtml(provider.update || 0)}</span>
-                    <span class="tag">${escapeHtml(tNext("importCenter.confidence.high", "High"))} ${escapeHtml(provider.highConfidence || 0)}</span>
-                    <span class="tag">${escapeHtml(tNext("importCenter.confidence.low", "Low"))} ${escapeHtml(provider.lowConfidence || 0)}</span>
-                  </div>
-                </div>
-              `;
-            }).join("")}
-          </div>
-        </section>
-      `;
-    }
     function renderImportBoxSetReviews(boxSetReviews) {
       if (!boxSetReviews.length) return "";
       return `
@@ -40670,157 +42510,24 @@ def ui_preview_html(
         </section>
       `;
     }
-    function renderImportReviewWorkbench(rows, actionPreview, decisions) {
-      const node = document.getElementById("importReviewWorkbench");
-      if (!node) return;
-      if (!rows.length) {
-        node.innerHTML = "";
-        return;
-      }
-      const low = rows.filter((row) => (row.confidence || {}).label === "low").length;
-      const missingTitle = rows.filter((row) => row.matchState === "missing_title").length;
-      const releaseRisks = rows.filter(importReleaseTitleRisk).length;
-      const suggestions = rows.filter((row) => ((row.metadataSuggestions || {}).items || []).length || importRecommendedMatch(row)).length;
-      const selectedMatches = Object.keys(importCenter.reviewMatches || {}).length;
-      const boxSets = (actionPreview.boxSetReviews || []).length || (actionPreview.containers || []).filter((container) => container.containerType === "box_set").length;
-      const creates = rows.filter((row) => importDecisionValue(row, decisions) === "create").length;
-      const updates = rows.filter((row) => importDecisionValue(row, decisions) === "update").length;
-      const skips = rows.filter((row) => importDecisionValue(row, decisions) === "skip").length;
-      node.innerHTML = `
-        <section class="plugin-operation-grid">
-          <div class="plugin-operation-row">
-            <strong>${escapeHtml(tNext("importCenter.reviewWorkbench", "Review workbench"))}</strong>
-            <span>${escapeHtml(tNext("importCenter.reviewWorkbenchHelp", "Accept, adjust or skip matches before the import writes anything to your library."))}</span>
-          </div>
-          <div class="plugin-operation-row">
-            <strong>${escapeHtml(tNext("importCenter.decisions", "Decisions"))}</strong>
-            <span>${escapeHtml(tNext("importCenter.action.create", "Create"))}: ${escapeHtml(creates)} &middot; ${escapeHtml(tNext("importCenter.action.update", "Update"))}: ${escapeHtml(updates)} &middot; ${escapeHtml(tNext("importCenter.action.skip", "Skip"))}: ${escapeHtml(skips)}</span>
-          </div>
-          <div class="plugin-operation-row">
-            <strong>${escapeHtml(tNext("importCenter.attention", "Attention"))}</strong>
-            <span>${escapeHtml(tNext("importCenter.confidence.low", "Low"))}: ${escapeHtml(low)} &middot; ${escapeHtml(tNext("importCenter.missingTitle", "Missing title"))}: ${escapeHtml(missingTitle)} &middot; ${escapeHtml(tNext("importCenter.releaseTitleRisks", "Release title risks"))}: ${escapeHtml(releaseRisks)}</span>
-          </div>
-          <div class="plugin-operation-row">
-            <strong>${escapeHtml(tNext("importCenter.matching", "Matching"))}</strong>
-            <span>${escapeHtml(tNext("importCenter.metadataSuggestions", "Metadata suggestions"))}: ${escapeHtml(suggestions)} &middot; ${escapeHtml(tNext("importCenter.selectedMatch", "Selected"))}: ${escapeHtml(selectedMatches)} &middot; ${escapeHtml(tNext("importCenter.boxSetReview", "Box-set member review"))}: ${escapeHtml(boxSets)}</span>
-          </div>
-        </section>
-      `;
-    }
-    function importIntelligenceSummary(actionPreview, preview) {
-      actionPreview = actionPreview || {};
-      preview = preview || {};
-      const rows = importReviewRows();
-      const actionRows = actionPreview.actions || [];
-      const queueRows = actionPreview.reviewQueue || [];
-      const sourceRows = rows.length ? rows : (queueRows.length ? queueRows : actionRows);
-      const containers = actionPreview.containers || [];
-      const boxSetReviews = actionPreview.boxSetReviews || [];
-      const providerSummary = actionPreview.providerSummary || [];
-      const conflicts = preview.conflicts || [];
-      const detectedBoxSets = sourceRows.filter((row) => row.detectedBoxSetProposal || row.matchState === "box_set_candidate").length;
-      const lowConfidence = sourceRows.filter((row) => ((row.confidence || {}).label || "") === "low").length;
-      const metadataSuggestions = sourceRows.filter((row) => row.metadataSuggestions && (((row.metadataSuggestions || {}).items || []).length || (row.metadataSuggestions || {}).error)).length;
-      const existing = sourceRows.filter((row) => row.matchState === "existing" || row.match).length;
-      return {
-        totalRows: sourceRows.length,
-        create: sourceRows.filter((row) => (row.action || "create") === "create").length,
-        update: sourceRows.filter((row) => (row.action || "") === "update").length,
-        skip: sourceRows.filter((row) => (row.action || "") === "skip").length,
-        boxSets: detectedBoxSets || containers.filter((container) => container.containerType === "box_set").length || boxSetReviews.length,
-        containers: containers.length,
-        providerCount: providerSummary.length,
-        providerHits: providerSummary.reduce((sum, provider) => sum + Number(provider.hitCount || provider.matches || provider.count || 0), 0),
-        conflicts: conflicts.length,
-        lowConfidence,
-        metadataSuggestions,
-        existing,
-      };
-    }
-    function renderImportIntelligencePanel(preview) {
-      preview = preview || {};
-      const actionPreview = preview.actionPreview || {};
-      const summary = importIntelligenceSummary(actionPreview, preview);
-      if (!summary.totalRows && !summary.containers && !summary.providerCount && !summary.conflicts) return "";
-      const needsReview = summary.lowConfidence || summary.conflicts || summary.metadataSuggestions || summary.boxSets;
-      return `
-        <section class="import-intelligence-panel">
-          <div class="import-card-head">
-            <div>
-              <h3>${escapeHtml(tNext("importCenter.intelligenceTitle", "Import Intelligence"))}</h3>
-              <p class="import-source-meta">${escapeHtml(tNext("importCenter.intelligenceHelp", "DiscVault classifies rows, checks active metadata plugins and highlights box-sets before anything is written."))}</p>
-            </div>
-            <span class="tag ${needsReview ? "warning" : "good"}">${escapeHtml(needsReview ? tNext("importCenter.recommended.review", "Review first") : tNext("importCenter.recommended.ready", "Ready to import"))}</span>
-          </div>
-          <div class="import-intelligence-grid">
-            <div class="import-intelligence-card">
-              <span>${escapeHtml(tNext("importCenter.classifiedRows", "Classified rows"))}</span>
-              <strong>${escapeHtml(formatNumber(summary.totalRows))}</strong>
-              <div class="import-source-meta">${escapeHtml(tNext("importCenter.action.create", "Create"))} ${escapeHtml(summary.create)} · ${escapeHtml(tNext("importCenter.action.update", "Update"))} ${escapeHtml(summary.update)}</div>
-            </div>
-            <div class="import-intelligence-card">
-              <span>${escapeHtml(tNext("importCenter.boxSetsDetected", "Box-sets detected"))}</span>
-              <strong>${escapeHtml(formatNumber(summary.boxSets))}</strong>
-              <div class="import-source-meta">${escapeHtml(formatNumber(summary.containers))} ${escapeHtml(tNext("collection.containers", "Containers"))}</div>
-            </div>
-            <div class="import-intelligence-card">
-              <span>${escapeHtml(tNext("importCenter.providerCoverage", "Provider coverage"))}</span>
-              <strong>${escapeHtml(formatNumber(summary.providerCount))}</strong>
-              <div class="import-source-meta">${escapeHtml(formatNumber(summary.providerHits))} ${escapeHtml(tNext("importCenter.matches", "Matches"))}</div>
-            </div>
-            <div class="import-intelligence-card">
-              <span>${escapeHtml(tNext("importCenter.needsReview", "Needs review"))}</span>
-              <strong>${escapeHtml(formatNumber(summary.lowConfidence + summary.conflicts + summary.metadataSuggestions))}</strong>
-              <div class="import-source-meta">${escapeHtml(formatNumber(summary.existing))} ${escapeHtml(tNext("importCenter.conflictExisting", "Already in library"))}</div>
-            </div>
-          </div>
-        </section>
-      `;
-    }
     function renderImportReview() {
       const list = document.getElementById("importCenterReview");
-      const summary = document.getElementById("importCenterReviewSummary");
-      const startButton = document.getElementById("importReviewStartButton");
-      if (!list || !summary) return;
+      if (!list) return;
       const rows = importReviewRows();
       const actionPreview = ((importCenter.preview || {}).actionPreview || {});
-      const containers = actionPreview.containers || [];
-      const providerSummary = actionPreview.providerSummary || [];
-      const boxSetReviews = actionPreview.boxSetReviews || [];
       if (!rows.length) {
-        summary.innerHTML = "";
-        list.innerHTML = `<div class="preview-empty">${escapeHtml(tNext("importCenter.reviewEmpty", "Inspect a source before reviewing the import."))}</div>`;
-        if (startButton) startButton.disabled = true;
+        list.innerHTML = "";
         return;
       }
       const decisions = importCenter.reviewDecisions || {};
-      renderImportReviewWorkbench(rows, actionPreview, decisions);
-      const counts = rows.reduce((acc, row) => {
-        const action = importDecisionValue(row, decisions);
-        acc[action] = (acc[action] || 0) + 1;
-        return acc;
-      }, {});
-      const needsReview = rows.filter((row) => (row.confidence || {}).label === "low" || row.matchState === "missing_title").length;
-      const recommendedMatches = rows.filter((row) => importRecommendedMatch(row)).length;
-      summary.innerHTML = `
-        <span class="tag">${escapeHtml(tNext("importCenter.actionTotal", "Total"))} ${escapeHtml(rows.length)}</span>
-        <span class="tag good">${escapeHtml(tNext("importCenter.action.create", "Create"))} ${escapeHtml(counts.create || 0)}</span>
-        <span class="tag">${escapeHtml(tNext("importCenter.action.update", "Update"))} ${escapeHtml(counts.update || 0)}</span>
-        <span class="tag">${escapeHtml(tNext("importCenter.action.skip", "Skip"))} ${escapeHtml(counts.skip || 0)}</span>
-        <span class="tag ${needsReview ? "warning" : "good"}">${escapeHtml(tNext("importCenter.needsReview", "Needs review"))} ${escapeHtml(needsReview)}</span>
-        <span class="tag ${recommendedMatches ? "good" : ""}">${escapeHtml(tNext("importCenter.recommendedMatches", "Recommended matches"))} ${escapeHtml(recommendedMatches)}</span>
-        <span class="tag">${escapeHtml(tNext("importCenter.containerPreview", "Container proposals"))} ${escapeHtml(containers.length || 0)}</span>
-      `;
-      const sections = renderImportProviderSummary(providerSummary) + renderImportBoxSetReviews(boxSetReviews);
-      const queue = `
-        <div class="import-card-head">
-          <div>
-            <h3>${escapeHtml(tNext("importCenter.reviewQueue", "Import review queue"))}</h3>
-            <p class="import-source-meta">${escapeHtml(tNext("importCenter.reviewQueueHelp", "Choose create, update or skip for each detected import item."))}</p>
-          </div>
-        </div>
-      `;
-      list.innerHTML = renderImportIntelligencePanel(importCenter.preview || {}) + sections + queue + rows.map((row) => {
+      // A box set read off a title has no members to review; the wizard asks
+      // about those as a group. Only sets the file lists members for show here.
+      const memberless = new Set((actionPreview.boxSetCandidates || [])
+        .filter((candidate) => candidate.needsConfirmation)
+        .map((candidate) => String(candidate.title || "").toLowerCase()));
+      const boxSetReviews = (actionPreview.boxSetReviews || [])
+        .filter((review) => !memberless.has(String(review.title || "").toLowerCase()));
+      list.innerHTML = renderImportBoxSetReviews(boxSetReviews) + rows.map((row) => {
         const action = importDecisionValue(row, decisions);
         const title = row.title || tNext("common.untitled", "Untitled");
         const meta = [row.year, row.format, row.barcode, row.provider].filter(Boolean).join(" / ");
@@ -40894,264 +42601,9 @@ def ui_preview_html(
             </label>
           </div>
         `;
-      }).join("");
-      if (startButton) startButton.disabled = false;
-    }
-    function importPreviewReviewSummary(actionPreview) {
-      actionPreview = actionPreview || {};
-      if (actionPreview.reviewSummary && typeof actionPreview.reviewSummary === "object") return actionPreview.reviewSummary;
-      const rows = actionPreview.reviewQueue || actionPreview.actions || [];
-      const summary = {
-        total: rows.length,
-        actions: {create: 0, update: 0, skip: 0},
-        confidence: {high: 0, medium: 0, low: 0},
-        needsReview: 0,
-        missingTitle: 0,
-        releaseTitleRisks: 0,
-        metadataSuggestionRows: 0,
-        existingMatches: 0,
-        newItems: 0,
-        containers: (actionPreview.containers || []).length,
-        boxSets: (actionPreview.containers || []).filter((container) => container.containerType === "box_set").length,
-        providers: (actionPreview.providerSummary || []).length,
-        recommendedAction: rows.length ? "ready" : "inspect"
-      };
-      rows.forEach((row) => {
-        const action = row.action || "create";
-        if (summary.actions[action] !== undefined) summary.actions[action] += 1;
-        const label = (row.confidence || {}).label || "low";
-        if (summary.confidence[label] !== undefined) summary.confidence[label] += 1;
-        if (row.matchState === "missing_title" || !row.title) summary.missingTitle += 1;
-        if (row.matchState === "existing" || row.match) summary.existingMatches += 1;
-        else summary.newItems += 1;
-        if (importReleaseTitleRisk(row)) summary.releaseTitleRisks += 1;
-        if (row.metadataSuggestions && ((row.metadataSuggestions.items || []).length || row.metadataSuggestions.error)) summary.metadataSuggestionRows += 1;
-      });
-      summary.needsReview = summary.missingTitle + summary.confidence.low + summary.releaseTitleRisks;
-      summary.recommendedAction = summary.needsReview || summary.metadataSuggestionRows ? "review" : summary.recommendedAction;
-      return summary;
-    }
-    function importMappingPreviewSummary() {
-      const mapping = importMappingSource();
-      const columns = mapping.availableColumns || [];
-      const effective = effectiveImportColumnMapping();
-      const required = ["title"];
-      const important = ["year", "barcode", "format", "collectionTitle", "boxSetTitle", "vaultTitle"];
-      const mappedRequired = required.filter((field) => effective[field]);
-      const mappedImportant = important.filter((field) => effective[field]);
-      const missingRequired = required.filter((field) => !effective[field]);
-      return {
-        columns: columns.length,
-        mappedRequired: mappedRequired.length,
-        mappedImportant: mappedImportant.length,
-        missingRequired,
-        mappedFields: Object.keys(effective).filter((field) => effective[field]).length,
-      };
-    }
-    function importRecommendedActionText(action) {
-      const key = String(action || "inspect");
-      if (key === "ready") return tNext("importCenter.recommended.ready", "Ready to import");
-      if (key === "review") return tNext("importCenter.recommended.review", "Review first");
-      return tNext("importCenter.recommended.inspect", "Inspect source");
-    }
-    function renderImportPreviewSummary(source, actionPreview) {
-      const summary = importPreviewReviewSummary(actionPreview);
-      const mapping = importMappingPreviewSummary();
-      const hasMappingColumns = mapping.columns > 0;
-      const risks = [];
-      if (hasMappingColumns && mapping.missingRequired.length) {
-        risks.push(tNext("importCenter.risk.mapTitle", "Map the title column"));
-      }
-      if (summary.missingTitle) risks.push(`${tNext("importCenter.risk.missingTitle", "Missing titles")}: ${summary.missingTitle}`);
-      if (summary.releaseTitleRisks) risks.push(`${tNext("importCenter.risk.releaseTitle", "Release-like titles")}: ${summary.releaseTitleRisks}`);
-      if ((summary.confidence || {}).low) risks.push(`${tNext("importCenter.risk.lowConfidence", "Low confidence")}: ${summary.confidence.low}`);
-      if (!risks.length) risks.push(tNext("importCenter.risk.none", "No blocking risks detected"));
-      const confidence = summary.confidence || {};
-      return `
-        <section class="import-preview-summary">
-          <div class="import-card-head">
-            <div>
-              <h3>${escapeHtml(tNext("importCenter.previewSummaryTitle", "Import preview"))}</h3>
-              <p class="import-source-meta">${escapeHtml(tNext("importCenter.previewSummaryHelp", "Check source recognition, mapping and match confidence before writing to the library."))}</p>
-            </div>
-            <span class="tag ${summary.recommendedAction === "ready" && !mapping.missingRequired.length ? "good" : "warning"}">${escapeHtml(importRecommendedActionText(hasMappingColumns && mapping.missingRequired.length ? "review" : summary.recommendedAction))}</span>
-          </div>
-          <div class="import-preview-summary-grid">
-            <div class="import-preview-summary-card">
-              <span>${escapeHtml(tNext("importCenter.actionTotal", "Total"))}</span>
-              <strong>${escapeHtml(formatNumber(summary.total || ((source.sample || []).length || 0)))}</strong>
-              <div class="import-source-meta">${escapeHtml(pluginDisplayName(source.pluginId, source.pluginName || source.pluginId || "-"))}</div>
-            </div>
-            <div class="import-preview-summary-card">
-              <span>${escapeHtml(tNext("importCenter.mappingHealth", "Mapping"))}</span>
-              <strong>${escapeHtml(mapping.mappedFields)} / ${escapeHtml(mapping.columns || "-")}</strong>
-              <div class="import-source-meta">${escapeHtml(tNext("importCenter.mappedFields", "mapped fields"))}</div>
-            </div>
-            <div class="import-preview-summary-card">
-              <span>${escapeHtml(tNext("importCenter.confidenceBreakdown", "Confidence"))}</span>
-              <strong>${escapeHtml(confidence.high || 0)} / ${escapeHtml(confidence.medium || 0)} / ${escapeHtml(confidence.low || 0)}</strong>
-              <div class="import-source-meta">${escapeHtml(tNext("importCenter.confidence.high", "High"))} / ${escapeHtml(tNext("importCenter.confidence.medium", "Medium"))} / ${escapeHtml(tNext("importCenter.confidence.low", "Low"))}</div>
-            </div>
-            <div class="import-preview-summary-card">
-              <span>${escapeHtml(tNext("importCenter.containerPreview", "Container proposals"))}</span>
-              <strong>${escapeHtml(summary.containers || 0)}</strong>
-              <div class="import-source-meta">${escapeHtml(tNext("importCenter.boxSetReview", "Box-set member review"))}: ${escapeHtml(summary.boxSets || 0)}</div>
-            </div>
-          </div>
-          <div class="import-preview-risk-list">
-            ${risks.map((risk, index) => `<span class="tag ${index === 0 && !mapping.missingRequired.length && !summary.needsReview ? "good" : "warning"}">${escapeHtml(risk)}</span>`).join("")}
-            ${summary.metadataSuggestionRows ? `<span class="tag">${escapeHtml(tNext("importCenter.metadataSuggestionRows", "Metadata suggestions"))} ${escapeHtml(summary.metadataSuggestionRows)}</span>` : ""}
-            ${summary.existingMatches ? `<span class="tag">${escapeHtml(tNext("importCenter.conflictExisting", "Already in library"))} ${escapeHtml(summary.existingMatches)}</span>` : ""}
-            ${summary.newItems ? `<span class="tag good">${escapeHtml(tNext("importCenter.newItems", "New"))} ${escapeHtml(summary.newItems)}</span>` : ""}
-          </div>
-        </section>
-      `;
-    }
-    function renderImportPreview() {
-      const previewNode = document.getElementById("importCenterPreview");
-      if (!previewNode) return;
-      const preview = importCenter.preview || {};
-      const source = importPreviewSource();
-      const actionPreview = preview.actionPreview || {};
-      const actionCounts = actionPreview.counts || {};
-      const actionRows = actionPreview.actions || [];
-      const containerRows = actionPreview.containers || [];
-      const sample = source.sample || [];
-      const conflicts = preview.conflicts || [];
-      const summaryHtml = renderImportPreviewSummary(source, actionPreview);
-      const intelligenceHtml = renderImportIntelligencePanel(preview);
-      if (!sample.length && !conflicts.length && !actionRows.length) {
-        previewNode.innerHTML = `${intelligenceHtml}${summaryHtml}<div class="preview-empty">${escapeHtml(tNext("importCenter.noPreview", "Inspect a source to preview sample rows and conflicts."))}</div>`;
-        return;
-      }
-      const actionLabel = (action) => tNext(`importCenter.action.${action}`, action);
-      const conflictMap = new Map(conflicts.map((item) => [Number(item.index || 0), item]));
-      const sampleHtml = (actionRows.length ? actionRows : sample.slice(0, 8).map((item, index) => ({
-        index: index + 1,
-        action: (conflictMap.get(index + 1)?.state === "existing") ? "update" : "create",
-        title: item.title || item.name,
-        year: item.year,
-        barcode: item.barcode,
-        match: conflictMap.get(index + 1)?.match,
-        containers: []
-      }))).slice(0, 10).map((item, index) => {
-        const conflict = conflictMap.get(Number(item.index || index + 1));
-        const state = item.action ? actionLabel(item.action) : (conflict?.state === "existing" ? tNext("importCenter.conflictExisting", "Already in library") : tNext("importCenter.conflictNew", "New"));
-        const title = item.title || item.name || tNext("common.untitled", "Untitled");
-        const meta = [item.year, item.format, item.barcode].filter(Boolean).join(" / ");
-        const containerTags = (item.containers || []).map((container) => `<span class="tag">${escapeHtml(container.containerType || container.type)} ${escapeHtml(container.title || "")}</span>`).join("");
-        return `
-          <div class="import-preview-card">
-            <div>
-              <strong>${escapeHtml(title)}</strong>
-              <div class="import-source-meta">${escapeHtml(meta || item.sourceFile || "")}</div>
-              ${item.match || conflict?.match ? `<div class="import-source-meta">${escapeHtml(tNext("importCenter.matches", "Matches"))}: ${escapeHtml((item.match || conflict.match).title || (item.match || conflict.match).id || "")}</div>` : ""}
-              ${containerTags ? `<div class="import-counts">${containerTags}</div>` : ""}
-            </div>
-            <span class="tag ${item.action === "create" || conflict?.state !== "existing" ? "good" : ""}">${escapeHtml(state)}</span>
-          </div>
-        `;
-      }).join("");
-      const actionSummary = Object.keys(actionCounts).length
-        ? `<div class="import-conflict-list">
-            <span class="tag">${escapeHtml(tNext("importCenter.actionTotal", "Total"))} ${escapeHtml(actionCounts.total || 0)}</span>
-            <span class="tag good">${escapeHtml(tNext("importCenter.action.create", "Create"))} ${escapeHtml(actionCounts.create || 0)}</span>
-            <span class="tag">${escapeHtml(tNext("importCenter.action.update", "Update"))} ${escapeHtml(actionCounts.update || 0)}</span>
-            <span class="tag">${escapeHtml(tNext("importCenter.linkCollection", "Link to collection"))} ${escapeHtml(actionCounts.linkCollection || 0)}</span>
-            <span class="tag">${escapeHtml(tNext("importCenter.linkContainers", "Container links"))} ${escapeHtml(actionCounts.linkContainers || 0)}</span>
-          </div>`
-        : "";
-      const containerSummary = containerRows.length
-        ? `<div class="import-source-list">
-            <div class="import-source-meta">${escapeHtml(tNext("importCenter.containerPreview", "Container proposals"))}</div>
-            ${containerRows.slice(0, 8).map((container) => `
-              <div class="import-preview-card">
-                <div>
-                  <strong>${escapeHtml(container.title || tNext("common.untitled", "Untitled"))}</strong>
-                  <div class="import-source-meta">${escapeHtml(container.containerType || "")}</div>
-                </div>
-                <span class="tag">${escapeHtml(container.memberCount || 0)} ${escapeHtml(tNext("importCenter.members", "members"))}</span>
-              </div>
-            `).join("")}
-          </div>`
-        : "";
-      const conflictSummary = !actionSummary && conflicts.length
-        ? `<div class="import-conflict-list">
-            <span class="tag">${escapeHtml(tNext("importCenter.conflicts", "Conflicts"))} ${escapeHtml(conflicts.filter((item) => item.state === "existing").length)}</span>
-            <span class="tag good">${escapeHtml(tNext("importCenter.newItems", "New"))} ${escapeHtml(conflicts.filter((item) => item.state !== "existing").length)}</span>
-          </div>`
-        : `<div class="import-conflict-list"><span class="tag good">${escapeHtml(tNext("importCenter.noConflicts", "No conflicts in sample"))}</span></div>`;
-      previewNode.innerHTML = `
-        ${intelligenceHtml}
-        ${summaryHtml}
-        <div class="import-card-head">
-          <div>
-            <h3>${escapeHtml(tNext("importCenter.preview", "Preview"))}</h3>
-            <p class="import-source-meta">${escapeHtml(source.sourcePath || source.sqliteDb || source.dataDir || "")}</p>
-          </div>
-          <span class="tag ${source.readable ? "good" : ""}">${escapeHtml(source.status || "-")}</span>
-        </div>
-        ${actionSummary || conflictSummary}
-        ${sampleHtml || `<div class="preview-empty">${escapeHtml(tNext("importCenter.noSample", "No sample rows returned by this plugin."))}</div>`}
-        ${containerSummary}
-      `;
-    }
-    function renderImportPlan() {
-      const report = importCenter.report || {};
-      const source = importPreviewSource();
-      const plan = document.getElementById("importCenterPlan");
-      const sourceCounts = document.getElementById("importCenterSourceCounts");
-      const state = document.getElementById("importCenterState");
-      const navState = document.getElementById("navImportState");
-      const startButton = document.getElementById("importCenterStartButton");
-      const pathInput = document.getElementById("importSourcePathInput");
-      const canStartSource = !!(source && importSourceId(source) && source.found && source.readable);
-      const sourceId = importSourceId(source);
-      const canStartSelected = sourceId === "discvault_legacy_import" ? !!report.canStart : canStartSource;
-      const stateText = sourceId && sourceId !== "discvault_legacy_import"
-        ? importStateLabel(source.status || "unknown")
-        : importStateLabel(report.state || source.status || "unknown");
-      if (state) {
-        state.textContent = stateText;
-        state.className = `tag ${canStartSelected ? "good" : ""}`.trim();
-      }
-      if (navState) navState.textContent = canStartSelected ? tNext("importCenter.ready", "Ready") : "";
-      if (startButton) startButton.disabled = !canStartSelected;
-      if (pathInput && document.activeElement !== pathInput) {
-        pathInput.value = importCenter.sourcePath || source.sourcePath || "";
-      }
-      if (sourceCounts) sourceCounts.innerHTML = importCountChips(source.sourceCounts || source.counts || {}, 12);
-      if (!plan) return;
-      const required = report.requiredActions || [];
-      const warnings = (report.summary && report.summary.warnings) || report.warnings || [];
-      const targetCounts = (report.target && report.target.counts) || {};
-      plan.innerHTML = `
-        <div class="profile-meta-row">
-          <span>${escapeHtml(tNext("importCenter.selected", "Selected"))}</span>
-          <strong>${escapeHtml(pluginDisplayName(source.pluginId, source.pluginName || source.pluginId || "-"))}</strong>
-        </div>
-        <div class="profile-meta-row">
-          <span>${escapeHtml(tNext("importCenter.source", "Source"))}</span>
-          <strong>${escapeHtml(source.sourcePath || source.sqliteDb || source.dataDir || "-")}</strong>
-        </div>
-        <div class="profile-meta-row">
-          <span>${escapeHtml(tNext("importCenter.target", "Target"))}</span>
-          <strong>${escapeHtml((report.target && report.target.empty) ? tNext("importCenter.empty", "Empty") : tNext("importCenter.notEmpty", "Not empty"))}</strong>
-        </div>
-        <div class="profile-meta-row">
-          <span>${escapeHtml(tNext("importCenter.requiredActions", "Required actions"))}</span>
-          <strong>${escapeHtml(required.length ? required.join(" ") : tNext("importCenter.none", "None"))}</strong>
-        </div>
-        <div class="profile-meta-row">
-          <span>${escapeHtml(tNext("importCenter.warnings", "Warnings"))}</span>
-          <strong>${escapeHtml(warnings.length ? warnings.join(" ") : tNext("importCenter.none", "None"))}</strong>
-        </div>
-        <div class="profile-meta-row">
-          <span>${escapeHtml(tNext("importCenter.targetCounts", "Target counts"))}</span>
-          <strong>${escapeHtml(Object.keys(targetCounts).length ? Object.entries(targetCounts).slice(0, 4).map(([key, value]) => `${key}: ${value}`).join(", ") : "-")}</strong>
-        </div>
-      `;
-      renderImportPreview();
+      }).join("") + (actionPreview.truncated
+        ? `<p class="import-source-meta">${escapeHtml(importWizardText("importWizard.reviewPartial", "The first {shown} titles are listed here. Your choices above apply to all {total}.", {shown: formatNumber(rows.length), total: formatNumber((actionPreview.rowStates || rows).length)}))}</p>`
+        : "");
     }
     function importJobPluginId(job) {
       const payload = job.payload || {};
@@ -41570,44 +43022,7 @@ def ui_preview_html(
       node.textContent = message || "";
       node.className = `login-message ${tone || ""}`.trim();
     }
-    function validateImportBarcode(code) {
-      const value = String(code || "").replace(/\\D/g, "");
-      if (/^\\d{13}$/.test(value)) {
-        let sum = 0;
-        for (let index = 0; index < 12; index += 1) {
-          sum += Number(value[index]) * (index % 2 === 0 ? 1 : 3);
-        }
-        return (10 - (sum % 10)) % 10 === Number(value[12]);
-      }
-      if (/^\\d{12}$/.test(value)) {
-        let sum = 0;
-        for (let index = 0; index < 11; index += 1) {
-          sum += Number(value[index]) * (index % 2 === 0 ? 3 : 1);
-        }
-        return (10 - (sum % 10)) % 10 === Number(value[11]);
-      }
-      return false;
-    }
-    function normalizeImportBarcode(value) {
-      return String(value || "").replace(/\\D/g, "");
-    }
-    function parseImportBatchBarcodes(value) {
-      const text = String(value || "");
-      const candidates = text
-        .split(/[^0-9]+/)
-        .map((item) => normalizeImportBarcode(item))
-        .filter(Boolean);
-      const seen = new Set();
-      const valid = [];
-      const invalid = [];
-      candidates.forEach((barcode) => {
-        if (seen.has(barcode)) return;
-        seen.add(barcode);
-        if (validateImportBarcode(barcode)) valid.push(barcode);
-        else invalid.push(barcode);
-      });
-      return {valid, invalid};
-    }
+""" + IMPORT_BARCODES_JS + """
     function renderImportBatchList() {
       const list = document.getElementById("importBatchList");
       if (!list) return;
@@ -43229,11 +44644,7 @@ def ui_preview_html(
     }
     function renderImportCenter() {
       renderImportTabs();
-      renderImportSources();
-      renderImportFileUpload();
-      renderImportPlan();
-      renderImportMapping();
-      renderImportReview();
+      renderImportWizard();
       renderImportJobs();
       renderImportFormatOptions();
       renderBarcodeLookup();
@@ -43248,7 +44659,6 @@ def ui_preview_html(
         renderImportCenter();
         return;
       }
-      setImportCenterMessage(tNext("importCenter.loading", "Loading import status..."));
       try {
         const [reportPayload, migrationJobsPayload, pluginJobsPayload] = await Promise.all([
           authApiJson("/api/next/migration/report"),
@@ -43258,111 +44668,58 @@ def ui_preview_html(
         importCenter.report = reportPayload.report || {};
         importCenter.jobs = [...(migrationJobsPayload.jobs || []), ...(pluginJobsPayload.jobs || [])]
           .sort((left, right) => String(right.createdAt || "").localeCompare(String(left.createdAt || "")));
-        const source = selectedImportSource(importCenter.report);
-        if (!importCenter.selectedSourceId) importCenter.selectedSourceId = importSourceId(source);
-        if (!importCenter.sourcePath) importCenter.sourcePath = source.sourcePath || "";
+        // The job the wizard is showing may have changed (an undo, for one).
+        const wizard = importWizardState();
+        const shown = wizard.jobId ? importCenter.jobs.find((job) => String(job.id) === String(wizard.jobId)) : null;
+        if (shown && !wizard.pollTimer) wizard.job = shown;
         renderImportCenter();
-        setImportCenterMessage(tNext("importCenter.loaded", "Import status loaded."), "good");
       } catch (error) {
         setImportCenterMessage(error.message || String(error), "bad");
-      }
-    }
-    async function inspectSelectedImportSource() {
-      if (!hasPermission("collection.import")) return;
-      const source = selectedImportSource(importCenter.report || {});
-      const sourceId = importSourceId(source);
-      if (!sourceId) {
-        setImportCenterMessage(tNext("importCenter.chooseSourceFirst", "Choose an import source first."), "bad");
-        return;
-      }
-      const input = document.getElementById("importSourcePathInput");
-      importCenter.sourcePath = String(input?.value || "").trim();
-      const columnMapping = collectImportColumnMapping();
-      setImportCenterMessage(tNext("importCenter.inspecting", "Inspecting source..."));
-      try {
-        const payload = await authApiJson("/api/next/import/source/inspect", {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({importSourceId: sourceId, sourcePath: importCenter.sourcePath, columnMapping})
-        });
-        importCenter.preview = payload.preview || null;
-        importCenter.reviewDecisions = {};
-        importCenter.reviewMatches = {};
-        importCenter.reviewManual = {};
-        renderImportCenter();
-        setImportCenterMessage(tNext("importCenter.inspectReady", "Source preview ready."), "good");
-      } catch (error) {
-        setImportCenterMessage(error.message || String(error), "bad");
-      }
-    }
-    async function uploadImportSourceFile(file) {
-      if (!hasPermission("collection.import")) return;
-      if (!file) {
-        setImportFileMessage(tNext("importCenter.fileNoFile", "Choose a file first."), "bad");
-        return;
-      }
-      const data = new FormData();
-      data.append("file", file);
-      setImportFileMessage(tNext("importCenter.fileUploading", "Uploading and checking plugins..."));
-      try {
-        const payload = await authApiJson("/api/next/import/source/upload", {
-          method: "POST",
-          body: data
-        });
-        importCenter.upload = payload.upload || null;
-        importCenter.uploadCandidates = payload.candidates || [];
-        importCenter.preview = payload.preview || null;
-        importCenter.reviewDecisions = {};
-        importCenter.reviewMatches = {};
-        importCenter.reviewManual = {};
-        importCenter.columnMapping = {};
-        if (payload.selectedSourceId) importCenter.selectedSourceId = payload.selectedSourceId;
-        if (importCenter.upload?.sourcePath) importCenter.sourcePath = importCenter.upload.sourcePath;
-        renderImportCenter();
-        if (payload.recognized) {
-          setImportFileMessage(tNext("importCenter.fileReady", "File recognized. Review the import before starting."), "good");
-          setImportCenterTab(importReviewRows().length ? "review" : "plan");
-        } else {
-          setImportFileMessage(tNext("importCenter.fileUnrecognized", "No enabled import plugin recognized this file."), "bad");
-        }
-      } catch (error) {
-        setImportFileMessage(error.message || String(error), "bad");
       }
     }
     async function startImportCenterImport() {
-      if (!hasPermission("collection.import")) return;
-      const source = selectedImportSource(importCenter.report || {});
-      const sourceId = importSourceId(source);
-      if (!sourceId) {
-        setImportCenterMessage(tNext("importCenter.chooseSourceFirst", "Choose an import source first."), "bad");
-        return;
-      }
+      const wizard = importWizardState();
+      const source = importWizardSource();
+      if (!hasPermission("collection.import") || !source || wizard.busy) return;
+      const model = importWizardModel();
+      if (!model.willImport) return;
+      wizard.busy = true;
+      renderImportWizardActions();
       setImportCenterMessage(tNext("importCenter.starting", "Starting import job..."));
       try {
-        const pathInput = document.getElementById("importSourcePathInput");
-        importCenter.sourcePath = String(pathInput?.value || importCenter.sourcePath || "").trim();
-        const columnMapping = collectImportColumnMapping();
-        const importReview = collectImportReview();
-        const endpoint = sourceId === "discvault_legacy_import" ? "/api/next/migration/start" : "/api/next/import/source/start";
-        const payload = await authApiJson(endpoint, {
+        const payload = await authApiJson("/api/next/import/source/start", {
           method: "POST",
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify({
-            importSourceId: sourceId,
+            importSourceId: source.id,
             sourcePath: importCenter.sourcePath,
-            columnMapping,
-            importReview,
-            includeSecurity: true,
+            columnMapping: importCenter.columnMapping || {},
+            importReview: {decisions: importWizardDecisions(model)},
             includePersonal: false,
             importMediaReferences: true
           })
         });
-        console.log("import job", payload);
-        setImportCenterMessage(tNext("importCenter.queued", "Import job queued."), "good");
-        await loadImportCenter();
-        setImportCenterTab("jobs");
+        wizard.jobId = String((payload.job || {}).id || "");
+        wizard.job = payload.job || null;
+        wizard.pollError = "";
+        // What the report says was left out is what the person saw and chose
+        // on the check step, not something re-derived after the fact.
+        wizard.leftOut = {
+          existing: model.leftOutExisting,
+          boxSets: model.leftOutBoxSets,
+          byHand: model.leftOutByHand,
+          wishlist: model.wishlist,
+          noTitle: model.rowsWithoutTitle + model.missingTitle,
+          overLimit: model.overLimit
+        };
+        setImportCenterMessage("");
+        wizard.busy = false;
+        setImportWizardStep("result");
+        pollImportWizardJob();
       } catch (error) {
+        wizard.busy = false;
         setImportCenterMessage(error.message || String(error), "bad");
+        renderImportWizardActions();
       }
     }
     function barcodeLookupHasMatch() {
@@ -45040,7 +46397,7 @@ def ui_preview_html(
       return `
         <button type="button" class="preview-poster" data-list-movie="${escapeHtml(movieId)}" ${exists ? "" : "disabled"}>
           <span class="preview-poster-art">${posterHtml}${personalListVersionBadgesHtml(movie)}</span>
-          <span class="preview-poster-title">${escapeHtml(movie.title || tNext("common.untitled", "Untitled"))}</span>
+          <span class="preview-poster-title">${escapeHtml(movieDisplayTitle(movie) || tNext("common.untitled", "Untitled"))}</span>
           <span class="preview-poster-meta">${escapeHtml(meta)}${personalListEpisodeLabelHtml(movie)}${unavailableMovieLabelHtml(movie)}</span>
           ${debugIdHtml(movieId, "Movie ID")}
         </button>
@@ -48639,9 +49996,26 @@ def ui_preview_html(
       "discoverDetailPage",
     ];
     function showAppSurface(activeId) {
+      // A late detail response must not reactivate a page after Back, even
+      // if the user has already opened the same title again.
+      if (modernLibraryEnabled()) {
+        detailVisit++;
+        if (activeId !== "seriesDetailPage") {
+          activeSeriesId = "";
+          activeSeriesPayload = null;
+        }
+      }
+      if (libraryReturnPoint && !["movieDetailPage", "containerDetailPage", "seriesDetailPage", "personDetailPage"].includes(activeId)) {
+        if (activeId === "libraryView" && (!appMode || history.state?.libraryEntry === libraryReturnPoint.entry)) {
+          restoreLibraryPosition();
+        } else {
+          libraryReturnPoint = null;
+        }
+      }
       APP_VIEW_SURFACE_IDS.forEach((id) => {
         document.getElementById(id)?.classList.toggle("hidden", id !== activeId);
       });
+""" + ("      syncModernLocations();" if ui_style_trial else "") + """
     }
     function setActiveAppRoute(route) {
       if (route !== "import" && importScanner.running) {
@@ -49982,6 +51356,13 @@ def ui_preview_html(
     // Uploads still in flight, per entity, so the grid can show a square for a
     // photograph the server has not acknowledged yet.
     const ownImagesPending = {movie: [], container: [], series: []};
+    // Release format and the ceiling per entity, remembered from the last render so
+    // the wizard can open its frame on the release's own case and refuse at the limit.
+    const ownImagesFormat = {movie: "", container: "", series: ""};
+    const ownImagesLimit = {movie: 10, container: 10, series: 10};
+    // What the case frame needs to know about the release. Only a film has a single
+    // format; a box set and a series carry none, so they are never framed.
+    const ownImagesCaseContext = {movie: null, container: null, series: null};
 
     function ownImageLabelText(label) {
       const key = String(label || "other").toLowerCase();
@@ -50018,6 +51399,8 @@ def ui_preview_html(
         isPrimary: Boolean(asset.is_primary),
         hidden: Boolean(asset.hidden),
         sortOrder: Number(asset.sort_order || 0),
+        width: Number(asset.width || 0),
+        height: Number(asset.height || 0),
       }));
     }
     // One tile, no button row. Every action lives behind the long-press menu,
@@ -50027,9 +51410,18 @@ def ui_preview_html(
     // part the picture happens to cover.
     function ownImageCardHtml(image, entity) {
       const label = ownImageLabelText(image.label);
-      const preview = image.url
-        ? `<img src="${escapeHtml(image.url)}" alt="${escapeHtml(label)}" loading="lazy" draggable="false">`
-        : `<span>${escapeHtml(tNext("collection.noPoster", "No poster"))}</span>`;
+      // The case is drawn around the scan here, at display time; the stored
+      // image and the URL on the tile stay the clean crop.
+      const framer = window.DiscVaultCaseFrames;
+      const context = ownImagesCaseContext[entity];
+      const frame = framer && context && image.url
+        ? framer.decide({label: image.label, format: context.format, carrier: context.carrier, width: image.width, height: image.height})
+        : null;
+      const framed = frame ? framer.svg(frame, image.url, label) : "";
+      const preview = framed
+        || (image.url
+          ? `<img src="${escapeHtml(image.url)}" alt="${escapeHtml(label)}" loading="lazy" draggable="false">`
+          : `<span>${escapeHtml(tNext("collection.noPoster", "No poster"))}</span>`);
       const actionLabel = `${tNext("ownImages.tab", "Images")}: ${label}`;
       return `
         <div class="art-option own-image-option responsive-grid-item${image.hidden ? " is-hidden" : ""}"
@@ -50078,34 +51470,29 @@ def ui_preview_html(
       // un-collapses a grid the 'more' button had folded.
       updateResponsiveGridLimit(grid);
     }
-    function renderOwnImages(entity, detail) {
+    function renderOwnImages(entity, detail, caseContext = null) {
       const panel = ownImagePanel(entity);
       if (!panel) return;
+      ownImagesCaseContext[entity] = caseContext;
       const images = ownImagesFromDetail(detail);
       ownImagesState[entity] = images;
       paintOwnImagesGrid(entity);
-      const select = panel.querySelector("[data-own-images-label]");
-      if (select && !select.options.length) {
-        select.innerHTML = OWN_IMAGE_LABELS.map((value) => `
-          <option value="${escapeHtml(value)}">${escapeHtml(ownImageLabelText(value))}</option>
-        `).join("");
-      }
+      ownImagesFormat[entity] = String(detail?.movie?.format || detail?.format || detail?.metadata?.format || "");
       const limit = Number(detail?.ownImageLimit) > 0 ? Number(detail.ownImageLimit) : 10;
       const counter = panel.querySelector("[data-own-images-count]");
       if (counter) {
-        counter.textContent = tNext("ownImages.count", "{used} of {limit}")
-          .replace("{used}", formatNumber(images.length))
-          .replace("{limit}", formatNumber(limit));
+        counter.textContent = images.length >= limit
+          ? tNext("ownImages.limitReached", "You've reached the limit of {limit} images for this item.").replace("{limit}", formatNumber(limit))
+          : tNext("ownImages.count", "{used} of {limit}")
+            .replace("{used}", formatNumber(images.length))
+            .replace("{limit}", formatNumber(limit));
       }
+      ownImagesLimit[entity] = limit;
       // The ceiling blocks adding and nothing else: every stored image stays
       // visible, openable and synced even when the limit is lowered under it.
-      // Both ways in are adding, so both stop at the same number.
       const full = images.length >= limit;
-      const uploadButton = panel.querySelector("[data-own-images-upload]");
-      if (uploadButton) uploadButton.disabled = full;
-      const captureButton = panel.querySelector("[data-own-images-capture]");
-      if (captureButton) captureButton.disabled = full;
-      revealOwnImagesCaptureButton(panel);
+      const addButton = panel.querySelector("[data-own-images-add]");
+      if (addButton) addButton.disabled = full;
       // Same grid rules as the poster gallery: four rows on mobile, two on
       // wider screens, then a 'more' button.
       configureResponsiveGridLimit(`${entity}OwnImagesGrid`, `${entity}OwnImagesMore`, {mobileRows: 4, desktopRows: 2});
@@ -50121,52 +51508,459 @@ def ui_preview_html(
       // would make every small edit pay for a library reload.
       if (refreshLibrary) await loadAppSnapshot();
     }
-    // `source` names which of the two inputs this call is emptying. Choosing a
-    // file and taking a photograph are the same upload from here on -- the
-    // difference is only which control the bytes came through.
-    async function uploadOwnImages(entity, source = "input") {
-      const panel = ownImagePanel(entity);
+    // ----------------------------------------------------------------
+    // The add-image wizard (App-Guidance own-image-wizards.md): what is it,
+    // where from, which part of the photograph. The kind is asked BEFORE the
+    // photograph exists, so the crop frame is known when it arrives; nothing is
+    // stored until step 3 saves.
+    // ----------------------------------------------------------------
+    const OWN_IMAGE_MAX_SIDE = 4096;
+    // Width over height, upright. `original` has no ratio of its own: it is the
+    // photograph's, so choosing it keeps the whole picture.
+    const OWN_IMAGE_FRAMES = {
+      dvd: 130 / 184,
+      bluray: 1000 / 1225,
+      dvdSpine: 14 / 184,
+      bluraySpine: 12 / 148,
+      disc: 1,
+      original: 0
+    };
+    const OWN_IMAGE_FRAME_CHOICES = {
+      front: ["dvd", "bluray", "original"],
+      back: ["dvd", "bluray", "original"],
+      insert: ["dvd", "bluray", "original"],
+      spine: ["dvdSpine", "bluraySpine", "original"],
+      disc: ["disc", "original"],
+      other: ["original"]
+    };
+    const OWN_IMAGE_KIND_ICONS = {
+      front: '<rect x="7" y="3" width="10" height="18" rx="1.5"/>',
+      back: '<rect x="4" y="6" width="9" height="15" rx="1.5"/><path d="M8 3h9a2 2 0 0 1 2 2v12"/>',
+      spine: '<path d="M6 4h10a2 2 0 0 1 2 2v14H8a2 2 0 0 1-2-2z"/><path d="M6 18a2 2 0 0 1 2-2h10"/>',
+      insert: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
+      disc: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
+      other: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/>'
+    };
+    const ownImageWizard = {};
+    function ownImageKindIcon(kind) {
+      return `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${OWN_IMAGE_KIND_ICONS[kind] || OWN_IMAGE_KIND_ICONS.other}</svg>`;
+    }
+    function ownImageFormatIsUhd(format) {
+      return /^4K_UHD/.test(String(format || "").toUpperCase());
+    }
+    // The frame opens on the release's own case: DVD-family formats on the DVD
+    // size, Blu-ray and 4K UHD on the Blu-ray size, LaserDisc on the original,
+    // and a box set or series (no single format) on the Blu-ray size.
+    function ownImageInitialFrame(kind, format) {
+      const choices = OWN_IMAGE_FRAME_CHOICES[kind] || ["original"];
+      if (choices.length === 1 || kind === "disc") return choices[0];
+      const f = String(format || "").toUpperCase();
+      if (f === "LASERDISC") return "original";
+      const dvd = f === "DVD" || f === "HD_DVD" || f === "VCD_SVCD";
+      const wanted = kind === "spine" ? (dvd ? "dvdSpine" : "bluraySpine") : (dvd ? "dvd" : "bluray");
+      return choices.includes(wanted) ? wanted : choices[0];
+    }
+    function ownImageFrameLabel(key, format) {
+      if (key === "original") return tNext("ownImages.frameOriginal", "Original");
+      if (key === "disc") return tNext("ownImages.labels.disc", "Disc");
+      if (key === "dvd" || key === "dvdSpine") return "DVD";
+      return ownImageFormatIsUhd(format) ? "4K UHD" : "Blu-ray";
+    }
+    function ownImageFrameRatio(wiz) {
+      if (!wiz.src) return OWN_IMAGE_FRAMES[wiz.frame] || 0.75;
+      const fixed = OWN_IMAGE_FRAMES[wiz.frame];
+      if (!fixed) return wiz.src.width / wiz.src.height;
+      return wiz.landscape ? 1 / fixed : fixed;
+    }
+    function ownImageWizardDialog() {
+      let dialog = document.getElementById("ownImageWizard");
+      if (dialog) return dialog;
+      dialog = document.createElement("dialog");
+      dialog.id = "ownImageWizard";
+      dialog.className = "own-image-wizard";
+      dialog.setAttribute("aria-labelledby", "ownImageWizardTitle");
+      dialog.addEventListener("click", onOwnImageWizardClick);
+      dialog.addEventListener("change", onOwnImageWizardChange);
+      dialog.addEventListener("close", () => { ownImageWizard.active = null; });
+      document.body.appendChild(dialog);
+      return dialog;
+    }
+    function ownImageWizardShell(title, {back = false, action = "", body = "", foot = ""} = {}) {
+      return `
+        <header class="own-image-wizard-head">
+          ${back
+            ? `<button type="button" class="secondary-button" data-wiz-back>${escapeHtml(tNext("ownImages.back", "Back"))}</button>`
+            : `<button type="button" class="secondary-button" data-wiz-cancel>${escapeHtml(tNext("common.cancel", "Cancel"))}</button>`}
+          <h3 id="ownImageWizardTitle">${escapeHtml(title)}</h3>
+          <span class="own-image-wizard-action">${action}</span>
+        </header>
+        <div class="own-image-wizard-body">${body}</div>
+        ${foot ? `<footer class="own-image-wizard-foot">${foot}</footer>` : ""}`;
+    }
+    function openOwnImageWizard(entity) {
+      const target = detailArtworkEntity(entity);
+      if (!target.activeId()) return;
+      const images = ownImagesState[entity] || [];
+      if (images.length >= (ownImagesLimit[entity] || 10)) return;
+      ownImageWizard.active = {entity, step: 1, kind: "other", frame: "original", landscape: false, src: null, base: null, busy: false, error: ""};
+      const dialog = ownImageWizardDialog();
+      renderOwnImageWizardStep();
+      if (!dialog.open) dialog.showModal();
+    }
+    function closeOwnImageWizard() {
+      const dialog = document.getElementById("ownImageWizard");
+      if (ownImageWizard.observer) { ownImageWizard.observer.disconnect(); ownImageWizard.observer = null; }
+      if (dialog?.open) dialog.close();
+      ownImageWizard.active = null;
+    }
+    function renderOwnImageWizardStep() {
+      const wiz = ownImageWizard.active;
+      const dialog = ownImageWizardDialog();
+      if (!wiz) return;
+      if (wiz.step === 1) {
+        const rows = OWN_IMAGE_LABELS.map((kind) => `
+          <button type="button" class="own-image-kind" data-wiz-kind="${kind}">
+            <span class="own-image-kind-icon">${ownImageKindIcon(kind)}</span>
+            <span class="own-image-kind-text">
+              <strong>${escapeHtml(tNext(`ownImages.kind.${kind}`, kind))}</strong>
+              <small>${escapeHtml(tNext(`ownImages.kind.${kind}Hint`, ""))}</small>
+            </span>
+          </button>`).join("");
+        dialog.innerHTML = ownImageWizardShell(tNext("ownImages.add", "Add image"), {
+          body: `<p class="own-image-wizard-lead">${escapeHtml(tNext("ownImages.whatAdding", "What are you adding?"))}</p><div class="own-image-kinds">${rows}</div>`
+        });
+        return;
+      }
+      if (wiz.step === 2) {
+        const camera = ownImagesHasCamera();
+        dialog.innerHTML = ownImageWizardShell(tNext(`ownImages.kind.${wiz.kind}`, wiz.kind), {
+          back: true,
+          body: `
+            <div class="own-image-silhouette-wrap">
+              <div class="own-image-silhouette ${wiz.frame === "disc" ? "is-disc" : ""}" style="aspect-ratio:${OWN_IMAGE_FRAMES[wiz.frame] || 0.75}">${ownImageKindIcon(wiz.kind)}</div>
+            </div>
+            <p class="own-image-wizard-lead">${escapeHtml(tNext("ownImages.sourceHint", "Take a photo or choose one from your library. Next, you can fit it to the frame."))}</p>
+            ${wiz.error ? `<p class="own-image-wizard-error" role="alert"><strong>${escapeHtml(tNext("ownImages.addFailed", "Couldn't add the image"))}</strong> ${escapeHtml(wiz.error)}</p>` : ""}`,
+          foot: `
+            ${camera ? `<button type="button" class="primary-button" data-wiz-camera-button ${wiz.busy ? "disabled" : ""}>${escapeHtml(tNext("ownImages.capture", "Take photo"))}</button>` : ""}
+            <button type="button" class="${camera ? "secondary-button" : "primary-button"}" data-wiz-library-button ${wiz.busy ? "disabled" : ""}>${escapeHtml(tNext("ownImages.chooseLibrary", "Choose from library"))}</button>
+            <input type="file" accept="image/*" capture="environment" hidden data-wiz-camera>
+            <input type="file" accept="image/*" hidden data-wiz-library>`
+        });
+        return;
+      }
+      renderOwnImageWizardCrop();
+    }
+    function renderOwnImageWizardCrop() {
+      const wiz = ownImageWizard.active;
+      const dialog = ownImageWizardDialog();
+      const format = wiz.format;
+      const choices = OWN_IMAGE_FRAME_CHOICES[wiz.kind] || ["original"];
+      const segments = choices.length > 1 ? `
+        <div class="own-image-frames" role="group" aria-label="${escapeHtml(tNext("ownImages.frame", "Frame"))}">
+          ${choices.map((key) => `<button type="button" class="own-image-frame-choice ${key === wiz.frame ? "is-active" : ""}" data-wiz-frame="${key}" aria-pressed="${key === wiz.frame}">${escapeHtml(ownImageFrameLabel(key, format))}</button>`).join("")}
+        </div>` : "";
+      const tools = [
+        ["rotate", tNext("ownImages.rotate", "Rotate photo"), '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>'],
+        ["turn", tNext("ownImages.turnFrame", "Turn frame"), '<rect x="6" y="3" width="12" height="18" rx="1.5" transform="rotate(90 12 12)"/>'],
+        ["reset", tNext("common.reset", "Reset"), '<path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/>']
+      ].map(([key, label, icon]) => `<button type="button" class="icon-button" data-wiz-tool="${key}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg></button>`).join("");
+      dialog.innerHTML = ownImageWizardShell(tNext(`ownImages.kind.${wiz.kind}`, wiz.kind), {
+        back: true,
+        action: `<button type="button" class="primary-button" data-wiz-save>${escapeHtml(tNext("common.save", "Save"))}</button>`,
+        body: `
+          <div class="own-image-crop"><canvas class="own-image-canvas" data-wiz-canvas aria-label="${escapeHtml(tNext("ownImages.zoomHint", "Pinch to zoom, drag to position."))}"></canvas></div>
+          <div class="own-image-crop-bar">
+            <p class="own-image-wizard-hint">${escapeHtml(tNext("ownImages.zoomHint", "Pinch to zoom, drag to position."))}</p>
+            ${wiz.error ? `<p class="own-image-wizard-error" role="alert"><strong>${escapeHtml(tNext("ownImages.addFailed", "Couldn't add the image"))}</strong> ${escapeHtml(wiz.error)}</p>` : ""}
+            ${segments}
+            <div class="own-image-tools">${tools}</div>
+          </div>`
+      });
+      const canvas = dialog.querySelector("[data-wiz-canvas]");
+      wiz.canvas = canvas;
+      bindOwnImageCanvas(wiz);
+      if (ownImageWizard.observer) ownImageWizard.observer.disconnect();
+      if (window.ResizeObserver) {
+        ownImageWizard.observer = new ResizeObserver(() => sizeOwnImageCanvas(wiz));
+        ownImageWizard.observer.observe(canvas.parentElement);
+      }
+      sizeOwnImageCanvas(wiz);
+      syncOwnImageWizardTools(wiz);
+    }
+    // The crop is kept in image pixels (zoom and centre), never in screen
+    // points, so a window that resizes or rotates mid-crop keeps the same crop.
+    function ownImageGeometry(wiz) {
+      const cw = wiz.canvas.width, ch = wiz.canvas.height;
+      const dpr = wiz.dpr || 1;
+      const iw = wiz.src.width, ih = wiz.src.height;
+      const ratio = ownImageFrameRatio(wiz);
+      const pad = 20 * dpr;
+      let fw = Math.max(40, cw - 2 * pad);
+      let fh = fw / ratio;
+      const availH = Math.max(40, ch - 2 * pad);
+      if (fh > availH) { fh = availH; fw = fh * ratio; }
+      const s0 = Math.max(fw / iw, fh / ih);
+      const zmax = Math.max(1, Math.min(8, Math.min(fw, fh) / 96 / s0));
+      wiz.zoom = Math.min(zmax, Math.max(1, wiz.zoom));
+      const s = s0 * wiz.zoom;
+      const hw = fw / (2 * s), hh = fh / (2 * s);
+      wiz.cx = hw * 2 >= iw ? iw / 2 : Math.min(iw - hw, Math.max(hw, wiz.cx));
+      wiz.cy = hh * 2 >= ih ? ih / 2 : Math.min(ih - hh, Math.max(hh, wiz.cy));
+      return {fx: (cw - fw) / 2, fy: (ch - fh) / 2, fw, fh, s, hw, hh, iw, ih};
+    }
+    function drawOwnImageCanvas(wiz) {
+      if (!wiz?.canvas || !wiz.src) return;
+      const g = ownImageGeometry(wiz);
+      const ctx = wiz.canvas.getContext("2d");
+      const dpr = wiz.dpr || 1;
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, wiz.canvas.width, wiz.canvas.height);
+      const left = g.fx + g.fw / 2 - wiz.cx * g.s;
+      const top = g.fy + g.fh / 2 - wiz.cy * g.s;
+      // Outside the frame the photograph stays visible but dimmed: what falls
+      // away has to be seen.
+      ctx.globalAlpha = 0.4;
+      ctx.drawImage(wiz.src, left, top, g.iw * g.s, g.ih * g.s);
+      ctx.globalAlpha = 1;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(g.fx, g.fy, g.fw, g.fh);
+      ctx.clip();
+      ctx.drawImage(wiz.src, left, top, g.iw * g.s, g.ih * g.s);
+      ctx.restore();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 1.5 * dpr;
+      ctx.strokeRect(g.fx, g.fy, g.fw, g.fh);
+      if (wiz.frame === "disc") {
+        ctx.setLineDash([6 * dpr, 5 * dpr]);
+        ctx.beginPath();
+        ctx.arc(g.fx + g.fw / 2, g.fy + g.fh / 2, Math.min(g.fw, g.fh) / 2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    function sizeOwnImageCanvas(wiz) {
+      const canvas = wiz?.canvas;
+      if (!canvas || !canvas.parentElement) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      wiz.dpr = Math.min(window.devicePixelRatio || 1, 3);
+      canvas.width = Math.max(40, Math.round(rect.width * wiz.dpr));
+      canvas.height = Math.max(40, Math.round(rect.height * wiz.dpr));
+      drawOwnImageCanvas(wiz);
+    }
+    function resetOwnImageCrop(wiz) {
+      wiz.zoom = 1;
+      wiz.cx = wiz.src.width / 2;
+      wiz.cy = wiz.src.height / 2;
+    }
+    function ownImageCropIsPristine(wiz) {
+      return wiz.zoom === 1 && !wiz.landscape && wiz.src === wiz.base
+        && wiz.frame === wiz.initialFrame
+        && Math.abs(wiz.cx - wiz.src.width / 2) < 0.5 && Math.abs(wiz.cy - wiz.src.height / 2) < 0.5;
+    }
+    function syncOwnImageWizardTools(wiz) {
+      const dialog = ownImageWizardDialog();
+      const reset = dialog.querySelector('[data-wiz-tool="reset"]');
+      if (reset) reset.disabled = ownImageCropIsPristine(wiz);
+      const turn = dialog.querySelector('[data-wiz-tool="turn"]');
+      if (turn) turn.disabled = !OWN_IMAGE_FRAMES[wiz.frame] || OWN_IMAGE_FRAMES[wiz.frame] === 1;
+    }
+    function bindOwnImageCanvas(wiz) {
+      const canvas = wiz.canvas;
+      const pointers = new Map();
+      let lastDistance = 0;
+      canvas.style.touchAction = "none";
+      canvas.addEventListener("pointerdown", (event) => {
+        canvas.setPointerCapture?.(event.pointerId);
+        pointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+        lastDistance = 0;
+      });
+      const release = (event) => { pointers.delete(event.pointerId); lastDistance = 0; };
+      canvas.addEventListener("pointerup", release);
+      canvas.addEventListener("pointercancel", release);
+      canvas.addEventListener("pointermove", (event) => {
+        const previous = pointers.get(event.pointerId);
+        if (!previous) return;
+        const next = {x: event.clientX, y: event.clientY};
+        const g = ownImageGeometry(wiz);
+        if (pointers.size === 1) {
+          wiz.cx -= (next.x - previous.x) * wiz.dpr / g.s;
+          wiz.cy -= (next.y - previous.y) * wiz.dpr / g.s;
+        }
+        pointers.set(event.pointerId, next);
+        if (pointers.size === 2) {
+          const [a, b] = [...pointers.values()];
+          const distance = Math.hypot(a.x - b.x, a.y - b.y);
+          if (lastDistance) wiz.zoom *= distance / lastDistance;
+          lastDistance = distance;
+        }
+        drawOwnImageCanvas(wiz);
+        syncOwnImageWizardTools(wiz);
+      });
+      canvas.addEventListener("wheel", (event) => {
+        event.preventDefault();
+        wiz.zoom *= Math.exp(-event.deltaY * 0.0015);
+        drawOwnImageCanvas(wiz);
+        syncOwnImageWizardTools(wiz);
+      }, {passive: false});
+      canvas.addEventListener("dblclick", () => {
+        wiz.zoom = wiz.zoom < 1.5 ? 2 : 1;
+        drawOwnImageCanvas(wiz);
+        syncOwnImageWizardTools(wiz);
+      });
+    }
+    // Upright pixels, longest side capped, so nothing downstream has to know
+    // about EXIF orientation: a camera photograph carries a flag, and cropping
+    // the raw bitmap would cut the wrong part of every portrait shot.
+    async function loadOwnImageSource(file) {
+      let bitmap;
+      try {
+        bitmap = await createImageBitmap(file, {imageOrientation: "from-image"});
+      } catch (error) {
+        bitmap = await new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+          img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("unreadable")); };
+          img.src = url;
+        });
+      }
+      const w = bitmap.width || bitmap.naturalWidth, h = bitmap.height || bitmap.naturalHeight;
+      if (!w || !h) throw new Error("unreadable");
+      const scale = Math.min(1, OWN_IMAGE_MAX_SIDE / Math.max(w, h));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close?.();
+      return canvas;
+    }
+    async function onOwnImageWizardChange(event) {
+      const input = event.target.closest("[data-wiz-camera], [data-wiz-library]");
+      const wiz = ownImageWizard.active;
+      if (!input || !wiz || !input.files?.length) return;
+      const file = input.files[0];
+      input.value = "";
+      wiz.busy = true;
+      wiz.error = "";
+      ownImageWizardDialog().querySelectorAll("button").forEach((button) => { button.disabled = true; });
+      try {
+        const src = await loadOwnImageSource(file);
+        wiz.src = src;
+        wiz.base = src;
+        wiz.landscape = false;
+        wiz.initialFrame = wiz.frame;
+        resetOwnImageCrop(wiz);
+        wiz.busy = false;
+        wiz.step = 3;
+        renderOwnImageWizardStep();
+      } catch (error) {
+        wiz.busy = false;
+        wiz.error = tNext("ownImages.unreadable", "That file isn't an image DiscVault can read.");
+        renderOwnImageWizardStep();
+      }
+    }
+    function rotateOwnImageSource(wiz) {
+      const out = document.createElement("canvas");
+      out.width = wiz.src.height;
+      out.height = wiz.src.width;
+      const ctx = out.getContext("2d");
+      ctx.translate(out.width, 0);
+      ctx.rotate(Math.PI / 2);
+      ctx.drawImage(wiz.src, 0, 0);
+      wiz.src = out;
+      resetOwnImageCrop(wiz);
+    }
+    async function saveOwnImageWizard() {
+      const wiz = ownImageWizard.active;
+      if (!wiz?.src || wiz.busy) return;
+      const entity = wiz.entity;
       const target = detailArtworkEntity(entity);
       const targetId = target.activeId();
-      const input = panel?.querySelector(
-        source === "camera" ? "[data-own-images-camera]" : "[data-own-images-input]"
-      );
-      const label = panel?.querySelector("[data-own-images-label]")?.value || "other";
-      if (!targetId || !input || !input.files || !input.files.length) return;
-      const files = [...input.files];
-      setOwnImagesMessage(entity, tNext("ownImages.uploading", "Adding images..."));
-      ownImagesPending[entity] = files.map(() => ({label}));
-      paintOwnImagesGrid(entity);
-      let added = 0;
+      if (!targetId) return;
+      const g = ownImageGeometry(wiz);
+      const outW = Math.max(1, Math.round(g.fw / g.s)), outH = Math.max(1, Math.round(g.fh / g.s));
+      const out = document.createElement("canvas");
+      out.width = outW;
+      out.height = outH;
+      out.getContext("2d").drawImage(wiz.src, wiz.cx - g.hw, wiz.cy - g.hh, g.hw * 2, g.hh * 2, 0, 0, outW, outH);
+      wiz.busy = true;
+      wiz.error = "";
+      const saveButton = ownImageWizardDialog().querySelector("[data-wiz-save]");
+      if (saveButton) saveButton.disabled = true;
       try {
-        // One request per file rather than one batch: an upload that fails
-        // halfway through a batch would leave the caller unable to say which
-        // photographs arrived, and these are the ones that cannot be taken
-        // again.
-        for (const file of files) {
-          const data = new FormData();
-          data.append("file", file);
-          data.append("label", label);
-          data.append("clientId", newOwnImageClientId());
-          await authApiJson(`/api/next/${target.path}/${encodeURIComponent(targetId)}/images`, {
-            method: "POST",
-            body: data
-          });
-          added += 1;
-          ownImagesPending[entity].pop();
-          paintOwnImagesGrid(entity);
-        }
-        input.value = "";
+        const blob = await new Promise((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error("unreadable"))), "image/jpeg", 0.92));
+        const data = new FormData();
+        data.append("file", blob, "scan.jpg");
+        data.append("label", wiz.kind);
+        data.append("clientId", newOwnImageClientId());
+        // Re-checked by the server here, not only when the wizard opened: another
+        // device may have added the last free slot while this one was open.
+        // The wizard covers the grid while it saves, so the square for the open
+        // upload is drawn behind it and is there the moment the wizard closes.
+        ownImagesPending[entity] = [{label: wiz.kind}];
+        paintOwnImagesGrid(entity);
+        await authApiJson(`/api/next/${target.path}/${encodeURIComponent(targetId)}/images`, {method: "POST", body: data});
+        closeOwnImageWizard();
         ownImagesPending[entity] = [];
         await reloadOwnImages(entity);
         setOwnImagesMessage(entity, tNext("ownImages.saved", "Images saved."), "good");
       } catch (error) {
-        input.value = "";
+        // Cleared on both exits, or a failed save leaves a square that never
+        // resolves into a photograph.
         ownImagesPending[entity] = [];
-        if (added) await reloadOwnImages(entity);
-        else paintOwnImagesGrid(entity);
-        setOwnImagesMessage(entity, error.message || String(error), "bad");
+        paintOwnImagesGrid(entity);
+        wiz.busy = false;
+        wiz.error = error.message || String(error);
+        const current = {zoom: wiz.zoom, cx: wiz.cx, cy: wiz.cy};
+        renderOwnImageWizardStep();
+        Object.assign(wiz, current);
+        drawOwnImageCanvas(wiz);
       }
+    }
+    function onOwnImageWizardClick(event) {
+      const wiz = ownImageWizard.active;
+      if (!wiz) return;
+      const t = event.target;
+      const kind = t.closest("[data-wiz-kind]");
+      if (kind) {
+        wiz.kind = kind.dataset.wizKind;
+        wiz.format = ownImagesFormat[wiz.entity] || "";
+        wiz.frame = ownImageInitialFrame(wiz.kind, wiz.format);
+        wiz.error = "";
+        wiz.step = 2;
+        renderOwnImageWizardStep();
+        return;
+      }
+      if (t.closest("[data-wiz-cancel]")) { closeOwnImageWizard(); return; }
+      if (t.closest("[data-wiz-back]")) {
+        wiz.error = "";
+        if (wiz.step === 3) { wiz.step = 2; } else { wiz.step = 1; }
+        if (ownImageWizard.observer) { ownImageWizard.observer.disconnect(); ownImageWizard.observer = null; }
+        renderOwnImageWizardStep();
+        return;
+      }
+      if (t.closest("[data-wiz-camera-button]")) { ownImageWizardDialog().querySelector("[data-wiz-camera]")?.click(); return; }
+      if (t.closest("[data-wiz-library-button]")) { ownImageWizardDialog().querySelector("[data-wiz-library]")?.click(); return; }
+      if (t.closest("[data-wiz-save]")) { saveOwnImageWizard(); return; }
+      const frame = t.closest("[data-wiz-frame]");
+      if (frame) {
+        // A new frame stands upright again and the position starts over.
+        wiz.frame = frame.dataset.wizFrame;
+        wiz.landscape = false;
+        resetOwnImageCrop(wiz);
+        renderOwnImageWizardCrop();
+        return;
+      }
+      const tool = t.closest("[data-wiz-tool]");
+      if (!tool || tool.disabled) return;
+      const which = tool.dataset.wizTool;
+      if (which === "rotate") rotateOwnImageSource(wiz);
+      if (which === "turn") { wiz.landscape = !wiz.landscape; resetOwnImageCrop(wiz); }
+      if (which === "reset") { wiz.src = wiz.base; wiz.landscape = false; wiz.frame = wiz.initialFrame; resetOwnImageCrop(wiz); renderOwnImageWizardCrop(); return; }
+      drawOwnImageCanvas(wiz);
+      syncOwnImageWizardTools(wiz);
     }
     async function ownImageRequest(entity, mediaId, path, options, doneMessage, reloadOptions) {
       const target = detailArtworkEntity(entity);
@@ -50184,30 +51978,40 @@ def ui_preview_html(
         setOwnImagesMessage(entity, error.message || String(error), "bad");
       }
     }
+    // An image chosen as primary is the one the user wants to see for this item,
+    // so it also becomes the poster the library shows. Two requests, in this order:
+    // the primary pin keeps the gallery right even if the poster step fails.
+    async function makeOwnImagePrimary(entity, mediaId) {
+      const target = detailArtworkEntity(entity);
+      const targetId = target.activeId();
+      if (!targetId || !mediaId) return;
+      const base = `/api/next/${target.path}/${encodeURIComponent(targetId)}/images/${encodeURIComponent(mediaId)}`;
+      setOwnImagesMessage(entity, tNext("ownImages.saving", "Saving..."));
+      let pinned = false;
+      try {
+        await authApiJson(`${base}/primary`, {method: "POST"});
+        pinned = true;
+        await authApiJson(`${base}/use-as-artwork`, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({kind: "poster"})
+        });
+        await reloadOwnImages(entity, {refreshLibrary: true});
+        setOwnImagesMessage(entity, tNext("ownImages.promoted", "Cover updated."), "good");
+      } catch (error) {
+        if (pinned) await reloadOwnImages(entity).catch(() => {});
+        setOwnImagesMessage(entity, error.message || String(error), "bad");
+      }
+    }
     function bindOwnImagePanels() {
       ["movie", "container", "series"].forEach((entity) => {
         const panel = ownImagePanel(entity);
         if (!panel || panel.dataset.ownImagesBound === "true") return;
         panel.dataset.ownImagesBound = "true";
         panel.addEventListener("click", (event) => {
-          if (event.target.closest("[data-own-images-upload]")) {
-            event.preventDefault();
-            uploadOwnImages(entity);
-            return;
-          }
-          if (!event.target.closest("[data-own-images-capture]")) return;
+          if (!event.target.closest("[data-own-images-add]")) return;
           event.preventDefault();
-          // Opening the camera is the visible button's only job; the input it
-          // drives stays hidden so the row does not show two file pickers.
-          panel.querySelector("[data-own-images-camera]")?.click();
-        });
-        // A photograph just taken needs no second confirmation: the user framed
-        // it and pressed the shutter, so pressing "Add images" afterwards is a
-        // step that asks nothing. Choosing files keeps its button, because a
-        // multi-select is edited before it is sent.
-        panel.addEventListener("change", (event) => {
-          if (!event.target.closest("[data-own-images-camera]")) return;
-          uploadOwnImages(entity, "camera");
+          openOwnImageWizard(entity);
         });
       });
     }
@@ -50233,14 +52037,14 @@ def ui_preview_html(
       navigator.mediaDevices?.enumerateDevices?.().then((devices) => {
         if (!devices.some((device) => device.kind === "videoinput")) return;
         ownImagesCameraLikely = true;
-        document.querySelectorAll("[data-own-images-entity]").forEach(revealOwnImagesCaptureButton);
+        revealOwnImagesCaptureButton();
       }).catch(() => {});
       return false;
     }
-    function revealOwnImagesCaptureButton(panel) {
-      const button = panel?.querySelector("[data-own-images-capture]");
-      if (!button) return;
-      button.classList.toggle("hidden", !ownImagesHasCamera());
+    function revealOwnImagesCaptureButton() {
+      // The camera button lives in the wizard's source step, drawn on demand;
+      // a camera found late only matters if that step is on screen.
+      if (ownImageWizard.active?.step === 2) renderOwnImageWizardStep();
     }
     // The same set of actions iOS puts behind a long press on this tab, in the
     // same order. Share is the one that is not a mutation, so it is the one a
@@ -50258,7 +52062,7 @@ def ui_preview_html(
       if (canEdit && !isPrimary && labelValue === "front") {
         actions.push({
           label: tNext("ownImages.makePrimary", "Make primary"),
-          run: () => ownImageRequest(entity, mediaId, "/primary", {method: "POST"}, tNext("ownImages.promoted", "Cover updated."), {refreshLibrary: true})
+          run: () => makeOwnImagePrimary(entity, mediaId)
         });
       }
       if (canEdit) {
@@ -50281,6 +52085,16 @@ def ui_preview_html(
         actions.push({
           label: tNext("ownImages.label", "Label"),
           run: () => openOwnImageLabelMenu(tile)
+        });
+      }
+      // Only a film has a MovieVault release to receive a cover, and only the
+      // front and the back are covers. The server sends it under its own
+      // MovieVault identity; this client never contributes directly.
+      if (entity === "movie" && (labelValue === "front" || labelValue === "back")
+          && hasAnyPermission(["collection.edit_all"])) {
+        actions.push({
+          label: tNext("ownImages.contribute.action", "Send to MovieVault"),
+          run: () => openOwnImageContributeSheet(entity, mediaId, url, labelValue)
         });
       }
       if (url) {
@@ -50306,6 +52120,224 @@ def ui_preview_html(
         });
       }
       openArtworkActionSheet(tile, tNext("ownImages.tab", "Images"), actions);
+    }
+    // ---- Send an own cover scan to MovieVault, through this server ------------
+    // App-Guidance contributing-own-photos-as-posters.md 5b. GET says what the
+    // sheet shows and never contacts MovieVault; POST queues the send. The
+    // confirmation is the user's own statement, so the switch starts off and the
+    // send button stays disabled until they turn it on.
+    const ownImageContribute = {active: null};
+    function ownImageContributeDialog() {
+      let dialog = document.getElementById("ownImageContribute");
+      if (dialog) return dialog;
+      dialog = document.createElement("dialog");
+      dialog.id = "ownImageContribute";
+      dialog.className = "own-image-wizard own-image-contribute";
+      dialog.setAttribute("aria-labelledby", "ownImageContributeTitle");
+      dialog.addEventListener("click", onOwnImageContributeClick);
+      dialog.addEventListener("change", (event) => {
+        if (!event.target.matches("[data-contribute-confirm]")) return;
+        const state = ownImageContribute.active;
+        if (!state) return;
+        state.confirmed = event.target.checked;
+        const send = dialog.querySelector("[data-contribute-send]");
+        if (send) send.disabled = !ownImageContributeCanSend(state);
+      });
+      // `close` is delivered as a task, after a reopen in the same turn may
+      // already have put a new sheet in place; only an actually closed dialog
+      // forgets its state.
+      dialog.addEventListener("close", () => { if (!dialog.open) ownImageContribute.active = null; });
+      document.body.appendChild(dialog);
+      return dialog;
+    }
+    // A send the server is still working on, with nothing gone wrong: there is
+    // nothing for the user to do but look again later. One that stopped with an
+    // error can be finished, under the same assetId, by sending again.
+    function ownImageContributeInProgress(contribution) {
+      return Boolean(contribution && !contribution.uploaded && !contribution.settled && !contribution.error);
+    }
+    function ownImageContributeUrl(state) {
+      return `/api/next/movies/${encodeURIComponent(state.movieId)}/images/${encodeURIComponent(state.mediaId)}/movievault-contribution`;
+    }
+    function ownImageContributeReasonText(code) {
+      const fallbacks = {
+        not_a_cover: "Only an image labelled front or back can be sent as a cover.",
+        contribution_disabled: "Sending to MovieVault is switched off on this server. Its owner can switch it on.",
+        release_unresolved: "This film is not linked to a MovieVault release yet, so there is nowhere to send it.",
+        image_unavailable: "The stored image file is missing on the server.",
+        image_too_small: "Too small for a cover. It needs at least 600 by 850 pixels.",
+        image_aspect_invalid: "Not the shape of a cover. Crop it to the sleeve and add it again.",
+        rate_limited: "This server has sent many images in the last hour. Try again later.",
+        confirmation_required: "Confirm that you took this photo or made this scan yourself.",
+        demo_library: "Items in the demo library are never sent to MovieVault."
+      };
+      // MovieVault's own refusals of the same two conditions read the same.
+      const aliases = {asset_resolution_too_low: "image_too_small", asset_aspect_ratio_invalid: "image_aspect_invalid"};
+      const key = aliases[code] || code;
+      if (!key) return "";
+      if (fallbacks[key]) return tNext(`ownImages.contribute.reason.${key}`, fallbacks[key]);
+      return tNext("ownImages.contribute.refused", "MovieVault refused it ({code}).").replace("{code}", key);
+    }
+    function ownImageContributeStatusText(contribution, side) {
+      if (!contribution) return "";
+      const status = contribution.status || "queued";
+      if (status === "accepted" || status === "partially_accepted") {
+        return side === "back"
+          ? tNext("ownImages.contribute.status.acceptedBack", "Approved. It is now an image on this release.")
+          : tNext("ownImages.contribute.status.acceptedFront", "Approved. It is now a candidate cover for this release.");
+      }
+      if (status === "rejected") return tNext("ownImages.contribute.status.rejected", "A moderator declined it.");
+      if (status === "failed") {
+        const reason = contribution.error ? ownImageContributeReasonText(contribution.error) : "";
+        return `${tNext("ownImages.contribute.status.failed", "It could not be sent.")}${reason ? ` ${reason}` : ""}`;
+      }
+      if (contribution.uploaded) return tNext("ownImages.contribute.status.waiting", "Sent. Waiting for a MovieVault moderator.");
+      if (status === "queued" && !contribution.contributionId) return tNext("ownImages.contribute.status.queued", "Waiting to be sent.");
+      return tNext("ownImages.contribute.status.sending", "Being sent to MovieVault.");
+    }
+    function ownImageContributeCanSend(state) {
+      if (!state || state.busy || !state.info) return false;
+      const contribution = state.info.contribution;
+      if (contribution && (contribution.uploaded || contribution.settled)) return false;
+      if (ownImageContributeInProgress(contribution)) return false;
+      if (contribution) return state.confirmed;
+      return Boolean(state.info.offer?.available) && state.confirmed;
+    }
+    async function openOwnImageContributeSheet(entity, mediaId, url, side) {
+      const target = detailArtworkEntity(entity);
+      const movieId = target.activeId();
+      if (!movieId || !mediaId) return;
+      ownImageContribute.active = {movieId, mediaId, url, side, info: null, confirmed: false, busy: true, error: ""};
+      const dialog = ownImageContributeDialog();
+      renderOwnImageContributeSheet();
+      if (!dialog.open) dialog.showModal();
+      await loadOwnImageContribution();
+    }
+    async function loadOwnImageContribution() {
+      const state = ownImageContribute.active;
+      if (!state) return;
+      try {
+        const info = await authApiJson(ownImageContributeUrl(state));
+        if (ownImageContribute.active !== state) return;
+        state.info = info;
+        state.error = "";
+      } catch (error) {
+        if (ownImageContribute.active !== state) return;
+        state.error = error.message || String(error);
+      }
+      state.busy = false;
+      renderOwnImageContributeSheet();
+    }
+    async function sendOwnImageContribution() {
+      const state = ownImageContribute.active;
+      if (!ownImageContributeCanSend(state)) return;
+      state.busy = true;
+      state.error = "";
+      renderOwnImageContributeSheet();
+      try {
+        const result = await authApiJson(ownImageContributeUrl(state), {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({confirmedOriginal: true})
+        });
+        if (ownImageContribute.active !== state) return;
+        state.info = Object.assign({}, state.info || {}, {contribution: result.contribution});
+        state.sent = true;
+      } catch (error) {
+        if (ownImageContribute.active !== state) return;
+        const code = error.payload?.errorCode;
+        state.error = code ? ownImageContributeReasonText(code) : (error.message || String(error));
+      }
+      state.busy = false;
+      renderOwnImageContributeSheet();
+    }
+    function onOwnImageContributeClick(event) {
+      if (event.target.closest("[data-contribute-cancel]")) {
+        event.preventDefault();
+        document.getElementById("ownImageContribute")?.close();
+        return;
+      }
+      if (event.target.closest("[data-contribute-refresh]")) {
+        event.preventDefault();
+        const state = ownImageContribute.active;
+        if (state) { state.busy = true; renderOwnImageContributeSheet(); loadOwnImageContribution(); }
+        return;
+      }
+      if (event.target.closest("[data-contribute-send]")) {
+        event.preventDefault();
+        sendOwnImageContribution();
+      }
+    }
+    function renderOwnImageContributeSheet() {
+      const state = ownImageContribute.active;
+      const dialog = ownImageContributeDialog();
+      if (!state) return;
+      const sideText = state.side === "back"
+        ? tNext("ownImages.contribute.sideBack", "Back cover")
+        : tNext("ownImages.contribute.sideFront", "Front cover");
+      const info = state.info;
+      const contribution = info?.contribution || null;
+      const release = info?.release || null;
+      const check = info?.check || null;
+      const releaseText = release
+        ? [release.title || release.filmTitle, [release.edition, release.format].filter(Boolean).join(" · ")].filter(Boolean).join(" — ")
+        : tNext("ownImages.contribute.noRelease", "No MovieVault release");
+      const checkText = check && check.width && check.height
+        ? `${check.width} × ${check.height} px. ${check.passes
+            ? tNext("ownImages.contribute.checkOk", "The right size and shape for a cover.")
+            : ownImageContributeReasonText(check.reason)}`
+        : "";
+      const reason = !contribution && info && !info.offer?.available ? info.offer?.reason : "";
+      // The size line already says it in red; a second copy below adds nothing.
+      const reasonShownInCheck = Boolean(reason && check && check.reason === reason && checkText);
+      const nextText = state.side === "back"
+        ? tNext("ownImages.contribute.nextBack", "A moderator checks it first. Once approved it is an image on this release; a back cover never becomes the release's cover.")
+        : tNext("ownImages.contribute.nextFront", "A moderator checks it first. Once approved it becomes a candidate cover for this release; whether it becomes the cover is decided later, which can take days.");
+      // Nothing to confirm or send: finished, refused for good, or still under way.
+      const settled = Boolean(contribution && (contribution.uploaded || contribution.settled || ownImageContributeInProgress(contribution)));
+      const facts = `
+        <dl class="own-image-contribute-facts">
+          <div><dt>${escapeHtml(tNext("ownImages.contribute.side", "Sends as"))}</dt><dd>${escapeHtml(sideText)}</dd></div>
+          <div><dt>${escapeHtml(tNext("ownImages.contribute.release", "Release"))}</dt><dd>${escapeHtml(releaseText)}</dd></div>
+          ${checkText ? `<div><dt>${escapeHtml(tNext("ownImages.contribute.check", "Size and shape"))}</dt><dd class="own-image-contribute-check ${check.passes ? "" : "is-bad"}">${escapeHtml(checkText)}</dd></div>` : ""}
+        </dl>`;
+      const statusBlock = contribution
+        ? `<p class="own-image-contribute-status" role="status"><strong>${escapeHtml(tNext("ownImages.contribute.statusLabel", "Status"))}:</strong> ${escapeHtml(ownImageContributeStatusText(contribution, state.side))}</p>`
+        : "";
+      const confirmBlock = settled ? "" : `
+        <label class="filter-toggle-row">
+          <span>${escapeHtml(tNext("ownImages.contribute.confirm", "I took this photo or made this scan myself, of my own copy. It isn't a picture copied from elsewhere."))}</span>
+          <input type="checkbox" role="switch" data-contribute-confirm ${state.confirmed ? "checked" : ""} ${state.busy ? "disabled" : ""}>
+        </label>`;
+      const body = `
+        <div class="own-image-contribute-preview">
+          ${state.url ? `<img src="${escapeHtml(state.url)}" alt="${escapeHtml(sideText)}">` : ""}
+        </div>
+        ${info ? facts : `<p class="own-image-wizard-lead">${escapeHtml(tNext("collection.loading", "Loading..."))}</p>`}
+        ${reason && !reasonShownInCheck ? `<p class="own-image-contribute-reason" role="alert">${escapeHtml(ownImageContributeReasonText(reason))}</p>` : ""}
+        ${statusBlock}
+        ${info && !reason && !settled ? confirmBlock : ""}
+        <p class="own-image-contribute-note">${escapeHtml(tNext("ownImages.contribute.licence", "It is shared as public domain (CC0). Once published it cannot be withdrawn."))}</p>
+        <p class="own-image-contribute-note">${escapeHtml(nextText)}</p>
+        ${state.error ? `<p class="own-image-wizard-error" role="alert">${escapeHtml(state.error)}</p>` : ""}`;
+      // A refusal about this image itself cannot change by looking again; the
+      // switch, the release link and the hourly limit can.
+      const finalReason = ["not_a_cover", "image_too_small", "image_aspect_invalid", "image_unavailable", "demo_library"].includes(reason);
+      const foot = finalReason
+        ? ""
+        : settled || reason
+        ? `<button type="button" class="secondary-button" data-contribute-refresh ${state.busy ? "disabled" : ""}>${escapeHtml(tNext("ownImages.contribute.refresh", "Check status"))}</button>`
+        : `<button type="button" class="primary-button" data-contribute-send ${ownImageContributeCanSend(state) ? "" : "disabled"}>${escapeHtml(state.busy && info
+            ? tNext("ownImages.contribute.sending", "Sending...")
+            : (contribution ? tNext("ownImages.contribute.resend", "Finish sending") : tNext("ownImages.contribute.send", "Send to MovieVault")))}</button>`;
+      dialog.innerHTML = `
+        <header class="own-image-wizard-head">
+          <button type="button" class="secondary-button" data-contribute-cancel>${escapeHtml(state.sent || settled ? tNext("common.close", "Close") : tNext("common.cancel", "Cancel"))}</button>
+          <h3 id="ownImageContributeTitle">${escapeHtml(tNext("ownImages.contribute.title", "Send to MovieVault"))}</h3>
+          <span class="own-image-wizard-action"></span>
+        </header>
+        <div class="own-image-wizard-body">${body}</div>
+        ${foot ? `<footer class="own-image-wizard-foot">${foot}</footer>` : ""}`;
     }
     function openOwnImageLabelMenu(tile) {
       const entity = tile?.dataset?.ownImageEntity || "";
@@ -50435,12 +52467,20 @@ def ui_preview_html(
       if (raw == null) raw = metadata.fieldLocks;
       return new Set((Array.isArray(raw) ? raw : []).map((item) => String(item)));
     }
+    // The movie-level half of the artwork pin -- exactly the keys
+    // `artworkLockBadgeHtml` reads, so the lock button and the "Locked" badge
+    // can never disagree about one poster. "Set primary" writes these and not
+    // `field_locks`, which is the whole of #957.
+    function movieArtworkPinned(detail, kind) {
+      const metadata = (((detail || {}).movie || {}).metadata) || {};
+      return Boolean(metadata.primary_artwork_locked || metadata.artwork_locked || metadata[`${kind}_locked`]);
+    }
     function artworkLockState(entity, kind) {
       if (entity === "container") {
         const metadata = (((activeContainerPayload || {}).container || {}).metadata) || {};
         return Boolean(metadata[`${kind}_locked`]);
       }
-      return movieArtworkLockSet(activeDetailPayload).has(kind);
+      return movieArtworkLockSet(activeDetailPayload).has(kind) || movieArtworkPinned(activeDetailPayload, kind);
     }
     function reflectArtworkLockButtons(detail, entity) {
       const kinds = ["poster", "backdrop"];
@@ -50456,7 +52496,7 @@ def ui_preview_html(
           const metadata = (((detail || {}).container || {}).metadata) || {};
           locked = Boolean(metadata[`${kind}_locked`]);
         } else {
-          locked = movieArtworkLockSet(detail).has(kind);
+          locked = movieArtworkLockSet(detail).has(kind) || movieArtworkPinned(detail, kind);
         }
         button.classList.toggle("locked", locked);
         button.setAttribute("aria-pressed", locked ? "true" : "false");
@@ -50489,7 +52529,16 @@ def ui_preview_html(
       }
       if (!hasPermission("collection.edit_all") || !activeDetailMovieId) return;
       const locks = movieArtworkLockSet(activeDetailPayload);
-      const nextLocked = !locks.has(kind);
+      // `field_locks` is a complete-set write, but a kind pinned by "set
+      // primary" is locked without sitting in it. Sending only what the list
+      // holds therefore unpinned the *other* kind as a side effect -- locking
+      // the backdrop released the poster. Seed the set from the real state.
+      ["poster", "backdrop"].forEach((other) => {
+        if (artworkLockState("movie", other)) locks.add(other);
+      });
+      // Not `!locks.has(kind)` for the same reason: deriving the next state
+      // from the list alone made the first click a re-lock nobody could see.
+      const nextLocked = !artworkLockState("movie", kind);
       if (nextLocked) locks.add(kind); else locks.delete(kind);
       if (typeof movieEditLockedFields !== "undefined" && movieEditLockedFields) {
         if (nextLocked) movieEditLockedFields.add(kind); else movieEditLockedFields.delete(kind);
@@ -50598,11 +52647,21 @@ def ui_preview_html(
           run: () => unhideMovieArtwork(mediaId, kind)
         });
       }
-      if (canEdit && !isHidden) {
+      if (canEdit && !isHidden && tile.dataset.artworkPrimary !== "true") {
         actions.push({
           label: tNext("movieDetail.setPrimary", "Set primary"),
           run: () => setPrimaryArtwork("movie", mediaId, kind)
         });
+      }
+      // On the pinned primary itself, because that is the image the pin is on:
+      // the lock button at the foot of the panel is the same action, but
+      // nothing on the card said which poster it would release.
+      if (canEdit && !isHidden && tile.dataset.artworkPrimary === "true") {
+        const locked = tile.dataset.artworkLocked === "true";
+        const label = locked
+          ? (kind === "backdrop" ? tNext("movieDetail.unlockBackdrop", "Unlock backdrop") : tNext("movieDetail.unlockPoster", "Unlock poster"))
+          : (kind === "backdrop" ? tNext("movieDetail.lockBackdrop", "Lock backdrop") : tNext("movieDetail.lockPoster", "Lock poster"));
+        actions.push({ label, run: () => toggleArtworkLock("movie", kind) });
       }
       if (url) {
         actions.push({
@@ -50765,6 +52824,79 @@ def ui_preview_html(
         bindLongPressActionMenu(tile, () => openMovieArtworkActionsMenu(tile));
       });
     }
+    function libraryContextKey() {
+      // The live controls remain authoritative; never replay old filters over
+      // a changed collection, or put a query or catalogue in browser history.
+      return JSON.stringify([
+        currentUserId(), state.user?.id, effectiveCollectionGroupFilter(), mergeEditionsAsTitleEnabled(),
+        libraryViewMode, collectionSortMode, libraryDetailSort, activeSearchQuery(), advancedSearch,
+        [...collectionFormatFilters], collectionTypeFilter, collectionGenreFilter, collectionLocationFilter,
+        hideWatchlist, hideWatched, collectionItemFilter, activeSmartFilterId
+      ]);
+    }
+    function rememberLibraryPosition(button, kind) {
+      if (!modernLibraryEnabled() || !button.closest("#libraryView:not(.hidden) #posterRail")) return;
+      const entry = detailHistoryKey();
+      if (appMode) history.replaceState({...history.state, libraryEntry: entry}, "");
+      libraryReturnPoint = {
+        entry, kind, id: button.getAttribute(`data-preview-${kind}`), context: libraryContextKey(),
+        title: button.classList.contains("library-list-title-target"), limit: libraryRenderLimit,
+        top: button.getBoundingClientRect().top, scrollY: window.scrollY,
+        mainTop: document.querySelector(".preview-main").scrollTop,
+        listLeft: button.closest(".library-list-scroll")?.scrollLeft || 0
+      };
+    }
+    function visibleLibraryRows(items) {
+      // A snapshot refresh resets the render limit. Expand only as far as the
+      // anchor in the *current* order, including after later pages arrive.
+      const point = libraryReturnPoint;
+      if (point && point.context !== libraryContextKey()) {
+        libraryReturnPoint = null;
+      } else if (point && items.length > libraryRenderLimit) {
+        const index = items.findIndex(item => item.kind === point.kind && itemEntityId(item) === point.id);
+        if (index >= 0) libraryRenderLimit = Math.max(libraryRenderLimit, point.limit, index + 1);
+      }
+      return libraryVisibleSlice(items);
+    }
+    function restoreLibraryPosition() {
+      const point = libraryReturnPoint;
+      if (!point) return;
+      requestAnimationFrame(() => {
+        if (point !== libraryReturnPoint || document.getElementById("libraryView").classList.contains("hidden")) return;
+        if (!modernLibraryEnabled() || point.context !== libraryContextKey() || detailDialogOpen()) {
+          libraryReturnPoint = null;
+          return;
+        }
+        const selector = point.title ? ".library-list-title-target" : ":not(.library-list-title-target)";
+        const target = document.querySelector(`#posterRail button${selector}[data-preview-${point.kind}="${CSS.escape(point.id)}"]`);
+        const active = document.activeElement;
+        if (active && active !== document.body && active !== target && active.getClientRects().length) {
+          libraryReturnPoint = null;
+          return;
+        }
+        document.querySelector(".preview-main").scrollTop = point.mainTop;
+        const list = document.querySelector("#posterRail .library-list-scroll");
+        if (list) list.scrollLeft = point.listLeft;
+        if (!target) {
+          window.scrollTo(0, point.scrollY);
+          if (!window.DiscVaultLibrary.hasMoreMovies() || libraryHydrationWarning) libraryReturnPoint = null;
+          return;
+        }
+        const rect = target.getBoundingClientRect();
+        const top = point.top < innerHeight && point.top + rect.height > 0 ? point.top : (innerHeight - rect.height) / 2;
+        window.scrollBy(0, rect.top - top);
+        target.focus({preventScroll: true});
+      });
+    }
+""" + ("""
+    // Hydration can replace a just-restored button. Stop following it as
+    // soon as the user takes control, even if the next page is still loading.
+    for (const type of ["keydown", "pointerdown", "wheel", "input"]) {
+      document.addEventListener(type, () => {
+        if (libraryReturnPoint && !document.getElementById("libraryView").classList.contains("hidden")) libraryReturnPoint = null;
+      }, {capture: true, passive: true});
+    }
+""" if ui_style_trial else "") + """
     function bindCollectionCardInteractions(root = document) {
       root.querySelectorAll("[data-preview-movie]").forEach((button) => {
         const selected = selectedMovieIds.has(button.dataset.previewMovie);
@@ -50784,6 +52916,7 @@ def ui_preview_html(
             toggleMovieSelection(button.dataset.previewMovie);
             return;
           }
+          rememberLibraryPosition(button, "movie");
           selectMovie(button.dataset.previewMovie);
           openAppMovieDetail(button.dataset.previewMovie);
         });
@@ -50804,6 +52937,7 @@ def ui_preview_html(
             toggleContainerSelection(button.dataset.previewContainer);
             return;
           }
+          rememberLibraryPosition(button, "container");
           openAppContainerDetail(button.dataset.previewContainer);
         });
       });
@@ -50815,6 +52949,7 @@ def ui_preview_html(
           // No bulk selection here: a series tile stands for its discs, and the
           // discs are what the bulk bar can act on.
           if (selectionMode) return;
+          rememberLibraryPosition(button, "series");
           openAppSeriesDetail(button.dataset.previewSeries);
         });
       });
@@ -50891,11 +53026,14 @@ def ui_preview_html(
         rail.classList.toggle("mode-list-grid", libraryViewMode === "list");
         rail.classList.remove("mode-detail-grid");
         rail.classList.toggle("poster-rail", libraryViewMode === "poster");
+        rail.classList.toggle("library-wall", libraryViewMode === "wall");
         rail.innerHTML = displayItems.length
           ? libraryVisibleSlice(displayItems).map((item, index) => (
               libraryViewMode === "list"
                 ? libraryListItemHtml(item)
-                : libraryPosterCardHtml(item, index)
+                : libraryViewMode === "wall"
+                  ? libraryWallTileHtml(item)
+                  : libraryPosterCardHtml(item, index)
             )).join("") + libraryRenderSentinelHtml(displayItems.length)
           : `<div class="preview-empty">${escapeHtml(
               activeLocationRouteMissing
@@ -50903,6 +53041,7 @@ def ui_preview_html(
                 : tNext("locations.emptyRoute", "No media is stored at this location yet.")
             )}</div>`;
       }
+      syncLibraryWall(rail);
       bindCollectionCardInteractions(document.getElementById("locationDetailPage") || document);
       bindViewModeInteractions(document.getElementById("locationDetailPage") || document);
       updateBulkBar();
@@ -50973,6 +53112,7 @@ def ui_preview_html(
         });
         if (added.length) movies = movies.concat(added);
         libraryMoviesHasMore = movies.length < libraryMovieTotal;
+""" + ("        if (added.length) syncModernLocations();" if ui_style_trial else "") + """
         return added.length;
       },
       setHydrationWarning: (message) => {
@@ -51084,16 +53224,20 @@ def ui_preview_html(
         rail.classList.remove("mode-detail-grid");
         rail.classList.toggle("library-list-surface", libraryViewMode === "list");
         rail.classList.toggle("poster-rail", libraryViewMode === "poster");
+        rail.classList.toggle("library-wall", libraryViewMode === "wall");
         rail.innerHTML = displayItems.length
           ? (
               (
                 libraryViewMode === "list"
                   ? libraryListTableHtml(displayItems)
-                  : libraryVisibleSlice(displayItems).map((item, index) => libraryPosterCardHtml(item, index)).join("")
+                  : visibleLibraryRows(displayItems).map((item, index) => (
+                      libraryViewMode === "wall" ? libraryWallTileHtml(item) : libraryPosterCardHtml(item, index)
+                    )).join("")
               ) + libraryRenderSentinelHtml(displayItems.length)
             )
           : `<div class="preview-empty">${escapeHtml(tNext("collection.emptyMovies", "No movies match the current filter."))}</div>`;
       }
+      syncLibraryWall(rail);
       bindCollectionCardInteractions(document.getElementById("libraryView") || document);
       bindViewModeInteractions(document.getElementById("libraryView") || document);
       const summary = document.getElementById("librarySummary");
@@ -51129,6 +53273,7 @@ def ui_preview_html(
       updateBulkBar();
       renderLibraryMetadataJobs();
       libraryAfterRender();
+      if (!document.getElementById("libraryView").classList.contains("hidden")) restoreLibraryPosition();
     }
     function toggleSelectMode(force) {
       selectionMode = typeof force === "boolean" ? force : !selectionMode;
@@ -51207,6 +53352,9 @@ def ui_preview_html(
       updateBulkBar();
     }
     function updateBulkBar() {
+      document.querySelectorAll(".library-wall-tile").forEach((tile) => {
+        tile.setAttribute("aria-pressed", tile.classList.contains("bulk-selected") ? "true" : "false");
+      });
       const bar = document.getElementById("bulkBar");
       const movieCount = selectedMovieIds.size;
       const containerCount = selectedContainerIds.size;
@@ -53213,7 +55361,43 @@ def ui_preview_html(
         backdrop.classList.remove("hidden");
         document.getElementById("supportPromptLaterButton")?.focus();
       }, 1500);
+      return true;
     }
+""" + ("""
+    const MODERN_PROMPT_STORAGE_KEY = "dv_next_modern_prompt_seen";
+    let modernPromptConsidered = false;
+    function maybeShowModernPrompt(route, supportScheduled) {
+      // A refresh or a new login in this document is not a second visit.
+      if (modernPromptConsidered) return;
+      modernPromptConsidered = true;
+      if (supportScheduled || route.view !== "library" || location.search || location.hash) return;
+      if (!["/", "/app", "/app/", "/api/next/app", "/api/next/app/"].includes(location.pathname)) return;
+      const dialog = document.getElementById("modernPrompt");
+      if (!dialog?.showModal) return;
+      window.setTimeout(() => {
+        if (document.hidden || appRouteFromPath().view !== "library" || location.search || location.hash
+            || !document.querySelector("#libraryShell:not(.app-shell-hidden) #libraryView:not(.hidden)")
+            || detailDialogOpen() || selectionMode
+            || document.querySelector('.toolbar-menu-panel:not(.hidden), [role="dialog"]:not(.hidden):not([hidden])')
+            || document.querySelector(".movie-editing, .container-editing, .series-editing")
+            || document.activeElement?.matches("input, textarea, select, [contenteditable]")) return;
+        try {
+          if (localStorage.getItem(MODERN_PROMPT_STORAGE_KEY) === "1"
+              || ["classic", "modern"].includes(localStorage.getItem(UI_STYLE_STORAGE_KEY))) return;
+          // Only invite if the browser can remember it, even across updates.
+          localStorage.setItem(MODERN_PROMPT_STORAGE_KEY, "1");
+          if (localStorage.getItem(MODERN_PROMPT_STORAGE_KEY) !== "1") return;
+        } catch (error) {
+          return;
+        }
+        dialog.addEventListener("keydown", (event) => event.stopPropagation());
+        dialog.addEventListener("close", () => {
+          if (dialog.returnValue) document.querySelector(`[data-ui-style-choice="${dialog.returnValue}"]`).click();
+        }, {once: true});
+        dialog.showModal();
+      }, 1500);
+    }
+""" if modern_invitation else "") + """
     function closeLocationQr() {
       document.getElementById("locationQrBackdrop")?.classList.add("hidden");
       document.body.classList.remove("location-qr-print-open");
@@ -53658,6 +55842,7 @@ def ui_preview_html(
     }
     async function loadAppSnapshot() {
       const payload = await apiJson("/api/next/app/snapshot", {headers: authHeaders()});
+      if (state.user?.id !== payload.snapshot?.user?.id) resetDetailNavigation();
       state = payload.snapshot || {};
       priceDisplay = state.priceDisplay || {};
       movies = state.movies || [];
@@ -55293,7 +57478,8 @@ def ui_preview_html(
       else if (route.view === "notifications") showNotificationsPage(false);
       else if (route.view === "profile") showProfilePage(false);
       else showLibraryPage(false);
-      maybeShowSupportPrompt(route);
+      const supportScheduled = maybeShowSupportPrompt(route);
+""" + ("      maybeShowModernPrompt(route, supportScheduled);" if modern_invitation else "") + """
       renderOidcCallbackFeedback(route.view === "profile");
     }
     function movieMeta(movie) {
@@ -55301,7 +57487,7 @@ def ui_preview_html(
     }
     function selectMovie(movieId) {
       const movie = movies.find((item) => String(item.id) === String(movieId)) || movies[0] || {};
-      const title = movie.title || tNext("common.untitled", "Untitled");
+      const title = movieDisplayTitle(movie) || tNext("common.untitled", "Untitled");
       const backdrop = usableImage(movie.backdrop_url);
       const poster = usableImage(movie.poster_url);
       document.getElementById("heroTitle").textContent = title;
@@ -55454,6 +57640,12 @@ def ui_preview_html(
           renderListsView();
         });
       });
+      document.querySelectorAll("[data-wall-size-option]").forEach((button) => {
+        button.addEventListener("click", () => {
+          setLibraryWallSize(button.dataset.wallSizeOption);
+          closeAllCollectionMenus();
+        });
+      });
       document.querySelectorAll("[data-library-view-mode]").forEach((button) => {
         button.addEventListener("click", () => {
           libraryViewMode = normalizeLibraryViewMode(button.dataset.libraryViewMode);
@@ -55487,12 +57679,7 @@ def ui_preview_html(
       });
       document.getElementById("collectionFormatSwitches")?.addEventListener("change", (event) => {
         const input = event.target.closest("[data-format-switch]");
-        if (!input) return;
-        const value = input.dataset.formatSwitch;
-        if (input.checked) collectionFormatFilters.add(value);
-        else collectionFormatFilters.delete(value);
-        persistCollectionFormatFilters();
-        renderCollectionSurface();
+        if (input) setCollectionFormatFilter(input.dataset.formatSwitch, input.checked);
       });
       document.querySelectorAll("[data-type-filter]").forEach((button) => {
         button.addEventListener("click", () => {
@@ -55560,12 +57747,7 @@ def ui_preview_html(
       });
       document.getElementById("locationCollectionFormatSwitches")?.addEventListener("change", (event) => {
         const input = event.target.closest("[data-format-switch]");
-        if (!input) return;
-        const value = input.dataset.formatSwitch;
-        if (input.checked) collectionFormatFilters.add(value);
-        else collectionFormatFilters.delete(value);
-        persistCollectionFormatFilters();
-        renderCollectionSurface();
+        if (input) setCollectionFormatFilter(input.dataset.formatSwitch, input.checked);
       });
       const resetLocationCollectionFilters = () => {
         resetCollectionFilters();
@@ -56114,41 +58296,121 @@ def ui_preview_html(
         profileApiAudit.searchTimer = window.setTimeout(() => loadProfileApiAuditEvents(true), 250);
       });
       document.getElementById("importCenterRefreshButton")?.addEventListener("click", () => loadImportCenter());
-      document.getElementById("importCenterStartButton")?.addEventListener("click", () => startImportCenterImport());
-      document.getElementById("importReviewStartButton")?.addEventListener("click", () => startImportCenterImport());
-      document.getElementById("importReviewUseRecommendedButton")?.addEventListener("click", () => setImportReviewMode("useRecommended"));
-      document.getElementById("importReviewSkipLowButton")?.addEventListener("click", () => setImportReviewMode("skipLow"));
-      document.getElementById("importReviewExistingOnlyButton")?.addEventListener("click", () => setImportReviewMode("existingOnly"));
-      document.getElementById("importReviewHighConfidenceButton")?.addEventListener("click", () => setImportReviewMode("highConfidence"));
-      document.getElementById("importReviewAllButton")?.addEventListener("click", () => setImportReviewMode("all"));
-      document.getElementById("importReviewSkipUpdatesButton")?.addEventListener("click", () => setImportReviewMode("skipUpdates"));
+      document.getElementById("importWizardNextButton")?.addEventListener("click", () => {
+        const wizard = importWizardState();
+        if (wizard.step === "source" && importWizardSource()) setImportWizardStep("file");
+        else if (wizard.step === "file" && importWizardHasRows()) setImportWizardStep("check");
+        else if (wizard.step === "check") startImportCenterImport();
+      });
+      document.getElementById("importWizardBackButton")?.addEventListener("click", () => {
+        const wizard = importWizardState();
+        if (wizard.busy) return;
+        setImportCenterMessage("");
+        if (wizard.step === "result") setImportWizardStep("check");
+        else setImportWizardStep(IMPORT_WIZARD_STEPS[Math.max(0, IMPORT_WIZARD_STEPS.indexOf(wizard.step) - 1)]);
+      });
+      document.getElementById("importCenterSources")?.addEventListener("change", (event) => {
+        const radio = event.target.closest('input[name="importWizardSource"]');
+        if (!radio) return;
+        if (importCenter.selectedSourceId !== radio.value) {
+          importCenter.selectedSourceId = radio.value;
+          // A file read as one app's export says nothing about another's.
+          resetImportWizardFile();
+        }
+        // Classes only: redrawing the list would take the focus off the radio
+        // the person is on, in the middle of arrowing through the group.
+        document.querySelectorAll(".import-wizard-source").forEach((card) => {
+          card.classList.toggle("active", card.querySelector("input")?.checked === true);
+        });
+        renderImportWizardActions();
+      });
+      document.getElementById("importFileInput")?.addEventListener("change", (event) => {
+        // Copied before the reset: clearing the input empties its FileList, and
+        // without the reset choosing the same file again raises no event.
+        const files = Array.from(event.target.files || []);
+        event.target.value = "";
+        if (files.length) handleImportWizardFiles(files);
+      });
+      (() => {
+        const zone = document.getElementById("importDropZone");
+        if (!zone) return;
+        const allowed = () => hasPermission("collection.import") && !importWizardState().busy;
+        const carriesFiles = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");
+        zone.addEventListener("dragover", (event) => {
+          // Always prevented, so the browser never opens the dropped file in
+          // place of the app; the highlight only shows while a drop would work.
+          event.preventDefault();
+          zone.classList.toggle("is-over", allowed() && carriesFiles(event));
+        });
+        zone.addEventListener("dragleave", (event) => {
+          if (!zone.contains(event.relatedTarget)) zone.classList.remove("is-over");
+        });
+        zone.addEventListener("dragend", () => zone.classList.remove("is-over"));
+        zone.addEventListener("drop", (event) => {
+          event.preventDefault();
+          zone.classList.remove("is-over");
+          if (!allowed()) return;
+          handleImportWizardFiles(Array.from(event.dataTransfer?.files || []));
+        });
+      })();
+      document.getElementById("importFileSummary")?.addEventListener("click", (event) => {
+        const switchButton = event.target.closest("[data-import-wizard-switch]");
+        if (switchButton) {
+          reloadImportWizardPreview(switchButton.dataset.importWizardSwitch);
+          return;
+        }
+        if (event.target.closest("[data-import-wizard-keep]")) {
+          importWizardState().suggestedSourceId = "";
+          setImportWizardStep("check");
+        }
+      });
+      document.getElementById("importWizardChoices")?.addEventListener("change", (event) => {
+        const choice = event.target.closest("[data-import-wizard-choice]");
+        if (!choice) return;
+        const wizard = importWizardState();
+        wizard[choice.dataset.importWizardChoice] = choice.value;
+        // A choice for the whole file replaces what was set title by title.
+        wizard.rowOverrides = {};
+        renderImportWizardCheck();
+        renderImportWizardActions();
+      });
+      document.getElementById("importWizardResult")?.addEventListener("click", (event) => {
+        const rollbackButton = event.target.closest("[data-import-rollback]");
+        if (rollbackButton) rollbackImportJob(rollbackButton.dataset.importRollback);
+        else if (event.target.closest("[data-import-wizard-library]")) showLibraryPage(true);
+        else if (event.target.closest("[data-import-wizard-again]")) resetImportWizard();
+        else if (event.target.closest("[data-import-wizard-retry]")) {
+          const wizard = importWizardState();
+          wizard.jobId = "";
+          wizard.job = null;
+          setImportWizardStep("check");
+        }
+      });
       document.getElementById("importMappingResetButton")?.addEventListener("click", () => resetImportColumnMapping());
+      document.getElementById("importMappingApplyButton")?.addEventListener("click", () => {
+        collectImportColumnMapping();
+        reloadImportWizardPreview(importCenter.selectedSourceId, setImportCenterMessage);
+      });
       document.getElementById("importHistoryStatusFilter")?.addEventListener("change", () => renderImportJobs());
       document.getElementById("importHistoryPluginFilter")?.addEventListener("change", () => renderImportJobs());
       document.getElementById("importSourceInspectButton")?.addEventListener("click", () => inspectSelectedImportSource());
-      document.getElementById("importFileBrowseButton")?.addEventListener("click", () => {
-        document.getElementById("importFileInput")?.click();
-      });
-      document.getElementById("importFileInput")?.addEventListener("change", (event) => {
-        const file = event.target.files && event.target.files[0];
-        uploadImportSourceFile(file);
-        event.target.value = "";
-      });
-      document.getElementById("importSourcePathInput")?.addEventListener("input", (event) => {
-        importCenter.sourcePath = String(event.target.value || "").trim();
-        importCenter.preview = null;
-      });
-      document.getElementById("importCenterMapping")?.addEventListener("change", () => {
-        collectImportColumnMapping();
-        importCenter.preview = null;
-        renderImportReview();
-      });
+      document.getElementById("importCenterMapping")?.addEventListener("change", () => collectImportColumnMapping());
       document.getElementById("importCenterReview")?.addEventListener("change", (event) => {
         const manualInput = event.target.closest("[data-import-manual-field]");
         if (manualInput) {
           const index = Number(manualInput.dataset.importManualIndex || 0);
           const field = manualInput.dataset.importManualField || "";
           if (index && field) importManualState(index)[field] = manualInput.value || "";
+        }
+        const decision = event.target.closest("[data-import-review-action]");
+        if (decision) {
+          // A decision made on one title outranks the choice for the whole file.
+          const index = Number(decision.dataset.importReviewAction || 0);
+          if (index) importWizardState().rowOverrides[index] = decision.value === "skip" ? "skip" : "keep";
+          renderImportWizardCheck();
+          renderImportWizardActions();
+          document.querySelector(`[data-import-review-action="${index}"]`)?.focus();
+          return;
         }
         collectImportReview();
         renderImportReview();
@@ -56448,19 +58710,6 @@ def ui_preview_html(
         event.stopPropagation();
         addLookupMovie(addLookupButton);
       });
-      document.getElementById("importCenterSources")?.addEventListener("click", (event) => {
-        const sourceButton = event.target.closest("[data-import-source]");
-        if (!sourceButton) return;
-        importCenter.selectedSourceId = sourceButton.dataset.importSource || "";
-        const source = selectedImportSource(importCenter.report || {});
-        importCenter.sourcePath = source.sourcePath || "";
-        importCenter.preview = null;
-        importCenter.columnMapping = {};
-        importCenter.reviewDecisions = {};
-        importCenter.reviewMatches = {};
-        importCenter.reviewManual = {};
-        renderImportCenter();
-      });
       document.getElementById("profilePasskeyList")?.addEventListener("click", (event) => {
         const saveButton = event.target.closest("[data-profile-passkey-save]");
         const deleteButton = event.target.closest("[data-profile-passkey-delete]");
@@ -56585,13 +58834,13 @@ def ui_preview_html(
       });
       document.getElementById("createContainerButton")?.addEventListener("click", () => toggleCreateContainerForm());
       document.getElementById("createContainerForm")?.addEventListener("submit", (event) => createContainer(event));
-      document.getElementById("movieDetailBackButton")?.addEventListener("click", () => navigatePreviousFromDetail(() => closeAppMovieDetail()));
+      document.getElementById("movieDetailBackButton")?.addEventListener("click", () => returnFromLibraryDetail(closeAppMovieDetail));
       document.getElementById("discoverDetailBackButton")?.addEventListener("click", () => navigatePreviousFromDetail(() => closeDiscoverDetail()));
       document.getElementById("discoverDetailWishlistButton")?.addEventListener("click", () => {
         if (activeDiscoverItem) addDiscoverItemToWishlist(activeDiscoverItem, {detail: true});
       });
-      document.getElementById("containerDetailBackButton")?.addEventListener("click", () => navigatePreviousFromDetail(() => closeAppContainerDetail()));
-      document.getElementById("seriesDetailBackButton")?.addEventListener("click", () => navigatePreviousFromDetail(() => closeAppSeriesDetail()));
+      document.getElementById("containerDetailBackButton")?.addEventListener("click", () => returnFromLibraryDetail(closeAppContainerDetail));
+      document.getElementById("seriesDetailBackButton")?.addEventListener("click", () => returnFromLibraryDetail(closeAppSeriesDetail));
       document.getElementById("seriesEditToggleButton")?.addEventListener("click", () => {
         const card = document.getElementById("seriesEditCard");
         const show = Boolean(card?.hidden);
@@ -56611,6 +58860,8 @@ def ui_preview_html(
       document.getElementById("seriesMetadataRefreshButton")?.addEventListener("click", () => refreshActiveSeriesMetadata());
       document.getElementById("seriesDeleteButton")?.addEventListener("click", () => deleteActiveSeries());
       document.getElementById("seriesIdentitySearchButton")?.addEventListener("click", () => searchSeriesIdentity());
+      document.getElementById("seriesExternalIdsSave")?.addEventListener("click", () => saveSeriesExternalIds());
+      bindSeriesIdSearch();
       document.getElementById("seriesSeasonPickerButton")?.addEventListener("click", () => openSeriesSeasonPicker());
       document.getElementById("seriesContributeSeasonsButton")?.addEventListener("click", () => openSeriesContributeDialog());
       // Delegated: the save button is rendered by the picker, so it does not
@@ -57045,6 +59296,7 @@ def ui_preview_html(
           closeLocationQr();
           return;
         }
+        if (event.key === "Escape" && modernLibraryEnabled()) return escapeModernDetail(event);
         if (event.key === "Escape" && activeDetailMovieId) closeAppMovieDetail();
         if (event.key === "Escape" && activeContainerId) closeAppContainerDetail();
         if (event.key === "Escape" && activePersonId) closeAppPersonDetail();
@@ -57053,6 +59305,7 @@ def ui_preview_html(
   </script>
   <script src="/api/next/app/js/library-paging.js" defer></script>
   <script src="/api/next/app/js/library-export.js" defer></script>
+  <script src="/api/next/app/js/own-image-case-frames.js" defer></script>
 </body>
 </html>
 """

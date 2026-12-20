@@ -75,6 +75,15 @@ cd backend
 python -m unittest discover -s tests -t . -p "test_*.py"
 ```
 
+CI keeps the pre-migration and PostgreSQL test groups separate. `python -m tests.smoke`
+records each group's test IDs and skips in `backend-tests.jsonl` under `RUNNER_TEMP`.
+The smoke runner fails on skips. For CI parity, install the test-only YAML parser
+(`python -m pip install PyYAML==6.0.3`) and use the workflow's per-step fixtures.
+After migration, `python -m tests.smoke --remaining` runs any backend modules not yet
+represented in that inventory. Give each run an empty temporary directory. The
+worker restore rehearsal requires `DISCVAULT_TEST_CREATE_DATABASES=1` and a disposable
+PostgreSQL service with permission to create and drop a separate test database.
+
 Services:
 
 - Web UI / API: http://localhost:6180
@@ -94,6 +103,15 @@ docker compose -f docker-compose.next.yml down
 - MCP server exposes a streamable HTTP endpoint and calls the backend API
 
 ## Production image (DiscVault Next stack)
+
+The API and MCP server share one Python environment. When changing either set of
+requirements, regenerate the Linux Python 3.12 pins from `app/`:
+
+```bash
+uv pip compile backend/requirements.txt mcp-server/requirements.txt --python-version 3.12 --python-platform x86_64-unknown-linux-gnu --no-annotate -o backend/runtime.lock
+python -m pip install -r backend/runtime.lock -r backend/requirements.txt -r mcp-server/requirements.txt
+python -m pip check
+```
 
 Build from `app/` using the v26 Dockerfile:
 
@@ -415,7 +433,7 @@ notifications, entitlements and migration import state.
 
 ### Container Member Ordering
 
-DiscVault Next stores container member position on the membership row, not on
+DiscVault Next stores the shared member position on the membership row, not on
 the movie or container row itself.
 
 For `box_set` and `vault` containers, direct movie members are stored in
@@ -450,8 +468,9 @@ collection_items (
 the persisted position of that item inside the collection.
 
 When members are added through the bulk APIs, DiscVault appends them after the
-current maximum `sort_order` for that container. Reordering writes dense
-1-based positions back to the relevant membership table:
+current maximum `sort_order` for that container. Reordering a vault or collection
+or reordering with authentication disabled writes 1-based positions back to the
+membership table:
 
 ```text
 POST  /api/next/bulk/containers/<containerId>/movies
@@ -461,18 +480,26 @@ POST  /api/next/bulk/collections/<collectionId>/items
 PATCH /api/next/collections/<collectionId>/items/order
 ```
 
-The reorder endpoints require the request to include every currently linked
-member. This prevents partial order updates from accidentally dropping or
-duplicating positions.
+The reorder endpoints require all visible members. For a signed-in user's
+box set, `movieIds` must contain exactly those movies, each once. DiscVault
+saves the ordered movie UUIDs in `user_preferences` under
+`box_set_order:<container UUID>` for that account. It does not change shared
+positions or publish a membership change.
 
-Read paths order by the stored position first and then use a stable title/year
+Classic and Modern show the saved order on the box-set detail page, even
+after a refresh or reimport with the same IDs. Missing and hidden movies are
+skipped. New movies follow the ranked ones in shared order. Without a
+preference, the entire list follows the shared order.
+
+The shared order uses the stored position first and then a title/year
 fallback for ties or legacy rows with `sort_order=0`:
 
 ```sql
 ORDER BY sort_order, lower(title), year NULLS LAST
 ```
 
-Imports preserve source ordering where available. Legacy SQLite
+MovieVault imports follow member `position`. Identity matching and sync use
+the shared positions, never a user's display order. Legacy SQLite
 `box_set_movies.sort_order`, `vault_movies.sort_order` and
 `collection_items.sort_order` are copied into the Next membership tables.
 Metadata-driven imports and receiver payloads use `sortOrder`/`sort_order`
