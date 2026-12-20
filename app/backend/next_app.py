@@ -393,6 +393,7 @@ try:
     from .next_export import register_next_export_routes
     from .next_static import NEXT_SCRIPT_URL_PREFIX
     from .next_static import register_next_static_routes
+    from .next_diagnostics import register_next_diagnostics_routes
     from .next_crawlers import register_next_crawler_routes
     from .next_technical_specs import derive_release_technical_from_discs
     from .next_technical_specs import disc_union_snapshot
@@ -748,6 +749,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_export import register_next_export_routes
     from next_static import NEXT_SCRIPT_URL_PREFIX
     from next_static import register_next_static_routes
+    from next_diagnostics import register_next_diagnostics_routes
     from next_crawlers import register_next_crawler_routes
     from next_technical_specs import derive_release_technical_from_discs
     from next_technical_specs import disc_union_snapshot
@@ -28990,6 +28992,17 @@ def register_routes(flask_app: Flask) -> None:
     # opens a database connection for it. Flask runs before_request hooks in
     # registration order, and a refused crawler must cost nothing.
     register_next_crawler_routes(flask_app, connect=connect)
+    # Before the auth gate, so even a 401 carries an X-Request-Id the browser can
+    # quote in a problem report.
+    register_next_diagnostics_routes(
+        flask_app,
+        connect=connect,
+        require_user=_require_ai_apps_user,
+        require_owner=require_next_owner_user,
+        build_version=build_version,
+        build_sha=build_sha,
+        update_channel=lambda conn: resolve_update_channel(conn)[0],
+    )
     register_next_auth_routes(
         flask_app,
         connect=connect,
