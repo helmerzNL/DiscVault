@@ -3715,5 +3715,9 @@
   "problemReport.building": "Rapport samenstellen…",
   "problemReport.failed": "Het rapport kon niet worden gemaakt.",
   "problemReport.downloaded": "Gedownload. Voeg het bestand toe aan je bericht.",
-  "problemReport.mailBody": "Hallo,\n\nIk heb het DiscVault-probleemrapport bijgevoegd.\n"
+  "problemReport.mailBody": "Hallo,\n\nIk heb het DiscVault-probleemrapport bijgevoegd.\n",
+  "problemReport.bannerRecording": "Probleemopname actief - nog {minutes} min. Tik om te bekijken of te stoppen.",
+  "problemReport.bannerReview": "Opname gestopt. Tik om het rapport te bekijken voordat je het verstuurt.",
+  "problemReport.bannerDismiss": "Sluiten",
+  "problemReport.stoppedNotice": "Opname gestopt. Bekijk het rapport voordat je het verstuurt."
 }

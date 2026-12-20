@@ -13936,6 +13936,39 @@ def ui_preview_html(
       border-color: color-mix(in srgb, var(--warn) 55%, var(--line));
       background: color-mix(in srgb, var(--warn) 12%, var(--bg-solid));
     }
+    .problem-report-banner {
+      border-color: color-mix(in srgb, var(--warn) 55%, var(--line));
+      background: color-mix(in srgb, var(--warn) 12%, var(--bg-solid));
+    }
+    .problem-report-banner-open {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 34px;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .problem-report-banner-dot {
+      flex: none;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--warn);
+    }
+    .problem-report-banner.is-recording .problem-report-banner-dot {
+      background: #d92d20;
+      animation: problem-report-pulse 1.4s ease-in-out infinite;
+    }
+    @keyframes problem-report-pulse { 50% { opacity: .25; } }
+    @media (prefers-reduced-motion: reduce) {
+      .problem-report-banner.is-recording .problem-report-banner-dot { animation: none; }
+    }
     .app-simulation-banner .secondary-button {
       min-height: 34px;
       white-space: nowrap;
@@ -16629,6 +16662,50 @@ def ui_preview_html(
         <span id="appRoleSimulationBannerText"></span>
         <button type="button" class="secondary-button" id="appRoleSimulationStopButton" data-next-i18n="appAdmin.stopRoleSimulation">Stop simulation</button>
       </div>
+      <div class="app-simulation-banner problem-report-banner hidden" id="problemReportBanner" role="status" aria-live="polite">
+        <button type="button" class="problem-report-banner-open" id="problemReportBannerOpen">
+          <span class="problem-report-banner-dot" aria-hidden="true"></span>
+          <span id="problemReportBannerText"></span>
+        </button>
+        <button type="button" class="secondary-button hidden" id="problemReportBannerDismiss" data-next-i18n="problemReport.bannerDismiss">Dismiss</button>
+      </div>
+      <!-- Outside every view on purpose: the banner opens it from anywhere. -->
+      <dialog id="problemReportDialog" class="problem-report-dialog" aria-labelledby="problemReportTitle">
+        <div class="problem-report-panel">
+          <button type="button" class="icon-button support-prompt-close" id="problemReportClose" aria-label="Close" data-next-i18n-aria="common.close">&times;</button>
+          <h2 id="problemReportTitle" data-next-i18n="problemReport.title">Report a problem</h2>
+          <div id="problemReportStep1" class="problem-report-step">
+            <p data-next-i18n="problemReport.intro">Press Start, do what goes wrong, then stop and review the report. It holds technical events only - never film titles, barcodes, tokens or your server address.</p>
+            <label class="problem-report-field">
+              <span data-next-i18n="problemReport.describe">What went wrong? (optional)</span>
+              <textarea id="problemReportDescription" rows="3" maxlength="2000"></textarea>
+            </label>
+            <p id="problemReportState" class="problem-report-state" role="status"></p>
+            <div class="problem-report-actions">
+              <button type="button" class="primary-button" id="problemReportStart" data-next-i18n="problemReport.start">Start recording</button>
+              <button type="button" class="primary-button hidden" id="problemReportStop" data-next-i18n="problemReport.stop">Stop recording</button>
+              <button type="button" class="secondary-button" id="problemReportPreview" data-next-i18n="problemReport.review">Review report</button>
+            </div>
+            <div id="problemReportOwner" class="problem-report-owner hidden">
+              <label class="problem-report-check"><input type="checkbox" id="problemReportIncludeAll"> <span data-next-i18n="problemReport.includeAll">Include all recent server messages (owner)</span></label>
+              <label class="problem-report-check"><input type="checkbox" id="problemReportVerbose"> <span data-next-i18n="problemReport.verbose">Verbose server logging for 30 minutes (owner)</span></label>
+              <p id="problemReportVerboseNote" class="problem-report-state"></p>
+            </div>
+          </div>
+          <div id="problemReportStep2" class="problem-report-step hidden">
+            <p data-next-i18n="problemReport.previewHelp">This is exactly what will be sent. You can edit it before sending.</p>
+            <textarea id="problemReportPreviewText" class="problem-report-preview" rows="14" spellcheck="false"></textarea>
+            <div class="problem-report-actions">
+              <button type="button" class="primary-button" id="problemReportShare" data-next-i18n="problemReport.share">Share file</button>
+              <button type="button" class="primary-button" id="problemReportMail" data-next-i18n="problemReport.mail">Download and email</button>
+              <button type="button" class="secondary-button" id="problemReportDownload" data-next-i18n="problemReport.download">Download only</button>
+              <button type="button" class="secondary-button" id="problemReportBack" data-next-i18n="problemReport.back">Back</button>
+            </div>
+            <p class="problem-report-state"><span data-next-i18n="problemReport.address">Send it to</span> <strong id="problemReportAddress"></strong> <button type="button" class="secondary-button" id="problemReportCopyAddress" data-next-i18n="problemReport.copyAddress">Copy address</button></p>
+          </div>
+          <p id="problemReportMessage" class="problem-report-state" role="status"></p>
+        </div>
+      </dialog>
       <div class="app-simulation-banner app-offline-banner hidden" id="appOfflineBanner" role="status" aria-live="polite">
         <span id="appOfflineBannerText"></span>
         <button type="button" class="secondary-button" id="appOfflineBannerRetryButton" data-next-i18n="errors.databaseOfflineRetry">Try again</button>
@@ -20035,42 +20112,6 @@ def ui_preview_html(
                     </div>
                     <button type="button" class="secondary-button" id="problemReportOpen" data-problem-report-open data-next-i18n="problemReport.open">Report a problem</button>
                   </section>
-                  <dialog id="problemReportDialog" class="problem-report-dialog" aria-labelledby="problemReportTitle">
-                    <div class="problem-report-panel">
-                      <button type="button" class="icon-button support-prompt-close" id="problemReportClose" aria-label="Close" data-next-i18n-aria="common.close">&times;</button>
-                      <h2 id="problemReportTitle" data-next-i18n="problemReport.title">Report a problem</h2>
-                      <div id="problemReportStep1" class="problem-report-step">
-                        <p data-next-i18n="problemReport.intro">Press Start, do what goes wrong, then stop and review the report. It holds technical events only - never film titles, barcodes, tokens or your server address.</p>
-                        <label class="problem-report-field">
-                          <span data-next-i18n="problemReport.describe">What went wrong? (optional)</span>
-                          <textarea id="problemReportDescription" rows="3" maxlength="2000"></textarea>
-                        </label>
-                        <p id="problemReportState" class="problem-report-state" role="status"></p>
-                        <div class="problem-report-actions">
-                          <button type="button" class="primary-button" id="problemReportStart" data-next-i18n="problemReport.start">Start recording</button>
-                          <button type="button" class="primary-button hidden" id="problemReportStop" data-next-i18n="problemReport.stop">Stop recording</button>
-                          <button type="button" class="secondary-button" id="problemReportPreview" data-next-i18n="problemReport.review">Review report</button>
-                        </div>
-                        <div id="problemReportOwner" class="problem-report-owner hidden">
-                          <label class="problem-report-check"><input type="checkbox" id="problemReportIncludeAll"> <span data-next-i18n="problemReport.includeAll">Include all recent server messages (owner)</span></label>
-                          <label class="problem-report-check"><input type="checkbox" id="problemReportVerbose"> <span data-next-i18n="problemReport.verbose">Verbose server logging for 30 minutes (owner)</span></label>
-                          <p id="problemReportVerboseNote" class="problem-report-state"></p>
-                        </div>
-                      </div>
-                      <div id="problemReportStep2" class="problem-report-step hidden">
-                        <p data-next-i18n="problemReport.previewHelp">This is exactly what will be sent. You can edit it before sending.</p>
-                        <textarea id="problemReportPreviewText" class="problem-report-preview" rows="14" spellcheck="false"></textarea>
-                        <div class="problem-report-actions">
-                          <button type="button" class="primary-button" id="problemReportShare" data-next-i18n="problemReport.share">Share file</button>
-                          <button type="button" class="primary-button" id="problemReportMail" data-next-i18n="problemReport.mail">Download and email</button>
-                          <button type="button" class="secondary-button" id="problemReportDownload" data-next-i18n="problemReport.download">Download only</button>
-                          <button type="button" class="secondary-button" id="problemReportBack" data-next-i18n="problemReport.back">Back</button>
-                        </div>
-                        <p class="problem-report-state"><span data-next-i18n="problemReport.address">Send it to</span> <strong id="problemReportAddress"></strong> <button type="button" class="secondary-button" id="problemReportCopyAddress" data-next-i18n="problemReport.copyAddress">Copy address</button></p>
-                      </div>
-                      <p id="problemReportMessage" class="problem-report-state" role="status"></p>
-                    </div>
-                  </dialog>
                   <section class="profile-dashboard-card profile-about-card profile-about-card--debug">
                     <div class="profile-dashboard-card-head">
                       <div class="profile-dashboard-card-title">
