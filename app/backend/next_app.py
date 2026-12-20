@@ -12879,7 +12879,7 @@ def movie_clears(mutation: dict[str, Any], payload: dict[str, Any]) -> dict[str,
     return updated
 
 
-def apply_pin_marker_writes(payload: dict[str, Any], metadata: dict[str, Any]) -> dict[str, bool]:
+def apply_pin_marker_writes(payload: dict[str, Any], metadata: dict[str, Any]) -> None:
     """Fold an incoming §4.8b pin marker onto the key the server stores it under.
 
     §4.8b splits the marker the way this contract splits every field: the write
@@ -12901,14 +12901,41 @@ def apply_pin_marker_writes(payload: dict[str, Any], metadata: dict[str, Any]) -
     legitimate pin; the marker is instead withheld at publication by
     `movie_pin_markers`, which is what every consumer actually reads.
 
-    Returns the kinds this mutation stated a marker for, and what it said, so
-    `apply_movie_upsert` can carry the pin's other two stores. Writing only
-    `{kind}_locked` made this the fourth writer of a three-store fact: a client
-    unpinning a poster cleared the flag the badge reads but left
-    `lockedPrimary` / `userSelectedPrimary` on the asset, so the refresh guard
-    stayed shut and the catalogue cover never came back -- the mobile apps would
-    have unlocked differently from the web.
+    This writes `{kind}_locked` and nothing else, which made it the fourth
+    writer of a three-store fact. `stated_pin_markers` below is what lets
+    `apply_movie_upsert` carry the other two.
     """
+    for wire_key, camel_key, locked_key, _url_key in _MOVIE_PIN_MARKERS:
+        for source in (metadata, payload):
+            present = next(
+                (key for key in (camel_key, wire_key) if key in source),
+                None,
+            )
+            if present is None:
+                continue
+            metadata[locked_key] = parse_bool_value(source[present])
+            # The wire spelling never reaches storage, whichever object carried
+            # it -- `metadata` is merged into the column as-is.
+            metadata.pop(camel_key, None)
+            metadata.pop(wire_key, None)
+            break
+
+
+def stated_pin_markers(payload: dict[str, Any]) -> dict[str, bool]:
+    """Which §4.8b pin markers a mutation states, read before the fold.
+
+    Deliberately **not** carried on `movie_payload_fields`' return. That dict is
+    the column map, and `test_every_field_the_push_accepts_is_readable_back`
+    rightly refuses a key there that is never published back to a client -- a
+    field the server accepts and never publishes is write-only. The first
+    attempt at this smuggled `pin_markers` in there and that guard caught it.
+
+    Reads the same `_MOVIE_PIN_MARKERS` table as the fold, so the two cannot
+    come to disagree about a spelling, and **must run before**
+    `apply_pin_marker_writes`, which pops the wire keys off the payload.
+    """
+    metadata = payload.get("metadata")
+    metadata = metadata if isinstance(metadata, dict) else {}
     stated: dict[str, bool] = {}
     for wire_key, camel_key, locked_key, _url_key in _MOVIE_PIN_MARKERS:
         for source in (metadata, payload):
@@ -12918,13 +12945,7 @@ def apply_pin_marker_writes(payload: dict[str, Any], metadata: dict[str, Any]) -
             )
             if present is None:
                 continue
-            value = parse_bool_value(source[present])
-            metadata[locked_key] = value
-            stated[locked_key.removesuffix("_locked")] = value
-            # The wire spelling never reaches storage, whichever object carried
-            # it -- `metadata` is merged into the column as-is.
-            metadata.pop(camel_key, None)
-            metadata.pop(wire_key, None)
+            stated[locked_key.removesuffix("_locked")] = parse_bool_value(source[present])
             break
     return stated
 
@@ -12941,14 +12962,10 @@ def movie_payload_fields(payload: dict[str, Any]) -> dict[str, Any]:
     ):
         if payload.get(source):
             metadata[target] = payload[source]
-    pin_markers = apply_pin_marker_writes(payload, metadata)
+    apply_pin_marker_writes(payload, metadata)
     release_date = storage_optional_date(payload.get("releaseDate") or payload.get("release_date"))
     purchase_date = storage_optional_date(payload.get("purchaseDate") or payload.get("purchase_date"))
     return {
-        # Not a column: the kinds whose pin this mutation stated, for
-        # `apply_movie_upsert` to apply to the asset-level stores. `fields` is
-        # only ever read by explicit key, never splatted into the upsert.
-        "pin_markers": pin_markers,
         "barcode": payload.get("barcode"),
         "title": payload.get("title"),
         "sort_title": payload.get("sortTitle") or payload.get("sort_title"),
@@ -24818,6 +24835,9 @@ def apply_movie_upsert(
 
     client_entity_id = str(mutation.get("clientEntityId") or "").strip() or None
     provided_entity_id = parse_uuid(mutation.get("entityId"), "entityId")
+    # Before `movie_payload_fields`, which folds the markers onto `{kind}_locked`
+    # and pops the wire keys off the payload on its way through.
+    pin_markers = stated_pin_markers(payload)
     fields = movie_payload_fields(payload)
 
     # Persistent per-record identity fields (contract Deel 1). These are distinct
@@ -25194,7 +25214,7 @@ def apply_movie_upsert(
     with conn.cursor() as cur:
         # Before the rest: the pin's other two stores, so a mobile unlock lands
         # exactly where a web unlock does.
-        apply_movie_pin_marker_stores(cur, entity_id, fields.get("pin_markers") or {})
+        apply_movie_pin_marker_stores(cur, entity_id, pin_markers)
         upsert_movie_technical_edits(
             cur,
             entity_id,
