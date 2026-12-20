@@ -59,7 +59,9 @@ NEXT_VIEWS_UI_PATH = os.path.abspath(
 
 
 @unittest.skipUnless(DATABASE_URL and psycopg is not None, "PostgreSQL test database is not configured")
-class ArtworkLockPinRouteTests(unittest.TestCase):
+class _ArtworkLockFixture(unittest.TestCase):
+    """A film with two posters and a backdrop, and the routes to drive them."""
+
     def setUp(self):
         self.client = next_app.app.test_client()
         self.tag = uuid.uuid4().hex[:12]
@@ -124,20 +126,21 @@ class ArtworkLockPinRouteTests(unittest.TestCase):
     def connect(self):
         return psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=False)
 
-    def add_asset(self, *, kind, primary, metadata):
+    def add_asset(self, *, kind, primary, metadata, provider_id="tmdb", sort_order=None):
         media_id = uuid.uuid4()
         with self.connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    INSERT INTO media_assets (id, kind, variant, storage_backend, storage_key, source_url, sha256, metadata)
-                    VALUES (%s, %s, 'original', 'remote', %s, %s, %s, %s)
+                    INSERT INTO media_assets (id, kind, variant, storage_backend, storage_key, source_url, provider_id, sha256, metadata)
+                    VALUES (%s, %s, 'original', 'remote', %s, %s, %s, %s, %s)
                     """,
                     (
                         media_id,
                         kind,
                         f"{PREFIX}/{self.tag}/{media_id}",
                         f"https://image.example/{PREFIX}/{self.tag}/{media_id}.jpg",
+                        provider_id,
                         f"{PREFIX}-{media_id.hex}",
                         Jsonb(metadata),
                     ),
@@ -147,7 +150,13 @@ class ArtworkLockPinRouteTests(unittest.TestCase):
                     INSERT INTO entity_media (entity_type, entity_id, media_id, role, is_primary, sort_order)
                     VALUES ('movie', %s, %s, %s, %s, %s)
                     """,
-                    (self.movie_id, media_id, kind, primary, 0 if primary else 1),
+                    (
+                        self.movie_id,
+                        media_id,
+                        kind,
+                        primary,
+                        sort_order if sort_order is not None else (0 if primary else 1),
+                    ),
                 )
             conn.commit()
         return media_id
@@ -191,6 +200,8 @@ class ArtworkLockPinRouteTests(unittest.TestCase):
                 )
                 return cur.fetchone()
 
+
+class ArtworkLockPinRouteTests(_ArtworkLockFixture):
     # -- the reported defect ----------------------------------------------
 
     def test_unlocking_clears_the_pin_set_by_choosing_a_primary_poster(self):
@@ -243,6 +254,129 @@ class ArtworkLockPinRouteTests(unittest.TestCase):
         self.assertFalse(metadata["backdrop_locked"], "locking the poster must not pin the backdrop")
 
 
+class UnlockRestoresTheSourceDefaultTests(_ArtworkLockFixture):
+    """Releasing a pin hands the primary place back to the catalogue's cover.
+
+    Unlocking a poster the operator chose means the poster they chose stops
+    being the poster. Leaving it primary-but-unprotected satisfied the lock
+    flags and nothing the operator asked for: the film still showed their pick
+    until some later refresh happened to replace it.
+
+    The candidate is picked by the precedence `apply_media_update` already
+    applies, so the gallery and the refresh cannot disagree about which image is
+    this film's own.
+    """
+
+    def test_unlocking_makes_the_source_cover_primary_again(self):
+        movievault = self.add_asset(
+            kind="poster", primary=False, metadata={"source": "movievault_v2"},
+            provider_id="movievault_v2", sort_order=5,
+        )
+        # The operator pins their own pick, displacing the catalogue cover.
+        got = self.client.post(
+            f"/api/next/movies/{self.movie_id}/media/primary",
+            data=json.dumps({"mediaId": str(self.alternative), "kind": "poster"}),
+            content_type="application/json",
+        )
+        self.assertEqual(got.status_code, 200, got.get_data(as_text=True))
+        self.assertTrue(self.asset(self.alternative)["is_primary"])
+
+        self.put_locks([])
+
+        self.assertTrue(self.asset(movievault)["is_primary"], "the MovieVault cover must come back")
+        self.assertFalse(self.asset(self.alternative)["is_primary"], "their pick stops being the poster")
+        self.assertIn(
+            str(movievault),
+            self.movie_metadata()["poster_url"],
+            "`poster_url` is the shelf cover and has to follow the primary",
+        )
+        self.assertIsNotNone(self.asset(self.alternative), "their pick stays in the gallery as an option")
+
+    def test_movievault_wins_over_another_provider(self):
+        movievault = self.add_asset(
+            kind="poster", primary=False, metadata={}, provider_id="movievault_v2", sort_order=9,
+        )
+        self.add_asset(kind="poster", primary=False, metadata={}, provider_id="tmdb", sort_order=2)
+        self.client.post(
+            f"/api/next/movies/{self.movie_id}/media/primary",
+            data=json.dumps({"mediaId": str(self.alternative), "kind": "poster"}),
+            content_type="application/json",
+        )
+
+        self.put_locks([])
+
+        self.assertTrue(
+            self.asset(movievault)["is_primary"],
+            "MovieVault leads the artwork rule even on a higher sort_order",
+        )
+
+    def test_an_operators_own_upload_is_not_a_source_default(self):
+        """A film whose only other artwork is theirs has nothing to fall back to."""
+        with self.connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE media_assets SET metadata = %s WHERE id = ANY(%s)",
+                    (Jsonb({"source": "upload"}), [self.pinned, self.alternative]),
+                )
+            conn.commit()
+        self.client.post(
+            f"/api/next/movies/{self.movie_id}/media/primary",
+            data=json.dumps({"mediaId": str(self.alternative), "kind": "poster"}),
+            content_type="application/json",
+        )
+
+        self.put_locks([])
+
+        self.assertTrue(
+            self.asset(self.alternative)["is_primary"],
+            "with no catalogue cover to return to, their image is left as the poster",
+        )
+
+    def test_locking_the_backdrop_does_not_unpin_the_poster(self):
+        """The bug the complete-set write hid.
+
+        `field_locks` is written whole, but a kind pinned by "set primary" is
+        locked without appearing in it. Sending only what the list holds
+        therefore released the other kind: locking the backdrop silently
+        unpinned the poster and handed its place back. The client now seeds the
+        set from the real lock state, which is what this drives.
+        """
+        self.client.post(
+            f"/api/next/movies/{self.movie_id}/media/primary",
+            data=json.dumps({"mediaId": str(self.alternative), "kind": "poster"}),
+            content_type="application/json",
+        )
+        self.assertTrue(self.movie_metadata()["poster_locked"])
+
+        # What the UI now sends when the backdrop button is pressed: every kind
+        # that is really locked, not just the ones already in `field_locks`.
+        self.put_locks(["poster", "backdrop"])
+
+        self.assertTrue(self.movie_metadata()["poster_locked"], "the poster pin must survive")
+        self.assertTrue(self.asset(self.alternative)["is_primary"], "and the poster must not move")
+
+    def test_a_caller_that_never_pinned_cannot_move_the_poster(self):
+        """Re-election needs the pin to have been set, not merely absent."""
+        with self.connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE movies SET metadata = metadata - 'poster_locked' WHERE id=%s",
+                    (self.movie_id,),
+                )
+            conn.commit()
+        movievault = self.add_asset(
+            kind="poster", primary=False, metadata={}, provider_id="movievault_v2", sort_order=7,
+        )
+
+        self.put_locks(["title"])
+
+        self.assertFalse(
+            self.asset(movievault)["is_primary"],
+            "an unrelated field-lock write must not re-elect artwork it was never told about",
+        )
+        self.assertTrue(self.asset(self.pinned)["is_primary"], "the primary stays where it was")
+
+
 class ArtworkLockButtonSourceTests(unittest.TestCase):
     """The button has to read the pin it is offering to remove."""
 
@@ -272,6 +406,25 @@ class ArtworkLockButtonSourceTests(unittest.TestCase):
     def test_the_button_label_reflects_the_pin(self):
         body = self.body("function reflectArtworkLockButtons(detail, entity)", "async function toggleArtworkLock")
         self.assertIn("movieArtworkPinned(detail, kind)", body)
+
+    def test_the_locked_badge_belongs_to_the_primary_alone(self):
+        body = self.body("function artworkLockedState(asset, kind, metadata = {})", "function artworkLockBadgeHtml")
+        self.assertIn("if (!asset?.is_primary) return false;", body,
+                      "one pin painted 'Locked' on every card while only one image carried it")
+
+    def test_the_card_offers_the_lock_of_the_poster_it_is_on(self):
+        body = self.body("function openMovieArtworkActionsMenu(tile)", "function openArtworkActionSheet")
+        self.assertIn('tile.dataset.artworkPrimary === "true"', body)
+        self.assertIn('tile.dataset.artworkLocked === "true"', body)
+        self.assertIn('toggleArtworkLock("movie", kind)', body)
+
+    def test_the_toggle_sends_every_kind_that_is_really_locked(self):
+        """`field_locks` is written whole, so an omitted kind is an unlock."""
+        body = self.body("async function toggleArtworkLock(entity, kind)", "async function copyArtworkUrl")
+        self.assertIn('["poster", "backdrop"].forEach((other) => {', body)
+        self.assertIn('if (artworkLockState("movie", other)) locks.add(other);', body,
+                      "omitting a kind pinned by 'set primary' unpinned it: locking the backdrop "
+                      "released the poster")
 
     def test_the_toggle_derives_its_next_state_from_the_same_reading(self):
         body = self.body("async function toggleArtworkLock(entity, kind)", "async function copyArtworkUrl")
