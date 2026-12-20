@@ -769,6 +769,20 @@ jobs:
       - name: Test downloaded provider artwork
         run: python -m tests.smoke tests.test_next_remote_artwork
 
+      # One artwork lock button over three stores of the same pin. "Set primary"
+      # wrote two of them and the button read the third, so a pinned poster
+      # showed every badge locked while the button still offered to lock it, and
+      # toggling it twice changed nothing anybody could see. Each store on its
+      # own was always written correctly -- the defect was that no path owned all
+      # three, which only a run against real rows can show. Below the migrations
+      # for the reason the step after this one records: the route cases insert a
+      # real actor, a real movie and real assets, and every one of them died on
+      # `relation "users" does not exist` when this sat up with the pure-function
+      # steps. The source assertions in the same module passed there, which is
+      # exactly what makes the trap easy to walk into twice.
+      - name: Test the artwork lock and its pin
+        run: python -m tests.smoke tests.test_next_artwork_lock_pin_sync
+
       # Below the migrations, unlike the pure-function conversions near the top:
       # these read through the real readers, so they need the tables to exist.
       # Placed above them first, where every case died on a missing relation --
