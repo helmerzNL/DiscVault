@@ -598,6 +598,62 @@ class OwnImagesPostgresTests(unittest.TestCase):
                 )
                 self.assertEqual(int(cur.fetchone()["n"]), 1)
 
+    def _poster_upload(self, movie_id, colour):
+        png = _png(colour)
+        response = self.client.post(
+            f"/api/next/movies/{movie_id}/media/upload",
+            data={"file": (io.BytesIO(png), "poster.png"), "kind": "poster", "primary": "true"},
+            content_type="multipart/form-data",
+        )
+        self.assertIn(response.status_code, (200, 201), response.data[:300])
+        return response.get_json()["media"]["id"]
+
+    def _set_primary_poster(self, movie_id, media_id):
+        response = self.client.post(
+            f"/api/next/movies/{movie_id}/media/primary",
+            json={"mediaId": media_id, "kind": "poster"},
+        )
+        self.assertEqual(response.status_code, 200, response.data[:300])
+
+    def _primary_flags(self, movie_id):
+        scans = [image["mediaId"] for image in self._live("movies", movie_id) if image["isPrimary"]]
+        with self.connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT em.media_id FROM entity_media em
+                    JOIN media_assets ma ON ma.id = em.media_id
+                    WHERE em.entity_id=%s AND ma.kind='poster'
+                      AND em.is_primary AND em.deleted_at IS NULL
+                    """,
+                    (movie_id,),
+                )
+                posters = [str(row["media_id"]) for row in cur.fetchall()]
+        return scans, posters
+
+    def test_picking_another_poster_takes_primary_off_the_own_image(self):
+        """One primary at a time: the badge on a photograph that was promoted to
+        the cover must not outlive the cover."""
+        movie_id = self._movie()
+        other_poster = self._poster_upload(movie_id, (200, 10, 10))
+        media_id = self._upload("movies", movie_id, (10, 20, 30))["mediaId"]
+        promoted = self._promote("movies", movie_id, media_id)
+
+        scans, posters = self._primary_flags(movie_id)
+        self.assertEqual(scans, [media_id])
+        self.assertEqual(posters, [promoted["artworkMediaId"]])
+
+        self._set_primary_poster(movie_id, other_poster)
+        scans, posters = self._primary_flags(movie_id)
+        self.assertEqual(scans, [])
+        self.assertEqual(posters, [other_poster])
+
+        # And back again: choosing the promoted copy hands the badge back.
+        self._set_primary_poster(movie_id, promoted["artworkMediaId"])
+        scans, posters = self._primary_flags(movie_id)
+        self.assertEqual(scans, [media_id])
+        self.assertEqual(posters, [promoted["artworkMediaId"]])
+
     def test_the_cover_may_never_point_at_a_scan_row(self):
         """The variant that stays unbuilt.
 

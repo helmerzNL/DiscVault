@@ -19392,6 +19392,8 @@ def set_primary_movie_media_asset(
             ),
         )
 
+    if kind == "poster":
+        sync_scan_primary_with_poster(conn, "movie", movie_id, media_metadata)
     revision = record_sync_change(
         conn,
         movie_id,
@@ -20151,6 +20153,8 @@ def set_primary_entity_media_asset(
                 container_id,
             ),
         )
+    if kind == "poster":
+        sync_scan_primary_with_poster(conn, entity_type, entity_id, media_metadata)
     media["is_primary"] = True
     media["sort_order"] = 0
     media["role"] = kind
@@ -20631,6 +20635,65 @@ def _clear_other_primary_scans(conn, entity_type: str, entity_id: UUID, keep_med
             """,
             (entity_type, entity_id, SCAN_MEDIA_ROLE, keep_media_id, keep_media_id),
         )
+
+
+def sync_scan_primary_with_poster(
+    conn,
+    entity_type: str,
+    entity_id: UUID,
+    poster_metadata: dict[str, Any] | None,
+) -> None:
+    """Keep "Primary" on the own images in step with the poster that is primary.
+
+    There is one primary poster at a time, and the "Primary" badge on an own
+    image means "this photograph is the cover". Picking another poster therefore
+    has to take the badge off whichever own image carried it; picking a poster
+    that was promoted from an own image (`promotedFromScan`) hands the badge to
+    that image instead. Without this the images tab kept saying "Primary" on a
+    photograph that was no longer the cover.
+    """
+    if not table_exists(conn, "entity_media"):
+        return
+    promoted_raw = (poster_metadata or {}).get("promotedFromScan")
+    try:
+        promoted = UUID(str(promoted_raw)) if promoted_raw else None
+    except ValueError:
+        promoted = None
+    changed = 0
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE entity_media
+            SET is_primary=false,
+                updated_at=now()
+            WHERE entity_type=%s
+              AND entity_id=%s
+              AND role=%s
+              AND is_primary=true
+              AND deleted_at IS NULL
+              AND (%s::uuid IS NULL OR media_id <> %s::uuid)
+            """,
+            (entity_type, entity_id, SCAN_MEDIA_ROLE, promoted, promoted),
+        )
+        changed += cur.rowcount or 0
+        if promoted is not None:
+            cur.execute(
+                """
+                UPDATE entity_media
+                SET is_primary=true,
+                    updated_at=now()
+                WHERE entity_type=%s
+                  AND entity_id=%s
+                  AND media_id=%s
+                  AND role=%s
+                  AND is_primary=false
+                  AND deleted_at IS NULL
+                """,
+                (entity_type, entity_id, promoted, SCAN_MEDIA_ROLE),
+            )
+            changed += cur.rowcount or 0
+    if changed:
+        emit_entity_scan_change(conn, entity_type, entity_id)
 
 
 def _scan_link_row(conn, entity_type: str, entity_id: UUID, media_id: UUID) -> dict[str, Any] | None:
