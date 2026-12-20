@@ -52059,7 +52059,7 @@ def ui_preview_html(
       const isHidden = tile.dataset.ownImageHidden === "true";
       const canEdit = hasAnyPermission(APP_PERMISSION_GROUPS.artworkManage);
       const actions = [];
-      if (canEdit && !isPrimary) {
+      if (canEdit && !isPrimary && labelValue === "front") {
         actions.push({
           label: tNext("ownImages.makePrimary", "Make primary"),
           run: () => makeOwnImagePrimary(entity, mediaId)
@@ -52070,7 +52070,7 @@ def ui_preview_html(
         // ordinary primary path takes it from there, so this is the same act as
         // picking a poster in the artwork tab -- not a second way of deciding
         // the cover.
-        ["poster", "backdrop"].forEach((kind) => {
+        ["backdrop"].forEach((kind) => {
           actions.push({
             label: kind === "poster"
               ? tNext("ownImages.useAsPoster", "Use as poster")

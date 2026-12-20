@@ -19851,6 +19851,8 @@ def set_primary_movie_media_asset(
             ),
         )
 
+    if kind == "poster":
+        sync_scan_primary_with_poster(conn, "movie", movie_id, media_metadata)
     revision = record_sync_change(
         conn,
         movie_id,
@@ -20610,6 +20612,8 @@ def set_primary_entity_media_asset(
                 container_id,
             ),
         )
+    if kind == "poster":
+        sync_scan_primary_with_poster(conn, entity_type, entity_id, media_metadata)
     media["is_primary"] = True
     media["sort_order"] = 0
     media["role"] = kind
@@ -21092,6 +21096,65 @@ def _clear_other_primary_scans(conn, entity_type: str, entity_id: UUID, keep_med
         )
 
 
+def sync_scan_primary_with_poster(
+    conn,
+    entity_type: str,
+    entity_id: UUID,
+    poster_metadata: dict[str, Any] | None,
+) -> None:
+    """Keep "Primary" on the own images in step with the poster that is primary.
+
+    There is one primary poster at a time, and the "Primary" badge on an own
+    image means "this photograph is the cover". Picking another poster therefore
+    has to take the badge off whichever own image carried it; picking a poster
+    that was promoted from an own image (`promotedFromScan`) hands the badge to
+    that image instead. Without this the images tab kept saying "Primary" on a
+    photograph that was no longer the cover.
+    """
+    if not table_exists(conn, "entity_media"):
+        return
+    promoted_raw = (poster_metadata or {}).get("promotedFromScan")
+    try:
+        promoted = UUID(str(promoted_raw)) if promoted_raw else None
+    except ValueError:
+        promoted = None
+    changed = 0
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE entity_media
+            SET is_primary=false,
+                updated_at=now()
+            WHERE entity_type=%s
+              AND entity_id=%s
+              AND role=%s
+              AND is_primary=true
+              AND deleted_at IS NULL
+              AND (%s::uuid IS NULL OR media_id <> %s::uuid)
+            """,
+            (entity_type, entity_id, SCAN_MEDIA_ROLE, promoted, promoted),
+        )
+        changed += cur.rowcount or 0
+        if promoted is not None:
+            cur.execute(
+                """
+                UPDATE entity_media
+                SET is_primary=true,
+                    updated_at=now()
+                WHERE entity_type=%s
+                  AND entity_id=%s
+                  AND media_id=%s
+                  AND role=%s
+                  AND is_primary=false
+                  AND deleted_at IS NULL
+                """,
+                (entity_type, entity_id, promoted, SCAN_MEDIA_ROLE),
+            )
+            changed += cur.rowcount or 0
+    if changed:
+        emit_entity_scan_change(conn, entity_type, entity_id)
+
+
 def _scan_link_row(conn, entity_type: str, entity_id: UUID, media_id: UUID) -> dict[str, Any] | None:
     rows = entity_scan_entities(conn, entity_type, entity_id, include_deleted=True)
     for row in rows:
@@ -21375,11 +21438,11 @@ def set_primary_entity_scan(
     """Mark one own image as the representative one of its set.
 
     This deliberately does **not** write the entity's `poster_url` /
-    `poster_locked`. Those two carry the shelf cover, and the sync contract has
-    one stored truth behind that pin already spelled four ways across the
-    server, the wire and the clients; a fifth writer would be the mistake that
-    section exists to prevent. "Primary" here means: the one image that stands
-    for the user's own photographs of this release.
+    `poster_locked` itself: the sync contract has one stored truth behind that
+    pin, and a fifth writer would be the mistake that section exists to
+    prevent. The primary route follows this with
+    `promote_entity_scan_to_artwork`, which pins the cover through the ordinary
+    path.
     """
     entity_artwork_table(entity_type)
     if not table_exists(conn, "entity_media"):
@@ -38962,11 +39025,26 @@ def register_routes(flask_app: Flask) -> None:
             with connect() as conn:
                 actor = authorize_scan_entity(conn, entity_type, entity_uuid, write=True)
                 with conn.transaction():
-                    result = set_primary_entity_scan(
+                    # Primary also becomes the poster, so only a photograph of
+                    # the front can be it.
+                    row = _scan_link_row(conn, entity_type, entity_uuid, media_uuid)
+                    if row is not None and not row.get("deleted_at") and clean_scan_label(row.get("label")) != "front":
+                        raise NextApiError("Only an image labelled front can be primary", 400)
+                    set_primary_entity_scan(
                         conn,
                         entity_type=entity_type,
                         entity_id=entity_uuid,
                         media_id=media_uuid,
+                        actor=actor,
+                    )
+                    # Primary means "the cover": the image is also stored as a
+                    # poster and pinned through the ordinary primary path.
+                    result = promote_entity_scan_to_artwork(
+                        conn,
+                        entity_type=entity_type,
+                        entity_id=entity_uuid,
+                        media_id=media_uuid,
+                        kind="poster",
                         actor=actor,
                     )
             return response({"status": "ok", **result})
