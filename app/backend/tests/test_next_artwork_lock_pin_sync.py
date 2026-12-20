@@ -422,6 +422,92 @@ class EditFormKeepsTheStoresInStepTests(_ArtworkLockFixture):
         self.assertNotIn("lockedPrimary", self.asset(self.alternative)["metadata"])
 
 
+class SyncPinMarkerCarriesTheOtherStoresTests(_ArtworkLockFixture):
+    """The fourth writer: a §4.8b pin marker pushed over sync.
+
+    `apply_pin_marker_writes` folds `posterIsPinned` onto `{kind}_locked` and
+    stopped there, so the sync path wrote one of the pin's three stores. A
+    mobile client unpinning a poster cleared the flag the badge reads and left
+    `lockedPrimary` / `userSelectedPrimary` on the asset: `has_locked_primary_media`
+    stayed true, the refresh guard stayed shut, and the catalogue cover never
+    came back. The same user action would have behaved one way on the web and
+    another on iOS and Android.
+    """
+
+    def push(self, payload, *, mutation_id):
+        with self.connect() as conn:
+            result = next_app.apply_movie_upsert(
+                conn,
+                client_id=f"{PREFIX}-device",
+                idem_key=f"{PREFIX}-{self.tag}-{mutation_id}",
+                mutation={
+                    "clientMutationId": mutation_id,
+                    "clientEntityId": f"{PREFIX}-client-{mutation_id}",
+                    "entityId": str(self.movie_id),
+                    "payload": payload,
+                },
+            )
+            conn.commit()
+        return result
+
+    def test_unpinning_over_sync_lands_where_a_web_unlock_lands(self):
+        movievault = self.add_asset(
+            kind="poster", primary=False, metadata={}, provider_id="movievault_v2", sort_order=6,
+        )
+        self.client.post(
+            f"/api/next/movies/{self.movie_id}/media/primary",
+            data=json.dumps({"mediaId": str(self.alternative), "kind": "poster"}),
+            content_type="application/json",
+        )
+
+        self.push({"title": "Artwork Lock Example", "metadata": {"posterIsPinned": False}},
+                  mutation_id="unpin")
+
+        self.assertFalse(self.movie_metadata()["poster_locked"])
+        self.assertNotIn(
+            "lockedPrimary",
+            self.asset(self.alternative)["metadata"],
+            "the asset-level pin is the store that kept the refresh guard shut",
+        )
+        self.assertTrue(
+            self.asset(movievault)["is_primary"],
+            "and the catalogue cover comes back, exactly as it does on the web",
+        )
+
+    def test_pinning_over_sync_marks_the_primary_asset(self):
+        # Start from genuinely unpinned, or the fixture's own flags would make
+        # this pass without the sync path writing anything.
+        self.put_locks([])
+        self.assertNotIn("lockedPrimary", self.asset(self.pinned)["metadata"])
+
+        self.push({"title": "Artwork Lock Example", "metadata": {"posterIsPinned": True}},
+                  mutation_id="pin")
+
+        self.assertTrue(self.movie_metadata()["poster_locked"])
+        self.assertTrue(
+            self.asset(self.pinned)["metadata"].get("lockedPrimary"),
+            "a pin the clients can read back has to reach the asset too, or the "
+            "refresh guard never sees it",
+        )
+
+    def test_a_client_that_states_no_marker_changes_no_store(self):
+        """Presence-keyed: a build predating §4.8b must not unpin a collection."""
+        self.client.post(
+            f"/api/next/movies/{self.movie_id}/media/primary",
+            data=json.dumps({"mediaId": str(self.alternative), "kind": "poster"}),
+            content_type="application/json",
+        )
+
+        self.push({"title": "Renamed by an old client"}, mutation_id="silent")
+
+        self.assertTrue(self.movie_metadata()["poster_locked"], "the pin must survive")
+        self.assertTrue(
+            self.asset(self.alternative)["metadata"].get("lockedPrimary"),
+            "and so must the asset-level store",
+        )
+        self.assertTrue(self.asset(self.alternative)["is_primary"], "and the poster must not move")
+
+
 class ArtworkLockButtonSourceTests(unittest.TestCase):
     """The button has to read the pin it is offering to remove."""
 

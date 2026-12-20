@@ -12900,6 +12900,10 @@ def apply_pin_marker_writes(payload: dict[str, Any], metadata: dict[str, Any]) -
     without resending a URL it never changed, so refusing the write would drop a
     legitimate pin; the marker is instead withheld at publication by
     `movie_pin_markers`, which is what every consumer actually reads.
+
+    This writes `{kind}_locked` and nothing else, which made it the fourth
+    writer of a three-store fact. `stated_pin_markers` below is what lets
+    `apply_movie_upsert` carry the other two.
     """
     for wire_key, camel_key, locked_key, _url_key in _MOVIE_PIN_MARKERS:
         for source in (metadata, payload):
@@ -12915,6 +12919,35 @@ def apply_pin_marker_writes(payload: dict[str, Any], metadata: dict[str, Any]) -
             metadata.pop(camel_key, None)
             metadata.pop(wire_key, None)
             break
+
+
+def stated_pin_markers(payload: dict[str, Any]) -> dict[str, bool]:
+    """Which §4.8b pin markers a mutation states, read before the fold.
+
+    Deliberately **not** carried on `movie_payload_fields`' return. That dict is
+    the column map, and `test_every_field_the_push_accepts_is_readable_back`
+    rightly refuses a key there that is never published back to a client -- a
+    field the server accepts and never publishes is write-only. The first
+    attempt at this smuggled `pin_markers` in there and that guard caught it.
+
+    Reads the same `_MOVIE_PIN_MARKERS` table as the fold, so the two cannot
+    come to disagree about a spelling, and **must run before**
+    `apply_pin_marker_writes`, which pops the wire keys off the payload.
+    """
+    metadata = payload.get("metadata")
+    metadata = metadata if isinstance(metadata, dict) else {}
+    stated: dict[str, bool] = {}
+    for wire_key, camel_key, locked_key, _url_key in _MOVIE_PIN_MARKERS:
+        for source in (metadata, payload):
+            present = next(
+                (key for key in (camel_key, wire_key) if key in source),
+                None,
+            )
+            if present is None:
+                continue
+            stated[locked_key.removesuffix("_locked")] = parse_bool_value(source[present])
+            break
+    return stated
 
 
 def movie_payload_fields(payload: dict[str, Any]) -> dict[str, Any]:
@@ -14264,6 +14297,71 @@ _PIN_ONLY_SOURCE = "manual_selection"
 #: theirs and never the catalogue's default. `manual_selection` is in
 #: `_PIN_ONLY_SOURCE` and is cleared with the pin, so it cannot reach here.
 _OPERATOR_SOURCES: tuple[str, ...] = ("upload", "user_upload", "manual_selection")
+
+
+def apply_movie_pin_marker_stores(cur, movie_uuid: UUID, stated: dict[str, bool]) -> None:
+    """Carry a §4.8b pin marker onto the pin's other two stores.
+
+    `apply_pin_marker_writes` folds the marker onto `{kind}_locked`, which is
+    one of three places the pin lives (see `sync_movie_artwork_pin`). Left at
+    that, a sync client pinning a poster set the flag the badge reads without
+    marking the asset, and a client *unpinning* one cleared that flag but left
+    `lockedPrimary` / `userSelectedPrimary` behind -- so `has_locked_primary_media`
+    stayed true, the refresh guard stayed shut and the catalogue cover never
+    came back. The mobile apps would have unlocked differently from the web for
+    the same user action, which is the one outcome the contract exists to stop.
+
+    Presence-keyed like the marker itself: only a kind the mutation actually
+    stated is touched, so a client that predates §4.8b changes nothing here.
+    """
+    for kind, pinned in stated.items():
+        if pinned:
+            cur.execute(
+                """
+                UPDATE media_assets ma
+                SET metadata = COALESCE(ma.metadata, '{}'::jsonb) || %s
+                FROM entity_media em
+                WHERE em.media_id = ma.id
+                  AND em.entity_type='movie'
+                  AND em.entity_id=%s
+                  AND em.role=%s
+                  AND ma.kind=%s
+                  AND em.is_primary=true
+                  AND em.deleted_at IS NULL
+                """,
+                (
+                    Jsonb(json_ready({"lockedPrimary": True, "userSelectedPrimary": True})),
+                    movie_uuid,
+                    kind,
+                    kind,
+                ),
+            )
+            continue
+        cur.execute(
+            """
+            UPDATE media_assets ma
+            SET metadata = CASE
+                    WHEN ma.metadata->>'source' = %s
+                        THEN (ma.metadata - %s::text[]) - 'source'
+                    ELSE ma.metadata - %s::text[]
+                END
+            FROM entity_media em
+            WHERE em.media_id = ma.id
+              AND em.entity_type='movie'
+              AND em.entity_id=%s
+              AND em.deleted_at IS NULL
+              AND ma.kind=%s
+              AND ma.metadata IS NOT NULL
+            """,
+            (
+                _PIN_ONLY_SOURCE,
+                list(_PRIMARY_PIN_FLAGS),
+                list(_PRIMARY_PIN_FLAGS),
+                movie_uuid,
+                kind,
+            ),
+        )
+        restore_source_default_artwork(cur, movie_uuid, kind)
 
 
 def restore_source_default_artwork(cur, movie_uuid: UUID, kind: str) -> dict[str, Any] | None:
@@ -24737,6 +24835,9 @@ def apply_movie_upsert(
 
     client_entity_id = str(mutation.get("clientEntityId") or "").strip() or None
     provided_entity_id = parse_uuid(mutation.get("entityId"), "entityId")
+    # Before `movie_payload_fields`, which folds the markers onto `{kind}_locked`
+    # and pops the wire keys off the payload on its way through.
+    pin_markers = stated_pin_markers(payload)
     fields = movie_payload_fields(payload)
 
     # Persistent per-record identity fields (contract Deel 1). These are distinct
@@ -25111,6 +25212,9 @@ def apply_movie_upsert(
     # `technical_edits` is empty and this is a no-op — which is what makes it
     # safe to ship the server ahead of the clients.
     with conn.cursor() as cur:
+        # Before the rest: the pin's other two stores, so a mobile unlock lands
+        # exactly where a web unlock does.
+        apply_movie_pin_marker_stores(cur, entity_id, pin_markers)
         upsert_movie_technical_edits(
             cur,
             entity_id,
