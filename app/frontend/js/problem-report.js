@@ -41,6 +41,9 @@
   var recordingTimer = null;
   var persistTimer = null;
   var lastReport = null; // {text, filename}
+  // Set when a recording ends and cleared once the user has seen the report (or
+  // dismissed the reminder), so a stopped recording is never silently forgotten.
+  var reviewPending = false;
 
   // ------------------------------------------------------------ redaction
   // Kept in step with next_diagnostics.py (redact_text / normalise_path).
@@ -111,11 +114,11 @@
 
   function persist() {
     try {
-      if (!recording() && !entries.length) {
+      if (!recording() && !entries.length && !reviewPending) {
         root.localStorage.removeItem(STORAGE_KEY);
         return;
       }
-      root.localStorage.setItem(STORAGE_KEY, JSON.stringify({until: recordingUntil, entries: entries}));
+      root.localStorage.setItem(STORAGE_KEY, JSON.stringify({until: recordingUntil, review: reviewPending, entries: entries}));
     } catch (e) { /* storage full or blocked: the in-memory buffer still works */ }
   }
 
@@ -127,6 +130,9 @@
       var newest = saved.entries.length ? saved.entries[saved.entries.length - 1].t : 0;
       if (saved.until && saved.until > Date.now()) {
         recordingUntil = saved.until;
+      } else if (saved.review) {
+        // A recording ended while the page was closed: the reminder still holds.
+        reviewPending = true;
       } else if (Date.now() - newest > MAX_RECORDING_MS) {
         root.localStorage.removeItem(STORAGE_KEY);
         return;
@@ -244,6 +250,7 @@
   // ----------------------------------------------------------- recording
   function startRecording() {
     recordingUntil = Date.now() + MAX_RECORDING_MS;
+    reviewPending = false;
     push({k: "rec", m: "start"});
     armTimer();
     persist();
@@ -253,6 +260,7 @@
   function stopRecording(reason) {
     if (!recording() && !recordingUntil) return;
     recordingUntil = 0;
+    reviewPending = true;
     push({k: "rec", m: reason || "stop"});
     if (recordingTimer) { clearTimeout(recordingTimer); recordingTimer = null; }
     persist();
@@ -427,12 +435,48 @@
     var on = recording();
     start.classList.toggle("hidden", on);
     stop.classList.toggle("hidden", !on);
+    var review = $("problemReportPreview");
+    if (review) {
+      // After a recording the next step is the review, so that is the loud button.
+      review.classList.toggle("primary-button", reviewPending && !on);
+      review.classList.toggle("secondary-button", !(reviewPending && !on));
+    }
     if (on) {
-      var mins = Math.max(1, Math.ceil((recordingUntil - Date.now()) / 60000));
-      state.textContent = t("problemReport.recording", "Recording. Reproduce the problem, then stop. Stops by itself in {minutes} min.").replace("{minutes}", mins);
+      state.textContent = t("problemReport.recording", "Recording. Reproduce the problem, then stop. Stops by itself in {minutes} min.").replace("{minutes}", minutesLeft());
+    } else if (reviewPending) {
+      state.textContent = t("problemReport.stoppedNotice", "Recording stopped. Review the report before you send it.");
     } else {
       state.textContent = t("problemReport.idle", "Not recording. Errors are still kept in memory on this device.");
     }
+    renderBanner();
+  }
+
+  function minutesLeft() {
+    return Math.max(1, Math.ceil((recordingUntil - Date.now()) / 60000));
+  }
+
+  // The bar at the top of the app. It is the only thing that tells the user a
+  // recording is running, so it must be on screen in every view and survive a
+  // reload; clicking it opens the report dialog, where recording is stopped.
+  function renderBanner() {
+    var banner = $("problemReportBanner");
+    if (!banner) return;
+    var on = recording();
+    banner.classList.toggle("hidden", !(on || reviewPending));
+    banner.classList.toggle("is-recording", on);
+    var text = $("problemReportBannerText");
+    if (!text) return;
+    text.textContent = on
+      ? t("problemReport.bannerRecording", "Recording a problem report - {minutes} min left. Tap to view or stop.").replace("{minutes}", minutesLeft())
+      : t("problemReport.bannerReview", "Recording stopped. Tap to review the report before sending it.");
+    var dismiss = $("problemReportBannerDismiss");
+    if (dismiss) dismiss.classList.toggle("hidden", on);
+  }
+
+  function dismissReview() {
+    reviewPending = false;
+    persist();
+    renderState();
   }
 
   function setBusy(busy) {
@@ -456,6 +500,10 @@
       $("problemReportStep1").classList.add("hidden");
       $("problemReportStep2").classList.remove("hidden");
       status.textContent = "";
+      // The user is looking at the report now: the reminder has done its job.
+      reviewPending = false;
+      persist();
+      renderState();
     } catch (e) {
       status.textContent = t("problemReport.failed", "The report could not be built.") + " " + redact(e && e.message);
     } finally {
@@ -552,6 +600,12 @@
     Object.keys(map).forEach(function (id) {
       var n = $(id); if (n) n.addEventListener("click", map[id]);
     });
+    var banner = $("problemReportBannerOpen");
+    if (banner) banner.addEventListener("click", openDialog);
+    var dismiss = $("problemReportBannerDismiss");
+    if (dismiss) dismiss.addEventListener("click", dismissReview);
+    // The countdown in the bar only changes by the minute.
+    setInterval(renderState, 30000);
     var verbose = $("problemReportVerbose");
     if (verbose) verbose.addEventListener("change", function () { setVerbose(verbose.checked); });
     var dialog = $("problemReportDialog");

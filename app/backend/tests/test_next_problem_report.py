@@ -201,6 +201,24 @@ class ClientWiringTests(unittest.TestCase):
         self.assertIn("window.DiscVaultApp", ui)
         self.assertIn("window.__dvEarly", ui)
 
+    def test_a_running_recording_is_always_visible_and_a_stopped_one_is_not_forgotten(self):
+        ui = UI_PATH.read_text(encoding="utf-8")
+        js = JS_PATH.read_text(encoding="utf-8")
+        # The bar lives in the main column, ahead of every view, so it shows on all of them.
+        self.assertLess(ui.index('id="problemReportBanner"'), ui.index('<section class="library-view"'))
+        self.assertIn('id="problemReportBannerOpen"', ui)
+        # The dialog must not sit inside a view: a closed view hides it, and the
+        # banner has to open it from every page.
+        self.assertLess(ui.index('id="problemReportDialog"'), ui.index('<section class="library-view"'))
+        # It survives a reload: the pending review is persisted with the buffer.
+        self.assertIn("review: reviewPending", js)
+        self.assertIn("saved.review", js)
+        # Stopping, by hand or by the 30-minute timer, leaves a reminder that
+        # only a looked-at report or an explicit dismissal clears.
+        self.assertIn("reviewPending = true;", js)
+        # start, review shown, dismissed (plus the initial declaration).
+        self.assertGreaterEqual(js.count("reviewPending = false;"), 4)
+
     def test_the_client_never_records_bodies_headers_or_query_strings(self):
         js = JS_PATH.read_text(encoding="utf-8")
         self.assertNotIn("init.body", js)
@@ -224,7 +242,7 @@ class ClientWiringTests(unittest.TestCase):
             "window.document={readyState:'complete',getElementById:()=>null,querySelectorAll:()=>[]};global.document=window.document;"
             "require(process.argv[1]);"
             "const r=window.DiscVaultProblemReport.redact;"
-            "console.log(JSON.stringify(JSON.parse(process.argv[2]).map(r)));"
+            "console.log(JSON.stringify(JSON.parse(process.argv[2]).map(r)));process.exit(0);"
         )
         out = subprocess.run(
             ["node", "-e", script, str(JS_PATH), json.dumps(samples)],
