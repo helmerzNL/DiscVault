@@ -206,8 +206,8 @@ class OwnImagesPostgresTests(unittest.TestCase):
         order the server received them in rather than either device's clock.
         """
         movie_id = self._movie()
-        first = self._upload("movies", movie_id, (10, 20, 30))["mediaId"]
-        second = self._upload("movies", movie_id, (40, 50, 60))["mediaId"]
+        first = self._upload("movies", movie_id, (10, 20, 30), label="front")["mediaId"]
+        second = self._upload("movies", movie_id, (40, 50, 60), label="front")["mediaId"]
 
         self.client.post(f"/api/next/movies/{movie_id}/images/{first}/primary")
         self.client.post(f"/api/next/movies/{movie_id}/images/{second}/primary")
@@ -302,7 +302,7 @@ class OwnImagesPostgresTests(unittest.TestCase):
 
     def test_hiding_keeps_the_image_and_drops_only_its_place_on_the_page(self):
         movie_id = self._movie()
-        media_id = self._upload("movies", movie_id, (10, 20, 30))["mediaId"]
+        media_id = self._upload("movies", movie_id, (10, 20, 30), label="front")["mediaId"]
         self.client.post(f"/api/next/movies/{movie_id}/images/{media_id}/primary")
 
         self.assertEqual(
@@ -484,27 +484,6 @@ class OwnImagesPostgresTests(unittest.TestCase):
                     [row["entity_type"] for row in cur.fetchall()], ["container", "series"]
                 )
 
-    def test_marking_an_own_image_primary_does_not_move_the_shelf_cover(self):
-        """`isPrimary` here means "the one that stands for the user's own
-        photographs", not "the poster".
-
-        The pin behind the shelf cover is already one stored truth spelled four
-        ways across the server, the wire and the clients. Having a second,
-        implicit way to move it is exactly the mistake that rule exists to
-        prevent -- so the cover moves only when somebody asks for it, which is
-        the promotion below.
-        """
-        movie_id = self._movie()
-        media_id = self._upload("movies", movie_id, (10, 20, 30))["mediaId"]
-        self.client.post(f"/api/next/movies/{movie_id}/images/{media_id}/primary")
-
-        with self.connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute("SELECT metadata FROM movies WHERE id=%s", (movie_id,))
-                metadata = cur.fetchone()["metadata"] or {}
-        self.assertNotIn("poster_url", metadata)
-        self.assertNotIn("poster_locked", metadata)
-
     # --- promoting an own image to the shelf cover -------------------------
 
     def _promote(self, segment, entity_id, media_id, kind="poster", expect=200):
@@ -653,6 +632,23 @@ class OwnImagesPostgresTests(unittest.TestCase):
         scans, posters = self._primary_flags(movie_id)
         self.assertEqual(scans, [media_id])
         self.assertEqual(posters, [promoted["artworkMediaId"]])
+
+    def test_only_a_front_image_can_be_primary(self):
+        movie_id = self._movie()
+        media_id = self._upload("movies", movie_id, (10, 20, 30), label="spine")["mediaId"]
+        response = self.client.post(f"/api/next/movies/{movie_id}/images/{media_id}/primary")
+        self.assertEqual(response.status_code, 400, response.data[:300])
+        self.assertNotIn("poster_url", self._movie_metadata(movie_id))
+
+    def test_make_primary_also_sets_the_poster(self):
+        movie_id = self._movie()
+        media_id = self._upload("movies", movie_id, (10, 20, 30), label="front")["mediaId"]
+        response = self.client.post(f"/api/next/movies/{movie_id}/images/{media_id}/primary")
+        self.assertEqual(response.status_code, 200, response.data[:300])
+        scans, posters = self._primary_flags(movie_id)
+        self.assertEqual(scans, [media_id])
+        self.assertEqual(posters, [response.get_json()["artworkMediaId"]])
+        self.assertTrue(self._movie_metadata(movie_id).get("poster_locked"))
 
     def test_the_cover_may_never_point_at_a_scan_row(self):
         """The variant that stays unbuilt.

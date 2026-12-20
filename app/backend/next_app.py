@@ -20979,11 +20979,11 @@ def set_primary_entity_scan(
     """Mark one own image as the representative one of its set.
 
     This deliberately does **not** write the entity's `poster_url` /
-    `poster_locked`. Those two carry the shelf cover, and the sync contract has
-    one stored truth behind that pin already spelled four ways across the
-    server, the wire and the clients; a fifth writer would be the mistake that
-    section exists to prevent. "Primary" here means: the one image that stands
-    for the user's own photographs of this release.
+    `poster_locked` itself: the sync contract has one stored truth behind that
+    pin, and a fifth writer would be the mistake that section exists to
+    prevent. The primary route follows this with
+    `promote_entity_scan_to_artwork`, which pins the cover through the ordinary
+    path.
     """
     entity_artwork_table(entity_type)
     if not table_exists(conn, "entity_media"):
@@ -38452,11 +38452,26 @@ def register_routes(flask_app: Flask) -> None:
             with connect() as conn:
                 actor = authorize_scan_entity(conn, entity_type, entity_uuid, write=True)
                 with conn.transaction():
-                    result = set_primary_entity_scan(
+                    # Primary also becomes the poster, so only a photograph of
+                    # the front can be it.
+                    row = _scan_link_row(conn, entity_type, entity_uuid, media_uuid)
+                    if row is not None and not row.get("deleted_at") and clean_scan_label(row.get("label")) != "front":
+                        raise NextApiError("Only an image labelled front can be primary", 400)
+                    set_primary_entity_scan(
                         conn,
                         entity_type=entity_type,
                         entity_id=entity_uuid,
                         media_id=media_uuid,
+                        actor=actor,
+                    )
+                    # Primary means "the cover": the image is also stored as a
+                    # poster and pinned through the ordinary primary path.
+                    result = promote_entity_scan_to_artwork(
+                        conn,
+                        entity_type=entity_type,
+                        entity_id=entity_uuid,
+                        media_id=media_uuid,
+                        kind="poster",
                         actor=actor,
                     )
             return response({"status": "ok", **result})
