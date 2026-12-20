@@ -35836,9 +35836,18 @@ def ui_preview_html(
         ? tNext("movieDetail.estimatedValueLockedBy", "Managed by box-set {title}").replace("{title}", owner.title)
         : tNext("movieDetail.estimatedValueLocked", "Managed by the box-set this film belongs to");
     }
+    // The edit form submits `fieldLocks` whole, so a lock missing from this
+    // list reads as an unlock on save. A poster pinned by "set primary" is
+    // locked without sitting in `field_locks`, so the pin is folded in here --
+    // otherwise an ordinary title edit would release somebody's poster.
     function movie_locked_fields_from_metadata(metadata) {
       const raw = (metadata && (metadata.field_locks || metadata.fieldLocks)) || [];
-      return Array.isArray(raw) ? raw.map((item) => String(item || "").trim()).filter(Boolean) : [];
+      const fields = Array.isArray(raw) ? raw.map((item) => String(item || "").trim()).filter(Boolean) : [];
+      ["poster", "backdrop"].forEach((kind) => {
+        const pinned = metadata && (metadata.primary_artwork_locked || metadata.artwork_locked || metadata[`${kind}_locked`]);
+        if (pinned && !fields.includes(kind)) fields.push(kind);
+      });
+      return fields;
     }
     function renderMovieListState(detail) {
       const state = detail.userState || {};

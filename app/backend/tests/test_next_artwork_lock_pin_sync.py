@@ -377,6 +377,51 @@ class UnlockRestoresTheSourceDefaultTests(_ArtworkLockFixture):
         self.assertTrue(self.asset(self.pinned)["is_primary"], "the primary stays where it was")
 
 
+class EditFormKeepsTheStoresInStepTests(_ArtworkLockFixture):
+    """The movie edit form was the one writer of `field_locks` that did not.
+
+    `write_movie_edit_record` merges a metadata patch that carries
+    `field_locks`, so the pin and the lock list drifted apart again on every
+    save. Wiring the sync in is only half of it: the form submits the list
+    whole, and a poster pinned by "set primary" does not appear in it, so the
+    form has to carry the pin too -- otherwise fixing the writer would make an
+    ordinary title edit release somebody's poster.
+    """
+
+    def patch_movie(self, body):
+        got = self.client.patch(
+            f"/api/next/movies/{self.movie_id}",
+            data=json.dumps(body),
+            content_type="application/json",
+        )
+        self.assertEqual(got.status_code, 200, got.get_data(as_text=True))
+        return got.get_json()
+
+    def test_an_ordinary_edit_carrying_the_pin_leaves_the_poster_alone(self):
+        self.client.post(
+            f"/api/next/movies/{self.movie_id}/media/primary",
+            data=json.dumps({"mediaId": str(self.alternative), "kind": "poster"}),
+            content_type="application/json",
+        )
+        # What the form now submits: the pin folded into the lock list.
+        self.patch_movie({"title": "Renamed", "fieldLocks": ["title", "poster"]})
+
+        self.assertTrue(self.movie_metadata()["poster_locked"], "the pin must survive a title edit")
+        self.assertTrue(self.asset(self.alternative)["is_primary"], "and the poster must not move")
+
+    def test_clearing_the_lock_through_the_form_releases_the_pin_too(self):
+        self.client.post(
+            f"/api/next/movies/{self.movie_id}/media/primary",
+            data=json.dumps({"mediaId": str(self.alternative), "kind": "poster"}),
+            content_type="application/json",
+        )
+        self.patch_movie({"title": "Renamed", "fieldLocks": []})
+
+        metadata = self.movie_metadata()
+        self.assertFalse(metadata["poster_locked"], "the form is a writer of the lock like any other")
+        self.assertNotIn("lockedPrimary", self.asset(self.alternative)["metadata"])
+
+
 class ArtworkLockButtonSourceTests(unittest.TestCase):
     """The button has to read the pin it is offering to remove."""
 
@@ -417,6 +462,12 @@ class ArtworkLockButtonSourceTests(unittest.TestCase):
         self.assertIn('tile.dataset.artworkPrimary === "true"', body)
         self.assertIn('tile.dataset.artworkLocked === "true"', body)
         self.assertIn('toggleArtworkLock("movie", kind)', body)
+
+    def test_the_edit_form_seeds_its_lock_set_from_the_pin(self):
+        body = self.body("function movie_locked_fields_from_metadata(metadata)", "function renderMovieListState")
+        self.assertIn('["poster", "backdrop"].forEach((kind) => {', body)
+        self.assertIn("if (pinned && !fields.includes(kind)) fields.push(kind);", body,
+                      "the form submits fieldLocks whole, so an omitted pin reads as an unlock")
 
     def test_the_toggle_sends_every_kind_that_is_really_locked(self):
         """`field_locks` is written whole, so an omitted kind is an unlock."""

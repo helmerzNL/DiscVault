@@ -13430,6 +13430,11 @@ def write_movie_edit_record(
     field_locks = payload.get("field_locks")
     if field_locks is not None:
         metadata_patch[MOVIE_METADATA_LOCKS_KEY] = field_locks
+        # `metadata_patch` is merged with `||`, so it would leave `{kind}_locked`
+        # and the asset-level pin flags behind: the edit form was the one writer
+        # of `field_locks` that did not carry the artwork pin with it, and the
+        # three stores drifted apart again on every save. Applied after the
+        # UPDATE below, where the merge cannot overwrite it.
     if payload.get("media_type") != MEDIA_TYPE_SHOW:
         # Ordered before the column write on purpose. movies_series_requires_show
         # forbids a series on a film, so switching the type back while a link is
@@ -13497,6 +13502,8 @@ def write_movie_edit_record(
             movie_uuid,
         ),
     )
+    if field_locks is not None:
+        sync_movie_artwork_pin(cur, movie_uuid, list(field_locks))
     upsert_movie_technical_edits(
         cur,
         movie_uuid,
