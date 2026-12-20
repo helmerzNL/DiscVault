@@ -371,6 +371,20 @@ def ui_preview_html(
 """ if ui_style_trial else "") + """
     })();
   </script>
+  <script>
+    /* Problem report: catch errors thrown before /api/next/app/js/problem-report.js
+       has loaded. The module drains this list and takes over the listeners. */
+    window.__dvEarly = [];
+    window.addEventListener("error", function (e) {
+      if (!Array.isArray(window.__dvEarly)) return;
+      window.__dvEarly.push({type: "error", event: {message: e.message, filename: e.filename, lineno: e.lineno, colno: e.colno, error: e.error && {message: e.error.message, stack: e.error.stack}}});
+    });
+    window.addEventListener("unhandledrejection", function (e) {
+      if (!Array.isArray(window.__dvEarly)) return;
+      var r = e.reason;
+      window.__dvEarly.push({type: "rejection", event: {reason: r && {message: r.message, stack: r.stack}}});
+    });
+  </script>
   <style>
     /* ============================================================
        DiscVault — "Chrome & Blue" v3.1 design tokens.
@@ -13218,6 +13232,38 @@ def ui_preview_html(
       font-size: .88rem;
       line-height: 1.5;
     }
+    .problem-report-dialog {
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      padding: 0;
+      background: var(--bg-solid);
+      color: inherit;
+      box-shadow: var(--shadow-strong);
+      width: min(640px, calc(100vw - 24px));
+      max-height: calc(100dvh - 24px);
+    }
+    .problem-report-dialog::backdrop { background: rgba(0,0,0,.42); backdrop-filter: blur(18px); }
+    .problem-report-panel { position: relative; display: grid; gap: 14px; padding: clamp(18px, 4vw, 26px); }
+    .problem-report-panel h2 { margin: 0; padding-right: 36px; font-size: 1.2rem; }
+    .problem-report-step { display: grid; gap: 12px; }
+    .problem-report-step p { margin: 0; color: var(--muted); font-size: .92rem; line-height: 1.5; }
+    .problem-report-field { display: grid; gap: 6px; font-size: .9rem; }
+    .problem-report-field textarea,
+    .problem-report-preview {
+      width: 100%;
+      box-sizing: border-box;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 12px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+    }
+    .problem-report-preview { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .76rem; line-height: 1.45; }
+    .problem-report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .problem-report-owner { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; }
+    .problem-report-check { display: flex; align-items: center; gap: 8px; font-size: .9rem; }
+    .profile-about-card--report p { color: var(--muted); font-size: .88rem; line-height: 1.5; }
     .profile-about-card--support p {
       color: var(--muted);
       font-size: .88rem;
@@ -19979,6 +20025,52 @@ def ui_preview_html(
                     </a>
                   </section>
 """ + attribution_cards + """
+                  <section class="profile-dashboard-card profile-about-card profile-about-card--report">
+                    <div class="profile-dashboard-card-title">
+                      <span class="profile-dashboard-card-icon">""" + nav_icon("about") + """</span>
+                      <div class="profile-about-card-copy">
+                        <span data-next-i18n="problemReport.title">Report a problem</span>
+                        <p data-next-i18n="problemReport.help">Something not working? Record what happens and send the file to the developer. Nothing is sent until you choose to.</p>
+                      </div>
+                    </div>
+                    <button type="button" class="secondary-button" id="problemReportOpen" data-problem-report-open data-next-i18n="problemReport.open">Report a problem</button>
+                  </section>
+                  <dialog id="problemReportDialog" class="problem-report-dialog" aria-labelledby="problemReportTitle">
+                    <div class="problem-report-panel">
+                      <button type="button" class="icon-button support-prompt-close" id="problemReportClose" aria-label="Close" data-next-i18n-aria="common.close">&times;</button>
+                      <h2 id="problemReportTitle" data-next-i18n="problemReport.title">Report a problem</h2>
+                      <div id="problemReportStep1" class="problem-report-step">
+                        <p data-next-i18n="problemReport.intro">Press Start, do what goes wrong, then stop and review the report. It holds technical events only - never film titles, barcodes, tokens or your server address.</p>
+                        <label class="problem-report-field">
+                          <span data-next-i18n="problemReport.describe">What went wrong? (optional)</span>
+                          <textarea id="problemReportDescription" rows="3" maxlength="2000"></textarea>
+                        </label>
+                        <p id="problemReportState" class="problem-report-state" role="status"></p>
+                        <div class="problem-report-actions">
+                          <button type="button" class="primary-button" id="problemReportStart" data-next-i18n="problemReport.start">Start recording</button>
+                          <button type="button" class="primary-button hidden" id="problemReportStop" data-next-i18n="problemReport.stop">Stop recording</button>
+                          <button type="button" class="secondary-button" id="problemReportPreview" data-next-i18n="problemReport.review">Review report</button>
+                        </div>
+                        <div id="problemReportOwner" class="problem-report-owner hidden">
+                          <label class="problem-report-check"><input type="checkbox" id="problemReportIncludeAll"> <span data-next-i18n="problemReport.includeAll">Include all recent server messages (owner)</span></label>
+                          <label class="problem-report-check"><input type="checkbox" id="problemReportVerbose"> <span data-next-i18n="problemReport.verbose">Verbose server logging for 30 minutes (owner)</span></label>
+                          <p id="problemReportVerboseNote" class="problem-report-state"></p>
+                        </div>
+                      </div>
+                      <div id="problemReportStep2" class="problem-report-step hidden">
+                        <p data-next-i18n="problemReport.previewHelp">This is exactly what will be sent. You can edit it before sending.</p>
+                        <textarea id="problemReportPreviewText" class="problem-report-preview" rows="14" spellcheck="false"></textarea>
+                        <div class="problem-report-actions">
+                          <button type="button" class="primary-button" id="problemReportShare" data-next-i18n="problemReport.share">Share file</button>
+                          <button type="button" class="primary-button" id="problemReportMail" data-next-i18n="problemReport.mail">Download and email</button>
+                          <button type="button" class="secondary-button" id="problemReportDownload" data-next-i18n="problemReport.download">Download only</button>
+                          <button type="button" class="secondary-button" id="problemReportBack" data-next-i18n="problemReport.back">Back</button>
+                        </div>
+                        <p class="problem-report-state"><span data-next-i18n="problemReport.address">Send it to</span> <strong id="problemReportAddress"></strong> <button type="button" class="secondary-button" id="problemReportCopyAddress" data-next-i18n="problemReport.copyAddress">Copy address</button></p>
+                      </div>
+                      <p id="problemReportMessage" class="problem-report-state" role="status"></p>
+                    </div>
+                  </dialog>
                   <section class="profile-dashboard-card profile-about-card profile-about-card--debug">
                     <div class="profile-dashboard-card-head">
                       <div class="profile-dashboard-card-title">
@@ -53054,6 +53146,13 @@ def ui_preview_html(
       }
       renderLibrary();
     }
+    // The only coupling problem-report.js has to this closure.
+    window.DiscVaultApp = {
+      t: (key, fallback) => tNext(key, fallback),
+      authHeaders: (extra) => authHeaders(extra),
+      locale: () => localeState.locale,
+      appVersion: () => (document.getElementById("profileAppVersion") || {}).textContent || ""
+    };
     window.DiscVaultLibrary = {
       version: 1,
       t: (key, fallback) => tNext(key, fallback),
@@ -59306,6 +59405,7 @@ def ui_preview_html(
   <script src="/api/next/app/js/library-paging.js" defer></script>
   <script src="/api/next/app/js/library-export.js" defer></script>
   <script src="/api/next/app/js/own-image-case-frames.js" defer></script>
+  <script src="/api/next/app/js/problem-report.js" defer></script>
 </body>
 </html>
 """
