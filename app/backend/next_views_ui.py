@@ -32804,10 +32804,20 @@ def ui_preview_html(
       if (variant) bits.push(variant);
       return bits.join(" / ");
     }
-    function artworkLockBadgeHtml(asset, kind, metadata = {}) {
+    // Only the pinned primary is locked. The entity-level `{kind}_locked` flag
+    // used to be read here for every card, so choosing one poster painted
+    // "Locked" on all of them -- one pin, three badges, and no way to tell which
+    // image the pin was actually on.
+    function artworkLockedState(asset, kind, metadata = {}) {
+      if (!asset?.is_primary) return false;
       const assetMetadata = asset?.metadata || {};
-      const locked = assetMetadata.lockedPrimary || assetMetadata.userSelectedPrimary || metadata.primary_artwork_locked || metadata.artwork_locked || metadata[`${kind}_locked`];
-      return locked ? `<span class="art-option-badge locked">${escapeHtml(tNext("movieDetail.locked", "Locked"))}</span>` : "";
+      return Boolean(assetMetadata.lockedPrimary || assetMetadata.userSelectedPrimary
+        || metadata.primary_artwork_locked || metadata.artwork_locked || metadata[`${kind}_locked`]);
+    }
+    function artworkLockBadgeHtml(asset, kind, metadata = {}) {
+      return artworkLockedState(asset, kind, metadata)
+        ? `<span class="art-option-badge locked">${escapeHtml(tNext("movieDetail.locked", "Locked"))}</span>`
+        : "";
     }
     function artworkOptionActionsHtml({asset, entity, kind, canDelete}) {
       const url = mediaAssetUrl(asset);
@@ -33451,6 +33461,7 @@ def ui_preview_html(
           <div class="${className}${asset.hidden ? " is-hidden" : ""}" tabindex="0" role="button" aria-haspopup="dialog" aria-label="${escapeHtml(actionLabel)}"
                data-movie-artwork-menu="${escapeHtml(asset.id || "")}" data-kind="${escapeHtml(kind)}"
                data-artwork-url="${escapeHtml(url)}" data-artwork-primary="${asset.is_primary ? "true" : "false"}"
+               data-artwork-locked="${artworkLockedState(asset, kind, metadata) ? "true" : "false"}"
                data-artwork-hidden="${asset.hidden ? "true" : "false"}">
             <div class="art-option-preview">${preview}</div>
           </div>
@@ -52509,9 +52520,15 @@ def ui_preview_html(
       }
       if (!hasPermission("collection.edit_all") || !activeDetailMovieId) return;
       const locks = movieArtworkLockSet(activeDetailPayload);
-      // Not `!locks.has(kind)`: a poster pinned by "set primary" is locked
-      // without sitting in `field_locks`, so deriving the next state from that
-      // list alone made the first click a re-lock the user could not see.
+      // `field_locks` is a complete-set write, but a kind pinned by "set
+      // primary" is locked without sitting in it. Sending only what the list
+      // holds therefore unpinned the *other* kind as a side effect -- locking
+      // the backdrop released the poster. Seed the set from the real state.
+      ["poster", "backdrop"].forEach((other) => {
+        if (artworkLockState("movie", other)) locks.add(other);
+      });
+      // Not `!locks.has(kind)` for the same reason: deriving the next state
+      // from the list alone made the first click a re-lock nobody could see.
       const nextLocked = !artworkLockState("movie", kind);
       if (nextLocked) locks.add(kind); else locks.delete(kind);
       if (typeof movieEditLockedFields !== "undefined" && movieEditLockedFields) {
@@ -52621,11 +52638,21 @@ def ui_preview_html(
           run: () => unhideMovieArtwork(mediaId, kind)
         });
       }
-      if (canEdit && !isHidden) {
+      if (canEdit && !isHidden && tile.dataset.artworkPrimary !== "true") {
         actions.push({
           label: tNext("movieDetail.setPrimary", "Set primary"),
           run: () => setPrimaryArtwork("movie", mediaId, kind)
         });
+      }
+      // On the pinned primary itself, because that is the image the pin is on:
+      // the lock button at the foot of the panel is the same action, but
+      // nothing on the card said which poster it would release.
+      if (canEdit && !isHidden && tile.dataset.artworkPrimary === "true") {
+        const locked = tile.dataset.artworkLocked === "true";
+        const label = locked
+          ? (kind === "backdrop" ? tNext("movieDetail.unlockBackdrop", "Unlock backdrop") : tNext("movieDetail.unlockPoster", "Unlock poster"))
+          : (kind === "backdrop" ? tNext("movieDetail.lockBackdrop", "Lock backdrop") : tNext("movieDetail.lockPoster", "Lock poster"));
+        actions.push({ label, run: () => toggleArtworkLock("movie", kind) });
       }
       if (url) {
         actions.push({

@@ -14253,6 +14253,95 @@ _PRIMARY_PIN_FLAGS: tuple[str, ...] = (
 _PIN_ONLY_SOURCE = "manual_selection"
 
 
+#: Asset `source` values that mean "the operator put this here", so the image is
+#: theirs and never the catalogue's default. `manual_selection` is in
+#: `_PIN_ONLY_SOURCE` and is cleared with the pin, so it cannot reach here.
+_OPERATOR_SOURCES: tuple[str, ...] = ("upload", "user_upload", "manual_selection")
+
+
+def restore_source_default_artwork(cur, movie_uuid: UUID, kind: str) -> dict[str, Any] | None:
+    """Hand the primary place back to the artwork a source supplied.
+
+    Called when a pin is released. The candidate is the live link whose image
+    came from a catalogue rather than from the operator, by the precedence the
+    refresh pipeline already applies (`apply_media_update`): MovieVault's cover
+    first -- once it is primary no other provider replaces it -- then whatever
+    a provider offered, in the order the pipeline linked them (`sort_order`,
+    then age). Expressed as an ORDER BY over the same facts rather than as a
+    second ranking, so the gallery cannot disagree with the refresh about which
+    cover is this film's own.
+
+    An operator's own upload is not a source default and is skipped. A film
+    whose only artwork is theirs therefore has nothing to fall back to: the
+    primary is left exactly as it is, which is the honest outcome -- there is no
+    catalogue cover to return to, and silently clearing the poster would be
+    worse than leaving the one they chose.
+
+    Returns the row that became primary, or None when nothing changed.
+    """
+    cur.execute(
+        """
+        SELECT em.media_id, ma.provider_id, em.is_primary
+        FROM entity_media em
+        JOIN media_assets ma ON ma.id = em.media_id
+        WHERE em.entity_type='movie'
+          AND em.entity_id=%s
+          AND em.role=%s
+          AND ma.kind=%s
+          AND em.deleted_at IS NULL
+          AND em.hidden_at IS NULL
+          AND COALESCE(ma.metadata->>'source', '') <> ALL(%s)
+        ORDER BY (ma.provider_id = %s) DESC, em.sort_order, ma.created_at
+        LIMIT 1
+        """,
+        (movie_uuid, kind, kind, list(_OPERATOR_SOURCES), MOVIEVAULT_V2_PLUGIN_ID),
+    )
+    candidate = cur.fetchone()
+    if not candidate:
+        return None
+    media_id = candidate["media_id"] if isinstance(candidate, dict) else candidate[0]
+    if candidate["is_primary"] if isinstance(candidate, dict) else candidate[2]:
+        return None
+    cur.execute(
+        """
+        UPDATE entity_media em
+        SET is_primary=false, sort_order=GREATEST(em.sort_order, 1)
+        FROM media_assets ma
+        WHERE ma.id = em.media_id
+          AND em.entity_type='movie'
+          AND em.entity_id=%s
+          AND em.role=%s
+          AND ma.kind=%s
+          AND em.is_primary=true
+        """,
+        (movie_uuid, kind, kind),
+    )
+    cur.execute(
+        """
+        UPDATE entity_media
+        SET is_primary=true, sort_order=0
+        WHERE entity_type='movie' AND entity_id=%s AND media_id=%s AND role=%s
+        """,
+        (movie_uuid, media_id, kind),
+    )
+    # `{kind}_url` is the shelf cover every list reads; leaving it on the
+    # released image would show the pinned poster everywhere but in the gallery.
+    cur.execute(
+        """
+        SELECT ma.id, ma.kind, ma.provider_id, ma.storage_backend, ma.storage_key, ma.source_url
+        FROM media_assets ma WHERE ma.id=%s
+        """,
+        (media_id,),
+    )
+    asset = cur.fetchone()
+    url = media_asset_public_url(asset) if asset else ""
+    cur.execute(
+        "UPDATE movies SET metadata = COALESCE(metadata, '{}'::jsonb) || %s WHERE id=%s",
+        (Jsonb(json_ready({f"{kind}_url": url})), movie_uuid),
+    )
+    return {"mediaId": str(media_id), "kind": kind, "url": url}
+
+
 def sync_movie_artwork_pin(cur, movie_uuid: UUID, locks: list[str]) -> dict[str, bool]:
     """Bring the pin behind `poster`/`backdrop` in step with the field locks.
 
@@ -14271,15 +14360,28 @@ def sync_movie_artwork_pin(cur, movie_uuid: UUID, locks: list[str]) -> dict[str,
     twice changed nothing the user could see, while every badge stayed locked
     (#957). Writing `field_locks` therefore carries the other two with it.
 
-    What this deliberately does **not** touch: `{kind}_url`, the asset rows, and
-    `is_primary`. Unlocking means the chosen poster stops being *protected*, not
-    that it stops being the poster -- it stays selected and every file stays
-    where it is. Only the pin's own keys are cleared, so an unrelated field lock
-    and an image whose `source` records a real provenance (`upload`,
-    `user_selected`) are both left alone; `manual_selection` is not a provenance
-    at all -- a pin is its only writer -- so it goes with the rest of the pin.
+    Releasing a pin also hands the primary place back to the image a source
+    supplied, because that is what the operator means by unlocking one: the
+    poster they picked stops being the poster and the catalogue's own cover
+    returns. `_source_default_artwork` picks it by the precedence the refresh
+    pipeline already applies, so there is one rule and not a second copy of it.
+    No file is deleted and nothing is unlinked -- the image they had chosen
+    stays in the gallery as an option, and picking it again re-pins it.
+
+    **Handing the primary place back needs the pin to have been set.**
+    `field_locks` is a complete-set write and carries every lockable field, so
+    this also runs for a caller that never mentioned artwork. Clearing a flag
+    that is already clear is harmless; moving somebody's poster is not, so the
+    previous pin is read first and only a kind that really was pinned is
+    re-elected. An image whose `source` records a real provenance (`upload`,
+    `user_upload`) keeps it; `manual_selection` is not a provenance at all -- a
+    pin is its only writer -- so it goes with the rest of the pin.
     """
     wanted = {kind: kind in locks for kind in _ARTWORK_LOCK_FIELDS}
+    cur.execute("SELECT COALESCE(metadata, '{}'::jsonb) AS metadata FROM movies WHERE id=%s", (movie_uuid,))
+    row = cur.fetchone()
+    before = row["metadata"] if isinstance(row, dict) and row else {}
+    before = before if isinstance(before, dict) else {}
     cur.execute(
         "UPDATE movies SET metadata = COALESCE(metadata, '{}'::jsonb) || %s WHERE id=%s",
         (
@@ -14313,6 +14415,12 @@ def sync_movie_artwork_pin(cur, movie_uuid: UUID, locks: list[str]) -> dict[str,
                 unlocked,
             ),
         )
+        # Only a kind that was actually pinned hands its primary place back. A
+        # caller that never mentioned artwork -- the public field-lock route,
+        # say -- must not be able to move somebody's poster as a side effect.
+        for kind in unlocked:
+            if parse_bool_value(before.get(f"{kind}_locked")):
+                restore_source_default_artwork(cur, movie_uuid, kind)
     return wanted
 
 
