@@ -209,3 +209,25 @@ class ImportMovieIdentityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ImportContainerPublicIdTests(unittest.TestCase):
+    def _public_id(self, title, **kwargs):
+        container_id = next_worker.import_container_id("import_icollect", "61ed99e53fd2" * 5, "box_set", title, **kwargs)
+        return container_id, next_worker.import_container_public_id(
+            "import_icollect", "61ed99e53fd2" * 5, "box_set", title, container_id, **kwargs
+        )
+
+    def test_titles_that_differ_only_in_punctuation_get_distinct_public_ids(self):
+        first_id, first = self._public_id("Mission: Impossible")
+        second_id, second = self._public_id("Mission Impossible")
+        self.assertNotEqual(first_id, second_id)
+        self.assertNotEqual(first, second)
+        self.assertIn("mission-impossible", first)
+
+    def test_long_titles_sharing_a_prefix_get_distinct_public_ids(self):
+        prefix = "A" * 120
+        self.assertNotEqual(self._public_id(prefix + " One")[1], self._public_id(prefix + " Two")[1])
+
+    def test_public_id_is_stable_across_imports(self):
+        self.assertEqual(self._public_id("Rocky", media_format="Blu-ray"), self._public_id("Rocky", media_format="Blu-ray"))
