@@ -1923,6 +1923,8 @@
   "movieDetail.seriesIdsLinkFirst": "請先儲存與影集的連結，之後就能在這裡填入它的 ID。",
   "movieDetail.idDigitsOnly": "這個 ID 是數字，不含字母或標點。",
   "movieDetail.idImdbFormat": "IMDb ID 形如 tt0123456。",
+  "contribute.chooseNone": "不傳送",
+  "contribute.chooseOne": "MovieVault 只保存一個值。請選擇要建議的值。",
   "contribute.withheld.needsLiveCatalogue": "這是一份完整的取代清單，因此只有在能連上 MovieVault 並確認將取代哪些內容時才能送出。",
   "contribute.withheld.freeTextTracks": "有一條音軌或字幕軌不完整或不受支援。修正所指出的軌道後即可提交整個清單。音訊需要語言和受支援的編解碼器；字幕需要語言和受支援的字幕類型。",
   "contribute.withheld.freeTextDiscTracks": "有一張光碟包含不完整或不受支援的音軌或字幕軌。修正所指出的軌道後即可提交整個分碟明細。音訊需要語言和受支援的編解碼器；字幕需要語言和受支援的字幕類型。",

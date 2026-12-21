@@ -1923,6 +1923,8 @@
   "movieDetail.seriesIdsLinkFirst": "Najprv uložte prepojenie so seriálom, potom tu bude možné vyplniť jeho ID.",
   "movieDetail.idDigitsOnly": "Toto ID je číslo, bez písmen a interpunkcie.",
   "movieDetail.idImdbFormat": "ID na IMDb vyzerá takto: tt0123456.",
+  "contribute.chooseNone": "Neodosielať",
+  "contribute.chooseOne": "MovieVault uchováva jednu hodnotu. Vyberte, ktorú navrhnúť.",
   "contribute.withheld.needsLiveCatalogue": "Ide o úplný náhradný zoznam, takže sa dá odoslať len vtedy, keď je MovieVault dostupný a vie povedať, čo by nahradil.",
   "contribute.withheld.freeTextTracks": "Jedna zvuková alebo titulková stopa je neúplná alebo nepodporovaná. Opravte uvedenú stopu, aby ste mohli odoslať celý zoznam. Zvuk vyžaduje jazyk a podporovaný kodek; titulky vyžadujú jazyk a podporovaný typ.",
   "contribute.withheld.freeTextDiscTracks": "Jeden disk má neúplnú alebo nepodporovanú zvukovú či titulkovú stopu. Opravte uvedenú stopu, aby ste mohli odoslať celé rozdelenie podľa diskov. Zvuk vyžaduje jazyk a podporovaný kodek; titulky vyžadujú jazyk a podporovaný typ.",

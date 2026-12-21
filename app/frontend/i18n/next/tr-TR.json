@@ -1923,6 +1923,8 @@
   "movieDetail.seriesIdsLinkFirst": "Önce diziyle bağlantıyı kaydedin; ardından kimlikleri buradan doldurabilirsiniz.",
   "movieDetail.idDigitsOnly": "Bu kimlik bir sayıdır; harf veya noktalama içermez.",
   "movieDetail.idImdbFormat": "IMDb kimliği şöyle görünür: tt0123456.",
+  "contribute.chooseNone": "Gönderme",
+  "contribute.chooseOne": "MovieVault tek bir değer tutar. Hangisini önereceğinizi seçin.",
   "contribute.withheld.needsLiveCatalogue": "Bu tam bir değiştirme listesidir, bu yüzden yalnızca MovieVault erişilebilir olduğunda ve neyi değiştireceğini söyleyebildiğinde gönderilebilir.",
   "contribute.withheld.freeTextTracks": "Bir ses veya altyazı parçası eksik ya da desteklenmiyor. Listenin tamamını göndermek için belirtilen parçayı düzeltin. Ses için dil ve desteklenen bir codec; altyazı için dil ve desteklenen bir altyazı türü gerekir.",
   "contribute.withheld.freeTextDiscTracks": "Bir diskte eksik veya desteklenmeyen bir ses ya da altyazı parçası var. Disk dökümünün tamamını göndermek için belirtilen parçayı düzeltin. Ses için dil ve desteklenen bir codec; altyazı için dil ve desteklenen bir altyazı türü gerekir.",

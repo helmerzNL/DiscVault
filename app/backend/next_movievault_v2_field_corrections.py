@@ -65,6 +65,11 @@ _COUNTRY_LIKE_PATTERN = re.compile(r"^[A-Za-z]{2}$")
 #: checked here rather than upstream -- the alternative is polluting a shared
 #: catalogue with a value only this instance can read.
 _LANGUAGE_PATTERN = re.compile(r"^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$")
+# `|`, `,` and `;`, except the comma inside one company's name ("Warner Bros., Inc.").
+_STUDIO_SEPARATOR = re.compile(
+    r"[|;]|,(?!\s*(?:Inc|LLC|Ltd|Limited|GmbH|S\.A|S\.p\.A)\b\.?\s*(?:$|[|;,]))",
+    re.IGNORECASE,
+)
 #: The disc-region vocabulary, identical on both sides. Stated here rather than
 #: imported because DiscVault stores it in a jsonb column with no constraint,
 #: so an unrecognised value is a local possibility that must not travel --
@@ -992,6 +997,27 @@ def _untravellable_reasons(
     return reasons, details
 
 
+def _studio_names(value: Any) -> list[str]:
+    """Every studio a local value names, however it was stored.
+
+    `metadata.studios` is a list on paper and usually a string in the row: the
+    native clients send it `" | "`-joined and the TMDB plugin joins it with
+    commas. The separators are the ones those clients split on.
+    """
+    if isinstance(value, str):
+        items: list[Any] = [value]
+    elif isinstance(value, list):
+        items = value
+    else:
+        return []
+    names = (
+        part.strip()
+        for item in items
+        for part in _STUDIO_SEPARATOR.split(str(item))
+    )
+    return list(dict.fromkeys(name for name in names if name))
+
+
 def _single_studio(value: Any) -> Any:
     """The studio, but only when there is exactly one to name.
 
@@ -1001,22 +1027,17 @@ def _single_studio(value: Any) -> Any:
     losslessly, which is most records, so the field travels then and is
     withheld with a reason when it cannot.
     """
-    if isinstance(value, str):
-        text = _clean(value)
-        return text if text else None
-    if not isinstance(value, list):
-        return None
-    names = [str(item).strip() for item in value if str(item).strip()]
+    names = _studio_names(value)
     return names[0] if len(names) == 1 else None
 
 
 def _studio_refusal(value: Any) -> str | None:
-    """Why a studio list of two or more may not travel."""
-    if isinstance(value, list):
-        names = [str(item).strip() for item in value if str(item).strip()]
-        if len(names) > 1:
-            return "discvault_holds_a_list"
-    return None
+    """Why two or more studios may not travel."""
+    return "discvault_holds_a_list" if len(_studio_names(value)) > 1 else None
+
+
+class UnknownChoice(ValueError):
+    """A chosen value that is not one of the record's own."""
 
 
 def _local_release_values(
@@ -1590,6 +1611,7 @@ def correction_preview(
     fields: list[str] | None = None,
     preflight: bool = True,
     live_cache: dict[str, Any] | None = None,
+    choices: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Everything a client needs to show a confirmation, in one answer.
 
@@ -1602,6 +1624,10 @@ def correction_preview(
     default because this runs when someone reaches for the button, not on every
     render -- eligibility passes it off, since it only needs to know whether
     anything differs at all.
+
+    `choices` picks one value for a field DiscVault keeps several of (today
+    only `studio`). It selects from the record's own values and can never
+    introduce one.
     """
     target = resolve_target(conn, entity=entity, record=record)
     if not target:
@@ -1655,6 +1681,7 @@ def correction_preview(
 
     extra_withheld: dict[str, str] = {}
     withheld_detail: dict[str, str] = {}
+    offered: dict[str, dict[str, Any]] = {}
     if entity == "movie":
         technical = movie_technical_specs(conn, record.get("id")) if record.get("id") else {}
         discs = _local_discs(conn, record.get("id"))
@@ -1679,9 +1706,16 @@ def correction_preview(
         # `_single_studio` has answered `None`, "two studios" and "no studio"
         # look identical, and only the first is a refusal worth reporting.
         studio_refusal = _studio_refusal((metadata or {}).get("studios"))
-        if studio_refusal:
-            extra_withheld["studio"] = studio_refusal
         locked = movie_locked_fields(metadata or {})
+        if studio_refusal:
+            names = _studio_names((metadata or {}).get("studios"))
+            if not any(name in locked for name in _FIELD_LOCK_NAMES.get("studio", ())):
+                offered["studio"] = {"options": names, "expected": mirror.get("studio")}
+            chosen = (choices or {}).get("studio")
+            if chosen is not None and "studio" in offered and chosen in names:
+                local["studio"] = chosen
+            else:
+                extra_withheld["studio"] = studio_refusal
         if source != "catalogue" or not isinstance(mirror.get("eans"), list):
             # `eans` is a complete replacement list and the mirror cannot say
             # what it would replace: `movievault_v2_releases` has no barcode
@@ -1703,6 +1737,12 @@ def correction_preview(
         # equally nothing on a box set can be protected from being offered.
         locked = set()
 
+    # A choice nobody offered is refused rather than dropped: dropping it would
+    # send the other fields and report success for a studio that never left.
+    for field, value in (choices or {}).items():
+        if field not in offered or value not in offered[field]["options"]:
+            raise UnknownChoice(f"{field} has no such choice")
+
     allowed, withheld = eligible_fields(
         entity=entity, local=local, locked=locked, extra_withheld=extra_withheld
     )
@@ -1715,6 +1755,10 @@ def correction_preview(
         # codes rather than folded into them: the code is a stable vocabulary
         # the client translates, this is the user's own data quoted back.
         "withheldDetail": withheld_detail,
+        # Fields a person can still send by picking one value. They stay in
+        # `withheld` too, so a client that does not know this key explains the
+        # refusal as before.
+        "choices": offered,
         # Which of the two the diff was computed against. A client shows the
         # difference: a diff from the mirror may already have moved, and saying
         # so is more honest than presenting both the same way.

@@ -1923,6 +1923,8 @@
   "movieDetail.seriesIdsLinkFirst": "Tallenna ensin sarjaan liittäminen; sen jälkeen tunnisteet voi täyttää tähän.",
   "movieDetail.idDigitsOnly": "Tämä tunniste on numero, ilman kirjaimia tai välimerkkejä.",
   "movieDetail.idImdbFormat": "IMDb-tunniste näyttää tältä: tt0123456.",
+  "contribute.chooseNone": "Älä lähetä",
+  "contribute.chooseOne": "MovieVault säilyttää yhden arvon. Valitse, mitä ehdotat.",
   "contribute.withheld.needsLiveCatalogue": "Tämä on täydellinen korvaava luettelo, joten sen voi lähettää vain kun MovieVault on tavoitettavissa ja voi kertoa, minkä se korvaisi.",
   "contribute.withheld.freeTextTracks": "Ääni- tai tekstitysraita on puutteellinen tai sitä ei tueta. Korjaa ilmoitettu raita lähettääksesi koko luettelon. Ääni vaatii kielen ja tuetun koodekin; tekstitys vaatii kielen ja tuetun tekstitystyypin.",
   "contribute.withheld.freeTextDiscTracks": "Yhdellä levyllä on puutteellinen tai tukematon ääni- tai tekstitysraita. Korjaa ilmoitettu raita lähettääksesi koko levyerittelyn. Ääni vaatii kielen ja tuetun koodekin; tekstitys vaatii kielen ja tuetun tekstitystyypin.",

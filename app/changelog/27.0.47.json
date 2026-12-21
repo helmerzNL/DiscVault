@@ -1,0 +1,11 @@
+{
+  "version": "27.0.47",
+  "date": "2026-12-21",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "A correction for MovieVault no longer sends several studios as one name.",
+      "nl": "Een correctie voor MovieVault stuurt niet langer meerdere studio's als één naam mee."
+    }
+  ]
+}

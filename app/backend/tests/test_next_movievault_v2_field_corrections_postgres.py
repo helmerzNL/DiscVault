@@ -333,6 +333,63 @@ class FieldCorrectionResolutionPostgresTests(unittest.TestCase):
         self.assertEqual(several["withheld"]["studio"], "discvault_holds_a_list")
         self.assertNotIn("studio", {item["field"] for item in several["changes"]})
 
+    def test_one_of_several_studios_can_be_chosen(self):
+        movie = self._movie(barcode=BARCODE)
+        self._lookup(corrections.barcode_lookup_hash(BARCODE), "release", self.release_id)
+        metadata = {"studios": "Arrow Video | Second Sight"}
+
+        offered = corrections.correction_preview(
+            self.conn, entity="movie", record=movie, metadata=metadata
+        )
+        self.assertEqual(offered["choices"]["studio"]["options"], ["Arrow Video", "Second Sight"])
+        self.assertEqual(offered["withheld"]["studio"], "discvault_holds_a_list")
+
+        picked = corrections.correction_preview(
+            self.conn, entity="movie", record=movie, metadata=metadata,
+            choices={"studio": "Second Sight"},
+        )
+        change = next(item for item in picked["changes"] if item["field"] == "studio")
+        self.assertEqual(change["proposed"], "Second Sight")
+        self.assertNotIn("studio", picked["withheld"])
+
+        for wrong in ({"studio": "Criterion"}, {"edition": "Arrow Video"}):
+            with self.subTest(choices=wrong), self.assertRaises(corrections.UnknownChoice):
+                corrections.correction_preview(
+                    self.conn, entity="movie", record=movie, metadata=metadata, choices=wrong
+                )
+
+    def test_studios_stored_as_one_string_are_counted_by_name(self):
+        """The native clients and the TMDB plugin store the list as one string,
+        which must be refused like the list it stands for."""
+        movie = self._movie(barcode=BARCODE)
+        self._lookup(corrections.barcode_lookup_hash(BARCODE), "release", self.release_id)
+
+        for joined in (
+            "Arrow Video | Second Sight",
+            "Arrow Video, Second Sight",
+            "Arrow Video; Second Sight",
+            ["Arrow Video | Second Sight"],
+        ):
+            with self.subTest(studios=joined):
+                preview = corrections.correction_preview(
+                    self.conn, entity="movie", record=movie, metadata={"studios": joined}
+                )
+                self.assertEqual(preview["withheld"]["studio"], "discvault_holds_a_list")
+                self.assertNotIn("studio", {item["field"] for item in preview["changes"]})
+
+        for stored, proposed in (
+            ("Arrow Video", "Arrow Video"),
+            ("Warner Bros., Inc.", "Warner Bros., Inc."),
+            ("Arrow Video |", "Arrow Video"),
+        ):
+            with self.subTest(studios=stored):
+                preview = corrections.correction_preview(
+                    self.conn, entity="movie", record=movie, metadata={"studios": stored}
+                )
+                change = next(item for item in preview["changes"] if item["field"] == "studio")
+                self.assertEqual(change["proposed"], proposed)
+                self.assertNotIn("studio", preview["withheld"])
+
     def test_a_release_the_catalogue_lacks_is_offered_as_a_proposal(self):
         """`mode: "proposal"` has been the answer for a film with no catalogue
         target since this route existed, and nothing consumed it -- the sheet

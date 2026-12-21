@@ -1923,6 +1923,8 @@
   "movieDetail.seriesIdsLinkFirst": "Speichere zuerst die Verknüpfung mit der Serie, danach lassen sich hier ihre IDs eintragen.",
   "movieDetail.idDigitsOnly": "Diese ID ist eine Zahl, ohne Buchstaben oder Satzzeichen.",
   "movieDetail.idImdbFormat": "Eine IMDb-ID sieht aus wie tt0123456.",
+  "contribute.chooseNone": "Nicht senden",
+  "contribute.chooseOne": "MovieVault führt nur einen Wert. Wähle, welchen du vorschlägst.",
   "contribute.withheld.needsLiveCatalogue": "Dies ist eine vollständige Ersetzungsliste und kann deshalb nur gesendet werden, wenn MovieVault erreichbar ist und sagen kann, was ersetzt würde.",
   "contribute.withheld.freeTextTracks": "Eine Audio- oder Untertitelspur ist unvollständig oder nicht unterstützt. Korrigieren Sie die angegebene Spur, um die ganze Liste beizutragen. Audio benötigt eine Sprache und einen unterstützten Codec; Untertitel benötigen eine Sprache und einen unterstützten Untertiteltyp.",
   "contribute.withheld.freeTextDiscTracks": "Eine Disc hat eine unvollständige oder nicht unterstützte Audio- oder Untertitelspur. Korrigieren Sie die angegebene Spur, um die ganze Disc-Aufteilung beizutragen. Audio benötigt eine Sprache und einen unterstützten Codec; Untertitel benötigen eine Sprache und einen unterstützten Untertiteltyp.",

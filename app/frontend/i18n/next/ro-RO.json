@@ -1923,6 +1923,8 @@
   "movieDetail.seriesIdsLinkFirst": "Salvează mai întâi legătura cu serialul; după aceea îi poți completa aici ID-urile.",
   "movieDetail.idDigitsOnly": "Acest ID este un număr, fără litere sau semne de punctuație.",
   "movieDetail.idImdbFormat": "Un ID IMDb arată așa: tt0123456.",
+  "contribute.chooseNone": "Nu trimite",
+  "contribute.chooseOne": "MovieVault păstrează o singură valoare. Alegeți pe care o propuneți.",
   "contribute.withheld.needsLiveCatalogue": "Aceasta este o listă de înlocuire completă, deci poate fi trimisă doar când MovieVault este accesibil și poate spune ce ar înlocui.",
   "contribute.withheld.freeTextTracks": "O pistă audio sau de subtitrări este incompletă ori neacceptată. Corectați pista indicată pentru a trimite întreaga listă. Audio necesită o limbă și un codec acceptat; subtitrările necesită o limbă și un tip acceptat.",
   "contribute.withheld.freeTextDiscTracks": "Un disc are o pistă audio sau de subtitrări incompletă ori neacceptată. Corectați pista indicată pentru a trimite întreaga defalcare pe discuri. Audio necesită o limbă și un codec acceptat; subtitrările necesită o limbă și un tip acceptat.",

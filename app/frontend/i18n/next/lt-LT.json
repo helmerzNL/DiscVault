@@ -1923,6 +1923,8 @@
   "movieDetail.seriesIdsLinkFirst": "Pirmiausia išsaugokite susiejimą su serialu; tada čia bus galima įrašyti jo ID.",
   "movieDetail.idDigitsOnly": "Šis ID yra skaičius, be raidžių ir skyrybos ženklų.",
   "movieDetail.idImdbFormat": "IMDb ID atrodo taip: tt0123456.",
+  "contribute.chooseNone": "Nesiųsti",
+  "contribute.chooseOne": "MovieVault saugo vieną reikšmę. Pasirinkite, kurią siūlyti.",
   "contribute.withheld.needsLiveCatalogue": "Tai visas pakeičiantis sąrašas, todėl jį galima siųsti tik kai „MovieVault“ pasiekiamas ir gali pasakyti, ką pakeistų.",
   "contribute.withheld.freeTextTracks": "Vienas garso arba subtitrų takelis yra neišsamus arba nepalaikomas. Pataisykite nurodytą takelį, kad pateiktumėte visą sąrašą. Garsui reikia kalbos ir palaikomo kodeko; subtitrams reikia kalbos ir palaikomo tipo.",
   "contribute.withheld.freeTextDiscTracks": "Viename diske yra neišsamus arba nepalaikomas garso ar subtitrų takelis. Pataisykite nurodytą takelį, kad pateiktumėte visą skirstymą pagal diskus. Garsui reikia kalbos ir palaikomo kodeko; subtitrams reikia kalbos ir palaikomo tipo.",

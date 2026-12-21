@@ -1923,6 +1923,8 @@
   "movieDetail.seriesIdsLinkFirst": "Salva prima il collegamento alla serie: dopo potrai inserire qui i suoi ID.",
   "movieDetail.idDigitsOnly": "Questo ID è un numero, senza lettere né punteggiatura.",
   "movieDetail.idImdbFormat": "Un ID IMDb ha la forma tt0123456.",
+  "contribute.chooseNone": "Non inviare",
+  "contribute.chooseOne": "MovieVault conserva un solo valore. Scegli quale proporre.",
   "contribute.withheld.needsLiveCatalogue": "È un elenco di sostituzione completo, quindi può essere inviato solo quando MovieVault è raggiungibile e può dire cosa sostituirebbe.",
   "contribute.withheld.freeTextTracks": "Una traccia audio o di sottotitoli è incompleta o non supportata. Correggi la traccia indicata per contribuire l'intero elenco. L'audio richiede una lingua e un codec supportato; i sottotitoli richiedono una lingua e un tipo supportato.",
   "contribute.withheld.freeTextDiscTracks": "Un disco ha una traccia audio o di sottotitoli incompleta o non supportata. Correggi la traccia indicata per contribuire l'intera suddivisione per disco. L'audio richiede una lingua e un codec supportato; i sottotitoli richiedono una lingua e un tipo supportato.",
