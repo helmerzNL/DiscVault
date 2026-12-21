@@ -7645,16 +7645,90 @@ def location_qr_png(url: str) -> bytes:
     return out.getvalue()
 
 
+PUBLIC_URL_ENV = "DISCVAULT_PUBLIC_URL"
+
+
+def public_origin() -> str:
+    """Public ``scheme://host[:port]`` of this server, or ``""`` outside a request.
+
+    Precedence: the explicit ``DISCVAULT_PUBLIC_URL`` setting, then the request origin
+    with the scheme taken from ``X-Forwarded-Proto`` (a TLS proxy terminates https and
+    hands the app plain http), then the plain request origin.
+    """
+
+    explicit = str(os.environ.get(PUBLIC_URL_ENV) or "").strip()
+    if explicit:
+        parts = urlparse(explicit)
+        if parts.scheme.lower() in {"http", "https"} and parts.netloc and not parts.path.strip("/"):
+            return f"{parts.scheme.lower()}://{parts.netloc}"
+    try:
+        root = urlparse(request.url_root or "")
+        if not root.netloc:
+            return ""
+        scheme = root.scheme or "http"
+        forwarded = (request.headers.get("X-Forwarded-Proto") or "").split(",", 1)[0].strip().lower()
+        if forwarded in {"http", "https"}:
+            scheme = forwarded
+        return f"{scheme}://{root.netloc}"
+    except Exception:
+        return ""
+
+
 def location_deep_link(public_id: str) -> str:
     target = quote(str(public_id or "").strip(), safe="")
     if not target:
         return "/open/locations"
-    root = ""
-    try:
-        root = (request.url_root or "").rstrip("/")
-    except Exception:
-        root = ""
-    return f"{root}/open/locations/{target}" if root else f"/open/locations/{target}"
+    return f"{public_origin()}/open/locations/{target}"
+
+
+LOCATION_APP_STORE_URL = "https://apps.apple.com/app/discvault/id6788772918"
+LOCATION_PLAY_STORE_URL = "https://play.google.com/store/search?q=discvault&c=apps"
+LOCATION_BOUNCE_BROWSER_DELAY_MS = 10000
+
+
+def location_bounce_html(location_id: str) -> str:
+    target = quote(str(location_id or "").strip(), safe="")
+    web_url = f"/locations/{target}"
+    native_url = f"discvault://locations/{target}"
+    esc = lambda value: html_lib.escape(value, quote=True)  # noqa: E731
+    return (
+        "<!doctype html>"
+        "<html lang='en'>"
+        "<head>"
+        "<meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+        "<title>Open DiscVault</title>"
+        "<style>"
+        "body{font-family:system-ui,sans-serif;margin:0;padding:24px;max-width:28rem;margin-inline:auto;line-height:1.45}"
+        ".btn{display:block;box-sizing:border-box;text-align:center;padding:14px 16px;margin:12px 0;"
+        "border-radius:10px;border:1px solid #888;text-decoration:none;font-weight:600;color:inherit}"
+        ".btn.primary{background:#2563eb;border-color:#2563eb;color:#fff}"
+        "small,.hint{opacity:.75}"
+        "</style>"
+        "</head>"
+        "<body>"
+        "<h1>Open DiscVault</h1>"
+        "<p id='status'>Opening DiscVault\u2026 If nothing happens, tap the button.</p>"
+        f"<a class='btn primary' id='open-app' href='{esc(native_url)}'>Open in DiscVault</a>"
+        f"<a class='btn' id='open-browser' href='{esc(web_url)}'>Continue in browser</a>"
+        "<p class='hint'>Don\u2019t have the app? Get DiscVault for "
+        f"<a id='store-ios' href='{esc(LOCATION_APP_STORE_URL)}'>iPhone and iPad (App Store)</a> or "
+        f"<a id='store-android' href='{esc(LOCATION_PLAY_STORE_URL)}'>Android (Google Play)</a>. "
+        "Then scan the code again.</p>"
+        "<script>"
+        f"const nativeUrl = {json_lib.dumps(native_url)};"
+        f"const webUrl = {json_lib.dumps(web_url)};"
+        f"const fallback = setTimeout(() => {{ window.location.replace(webUrl); }}, {LOCATION_BOUNCE_BROWSER_DELAY_MS});"
+        "const cancelFallback = () => clearTimeout(fallback);"
+        "window.addEventListener('pagehide', cancelFallback, {once: true});"
+        "document.addEventListener('visibilitychange', () => { if (document.hidden) cancelFallback(); });"
+        "['pointerdown', 'touchstart', 'keydown'].forEach((name) => "
+        "document.addEventListener(name, cancelFallback, {once: true, passive: true}));"
+        "window.location.replace(nativeUrl);"
+        "</script>"
+        "</body>"
+        "</html>"
+    )
 
 
 def container_receiver_member_payload(conn, container_id: UUID | str | None) -> list[dict[str, Any]]:
@@ -32768,6 +32842,22 @@ def register_routes(flask_app: Flask) -> None:
         svg = location_qr_svg(location_deep_link(public_id))
         return Response(svg, mimetype="image/svg+xml", headers={"Cache-Control": "no-store"})
 
+    @flask_app.get("/api/next/locations/<location_id>/qr-link")
+    def location_qr_link_route(location_id: str):
+        with connect() as conn:
+            require_any_next_permission(
+                conn,
+                ("containers.view", "collection.view", "collection.view_own", "collection.view_group", "collection.view_all"),
+            )
+            if not table_exists(conn, "locations"):
+                raise NextApiError("Location table is not available", 503)
+            location_uuid = parse_uuid(location_id, "locationId")
+            entity = location_entity(conn, location_uuid) if location_uuid else location_entity_by_public_id(conn, location_id)
+            if not entity:
+                raise NextApiError("Location not found", 404)
+            public_id = entity.get("public_id")
+        return response({"status": "ok", "url": location_deep_link(public_id)})
+
     @flask_app.get("/api/next/locations/<location_id>/qr.png")
     def location_qr_png_route(location_id: str):
         with connect() as conn:
@@ -42853,34 +42943,9 @@ def register_routes(flask_app: Flask) -> None:
 
     @flask_app.get("/open/locations/<location_id>")
     def open_location_deep_link(location_id: str):
-        target = quote(str(location_id or "").strip(), safe="")
-        if not target:
+        if not str(location_id or "").strip():
             raise NextApiError("Location ID is required", 400)
-        web_url = f"/locations/{target}"
-        native_url = f"discvault://locations/{target}"
-        html = (
-            "<!doctype html>"
-            "<html lang='en'>"
-            "<head>"
-            "<meta charset='utf-8'>"
-            "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-            "<title>Open DiscVault</title>"
-            f"<meta http-equiv='refresh' content='2;url={html_lib.escape(web_url, quote=True)}'>"
-            "</head>"
-            "<body>"
-            "<p>Opening DiscVault…</p>"
-            f"<p><a href='{html_lib.escape(web_url, quote=True)}'>Continue in browser</a></p>"
-            "<script>"
-            f"const nativeUrl = {json_lib.dumps(native_url)};"
-            f"const webUrl = {json_lib.dumps(web_url)};"
-            "const fallback = setTimeout(() => { window.location.replace(webUrl); }, 1200);"
-            "window.addEventListener('pagehide', () => clearTimeout(fallback), {once: true});"
-            "window.location.replace(nativeUrl);"
-            "</script>"
-            "</body>"
-            "</html>"
-        )
-        return html_response(html)
+        return html_response(location_bounce_html(location_id))
 
     @flask_app.get("/")
     @flask_app.get("/app")

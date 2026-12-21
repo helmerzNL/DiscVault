@@ -55623,7 +55623,9 @@ def ui_preview_html(
       const url = locationQrPngUrl(node);
       const title = node.path_label || node.pathLabel || node.name || tNext("locations.qr", "QR");
       const publicId = String(node.public_id || node.publicId || node.id || locationId || "");
-      const deepLink = publicId ? new URL(`/app/locations/${encodeURIComponent(publicId)}`, window.location.origin).toString() : "";
+      // Fallback until the server answers; the server builds the same URL the QR encodes.
+      const fallbackLink = publicId ? new URL(`/open/locations/${encodeURIComponent(publicId)}`, window.location.origin).toString() : "";
+      const deepLink = fallbackLink;
       const titleNode = document.getElementById("locationQrTitle");
       const pathNode = document.getElementById("locationQrPath");
       const imageNode = document.getElementById("locationQrImage");
@@ -55646,6 +55648,18 @@ def ui_preview_html(
       }
       document.getElementById("locationQrBackdrop")?.classList.remove("hidden");
       document.body.classList.add("location-qr-print-open");
+      const linkId = String(node.id || node.public_id || node.publicId || locationId || "");
+      if (linkId) {
+        fetch(`/api/next/locations/${encodeURIComponent(linkId)}/qr-link`, { credentials: "same-origin" })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => {
+            const exact = String(data?.url || "").trim();
+            if (!exact) return;
+            if (pathNode) pathNode.textContent = exact;
+            if (copyButton) { copyButton.dataset.copyValue = exact; copyButton.disabled = false; }
+          })
+          .catch(() => {});
+      }
     }
     function copyLocationQrLink() {
       const button = document.getElementById("locationQrCopyButton");
