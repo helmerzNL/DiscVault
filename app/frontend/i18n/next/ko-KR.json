@@ -3719,5 +3719,13 @@
   "problemReport.bannerRecording": "Recording a problem report - {minutes} min left. Tap to view or stop.",
   "problemReport.bannerReview": "Recording stopped. Tap to review the report before sending it.",
   "problemReport.bannerDismiss": "Dismiss",
-  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it."
+  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it.",
+  "whatsNew.title": "새로운 소식",
+  "whatsNew.done": "확인",
+  "whatsNew.sectionNew": "새 기능",
+  "whatsNew.sectionImproved": "개선됨",
+  "whatsNew.sectionFixed": "수정됨",
+  "whatsNew.empty": "이 버전에 대해 아직 작성된 내용이 없습니다.",
+  "whatsNew.unavailable": "새로운 소식을 불러오지 못했습니다.",
+  "whatsNew.button": "새로운 소식"
 }

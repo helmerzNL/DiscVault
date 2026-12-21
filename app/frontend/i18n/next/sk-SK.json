@@ -3719,5 +3719,13 @@
   "problemReport.bannerRecording": "Recording a problem report - {minutes} min left. Tap to view or stop.",
   "problemReport.bannerReview": "Recording stopped. Tap to review the report before sending it.",
   "problemReport.bannerDismiss": "Dismiss",
-  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it."
+  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it.",
+  "whatsNew.title": "Čo je nové",
+  "whatsNew.done": "Rozumiem",
+  "whatsNew.sectionNew": "Nové",
+  "whatsNew.sectionImproved": "Vylepšené",
+  "whatsNew.sectionFixed": "Opravené",
+  "whatsNew.empty": "K tejto verzii zatiaľ nebolo nič napísané.",
+  "whatsNew.unavailable": "Novinky sa nepodarilo načítať.",
+  "whatsNew.button": "Čo je nové"
 }

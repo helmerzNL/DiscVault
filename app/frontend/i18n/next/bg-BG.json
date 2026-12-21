@@ -3719,5 +3719,13 @@
   "problemReport.bannerRecording": "Recording a problem report - {minutes} min left. Tap to view or stop.",
   "problemReport.bannerReview": "Recording stopped. Tap to review the report before sending it.",
   "problemReport.bannerDismiss": "Dismiss",
-  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it."
+  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it.",
+  "whatsNew.title": "Какво е новото",
+  "whatsNew.done": "Разбрах",
+  "whatsNew.sectionNew": "Ново",
+  "whatsNew.sectionImproved": "Подобрено",
+  "whatsNew.sectionFixed": "Поправено",
+  "whatsNew.empty": "За тази версия още нищо не е описано.",
+  "whatsNew.unavailable": "Новостите не можаха да бъдат заредени.",
+  "whatsNew.button": "Какво е новото"
 }

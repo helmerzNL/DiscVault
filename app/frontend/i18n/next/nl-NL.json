@@ -3719,5 +3719,13 @@
   "problemReport.bannerRecording": "Probleemopname actief - nog {minutes} min. Tik om te bekijken of te stoppen.",
   "problemReport.bannerReview": "Opname gestopt. Tik om het rapport te bekijken voordat je het verstuurt.",
   "problemReport.bannerDismiss": "Sluiten",
-  "problemReport.stoppedNotice": "Opname gestopt. Bekijk het rapport voordat je het verstuurt."
+  "problemReport.stoppedNotice": "Opname gestopt. Bekijk het rapport voordat je het verstuurt.",
+  "whatsNew.title": "Wat is er nieuw",
+  "whatsNew.done": "Begrepen",
+  "whatsNew.sectionNew": "Nieuw",
+  "whatsNew.sectionImproved": "Verbeterd",
+  "whatsNew.sectionFixed": "Opgelost",
+  "whatsNew.empty": "Voor deze versie is nog niets opgeschreven.",
+  "whatsNew.unavailable": "Wat is er nieuw kon niet worden geladen.",
+  "whatsNew.button": "Wat is er nieuw"
 }

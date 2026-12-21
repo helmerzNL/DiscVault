@@ -3719,5 +3719,13 @@
   "problemReport.bannerRecording": "Recording a problem report - {minutes} min left. Tap to view or stop.",
   "problemReport.bannerReview": "Recording stopped. Tap to review the report before sending it.",
   "problemReport.bannerDismiss": "Dismiss",
-  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it."
+  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it.",
+  "whatsNew.title": "Yenilikler",
+  "whatsNew.done": "Anladım",
+  "whatsNew.sectionNew": "Yeni",
+  "whatsNew.sectionImproved": "İyileştirildi",
+  "whatsNew.sectionFixed": "Düzeltildi",
+  "whatsNew.empty": "Bu sürüm için henüz bir şey yazılmadı.",
+  "whatsNew.unavailable": "Yenilikler yüklenemedi.",
+  "whatsNew.button": "Yenilikler"
 }

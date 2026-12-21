@@ -3719,5 +3719,13 @@
   "problemReport.bannerRecording": "Recording a problem report - {minutes} min left. Tap to view or stop.",
   "problemReport.bannerReview": "Recording stopped. Tap to review the report before sending it.",
   "problemReport.bannerDismiss": "Dismiss",
-  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it."
+  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it.",
+  "whatsNew.title": "Nyheter",
+  "whatsNew.done": "Uppfattat",
+  "whatsNew.sectionNew": "Nytt",
+  "whatsNew.sectionImproved": "Förbättrat",
+  "whatsNew.sectionFixed": "Åtgärdat",
+  "whatsNew.empty": "Inget har skrivits för den här versionen ännu.",
+  "whatsNew.unavailable": "Nyheterna kunde inte laddas.",
+  "whatsNew.button": "Nyheter"
 }

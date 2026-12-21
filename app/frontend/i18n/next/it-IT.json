@@ -3719,5 +3719,13 @@
   "problemReport.bannerRecording": "Recording a problem report - {minutes} min left. Tap to view or stop.",
   "problemReport.bannerReview": "Recording stopped. Tap to review the report before sending it.",
   "problemReport.bannerDismiss": "Dismiss",
-  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it."
+  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it.",
+  "whatsNew.title": "Novità",
+  "whatsNew.done": "Ho capito",
+  "whatsNew.sectionNew": "Nuovo",
+  "whatsNew.sectionImproved": "Migliorato",
+  "whatsNew.sectionFixed": "Risolto",
+  "whatsNew.empty": "Per questa versione non è ancora stato scritto nulla.",
+  "whatsNew.unavailable": "Impossibile caricare le novità.",
+  "whatsNew.button": "Novità"
 }

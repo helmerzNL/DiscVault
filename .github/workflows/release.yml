@@ -1,7 +1,8 @@
 name: Release (tag main)
 
 # Cut a production release from main. Reads app/VERSION as the single source of
-# truth, requires reviewed notes at docs/releases/v<VERSION>.md, creates the
+# truth, requires release notes (a reviewed docs/releases/v<VERSION>.md, or else the ones
+# generated from app/changelog/*.json), creates the
 # matching `v<VERSION>` git tag on the current main commit and publishes a GitHub
 # Release. The tag push then triggers docker-publish.yml, which builds the release
 # snapshot (:v27.x.x, :v27, :stable) from that exact commit.
@@ -59,12 +60,40 @@ jobs:
           echo "notes_file=${NOTES_FILE}" >> "$GITHUB_OUTPUT"
           echo "Releasing ${TAG} from $(git rev-parse HEAD)"
 
-      - name: Guard version-specific release notes exist
+      # A section somebody wrote by hand wins: an owner who wants to word one release
+      # himself still can (docs/releases/<tag>.md). With none, the notes are made from
+      # the same app/changelog/*.json files the in-app "What's new" pop-up reads, English
+      # first, then Dutch, for every version since the previous stable release. With
+      # neither the workflow fails before anything is tagged: every release has notes,
+      # so there is no fallback to notes GitHub generates from titles.
+      - name: Resolve the release notes
+        id: notes
         env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
           NOTES_FILE: ${{ steps.version.outputs.notes_file }}
+          REPO: ${{ github.repository }}
         run: |
-          if [[ ! -f "${NOTES_FILE}" ]]; then
-            echo "::error file=${NOTES_FILE}::Required release notes file ${NOTES_FILE} is missing. Review and commit ${NOTES_FILE} before running this workflow."
+          set -euo pipefail
+          if [[ -f "${NOTES_FILE}" ]]; then
+            echo "Using the hand-written notes ${NOTES_FILE}."
+            echo "file=${NOTES_FILE}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --tags --quiet
+          # The highest vX.Y.Z tag by version order (not by date), found before this
+          # release's own tag exists.
+          previous="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vx "${TAG}" | sort -V | tail -n 1 || true)"
+          compare=""
+          if [[ -n "${previous}" ]]; then
+            compare="https://github.com/${REPO}/compare/${previous}...${TAG}"
+          fi
+          generated="${RUNNER_TEMP}/release-notes.md"
+          if python app/scripts/changelog.py notes --version "${VERSION}" --after "${previous#v}" --compare-url "${compare}" > "${generated}"; then
+            echo "Using the notes generated from app/changelog/ since ${previous:-the beginning}."
+            echo "file=${generated}" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error file=${NOTES_FILE}::No release notes: ${NOTES_FILE} is missing and app/changelog/ holds nothing for ${TAG}. Write ${NOTES_FILE} (or add a changelog fragment to a pull request) before running this workflow."
             exit 1
           fi
 
@@ -82,7 +111,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
-          NOTES_FILE: ${{ steps.version.outputs.notes_file }}
+          NOTES_FILE: ${{ steps.notes.outputs.file }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

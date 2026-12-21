@@ -111,7 +111,13 @@ jobs:
             python app/scripts/bump_version.py --force --no-stage --base-ref ""
             version="$(tr -d '[:space:]' < app/VERSION)"
 
-            git add app/VERSION
+            # What's new: the fragments of the change(s) that earned this number become
+            # app/changelog/<version>.json, in the SAME commit as the bump. A fragment that
+            # is not valid is left where it is with a warning and never fails the build: a
+            # typo must not stop a release (the next run takes it along once corrected).
+            python app/scripts/changelog.py collect --version "${version}"
+
+            git add -A app/VERSION app/changelog app/changelog.d
             git commit --quiet -m "chore: bump app/VERSION to ${version}"
 
             if git push origin beta; then

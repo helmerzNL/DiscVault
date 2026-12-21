@@ -393,6 +393,7 @@ try:
     from .next_export import register_next_export_routes
     from .next_static import NEXT_SCRIPT_URL_PREFIX
     from .next_static import register_next_static_routes
+    from .next_whatsnew import register_next_whatsnew_routes
     from .next_diagnostics import register_next_diagnostics_routes
     from .next_crawlers import register_next_crawler_routes
     from .next_technical_specs import derive_release_technical_from_discs
@@ -749,6 +750,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_export import register_next_export_routes
     from next_static import NEXT_SCRIPT_URL_PREFIX
     from next_static import register_next_static_routes
+    from next_whatsnew import register_next_whatsnew_routes
     from next_diagnostics import register_next_diagnostics_routes
     from next_crawlers import register_next_crawler_routes
     from next_technical_specs import derive_release_technical_from_discs
@@ -29028,6 +29030,12 @@ def register_routes(flask_app: Flask) -> None:
     register_next_discover_routes(flask_app, connect=connect)
     register_next_push_routes(flask_app, connect=connect)
     register_next_static_routes(flask_app, connect=connect)
+    register_next_whatsnew_routes(
+        flask_app,
+        connect=connect,
+        require_user=require_next_authenticated_user,
+        build_version=build_version,
+    )
     register_next_library_data_routes(
         flask_app,
         connect=connect,

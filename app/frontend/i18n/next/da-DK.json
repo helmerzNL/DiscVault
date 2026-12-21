@@ -3719,5 +3719,13 @@
   "problemReport.bannerRecording": "Recording a problem report - {minutes} min left. Tap to view or stop.",
   "problemReport.bannerReview": "Recording stopped. Tap to review the report before sending it.",
   "problemReport.bannerDismiss": "Dismiss",
-  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it."
+  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it.",
+  "whatsNew.title": "Nyheder",
+  "whatsNew.done": "Forstået",
+  "whatsNew.sectionNew": "Nyt",
+  "whatsNew.sectionImproved": "Forbedret",
+  "whatsNew.sectionFixed": "Rettet",
+  "whatsNew.empty": "Der er endnu ikke skrevet noget om denne version.",
+  "whatsNew.unavailable": "Nyhederne kunne ikke indlæses.",
+  "whatsNew.button": "Nyheder"
 }

@@ -31,3 +31,4 @@ internal_only:     # NOT shipped to users — refactors, CI, deps
 ```
 
 - [ ] Change Spec filled in, **or** this PR is internal-only (no user-facing release notes).
+- [ ] A "What's new" fragment in `app/changelog.d/` (`en` and `nl`, one plain line each), **or** the label `no-changelog` because nobody using the app would notice (AGENTS.md §13).

@@ -1,0 +1,38 @@
+name: DiscVault Changelog Check
+
+# The "What's new" pop-up and the GitHub release notes are made from one text, written by
+# the change that made it (App-Guidance shared/guidelines/whats-new.md). This job is the
+# `changelog-check` named in AGENTS.md: a pull request that changes the app must add a
+# valid fragment in app/changelog.d/ or carry the label `no-changelog`.
+#
+# It also runs when the label is added or removed, otherwise adding the label would not
+# turn a red check green.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+jobs:
+  changelog-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      # A promotion into main carries beta's already-checked fragments and versioned files:
+      # the same script only validates every file once more.
+      - name: Validate every changelog file (promotion into main)
+        if: github.event.pull_request.base.ref == 'main'
+        run: python app/scripts/changelog.py validate
+
+      - name: Check the pull request carries a changelog fragment
+        if: github.event.pull_request.base.ref != 'main'
+        env:
+          LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: |
+          python app/scripts/changelog.py check-pr \
+            --base "${{ github.event.pull_request.base.sha }}" \
+            --head "${{ github.event.pull_request.head.sha }}" \
+            --labels "${LABELS}"
