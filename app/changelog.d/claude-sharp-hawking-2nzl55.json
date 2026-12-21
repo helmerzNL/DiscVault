@@ -1,1 +1,0 @@
-{"entries": [{"type": "fix", "nl": "Een import stopt niet meer op een titel die alleen in leestekens verschilt van een andere (zoals 'Mission: Impossible' en 'Mission Impossible').", "en": "An import no longer fails on a title that differs from another only in punctuation (such as 'Mission: Impossible' and 'Mission Impossible')."}]}
