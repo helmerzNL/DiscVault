@@ -50,7 +50,7 @@ def _token(context):
 
     api_key = _api_key(context)
     if not api_key:
-        raise RuntimeError("TheTVDB API key is not configured")
+        raise RuntimeError("TheTVDB API key is not configured (TheTVDB is optional: TMDB and MovieVault cover series; set a project key, or a key plus subscriber PIN, only if you want it)")
     cached = _TOKENS.get(api_key)
     if cached:
         return cached

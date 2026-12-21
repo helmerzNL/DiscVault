@@ -1,0 +1,11 @@
+{
+  "version": "27.1.7",
+  "date": "2026-12-21",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "A scanned location QR now opens with a clear 'Open in DiscVault' button instead of falling back to the browser, and the QR uses https when the server is reached over https.",
+      "nl": "Een gescande locatie-QR opent nu met een duidelijke knop 'Open in DiscVault' in plaats van terug te vallen op de browser, en de QR gebruikt https wanneer de server via https bereikbaar is."
+    }
+  ]
+}

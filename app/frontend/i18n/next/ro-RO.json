@@ -454,6 +454,7 @@
   "appAdmin.noProposalYet": "Nicio propunere încă.",
   "appAdmin.noRoles": "No roles found.",
   "appAdmin.noSecretsRequired": "No secrets",
+  "appAdmin.notSetUp": "Neconfigurat",
   "appAdmin.noStoredBackups": "No stored backups yet.",
   "appAdmin.noUsers": "No users found.",
   "appAdmin.openFeatureSurface": "Open",
@@ -3563,7 +3564,7 @@
   "ownImages.limitReached": "Ai atins limita de {limit} imagini pentru acest element.",
   "importWizard.again": "Importă alt fișier",
   "importWizard.back": "Înapoi",
-  "importWizard.boxSetHelp": "Titlul spune că în cutie sunt mai multe filme, dar fișierul nu arată care anume.",
+  "importWizard.boxSetHelp": "Aceste titluri par un box set, dar fișierul nu spune ce filme conține.",
   "importWizard.boxSetImport": "Adaugă-le pe fiecare ca box set gol",
   "importWizard.boxSetImportHelp": "Adaugi tu filmele în fiecare box set după aceea.",
   "importWizard.boxSetLegend": "Posibile box seturi: {count}",
@@ -3729,5 +3730,7 @@
   "whatsNew.sectionFixed": "Remediat",
   "whatsNew.empty": "Pentru această versiune nu s-a scris încă nimic.",
   "whatsNew.unavailable": "Noutățile nu au putut fi încărcate.",
-  "whatsNew.button": "Noutăți"
+  "whatsNew.button": "Noutăți",
+  "importWizard.resultEmptyBoxSets": "Au fost create {count} box set-uri goale. Nu au încă filme: deschide generatorul de box set-uri pentru a adăuga filmele la fiecare.",
+  "importWizard.openBoxSetBuilder": "Deschide generatorul de box set-uri"
 }

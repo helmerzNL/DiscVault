@@ -454,6 +454,7 @@
   "appAdmin.noProposalYet": "Noch kein Vorschlag.",
   "appAdmin.noRoles": "Keine Rollen gefunden.",
   "appAdmin.noSecretsRequired": "Keine Secrets",
+  "appAdmin.notSetUp": "Nicht eingerichtet",
   "appAdmin.noStoredBackups": "Noch keine gespeicherten Backups.",
   "appAdmin.noUsers": "Keine Benutzer gefunden.",
   "appAdmin.openFeatureSurface": "Open",
@@ -3563,7 +3564,7 @@
   "ownImages.limitReached": "Du hast das Limit von {limit} Bildern für diesen Eintrag erreicht.",
   "importWizard.again": "Weitere Datei importieren",
   "importWizard.back": "Zurück",
-  "importWizard.boxSetHelp": "Laut Titel enthält die Box mehrere Filme, aber die Datei nennt nicht, welche.",
+  "importWizard.boxSetHelp": "Diese Titel sehen nach einem Box-Set aus, aber die Datei nennt nicht, welche Filme darin enthalten sind.",
   "importWizard.boxSetImport": "Jedes als leeres Box-Set hinzufügen",
   "importWizard.boxSetImportHelp": "Die Filme in jedem Box-Set fügst du danach selbst hinzu.",
   "importWizard.boxSetLegend": "Mögliche Box-Sets: {count}",
@@ -3729,5 +3730,7 @@
   "whatsNew.sectionFixed": "Behoben",
   "whatsNew.empty": "Für diese Version wurde noch nichts festgehalten.",
   "whatsNew.unavailable": "Die Neuigkeiten konnten nicht geladen werden.",
-  "whatsNew.button": "Neuigkeiten"
+  "whatsNew.button": "Neuigkeiten",
+  "importWizard.resultEmptyBoxSets": "{count} leere Box-Sets wurden angelegt. Sie enthalten noch keine Filme: Öffne den Box-Set-Builder, um die Filme zu jedem Box-Set hinzuzufügen.",
+  "importWizard.openBoxSetBuilder": "Box-Set-Builder öffnen"
 }

@@ -454,6 +454,7 @@
   "appAdmin.noProposalYet": "Zatím žádný návrh.",
   "appAdmin.noRoles": "No roles found.",
   "appAdmin.noSecretsRequired": "No secrets",
+  "appAdmin.notSetUp": "Nenastaveno",
   "appAdmin.noStoredBackups": "No stored backups yet.",
   "appAdmin.noUsers": "No users found.",
   "appAdmin.openFeatureSurface": "Open",
@@ -3563,7 +3564,7 @@
   "ownImages.limitReached": "Dosáhli jste limitu {limit} obrázků pro tuto položku.",
   "importWizard.again": "Importovat další soubor",
   "importWizard.back": "Zpět",
-  "importWizard.boxSetHelp": "Podle názvu je v boxu několik filmů, ale soubor neuvádí které.",
+  "importWizard.boxSetHelp": "Tyto názvy vypadají jako box set, ale soubor neuvádí, které filmy obsahuje.",
   "importWizard.boxSetImport": "Přidat každý jako prázdný box",
   "importWizard.boxSetImportHelp": "Filmy do každého boxu pak přidáš sám.",
   "importWizard.boxSetLegend": "Možné boxy: {count}",
@@ -3729,5 +3730,7 @@
   "whatsNew.sectionFixed": "Opraveno",
   "whatsNew.empty": "K této verzi zatím nebylo nic napsáno.",
   "whatsNew.unavailable": "Novinky se nepodařilo načíst.",
-  "whatsNew.button": "Co je nového"
+  "whatsNew.button": "Co je nového",
+  "importWizard.resultEmptyBoxSets": "Bylo vytvořeno {count} prázdných box setů. Zatím neobsahují žádné filmy: otevřete tvůrce box setů a filmy ke každému přidejte.",
+  "importWizard.openBoxSetBuilder": "Otevřít tvůrce box setů"
 }

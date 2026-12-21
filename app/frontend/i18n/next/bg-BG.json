@@ -454,6 +454,7 @@
   "appAdmin.noProposalYet": "Все още няма предложение.",
   "appAdmin.noRoles": "No roles found.",
   "appAdmin.noSecretsRequired": "No secrets",
+  "appAdmin.notSetUp": "Не е настроено",
   "appAdmin.noStoredBackups": "No stored backups yet.",
   "appAdmin.noUsers": "No users found.",
   "appAdmin.openFeatureSurface": "Open",
@@ -3563,7 +3564,7 @@
   "ownImages.limitReached": "Достигнахте ограничението от {limit} изображения за този артикул.",
   "importWizard.again": "Импортиране на друг файл",
   "importWizard.back": "Назад",
-  "importWizard.boxSetHelp": "Според заглавието в кутията има няколко филма, но във файла не е посочено кои.",
+  "importWizard.boxSetHelp": "Тези заглавия приличат на бокс сет, но файлът не посочва кои филми са в него.",
   "importWizard.boxSetImport": "Добавяне на всеки като празен бокс сет",
   "importWizard.boxSetImportHelp": "След това сами добавяте филмите във всеки бокс сет.",
   "importWizard.boxSetLegend": "Възможни бокс сетове: {count}",
@@ -3729,5 +3730,7 @@
   "whatsNew.sectionFixed": "Поправено",
   "whatsNew.empty": "За тази версия още нищо не е описано.",
   "whatsNew.unavailable": "Новостите не можаха да бъдат заредени.",
-  "whatsNew.button": "Какво е новото"
+  "whatsNew.button": "Какво е новото",
+  "importWizard.resultEmptyBoxSets": "Създадени са {count} празни бокс сета. Още нямат филми: отворете конструктора на бокс сетове, за да добавите филмите към всеки.",
+  "importWizard.openBoxSetBuilder": "Отваряне на конструктора на бокс сетове"
 }

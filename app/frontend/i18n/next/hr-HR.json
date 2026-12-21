@@ -454,6 +454,7 @@
   "appAdmin.noProposalYet": "Još nema prijedloga.",
   "appAdmin.noRoles": "No roles found.",
   "appAdmin.noSecretsRequired": "No secrets",
+  "appAdmin.notSetUp": "Nije postavljeno",
   "appAdmin.noStoredBackups": "No stored backups yet.",
   "appAdmin.noUsers": "No users found.",
   "appAdmin.openFeatureSurface": "Open",
@@ -3563,7 +3564,7 @@
   "ownImages.limitReached": "Dosegnuli ste ograničenje od {limit} slika za ovu stavku.",
   "importWizard.again": "Uvezi drugu datoteku",
   "importWizard.back": "Natrag",
-  "importWizard.boxSetHelp": "Prema naslovu u kutiji je više filmova, ali u datoteci ne piše koji.",
+  "importWizard.boxSetHelp": "Ovi naslovi izgledaju kao box set, ali datoteka ne navodi koji se filmovi u njemu nalaze.",
   "importWizard.boxSetImport": "Dodaj svaki kao prazan box set",
   "importWizard.boxSetImportHelp": "Filmove u svaki box set poslije dodajete sami.",
   "importWizard.boxSetLegend": "Mogući box setovi: {count}",
@@ -3729,5 +3730,7 @@
   "whatsNew.sectionFixed": "Ispravljeno",
   "whatsNew.empty": "Za ovu verziju još ništa nije zapisano.",
   "whatsNew.unavailable": "Novosti se nisu mogle učitati.",
-  "whatsNew.button": "Što je novo"
+  "whatsNew.button": "Što je novo",
+  "importWizard.resultEmptyBoxSets": "Stvoreno je {count} praznih box setova. Još nemaju filmova: otvorite izrađivač box setova da biste svakom dodali filmove.",
+  "importWizard.openBoxSetBuilder": "Otvori izrađivač box setova"
 }

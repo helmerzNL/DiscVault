@@ -454,6 +454,7 @@
   "appAdmin.noProposalYet": "No proposal yet.",
   "appAdmin.noRoles": "No roles found.",
   "appAdmin.noSecretsRequired": "No secrets",
+  "appAdmin.notSetUp": "Not set up",
   "appAdmin.noStoredBackups": "No stored backups yet.",
   "appAdmin.noUsers": "No users found.",
   "appAdmin.openFeatureSurface": "Open",
@@ -3563,7 +3564,7 @@
   "ownImages.limitReached": "You've reached the limit of {limit} images for this item.",
   "importWizard.again": "Import another file",
   "importWizard.back": "Back",
-  "importWizard.boxSetHelp": "The title says there are several films in the box, but the file does not list which ones.",
+  "importWizard.boxSetHelp": "These titles look like a box set, but the file does not say which films are in it.",
   "importWizard.boxSetImport": "Add each one as an empty box set",
   "importWizard.boxSetImportHelp": "You add the films in each box set yourself afterwards.",
   "importWizard.boxSetLegend": "Possible box sets: {count}",
@@ -3729,5 +3730,7 @@
   "whatsNew.sectionFixed": "Fixed",
   "whatsNew.empty": "Nothing has been written down for this release yet.",
   "whatsNew.unavailable": "What's new could not be loaded.",
-  "whatsNew.button": "What's new"
+  "whatsNew.button": "What's new",
+  "importWizard.resultEmptyBoxSets": "{count} empty box sets were created. They have no films yet: open the box-set builder to add the films to each one.",
+  "importWizard.openBoxSetBuilder": "Open the box-set builder"
 }

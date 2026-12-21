@@ -454,6 +454,7 @@
   "appAdmin.noProposalYet": "Intet forslag endnu.",
   "appAdmin.noRoles": "Ingen roller fundet.",
   "appAdmin.noSecretsRequired": "Ingen secrets",
+  "appAdmin.notSetUp": "Ikke sat op",
   "appAdmin.noStoredBackups": "Ingen gemte backups endnu.",
   "appAdmin.noUsers": "Ingen brugere fundet.",
   "appAdmin.openFeatureSurface": "Open",
@@ -3563,7 +3564,7 @@
   "ownImages.limitReached": "Du har nået grænsen på {limit} billeder for denne titel.",
   "importWizard.again": "Importér en fil mere",
   "importWizard.back": "Tilbage",
-  "importWizard.boxSetHelp": "Titlen antyder, at der er flere film i boksen, men filen angiver ikke hvilke.",
+  "importWizard.boxSetHelp": "Disse titler ligner et boxsæt, men filen oplyser ikke, hvilke film der er i det.",
   "importWizard.boxSetImport": "Tilføj hver af dem som et tomt bokssæt",
   "importWizard.boxSetImportHelp": "Du tilføjer selv filmene i hvert bokssæt bagefter.",
   "importWizard.boxSetLegend": "Mulige bokssæt: {count}",
@@ -3729,5 +3730,7 @@
   "whatsNew.sectionFixed": "Rettet",
   "whatsNew.empty": "Der er endnu ikke skrevet noget om denne version.",
   "whatsNew.unavailable": "Nyhederne kunne ikke indlæses.",
-  "whatsNew.button": "Nyheder"
+  "whatsNew.button": "Nyheder",
+  "importWizard.resultEmptyBoxSets": "{count} tomme boxsæt blev oprettet. De har endnu ingen film: åbn boxsæt-byggeren for at tilføje filmene til hvert enkelt.",
+  "importWizard.openBoxSetBuilder": "Åbn boxsæt-byggeren"
 }

@@ -2124,6 +2124,34 @@ def import_container_id(
     return stable_uuid(f"container-import:{plugin_id}:{source_hash}:{':'.join(release_key)}")
 
 
+def import_container_public_id(
+    plugin_id: str,
+    source_hash: str,
+    container_type: str,
+    title: str,
+    container_id: UUID,
+    *,
+    barcode: Any = "",
+    media_format: Any = "",
+) -> str:
+    """Readable, unique ``public_id`` for a container created by an import.
+
+    The slug alone is not unique: ``source_public_id`` folds every run of
+    punctuation into one ``-`` and cuts at 90 characters, so "Mission: Impossible"
+    and "Mission Impossible" (two different container ids) share one slug and the
+    second insert died on ``containers_public_id_key``. The container id is
+    already deterministic per release, so its first digits make the public_id
+    unique without making a re-import produce a different one.
+    """
+    barcode = clean_text(barcode) or ""
+    media_format = clean_text(media_format) or ""
+    identity = f"{plugin_id}-{source_hash[:12]}-{title}"
+    if container_type == "box_set" and (barcode or media_format):
+        identity = f"{identity}-{barcode or media_format}"
+    slug = source_public_id(f"import-{container_type}", identity, fallback=str(container_id))
+    return f"{slug}-{container_id.hex[:8]}"
+
+
 def upsert_import_container(
     conn,
     *,
@@ -2147,14 +2175,6 @@ def upsert_import_container(
         title,
         barcode=barcode,
         media_format=incoming_format,
-    )
-    public_identity = f"{plugin_id}-{source_hash[:12]}-{title}"
-    if container_type == "box_set" and (barcode or incoming_format):
-        public_identity = f"{public_identity}-{barcode or incoming_format}"
-    public_id = source_public_id(
-        f"import-{container_type}",
-        public_identity,
-        fallback=str(container_id),
     )
     with conn.cursor() as cur:
         if barcode:
@@ -2189,6 +2209,17 @@ def upsert_import_container(
                     break
         cur.execute("SELECT id FROM containers WHERE id=%s", (container_id,))
         exists = bool(cur.fetchone())
+        # Only an INSERT stores this: the ON CONFLICT (id) branch below leaves the
+        # public_id of an existing container alone.
+        public_id = import_container_public_id(
+            plugin_id,
+            source_hash,
+            container_type,
+            title,
+            container_id,
+            barcode=barcode,
+            media_format=incoming_format,
+        )
         metadata = {
             "import_source": plugin_id,
             "source_kind": source_kind,
@@ -2607,6 +2638,7 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
             container_links = 0
             box_sets_imported = 0
             box_sets_created = 0
+            empty_box_sets_created = 0
             box_sets_updated = 0
             imported = 0
             created = 0
@@ -2742,6 +2774,8 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
                         if local_container_created:
                             box_sets_created += 1
                             created += 1
+                            if not item.get("boxSetMembers"):
+                                empty_box_sets_created += 1
                         else:
                             box_sets_updated += 1
                             updated += 1
@@ -2867,6 +2901,7 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
         "linkedToContainers": container_links,
         "boxSetsImported": box_sets_imported,
         "boxSetsCreated": box_sets_created,
+        "emptyBoxSetsCreated": empty_box_sets_created,
         "boxSetsUpdated": box_sets_updated,
         "containersCreated": len(container_created),
         "containersTouched": len(container_cache),

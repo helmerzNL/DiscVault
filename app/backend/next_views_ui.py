@@ -24614,7 +24614,7 @@ def ui_preview_html(
             ${plugin.updateAvailable ? `<span class="tag blue">${escapeHtml(tNext("appAdmin.updateAvailable", "Update available"))}: ${escapeHtml(plugin.bundledVersion || "")}</span>` : ""}
             ${plugin.canRollback ? `<span class="tag">${escapeHtml(tNext("appAdmin.rollbackAvailable", "Rollback available"))}${plugin.rollbackVersion ? `: ${escapeHtml(plugin.rollbackVersion)}` : ""}</span>` : ""}
             <span class="tag ${runtime.loaded || health.state === "ok" ? "good" : ""}">${escapeHtml(tNext("appAdmin.runtime", "Runtime"))} ${escapeHtml(String(runtimeState).replaceAll("_", " "))}</span>
-            ${plugin.requiresSecrets ? `<span class="tag ${plugin.secretsConfigured ? "good" : ""}">${escapeHtml(tNext("appAdmin.secrets", "Secrets"))} ${escapeHtml(plugin.secretsConfigured ? tNext("appAdmin.configured", "Configured") : tNext("appAdmin.missing", "Missing"))}</span>` : `<span class="tag good">${escapeHtml(tNext("appAdmin.noSecretsRequired", "No secrets"))}</span>`}
+            ${plugin.requiresSecrets ? `<span class="tag ${plugin.secretsConfigured ? "good" : ""}">${escapeHtml(tNext("appAdmin.secrets", "Secrets"))} ${escapeHtml(plugin.secretsConfigured ? tNext("appAdmin.configured", "Configured") : (plugin.enabled ? tNext("appAdmin.missing", "Missing") : tNext("appAdmin.notSetUp", "Not set up")))}</span>` : `<span class="tag good">${escapeHtml(tNext("appAdmin.noSecretsRequired", "No secrets"))}</span>`}
             ${plugin.settingsConfigured ? `<span class="tag good">${escapeHtml(tNext("appAdmin.settingsConfigured", "Settings configured"))}</span>` : `<span class="tag">${escapeHtml(tNext("appAdmin.defaultSettings", "Default settings"))}</span>`}
             ${appAdminPluginHasCategory(plugin, "metadata_source") ? `<span class="tag blue">${escapeHtml(tNext("appAdmin.metadataSource", "Metadata source"))}</span>` : ""}
             ${appAdminPluginHasCategory(plugin, "metadata_receiver") ? `<span class="tag blue">${escapeHtml(tNext("appAdmin.metadataReceiver", "Metadata receiver"))}</span>` : ""}
@@ -25934,7 +25934,7 @@ def ui_preview_html(
       const list = document.getElementById("appAdminPluginsList");
       const plugins = appAdmin.plugins || [];
       const enabled = plugins.filter((plugin) => plugin.enabled).length;
-      const configNeeded = plugins.filter((plugin) => plugin.requiresSecrets && !plugin.secretsConfigured).length;
+      const configNeeded = plugins.filter(appAdminPluginNeedsConfiguration).length;
       const digitalSources = appAdmin.digitalSources || [];
       const enabledNode = document.getElementById("appAdminPluginEnabledCount");
       const configNode = document.getElementById("appAdminPluginConfigNeededCount");
@@ -41975,7 +41975,7 @@ def ui_preview_html(
         ${model.boxSets ? `
           <fieldset class="import-wizard-choice">
             <legend>${escapeHtml(importWizardText("importWizard.boxSetLegend", "Possible box sets: {count}", {count: formatNumber(model.boxSets)}))}</legend>
-            <p class="import-source-meta">${escapeHtml(tNext("importWizard.boxSetHelp", "The title says there are several films in the box, but the file does not list which ones."))}</p>
+            <p class="import-source-meta">${escapeHtml(tNext("importWizard.boxSetHelp", "These titles look like a box set, but the file does not say which films are in it."))}</p>
             ${radio("boxSets", "skip", tNext("importWizard.boxSetSkip", "Leave them out for now"), tNext("importWizard.boxSetSkipHelp", "You can add them later by scanning the box."))}
             ${radio("boxSets", "import", tNext("importWizard.boxSetImport", "Add each one as an empty box set"), tNext("importWizard.boxSetImportHelp", "You add the films in each box set yourself afterwards."))}
             <details class="import-wizard-details">
@@ -42082,6 +42082,7 @@ def ui_preview_html(
       ].filter(([count]) => Number(count || 0) > 0)
         .map(([count, key, fallback]) => importWizardText(key, fallback, {count: formatNumber(count)}));
       const rolledBack = importJobRollback(job).status === "completed";
+      const emptyBoxSets = Number(persistence.emptyBoxSetsCreated || 0);
       const tile = (value, label, tone) => `
         <div class="import-wizard-tile ${tone || ""}">
           <strong>${escapeHtml(formatNumber(value))}</strong>
@@ -42104,9 +42105,11 @@ def ui_preview_html(
             <ul class="import-wizard-notes">${errors.slice(0, 50).map((error) => `<li><strong>${escapeHtml(error.title || tNext("common.untitled", "Untitled"))}</strong> <span class="import-source-meta">${escapeHtml(error.error || "")}</span></li>`).join("")}</ul>
           </details>
         ` : ""}
+        ${emptyBoxSets > 0 && !rolledBack ? `<p class="import-wizard-outcome" role="status" data-import-wizard-empty-box-sets>${escapeHtml(importWizardText("importWizard.resultEmptyBoxSets", "{count} empty box sets were created. They have no films yet: open the box-set builder to add the films to each one.", {count: formatNumber(emptyBoxSets)}))}</p>` : ""}
         ${Number(persistence.metadataRefreshQueued || 0) > 0 && !rolledBack ? `<p class="import-source-meta">${escapeHtml(tNext("importWizard.metadataNote", "Covers and film details are being looked up in the background. They appear in your library as they arrive."))}</p>` : ""}
         <div class="button-row compact">
-          <button type="button" class="primary-button" data-import-wizard-library>${escapeHtml(tNext("importWizard.openLibrary", "Go to my library"))}</button>
+          <button type="button" class="${emptyBoxSets > 0 && !rolledBack ? "secondary-button" : "primary-button"}" data-import-wizard-library>${escapeHtml(tNext("importWizard.openLibrary", "Go to my library"))}</button>
+          ${emptyBoxSets > 0 && !rolledBack ? `<button type="button" class="primary-button" data-import-wizard-box-set-builder>${escapeHtml(tNext("importWizard.openBoxSetBuilder", "Open the box-set builder"))}</button>` : ""}
           <button type="button" class="secondary-button" data-import-wizard-again>${escapeHtml(tNext("importWizard.again", "Import another file"))}</button>
           ${canRollbackImportJob(job, persistence) ? `<button type="button" class="danger" data-import-rollback="${escapeHtml(job.id)}">${escapeHtml(tNext("importCenter.rollbackButton", "Undo import"))}</button>` : ""}
         </div>
@@ -55623,7 +55626,9 @@ def ui_preview_html(
       const url = locationQrPngUrl(node);
       const title = node.path_label || node.pathLabel || node.name || tNext("locations.qr", "QR");
       const publicId = String(node.public_id || node.publicId || node.id || locationId || "");
-      const deepLink = publicId ? new URL(`/app/locations/${encodeURIComponent(publicId)}`, window.location.origin).toString() : "";
+      // Fallback until the server answers; the server builds the same URL the QR encodes.
+      const fallbackLink = publicId ? new URL(`/open/locations/${encodeURIComponent(publicId)}`, window.location.origin).toString() : "";
+      const deepLink = fallbackLink;
       const titleNode = document.getElementById("locationQrTitle");
       const pathNode = document.getElementById("locationQrPath");
       const imageNode = document.getElementById("locationQrImage");
@@ -55646,6 +55651,18 @@ def ui_preview_html(
       }
       document.getElementById("locationQrBackdrop")?.classList.remove("hidden");
       document.body.classList.add("location-qr-print-open");
+      const linkId = String(node.id || node.public_id || node.publicId || locationId || "");
+      if (linkId) {
+        fetch(`/api/next/locations/${encodeURIComponent(linkId)}/qr-link`, { credentials: "same-origin" })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => {
+            const exact = String(data?.url || "").trim();
+            if (!exact) return;
+            if (pathNode) pathNode.textContent = exact;
+            if (copyButton) { copyButton.dataset.copyValue = exact; copyButton.disabled = false; }
+          })
+          .catch(() => {});
+      }
     }
     function copyLocationQrLink() {
       const button = document.getElementById("locationQrCopyButton");
@@ -58595,6 +58612,11 @@ def ui_preview_html(
         const rollbackButton = event.target.closest("[data-import-rollback]");
         if (rollbackButton) rollbackImportJob(rollbackButton.dataset.importRollback);
         else if (event.target.closest("[data-import-wizard-library]")) showLibraryPage(true);
+        else if (event.target.closest("[data-import-wizard-box-set-builder]")) {
+          setImportCenterTab("add");
+          setImportMethodTab("boxset");
+          document.getElementById("importMethodPanelBoxset")?.scrollIntoView({block: "start"});
+        }
         else if (event.target.closest("[data-import-wizard-again]")) resetImportWizard();
         else if (event.target.closest("[data-import-wizard-retry]")) {
           const wizard = importWizardState();

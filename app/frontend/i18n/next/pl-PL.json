@@ -454,6 +454,7 @@
   "appAdmin.noProposalYet": "Nie ma jeszcze propozycji.",
   "appAdmin.noRoles": "No roles found.",
   "appAdmin.noSecretsRequired": "No secrets",
+  "appAdmin.notSetUp": "Nie skonfigurowano",
   "appAdmin.noStoredBackups": "No stored backups yet.",
   "appAdmin.noUsers": "No users found.",
   "appAdmin.openFeatureSurface": "Open",
@@ -3563,7 +3564,7 @@
   "ownImages.limitReached": "Osiągnięto limit {limit} obrazów dla tej pozycji.",
   "importWizard.again": "Importuj kolejny plik",
   "importWizard.back": "Wstecz",
-  "importWizard.boxSetHelp": "Z tytułu wynika, że w boxie jest kilka filmów, ale plik nie podaje, które.",
+  "importWizard.boxSetHelp": "Te tytuły wyglądają na zestaw, ale plik nie podaje, jakie filmy w nim są.",
   "importWizard.boxSetImport": "Dodaj każdy jako pusty box",
   "importWizard.boxSetImportHelp": "Filmy do każdego boxu dodasz potem samodzielnie.",
   "importWizard.boxSetLegend": "Możliwe boxy: {count}",
@@ -3729,5 +3730,7 @@
   "whatsNew.sectionFixed": "Naprawione",
   "whatsNew.empty": "Dla tej wersji nic jeszcze nie opisano.",
   "whatsNew.unavailable": "Nie udało się wczytać listy zmian.",
-  "whatsNew.button": "Co nowego"
+  "whatsNew.button": "Co nowego",
+  "importWizard.resultEmptyBoxSets": "Utworzono {count} pustych zestawów. Nie mają jeszcze filmów: otwórz kreator zestawów, aby dodać filmy do każdego z nich.",
+  "importWizard.openBoxSetBuilder": "Otwórz kreator zestawów"
 }

@@ -454,6 +454,7 @@
   "appAdmin.noProposalYet": "Aún no hay propuesta.",
   "appAdmin.noRoles": "No se encontraron roles.",
   "appAdmin.noSecretsRequired": "Sin secretos",
+  "appAdmin.notSetUp": "Sin configurar",
   "appAdmin.noStoredBackups": "Todavia no hay copias guardadas.",
   "appAdmin.noUsers": "No se encontraron usuarios.",
   "appAdmin.openFeatureSurface": "Open",
@@ -3563,7 +3564,7 @@
   "ownImages.limitReached": "Has alcanzado el límite de {limit} imágenes para este elemento.",
   "importWizard.again": "Importar otro archivo",
   "importWizard.back": "Atrás",
-  "importWizard.boxSetHelp": "Según el título, el pack contiene varias películas, pero el archivo no indica cuáles.",
+  "importWizard.boxSetHelp": "Estos títulos parecen un pack, pero el archivo no indica qué películas contiene.",
   "importWizard.boxSetImport": "Añadir cada uno como pack vacío",
   "importWizard.boxSetImportHelp": "Después añades tú las películas de cada pack.",
   "importWizard.boxSetLegend": "Posibles packs: {count}",
@@ -3729,5 +3730,7 @@
   "whatsNew.sectionFixed": "Corregido",
   "whatsNew.empty": "Todavía no se ha escrito nada para esta versión.",
   "whatsNew.unavailable": "No se pudieron cargar las novedades.",
-  "whatsNew.button": "Novedades"
+  "whatsNew.button": "Novedades",
+  "importWizard.resultEmptyBoxSets": "Se crearon {count} packs vacíos. Aún no tienen películas: abre el creador de packs para añadirlas a cada uno.",
+  "importWizard.openBoxSetBuilder": "Abrir el creador de packs"
 }
