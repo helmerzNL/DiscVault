@@ -1921,6 +1921,8 @@
   "movieDetail.seriesIdsLinkFirst": "Sla eerst de koppeling met de serie op; daarna kun je hier de id's invullen.",
   "movieDetail.idDigitsOnly": "Dit id is een getal, zonder letters of leestekens.",
   "movieDetail.idImdbFormat": "Een IMDb-id ziet eruit als tt0123456.",
+  "contribute.chooseNone": "Niet versturen",
+  "contribute.chooseOne": "MovieVault bewaart één waarde. Kies welke je voorstelt.",
   "contribute.withheld.needsLiveCatalogue": "Dit is een volledige vervangingslijst, dus hij kan alleen verstuurd worden als MovieVault bereikbaar is en kan zeggen wat er vervangen wordt.",
   "contribute.withheld.freeTextTracks": "Een audio- of ondertitelspoor is onvolledig of wordt niet ondersteund. Corrigeer het aangegeven spoor om de hele lijst bij te dragen. Audio vereist een taal en een ondersteunde codec; ondertitels vereisen een taal en een ondersteund ondertiteltype.",
   "contribute.withheld.freeTextDiscTracks": "Een disc heeft een onvolledig of niet-ondersteund audio- of ondertitelspoor. Corrigeer het aangegeven spoor om de hele disc-indeling bij te dragen. Audio vereist een taal en een ondersteunde codec; ondertitels vereisen een taal en een ondersteund ondertiteltype.",

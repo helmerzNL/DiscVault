@@ -1923,6 +1923,8 @@
   "movieDetail.seriesIdsLinkFirst": "Gem først forbindelsen til serien; derefter kan dens id'er udfyldes her.",
   "movieDetail.idDigitsOnly": "Dette id er et tal, uden bogstaver eller tegnsætning.",
   "movieDetail.idImdbFormat": "Et IMDb-id ser sådan ud: tt0123456.",
+  "contribute.chooseNone": "Send ikke",
+  "contribute.chooseOne": "MovieVault gemmer én værdi. Vælg, hvilken du vil foreslå.",
   "contribute.withheld.needsLiveCatalogue": "Det er en komplet erstatningsliste, så den kan kun sendes, når MovieVault kan nås og kan oplyse, hvad den ville erstatte.",
   "contribute.withheld.freeTextTracks": "Et lyd- eller undertekstspor er ufuldstændigt eller ikke understøttet. Ret det angivne spor for at bidrage med hele listen. Lyd kræver et sprog og et understøttet codec; undertekster kræver et sprog og en understøttet type.",
   "contribute.withheld.freeTextDiscTracks": "En disc har et ufuldstændigt eller ikke understøttet lyd- eller undertekstspor. Ret det angivne spor for at bidrage med hele disc-opdelingen. Lyd kræver et sprog og et understøttet codec; undertekster kræver et sprog og en understøttet type.",

@@ -37143,17 +37143,20 @@ def ui_preview_html(
         return;
       }
       const changes = preview.changes || [];
+      // Fields this record holds several values for, where one can be picked.
+      const choices = Object.entries(preview.choices || {});
+      const nothingToSend = !changes.length && !choices.length;
       // A release the catalogue has never seen is the case where somebody
       // holding the disc has the most to add, and until now it was the case
       // the sheet did least with: it explained why there was nothing to
       // correct and stopped. There is nothing to *correct* — there is
       // something to propose.
-      if (!changes.length && preview.mode === "proposal" && preview.proposal
+      if (nothingToSend && preview.mode === "proposal" && preview.proposal
           && Object.keys(preview.proposal).length) {
         await openProposeReleaseDialog(entity, state, preview.proposal);
         return;
       }
-      if (!changes.length) {
+      if (nothingToSend) {
         // "There is nothing to send" was said to four different situations, and
         // it is only true of one of them. A release the catalogue does not hold
         // has nothing to correct *yet*; a field held back for a reason has
@@ -37167,6 +37170,7 @@ def ui_preview_html(
       }
       const {overlay, panel} = listsCreateOverlay("contribute-modal");
       const selected = new Set(changes.map((change) => change.field));
+      const chosen = {};
       const heading = document.createElement("h3");
       heading.textContent = tNext("contribute.title", "Send corrections to MovieVault");
       panel.appendChild(heading);
@@ -37252,9 +37256,53 @@ def ui_preview_html(
       });
       panel.appendChild(list);
 
+      // Nothing is picked until the person picks: which of several studios
+      // belongs on this release is not a thing to guess.
+      choices.forEach(([field, choice]) => {
+        const row = document.createElement("label");
+        row.className = "contribute-change";
+        const body = document.createElement("span");
+        body.className = "contribute-change-body";
+        const name = document.createElement("strong");
+        name.textContent = contributeFieldLabel(field);
+        const current = document.createElement("span");
+        current.textContent = `${tNext("contribute.currently", "MovieVault has")}: ${contributeValueLines(choice.expected, field).join(", ")}`;
+        const hint = document.createElement("span");
+        hint.textContent = tNext("contribute.chooseOne", "MovieVault keeps one value. Choose which to propose.");
+        const select = document.createElement("select");
+        const none = document.createElement("option");
+        none.value = "";
+        none.textContent = tNext("contribute.chooseNone", "Do not send");
+        select.appendChild(none);
+        choice.options.forEach((value) => {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = value;
+          option.disabled = value === choice.expected;
+          select.appendChild(option);
+        });
+        select.addEventListener("change", () => {
+          if (select.value) {
+            chosen[field] = select.value;
+            selected.add(field);
+          } else {
+            delete chosen[field];
+            selected.delete(field);
+          }
+          send.disabled = selected.size === 0;
+        });
+        body.appendChild(name);
+        body.appendChild(current);
+        body.appendChild(hint);
+        body.appendChild(select);
+        row.appendChild(body);
+        list.appendChild(row);
+      });
+
       // Named, with the reason. A user who wonders why the barcode they fixed
       // is not in the list gets an answer instead of assuming a bug.
-      const withheld = Object.entries(preview.withheld || {});
+      const withheld = Object.entries(preview.withheld || {})
+        .filter(([field]) => !(preview.choices || {})[field]);
       if (withheld.length) {
         const note = document.createElement("details");
         note.className = "contribute-withheld";
@@ -37289,6 +37337,7 @@ def ui_preview_html(
       const send = document.createElement("button");
       send.type = "button";
       send.className = "action";
+      send.disabled = selected.size === 0;
       send.textContent = state.enabled
         ? tNext("contribute.send", "Send")
         : tNext("contribute.agreeAndSend", "Agree and send");
@@ -37311,7 +37360,7 @@ def ui_preview_html(
           const result = await apiJson("/api/next/movievault/contributions/submit", {
             method: "POST",
             headers: authHeaders({"Content-Type": "application/json"}),
-            body: JSON.stringify({entity, id: state.id, fields: Array.from(selected)})
+            body: JSON.stringify({entity, id: state.id, fields: Array.from(selected), choices: chosen})
           });
           listsCloseOverlay(overlay);
           contributeSetMessage(

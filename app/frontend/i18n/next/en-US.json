@@ -1923,6 +1923,8 @@
   "movieDetail.seriesIdsLinkFirst": "Save the series link first, then its ids can be filled in here.",
   "movieDetail.idDigitsOnly": "This id is a number, with no letters or punctuation.",
   "movieDetail.idImdbFormat": "An IMDb id looks like tt0123456.",
+  "contribute.chooseNone": "Do not send",
+  "contribute.chooseOne": "MovieVault keeps one value. Choose which to propose.",
   "contribute.withheld.needsLiveCatalogue": "This is a complete replacement list, so it can only be sent when MovieVault is reachable and can say what it would replace.",
   "contribute.withheld.freeTextTracks": "One audio or subtitle track is incomplete or unsupported. Correct the indicated track to contribute the whole list. Audio requires a language and a supported codec; subtitles require a language and a supported subtitle type.",
   "contribute.withheld.freeTextDiscTracks": "One disc has an incomplete or unsupported audio or subtitle track. Correct the indicated track to contribute the whole disc breakdown. Audio requires a language and a supported codec; subtitles require a language and a supported subtitle type.",
