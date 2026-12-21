@@ -65,6 +65,11 @@ _COUNTRY_LIKE_PATTERN = re.compile(r"^[A-Za-z]{2}$")
 #: checked here rather than upstream -- the alternative is polluting a shared
 #: catalogue with a value only this instance can read.
 _LANGUAGE_PATTERN = re.compile(r"^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$")
+# `|`, `,` and `;`, except the comma inside one company's name ("Warner Bros., Inc.").
+_STUDIO_SEPARATOR = re.compile(
+    r"[|;]|,(?!\s*(?:Inc|LLC|Ltd|Limited|GmbH|S\.A|S\.p\.A)\b\.?\s*(?:$|[|;,]))",
+    re.IGNORECASE,
+)
 #: The disc-region vocabulary, identical on both sides. Stated here rather than
 #: imported because DiscVault stores it in a jsonb column with no constraint,
 #: so an unrecognised value is a local possibility that must not travel --
@@ -992,6 +997,27 @@ def _untravellable_reasons(
     return reasons, details
 
 
+def _studio_names(value: Any) -> list[str]:
+    """Every studio a local value names, however it was stored.
+
+    `metadata.studios` is a list on paper and usually a string in the row: the
+    native clients send it `" | "`-joined and the TMDB plugin joins it with
+    commas. The separators are the ones those clients split on.
+    """
+    if isinstance(value, str):
+        items: list[Any] = [value]
+    elif isinstance(value, list):
+        items = value
+    else:
+        return []
+    return [
+        name
+        for item in items
+        for name in (part.strip() for part in _STUDIO_SEPARATOR.split(str(item)))
+        if name
+    ]
+
+
 def _single_studio(value: Any) -> Any:
     """The studio, but only when there is exactly one to name.
 
@@ -1001,22 +1027,13 @@ def _single_studio(value: Any) -> Any:
     losslessly, which is most records, so the field travels then and is
     withheld with a reason when it cannot.
     """
-    if isinstance(value, str):
-        text = _clean(value)
-        return text if text else None
-    if not isinstance(value, list):
-        return None
-    names = [str(item).strip() for item in value if str(item).strip()]
+    names = _studio_names(value)
     return names[0] if len(names) == 1 else None
 
 
 def _studio_refusal(value: Any) -> str | None:
-    """Why a studio list of two or more may not travel."""
-    if isinstance(value, list):
-        names = [str(item).strip() for item in value if str(item).strip()]
-        if len(names) > 1:
-            return "discvault_holds_a_list"
-    return None
+    """Why two or more studios may not travel."""
+    return "discvault_holds_a_list" if len(_studio_names(value)) > 1 else None
 
 
 def _local_release_values(
