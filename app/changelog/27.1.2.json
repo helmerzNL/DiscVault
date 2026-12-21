@@ -1,0 +1,66 @@
+{
+  "version": "27.1.2",
+  "date": "2026-12-21",
+  "entries": [
+    {
+      "type": "new",
+      "en": "The library has a poster wall with three sizes, just like in the iOS app.",
+      "nl": "De bibliotheek heeft een posterwand met drie groottes, net als in de iOS-app."
+    },
+    {
+      "type": "new",
+      "en": "Try the new Modern look for the app. You can switch back at any time.",
+      "nl": "Probeer de nieuwe Modern-weergave van de app. Je kunt altijd terugschakelen."
+    },
+    {
+      "type": "new",
+      "en": "Add your own images with a wizard: choose the kind and source, then crop. The 4K UHD, Blu-ray or DVD case is drawn around them.",
+      "nl": "Voeg je eigen afbeeldingen toe met een wizard: kies soort en bron en snijd bij. De 4K UHD-, Blu-ray- of DVD-hoes wordt eromheen getekend."
+    },
+    {
+      "type": "new",
+      "en": "Import your collection from CLZ, My Movies, Blu-ray.com or iCollect.",
+      "nl": "Importeer je collectie uit CLZ, My Movies, Blu-ray.com of iCollect."
+    },
+    {
+      "type": "new",
+      "en": "Edit a series in sections and find it by its TheTVDB, IMDb or TMDb id.",
+      "nl": "Bewerk een serie in onderdelen en vind hem met zijn TheTVDB-, IMDb- of TMDb-id."
+    },
+    {
+      "type": "new",
+      "en": "Open shows, seasons and episodes straight in Jellyfin or Plex.",
+      "nl": "Open series, seizoenen en afleveringen direct in Jellyfin of Plex."
+    },
+    {
+      "type": "new",
+      "en": "The order of the films in a box set is now your own, per account.",
+      "nl": "De volgorde van de films in een boxset is nu van jou, per account."
+    },
+    {
+      "type": "new",
+      "en": "Report a problem from Profile, under About, with the logs attached.",
+      "nl": "Meld een probleem via Profiel, onder Over, met de logs erbij."
+    },
+    {
+      "type": "improved",
+      "en": "Artwork loads faster and stays available: posters are saved by DiscVault and retried when a download fails.",
+      "nl": "Artwork laadt sneller en blijft beschikbaar: posters worden door DiscVault bewaard en opnieuw opgehaald als een download mislukt."
+    },
+    {
+      "type": "fix",
+      "en": "Pinning and locking a poster, and making an image of your own the primary one, now behave the same everywhere.",
+      "nl": "Een poster vastzetten of vergrendelen en een eigen afbeelding als hoofdafbeelding kiezen werkt nu overal hetzelfde."
+    },
+    {
+      "type": "fix",
+      "en": "A placeholder now shows instead of a broken image when a cover cannot be loaded.",
+      "nl": "Er verschijnt nu een placeholder in plaats van een kapotte afbeelding als een cover niet laadt."
+    },
+    {
+      "type": "fix",
+      "en": "The original title now shows when Local language movie title is switched off.",
+      "nl": "De originele titel wordt nu getoond als Filmtitel in lokale taal uit staat."
+    }
+  ]
+}
