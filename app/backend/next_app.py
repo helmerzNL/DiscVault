@@ -223,7 +223,7 @@ try:
     from .next_movievault_v2_contributions import release_contribution_enabled
     from .next_movievault_v2_contributions import field_correction_enabled
     from .next_movievault_v2_contributions import field_correction_gate
-    from .next_movievault_v2_field_corrections import correction_preview
+    from .next_movievault_v2_field_corrections import UnknownChoice, correction_preview
     from .next_movievault_v2_field_corrections import contribution_history
     from .next_movievault_v2_field_corrections import latest_contribution
     from .next_movievault_v2_field_corrections import record_contribution
@@ -581,7 +581,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_movievault_v2_contributions import release_contribution_enabled
     from next_movievault_v2_contributions import field_correction_enabled
     from next_movievault_v2_contributions import field_correction_gate
-    from next_movievault_v2_field_corrections import correction_preview
+    from next_movievault_v2_field_corrections import UnknownChoice, correction_preview
     from next_movievault_v2_field_corrections import contribution_history
     from next_movievault_v2_field_corrections import latest_contribution
     from next_movievault_v2_field_corrections import record_contribution
@@ -31721,7 +31721,15 @@ def register_routes(flask_app: Flask) -> None:
                     "target": preview["target"],
                     # The count rather than the diff: a button needs to know
                     # whether there is anything to send, not what it is.
-                    "changedFields": [item["field"] for item in preview["changes"]],
+                    # A field with a choice counts while the catalogue holds
+                    # none of the record's values, or the sheet that offers the
+                    # choice could never be opened for it.
+                    "changedFields": [item["field"] for item in preview["changes"]]
+                    + [
+                        field
+                        for field, choice in (preview.get("choices") or {}).items()
+                        if choice["expected"] not in choice["options"]
+                    ],
                     "withheld": preview["withheld"],
                     # What became of the last correction sent for this record.
                     # On the same round trip the button already makes: a second
@@ -31752,6 +31760,11 @@ def register_routes(flask_app: Flask) -> None:
         fields = body.get("fields")
         if fields is not None and not isinstance(fields, list):
             raise NextApiError("fields must be a list", 400)
+        choices = body.get("choices")
+        if choices is not None and (
+            not isinstance(choices, dict) or not all(isinstance(value, str) for value in choices.values())
+        ):
+            raise NextApiError("choices must be an object of strings", 400)
         with connect() as conn:
             actor = require_next_permission(conn, "collection.edit_all")
             if not field_correction_enabled(conn, actor.get("id") if actor else None):
@@ -31761,13 +31774,17 @@ def register_routes(flask_app: Flask) -> None:
             # that sent its own diff could name a field it was never offered,
             # or an `expected` it never saw -- and `expected` is the whole
             # conflict check on the other side.
-            preview = correction_preview(
-                conn,
-                entity=entity,
-                record=record,
-                metadata=metadata,
-                fields=[str(item) for item in fields] if fields is not None else None,
-            )
+            try:
+                preview = correction_preview(
+                    conn,
+                    entity=entity,
+                    record=record,
+                    metadata=metadata,
+                    fields=[str(item) for item in fields] if fields is not None else None,
+                    choices=choices,
+                )
+            except UnknownChoice as exc:
+                raise NextApiError(str(exc), 400) from exc
             if preview["mode"] != "correction" or not preview["changes"]:
                 raise NextApiError("There is nothing to correct", 409)
             job = queue_field_correction_job(

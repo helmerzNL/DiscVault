@@ -1923,6 +1923,8 @@
   "movieDetail.seriesIdsLinkFirst": "Előbb mentsd a sorozathoz kapcsolást, utána tölthetők ki itt az azonosítói.",
   "movieDetail.idDigitsOnly": "Ez az azonosító egy szám, betűk és írásjelek nélkül.",
   "movieDetail.idImdbFormat": "Egy IMDb-azonosító így néz ki: tt0123456.",
+  "contribute.chooseNone": "Ne küldje",
+  "contribute.chooseOne": "A MovieVault egy értéket tárol. Válaszd ki, melyiket javaslod.",
   "contribute.withheld.needsLiveCatalogue": "Ez teljes cserelista, ezért csak akkor küldhető el, ha a MovieVault elérhető és meg tudja mondani, mit cserélne le.",
   "contribute.withheld.freeTextTracks": "Egy hang- vagy feliratsáv hiányos vagy nem támogatott. Javítsa a megjelölt sávot a teljes lista beküldéséhez. A hanghoz nyelv és támogatott kodek szükséges; a felirathoz nyelv és támogatott típus.",
   "contribute.withheld.freeTextDiscTracks": "Az egyik lemezen hiányos vagy nem támogatott hang- vagy feliratsáv van. Javítsa a megjelölt sávot a teljes lemezbontás beküldéséhez. A hanghoz nyelv és támogatott kodek szükséges; a felirathoz nyelv és támogatott típus.",

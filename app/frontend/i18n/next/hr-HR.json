@@ -1923,6 +1923,8 @@
   "movieDetail.seriesIdsLinkFirst": "Najprije spremi vezu sa serijom; nakon toga se ovdje mogu upisati njezini ID-ovi.",
   "movieDetail.idDigitsOnly": "Ovaj ID je broj, bez slova i interpunkcije.",
   "movieDetail.idImdbFormat": "IMDb ID izgleda ovako: tt0123456.",
+  "contribute.chooseNone": "Ne šalji",
+  "contribute.chooseOne": "MovieVault čuva jednu vrijednost. Odaberite koju ćete predložiti.",
   "contribute.withheld.needsLiveCatalogue": "Ovo je potpuni zamjenski popis, pa se može poslati samo kad je MovieVault dostupan i može reći što bi zamijenio.",
   "contribute.withheld.freeTextTracks": "Jedan zvučni zapis ili zapis titlova nepotpun je ili nije podržan. Ispravite navedeni zapis kako biste poslali cijeli popis. Zvuk zahtijeva jezik i podržani kodek; titlovi zahtijevaju jezik i podržanu vrstu.",
   "contribute.withheld.freeTextDiscTracks": "Jedan disk ima nepotpun ili nepodržan zvučni zapis ili zapis titlova. Ispravite navedeni zapis kako biste poslali cijelu raspodjelu po diskovima. Zvuk zahtijeva jezik i podržani kodek; titlovi zahtijevaju jezik i podržanu vrstu.",

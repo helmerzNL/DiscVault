@@ -1923,6 +1923,8 @@
   "movieDetail.seriesIdsLinkFirst": "Guarde primeiro a ligação à série; depois poderá preencher aqui os respetivos IDs.",
   "movieDetail.idDigitsOnly": "Este ID é um número, sem letras nem pontuação.",
   "movieDetail.idImdbFormat": "Um ID do IMDb tem o aspeto tt0123456.",
+  "contribute.chooseNone": "Não enviar",
+  "contribute.chooseOne": "O MovieVault guarda um único valor. Escolha qual propor.",
   "contribute.withheld.needsLiveCatalogue": "Esta é uma lista de substituição completa, por isso só pode ser enviada quando o MovieVault está acessível e pode dizer o que substituiria.",
   "contribute.withheld.freeTextTracks": "Uma faixa de áudio ou legendas está incompleta ou não é suportada. Corrija a faixa indicada para contribuir toda a lista. O áudio requer um idioma e um codec suportado; as legendas requerem um idioma e um tipo suportado.",
   "contribute.withheld.freeTextDiscTracks": "Um disco tem uma faixa de áudio ou legendas incompleta ou não suportada. Corrija a faixa indicada para contribuir todo o detalhe por disco. O áudio requer um idioma e um codec suportado; as legendas requerem um idioma e um tipo suportado.",

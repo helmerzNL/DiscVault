@@ -1923,6 +1923,8 @@
   "movieDetail.seriesIdsLinkFirst": "Najpierw zapisz powiązanie z serialem; potem będzie można tu wpisać jego identyfikatory.",
   "movieDetail.idDigitsOnly": "Ten identyfikator to liczba, bez liter i znaków interpunkcyjnych.",
   "movieDetail.idImdbFormat": "Identyfikator IMDb wygląda tak: tt0123456.",
+  "contribute.chooseNone": "Nie wysyłaj",
+  "contribute.chooseOne": "MovieVault przechowuje jedną wartość. Wybierz, którą zaproponować.",
   "contribute.withheld.needsLiveCatalogue": "To pełna lista zastępcza, więc można ją wysłać tylko wtedy, gdy MovieVault jest dostępny i może powiedzieć, co zostałoby zastąpione.",
   "contribute.withheld.freeTextTracks": "Jedna ścieżka audio lub napisów jest niekompletna albo nieobsługiwana. Popraw wskazaną ścieżkę, aby przesłać całą listę. Audio wymaga języka i obsługiwanego kodeka; napisy wymagają języka i obsługiwanego typu.",
   "contribute.withheld.freeTextDiscTracks": "Jedna płyta ma niekompletną lub nieobsługiwaną ścieżkę audio albo napisów. Popraw wskazaną ścieżkę, aby przesłać cały podział na płyty. Audio wymaga języka i obsługiwanego kodeka; napisy wymagają języka i obsługiwanego typu.",

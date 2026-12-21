@@ -1923,6 +1923,8 @@
   "movieDetail.seriesIdsLinkFirst": "Vispirms saglabājiet saiti ar seriālu; pēc tam šeit varēs ievadīt tā ID.",
   "movieDetail.idDigitsOnly": "Šis ID ir skaitlis, bez burtiem un pieturzīmēm.",
   "movieDetail.idImdbFormat": "IMDb ID izskatās šādi: tt0123456.",
+  "contribute.chooseNone": "Nesūtīt",
+  "contribute.chooseOne": "MovieVault glabā vienu vērtību. Izvēlieties, kuru ierosināt.",
   "contribute.withheld.needsLiveCatalogue": "Šis ir pilnīgs aizstāšanas saraksts, tāpēc to var nosūtīt tikai tad, kad MovieVault ir sasniedzams un var pateikt, ko tas aizstātu.",
   "contribute.withheld.freeTextTracks": "Viens audio vai subtitru celiņš ir nepilnīgs vai neatbalstīts. Izlabojiet norādīto celiņu, lai nosūtītu visu sarakstu. Audio vajadzīga valoda un atbalstīts kodeks; subtitriem vajadzīga valoda un atbalstīts veids.",
   "contribute.withheld.freeTextDiscTracks": "Vienam diskam ir nepilnīgs vai neatbalstīts audio vai subtitru celiņš. Izlabojiet norādīto celiņu, lai nosūtītu visu disku sadalījumu. Audio vajadzīga valoda un atbalstīts kodeks; subtitriem vajadzīga valoda un atbalstīts veids.",
