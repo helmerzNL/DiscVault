@@ -179,8 +179,9 @@ class CorrectionRouteTests(unittest.TestCase):
         """
         captured = {}
 
-        def _preview(conn, *, entity, record, metadata=None, fields=None):
+        def _preview(conn, *, entity, record, metadata=None, fields=None, choices=None):
             captured["fields"] = fields
+            captured["choices"] = choices
             return PREVIEW
 
         with patch("app.backend.next_app.connect", return_value=self.connect_context), patch(
@@ -202,6 +203,9 @@ class CorrectionRouteTests(unittest.TestCase):
                     "entity": "movie",
                     "id": MOVIE_ID,
                     "fields": ["edition"],
+                    # The one value a caller supplies. The preview checks it
+                    # against the record's own, so it is handed on as sent.
+                    "choices": {"studio": "Arrow Video"},
                     # All of this is ignored. It is here because a client could
                     # send it, not because one should.
                     "changes": [{"field": "runtimeMinutes", "expected": "anything", "proposed": "999"}],
@@ -211,6 +215,7 @@ class CorrectionRouteTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(captured["fields"], ["edition"])
+        self.assertEqual(captured["choices"], {"studio": "Arrow Video"})
         queued = queue.call_args[0][1]
         self.assertEqual(queued["changes"], PREVIEW["changes"])
         self.assertEqual(queued["target"], PREVIEW["target"])

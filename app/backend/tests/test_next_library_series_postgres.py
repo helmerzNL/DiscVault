@@ -368,6 +368,14 @@ class SeriesLibrarySnapshotPostgresTests(unittest.TestCase):
 
     # --- the paged half of the same list --------------------------------------
 
+    def _page(self, conn, *, limit, offset):
+        return next_library_data.library_movie_page(
+            conn, user=None, limit=limit, offset=offset,
+            count_movies=next_app.collection_movie_total_count,
+            preview_movies=next_app.collection_movie_preview_entities,
+            enrich_movies=next_app.attach_library_movie_enrichments,
+        )
+
     def test_a_disc_past_the_first_page_still_carries_its_series(self):
         """The Library is served twice: a small first-paint snapshot, and the
         paged hydration that loads everything behind it. Only the snapshot
@@ -388,7 +396,7 @@ class SeriesLibrarySnapshotPostgresTests(unittest.TestCase):
                 self._disc(conn, title=f"Aaa Film {index}")
             self._disc(conn, series_id=series_id, title="Zulu Show S1")
 
-            page = next_library_data.library_movie_page(conn, user=None, limit=50, offset=3)
+            page = self._page(conn, limit=50, offset=3)
 
         discs = [row for row in page["items"] if row["title"] == "Zulu Show S1"]
         self.assertEqual(len(discs), 1, "the disc must be on this page for the test to mean anything")
@@ -405,7 +413,7 @@ class SeriesLibrarySnapshotPostgresTests(unittest.TestCase):
             self._disc(conn, series_id=series_id, title="Fargo S1")
             self._disc(conn, title="A Loose Film")
 
-            page = next_library_data.library_movie_page(conn, user=None, limit=500, offset=0)
+            page = self._page(conn, limit=500, offset=0)
             snapshot = next_app.collection_dashboard_snapshot(conn)
 
         paged = {str(row["id"]): row["series"] for row in page["items"]}
@@ -419,7 +427,7 @@ class SeriesLibrarySnapshotPostgresTests(unittest.TestCase):
         `movie.series?.id`, so an absent key and a null one must not differ."""
         with self.connect() as conn:
             self._disc(conn, title="A Loose Film")
-            page = next_library_data.library_movie_page(conn, user=None, limit=500, offset=0)
+            page = self._page(conn, limit=500, offset=0)
 
         loose = [row for row in page["items"] if row["title"] == "A Loose Film"]
         self.assertEqual(len(loose), 1)

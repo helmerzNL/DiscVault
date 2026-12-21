@@ -220,6 +220,95 @@ class TheCacheIsNeverLoadBearingTests(unittest.TestCase):
         self.assertEqual(next_metadata.plugin_version_for_cache("no-such-plugin"), "")
 
 
+class _AbortingConnection:
+    """Models PostgreSQL's aborted-transaction state.
+
+    A statement that fails outside a savepoint leaves the connection aborted, and
+    every later statement raises until it is rolled back -- the "current
+    transaction is aborted, commands ignored until end of transaction block"
+    error. Inside `transaction()` the failure is rolled back to the savepoint.
+    """
+
+    def __init__(self, failing_fragment):
+        self.failing_fragment = failing_fragment
+        self.aborted = False
+        self._savepoints = 0
+
+    def transaction(self):
+        conn = self
+
+        class _Savepoint:
+            def __enter__(self_inner):
+                conn._savepoints += 1
+
+            def __exit__(self_inner, exc_type, exc, tb):
+                conn._savepoints -= 1
+                if exc_type is not None:
+                    conn.aborted = False
+                return False
+
+        return _Savepoint()
+
+    def cursor(self):
+        conn = self
+
+        class _Cursor:
+            def __enter__(self_inner):
+                return self_inner
+
+            def __exit__(self_inner, *exc):
+                return False
+
+            def execute(self_inner, sql, params=None):
+                if conn.aborted:
+                    raise RuntimeError("current transaction is aborted")
+                if conn.failing_fragment in sql:
+                    conn.aborted = True
+                    raise RuntimeError("foreign key violation")
+
+            def fetchone(self_inner):
+                return None
+
+        return _Cursor()
+
+
+@unittest.skipIf(next_metadata is None, "metadata dependencies are required")
+class FailedCacheStatementDoesNotAbortTheCallerTests(unittest.TestCase):
+    """A swallowed cache failure must not poison the caller's transaction.
+
+    The cache write fails with a foreign-key violation for a source that is not
+    mirrored in `metadata_plugins`. Swallowing that without a savepoint left the
+    transaction aborted, so the next statement of the import failed with
+    "current transaction is aborted" (issue 963).
+    """
+
+    def test_a_failed_cache_write_leaves_the_connection_usable(self):
+        conn = _AbortingConnection("INSERT INTO metadata_lookup_cache")
+        with mock.patch.object(next_metadata, "table_exists", return_value=True):
+            next_metadata.write_metadata_lookup_cache(conn, "unmirrored", "k", {"status": "ok"})
+        self.assertFalse(conn.aborted)
+
+    def test_a_failed_cache_read_leaves_the_connection_usable(self):
+        conn = _AbortingConnection("FROM metadata_lookup_cache")
+        with mock.patch.object(next_metadata, "table_exists", return_value=True):
+            self.assertIsNone(next_metadata.read_metadata_lookup_cache(conn, "tmdb", "k"))
+        self.assertFalse(conn.aborted)
+
+    def test_a_failed_series_refresh_enqueue_leaves_the_connection_usable(self):
+        conn = _AbortingConnection("INSERT INTO background_jobs")
+
+        def failing_job(connection, **_kwargs):
+            with connection.cursor() as cur:
+                cur.execute("INSERT INTO background_jobs")
+
+        fake_app = mock.Mock(create_background_job=failing_job)
+        with mock.patch.dict(
+            sys.modules, {"app.backend.next_app": fake_app, "next_app": fake_app}
+        ):
+            next_metadata.enqueue_series_metadata_refresh(conn, "series-id")
+        self.assertFalse(conn.aborted)
+
+
 @unittest.skipIf(next_metadata is None, "metadata dependencies are required")
 class WiringTests(unittest.TestCase):
     """Source-level: the calls that must and must not go through the cache."""

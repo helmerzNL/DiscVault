@@ -242,9 +242,7 @@ class SeriesDetailsEntrypointTests(unittest.TestCase):
         than confusing.
         """
         self.assertEqual(
-            tmdb.series_details(
-                {"seriesIdentifiers": {"tvdb": "121361", "fanart": "abc"}}, {}
-            ),
+            tmdb.series_details({"seriesIdentifiers": {"fanart": "abc"}}, {}),
             {"status": "miss", "provider": "tmdb"},
         )
 

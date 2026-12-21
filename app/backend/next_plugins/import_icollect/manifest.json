@@ -1,0 +1,30 @@
+{
+  "id": "import_icollect",
+  "name": "iCollect Movies Import",
+  "version": "1.0.0",
+  "manifestVersion": 1,
+  "discVaultPluginApi": "next-1",
+  "categories": ["import_source"],
+  "capabilities": ["inspect_source", "plan_import", "import_source"],
+  "defaultEnabled": false,
+  "requiresSecrets": false,
+  "settingsSchemaVersion": 1,
+  "settingsSchema": {
+    "settings": [
+      {
+        "name": "sourcePath",
+        "label": "iCollect export path",
+        "type": "text",
+        "required": false,
+        "placeholder": "/data/import/icollect",
+        "description": "Directory or file containing iCollect Movies CSV exports."
+      }
+    ],
+    "secrets": []
+  },
+  "orderIndex": 250,
+  "entitlements": {
+    "inspect": "import.source.icollect.inspect",
+    "import": "import.source.icollect.import"
+  }
+}

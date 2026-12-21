@@ -27,7 +27,10 @@ const NEXT_SCRIPT_PREFIX = "/api/next/app/js";
 // page mid-hydration corrupts the loaded list.
 const NON_CACHEABLE_API_PATHS = [
   "/api/next/collection/movies",
-  "/api/next/collection/export"
+  "/api/next/collection/export",
+  // What's new is read once per release; a stale copy replayed offline would only
+  // announce a release the person has already seen.
+  "/api/next/whats-new"
 ];
 
 // Only paths the backend actually serves belong here: `cache.add` failures are
@@ -39,6 +42,8 @@ const APP_SHELL = [
   "/api/next/app",
   "/api/next/app/js/library-paging.js",
   "/api/next/app/js/library-export.js",
+  "/api/next/app/js/library-wall.js",
+  "/api/next/app/js/whatsnew.js",
   "/api/next/manifest.json",
   "/manifest.json",
   "/apple-touch-icon-152.png",

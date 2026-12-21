@@ -164,9 +164,9 @@ def plan_member_repairs(
     1. **Title.** A normalised title that is unique among the stored members and unique among the
        proposed ones is a match.
     2. **Position.** Only when both sides hold the same number of members: a member left over from
-       step 1 is paired with the unclaimed proposed member whose `position` equals its stored
-       `sort_order`. The import numbers the members from the proposal's own order, so the two agree
-       unless somebody reordered the set, and a reorder leaves the claimed positions taken.
+       step 1 is paired with the unclaimed proposed member whose `position` equals its shared
+       `sort_order`. Import numbers members in proposal order. A signed-in user's display order
+       lives in `user_preferences` and never participates in this match.
 
     Anything else is `unmatched` and left alone. A similar title is not a match.
     """

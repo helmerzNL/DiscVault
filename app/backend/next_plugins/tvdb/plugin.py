@@ -99,6 +99,26 @@ def _series_identifier(payload):
     return str(identifiers.get("tvdb") or "").strip()
 
 
+def _resolve_series_identifier(context, payload):
+    """The TheTVDB series id an IMDb id leads to, or "" for none.
+
+    Only by id: `/search/remoteid/{id}` answers for the id a person typed, which
+    is an exact statement, and never for a title (§7b of the media-type document).
+    The answer is read from `series` entries only -- an IMDb id may name a film or
+    an episode as well, and those are not what this source describes here.
+    """
+    identifiers = (payload or {}).get("seriesIdentifiers") or {}
+    imdb_id = str(identifiers.get("imdb") or "").strip()
+    if not (imdb_id.startswith("tt") and imdb_id[2:].isdigit()):
+        return ""
+    data = _request(context, f"/search/remoteid/{imdb_id}")
+    for entry in data if isinstance(data, list) else []:
+        series = entry.get("series") if isinstance(entry, dict) else None
+        if isinstance(series, dict) and str(series.get("id") or "").isdigit():
+            return str(series["id"])
+    return ""
+
+
 def _artwork_urls(record, wanted_type):
     """Artwork of one kind, best score first.
 
@@ -160,6 +180,10 @@ def series_details(payload, context=None):
     person typed the title and will choose.
     """
     identifier = _series_identifier(payload)
+    resolved = False
+    if not identifier:
+        identifier = _resolve_series_identifier(context or {}, payload)
+        resolved = bool(identifier)
     if not identifier:
         return {"status": "miss", "provider": "tvdb"}
     record = _request(context or {}, f"/series/{identifier}/extended", meta="translations")
@@ -183,6 +207,9 @@ def series_details(payload, context=None):
             "backdrops": backdrops,
         },
         "seasons": _default_seasons(record),
+        # Stated only when it was resolved from another id, so the host can file
+        # it; a series that already carried it has nothing new to learn.
+        **({"seriesIdentifiers": {"tvdb": identifier}} if resolved else {}),
     }
 
 

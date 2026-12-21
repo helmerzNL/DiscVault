@@ -176,25 +176,23 @@ class ContainerPageListsTheBarcodeTests(unittest.TestCase):
     def setUpClass(cls):
         with open(NEXT_VIEWS_UI_PATH, encoding="utf-8") as handle:
             source = handle.read()
-        match = re.search(
-            r'document\.getElementById\("containerDetailMetadata"\)\.innerHTML = detailFieldRows\(\[(.*?)\]\);',
+        cls.sections = dict(re.findall(
+            r'document\.getElementById\("containerDetail(Overview|Technical)Fields"\)\.innerHTML = detailFieldRows\(\[(.*?)\]\);',
             source,
             re.S,
-        )
-        assert match, "the container Metadata card is missing from the inline script"
-        cls.rows = match.group(1)
+        ))
 
-    def test_the_metadata_card_has_a_barcode_row_from_the_container(self):
-        self.assertIn('tNext("containerDetail.fieldBarcode", "Barcode"), container.barcode', self.rows)
+    def test_the_overview_has_a_barcode_row_from_the_container(self):
+        self.assertIn('tNext("containerDetail.fieldBarcode", "Barcode"), container.barcode', self.sections["Overview"])
 
-    def test_the_barcode_is_the_first_fact(self):
-        first_row = next(line for line in self.rows.splitlines() if line.strip().startswith("["))
-        self.assertIn("containerDetail.fieldBarcode", first_row)
+    def test_the_barcode_precedes_the_aggregate_rows(self):
+        rows = self.sections["Overview"]
+        self.assertLess(rows.index("containerDetail.fieldBarcode"), rows.index("containerDetail.aggregateFormats"))
 
     def test_the_aggregate_rows_are_still_there(self):
         for key in ("aggregateMovieCount", "aggregateYearRange", "aggregateFormats", "aggregateArtwork", "aggregateVideos"):
             with self.subTest(key=key):
-                self.assertIn(f"containerDetail.{key}", self.rows)
+                self.assertIn(f"containerDetail.{key}", self.sections["Technical"])
 
 
 if __name__ == "__main__":

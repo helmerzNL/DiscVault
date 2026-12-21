@@ -29,6 +29,7 @@ try:
     from .next_import import ImportError as NextImportError
     from .next_import import NextImporter
     from .next_import import clean_text
+    from .next_series import SERIES_IDENTIFIER_TYPE, normalize_series_identifier
     from .next_common import physical_media_format_key
     from .next_common import physical_media_formats_compatible
     from .next_common import import_writer_identifiers
@@ -50,6 +51,8 @@ try:
     from .next_product_identifiers import add_movie_identifiers
     from .next_metadata import refresh_movie_metadata
     from .next_metadata import queue_movievault_identity_refreshes
+    from .next_metadata import queue_movievault_remote_poster_refreshes
+    from .next_movievault_v2 import enqueue_collection_poster_cache
     from .next_backup import BACKUP_RESTORE_JOB_TYPE
     from .next_scheduled_jobs import SCHEDULED_BACKUP_JOB_TYPE
     from .next_scheduled_jobs import enqueue_due_jobs as enqueue_due_scheduled_jobs
@@ -62,6 +65,7 @@ try:
     from .next_price_alerts import PRICE_ALERT_JOB_TYPE
     from .next_price_alerts import run_price_alert_sweep
     from .next_artwork_trash import ARTWORK_TRASH_PURGE_JOB_TYPE
+    from . import next_remote_artwork
     from .next_artwork_trash import purge_expired_artwork_trash
     from .next_artwork_trash import purge_interval_hours
     from .next_sync_republish import SYNC_CATALOG_REPUBLISH_JOB_TYPE
@@ -74,6 +78,8 @@ try:
     from .next_movievault_v2 import RELEASE_CONTRIBUTION_JOB_TYPE
     from .next_movievault_v2 import CONTRIBUTION_STATUS_JOB_TYPE
     from .next_movievault_v2 import FIELD_CORRECTION_JOB_TYPE
+    from .next_movievault_v2 import ASSET_CONTRIBUTION_JOB_TYPE
+    from . import next_movievault_v2_assets as movievault_assets
     from .next_movievault_v2_field_corrections import update_contribution_by_contribution_id
     from .next_notifications import create_user_notification
     from .next_movievault_v2_field_corrections import update_contribution_by_job
@@ -85,8 +91,12 @@ try:
         record_failure,
         submit_field_correction,
         submit_release_technical,
+        submit_asset,
+        upload_asset,
     )
     from .next_movievault_v2_posters import POSTER_CACHE_JOB_TYPE
+    from .next_movievault_v2_posters import POSTER_RETRY_BACKOFF_MINUTES
+    from .next_movievault_v2_posters import is_transient_poster_error
     from .next_movievault_v2_posters import POSTER_CLEANUP_JOB_TYPE
     from .next_movievault_v2_posters import link_box_set_poster_to_containers
     from .next_movievault_v2_posters import run_poster_cache_job
@@ -96,6 +106,7 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_import import ImportError as NextImportError
     from next_import import NextImporter
     from next_import import clean_text
+    from next_series import SERIES_IDENTIFIER_TYPE, normalize_series_identifier
     from next_common import physical_media_format_key
     from next_common import physical_media_formats_compatible
     from next_common import import_writer_identifiers
@@ -117,6 +128,8 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_product_identifiers import add_movie_identifiers
     from next_metadata import refresh_movie_metadata
     from next_metadata import queue_movievault_identity_refreshes
+    from next_metadata import queue_movievault_remote_poster_refreshes
+    from next_movievault_v2 import enqueue_collection_poster_cache
     from next_backup import BACKUP_RESTORE_JOB_TYPE
     from next_scheduled_jobs import SCHEDULED_BACKUP_JOB_TYPE
     from next_scheduled_jobs import enqueue_due_jobs as enqueue_due_scheduled_jobs
@@ -129,6 +142,7 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_price_alerts import PRICE_ALERT_JOB_TYPE
     from next_price_alerts import run_price_alert_sweep
     from next_artwork_trash import ARTWORK_TRASH_PURGE_JOB_TYPE
+    import next_remote_artwork
     from next_artwork_trash import purge_expired_artwork_trash
     from next_artwork_trash import purge_interval_hours
     from next_sync_republish import SYNC_CATALOG_REPUBLISH_JOB_TYPE
@@ -141,6 +155,8 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_movievault_v2 import RELEASE_CONTRIBUTION_JOB_TYPE
     from next_movievault_v2 import CONTRIBUTION_STATUS_JOB_TYPE
     from next_movievault_v2 import FIELD_CORRECTION_JOB_TYPE
+    from next_movievault_v2 import ASSET_CONTRIBUTION_JOB_TYPE
+    import next_movievault_v2_assets as movievault_assets
     from next_movievault_v2_field_corrections import update_contribution_by_contribution_id
     from next_notifications import create_user_notification
     from next_movievault_v2_field_corrections import update_contribution_by_job
@@ -152,8 +168,12 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
         record_failure,
         submit_field_correction,
         submit_release_technical,
+        submit_asset,
+        upload_asset,
     )
     from next_movievault_v2_posters import POSTER_CACHE_JOB_TYPE
+    from next_movievault_v2_posters import POSTER_RETRY_BACKOFF_MINUTES
+    from next_movievault_v2_posters import is_transient_poster_error
     from next_movievault_v2_posters import POSTER_CLEANUP_JOB_TYPE
     from next_movievault_v2_posters import link_box_set_poster_to_containers
     from next_movievault_v2_posters import run_poster_cache_job
@@ -589,6 +609,12 @@ def process_job(job: dict[str, Any], worker_id: str) -> dict[str, Any]:
     if job_type == ARTWORK_TRASH_PURGE_JOB_TYPE:
         return process_artwork_trash_purge(payload, worker_id)
 
+    if job_type == next_remote_artwork.REMOTE_CACHE_JOB_TYPE:
+        return process_remote_artwork_cache(job, payload, worker_id)
+
+    if job_type == next_remote_artwork.REMOTE_CACHE_SWEEP_JOB_TYPE:
+        return process_remote_artwork_sweep(payload, worker_id)
+
     if job_type == SYNC_CATALOG_REPUBLISH_JOB_TYPE:
         return process_sync_catalog_republish(payload, worker_id)
 
@@ -601,8 +627,11 @@ def process_job(job: dict[str, Any], worker_id: str) -> dict[str, Any]:
     if job_type == CONTRIBUTION_STATUS_JOB_TYPE:
         return process_movievault_v2_contribution_status(job, payload, worker_id)
 
+    if job_type == ASSET_CONTRIBUTION_JOB_TYPE:
+        return process_movievault_v2_asset_contribution(job, payload, worker_id)
+
     if job_type == POSTER_CACHE_JOB_TYPE:
-        return process_movievault_v2_poster_cache(payload, worker_id)
+        return process_movievault_v2_poster_cache(job, payload, worker_id)
 
     if job_type == POSTER_CLEANUP_JOB_TYPE:
         return process_movievault_v2_poster_cleanup(payload, worker_id)
@@ -833,6 +862,81 @@ def process_artwork_trash_purge(payload: dict[str, Any], worker_id: str) -> dict
     }
 
 
+def process_remote_artwork_cache(job: dict[str, Any], payload: dict[str, Any], worker_id: str) -> dict[str, Any]:
+    """Download one provider image and keep it, retrying what deserves a retry."""
+    media_id = payload.get("mediaId")
+    if not media_id:
+        raise RuntimeError("Remote artwork job carries no mediaId")
+    attempts = int(job.get("attempts") or 0)
+    try:
+        with connect() as conn:
+            summary = next_remote_artwork.cache_remote_media_asset(conn, media_id)
+            if summary.get("status") == "cached":
+                summary["syncEmitted"] = next_remote_artwork.notify_sync_clients(conn, media_id)
+    except next_remote_artwork.RemoteArtworkError as exc:
+        if exc.transient and attempts < len(next_remote_artwork.RETRY_BACKOFF_MINUTES):
+            raise JobRetry(
+                exc.code,
+                delay_seconds=next_remote_artwork.RETRY_BACKOFF_MINUTES[attempts] * 60,
+                result={"jobType": next_remote_artwork.REMOTE_CACHE_JOB_TYPE, "attempt": attempts + 1},
+            ) from exc
+        # Out of attempts: the reference stays as it was and the next sweep asks again.
+        return {"workerId": worker_id, "handled": True, "status": "failed", "error": exc.code}
+    return {"workerId": worker_id, "handled": True, "jobType": next_remote_artwork.REMOTE_CACHE_JOB_TYPE, **summary}
+
+
+def process_remote_artwork_sweep(payload: dict[str, Any], worker_id: str) -> dict[str, Any]:
+    """Queue downloads for remote artwork that has none yet and for copies past their
+    date, in bounded batches. A large library is converted over several runs; while
+    there is more to do the sweep schedules the next run a minute out."""
+    with connect() as conn:
+        summary = next_remote_artwork.run_remote_cache_sweep(conn)
+        if summary.get("more"):
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO background_jobs (job_type, payload, run_after)
+                    VALUES (%s, %s, now() + make_interval(secs => %s))
+                    """,
+                    (
+                        next_remote_artwork.REMOTE_CACHE_SWEEP_JOB_TYPE,
+                        Jsonb({"source": "continue", "workerId": worker_id}),
+                        next_remote_artwork.SWEEP_CONTINUE_SECONDS,
+                    ),
+                )
+    return {"workerId": worker_id, "handled": True, "jobType": next_remote_artwork.REMOTE_CACHE_SWEEP_JOB_TYPE, **summary}
+
+
+def _maybe_enqueue_remote_artwork_sweep(worker_id: str) -> None:
+    """Queue the sweep at most once a day; it is what converts existing TMDb
+    references on first run and refreshes copies as they come due."""
+    try:
+        with connect() as conn:
+            if not table_exists(conn, "background_jobs"):
+                return
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT 1 FROM background_jobs
+                    WHERE job_type = %s
+                      AND (status IN ('pending', 'running') OR created_at >= now() - interval '1 day')
+                    LIMIT 1
+                    """,
+                    (next_remote_artwork.REMOTE_CACHE_SWEEP_JOB_TYPE,),
+                )
+                if cur.fetchone():
+                    return
+                cur.execute(
+                    "INSERT INTO background_jobs (job_type, payload) VALUES (%s, %s)",
+                    (
+                        next_remote_artwork.REMOTE_CACHE_SWEEP_JOB_TYPE,
+                        Jsonb(json_ready({"source": "scheduler", "workerId": worker_id})),
+                    ),
+                )
+    except Exception:  # noqa: BLE001 - never crash the poll loop
+        pass
+
+
 def process_sync_catalog_republish(payload: dict[str, Any], worker_id: str) -> dict[str, Any]:
     """Write the catalog back into the delta stream, above every client cursor.
 
@@ -993,7 +1097,113 @@ def process_movievault_v2_field_correction(
     }
 
 
-def _queue_contribution_status_poll(contribution_id: str, worker_id: str) -> None:
+def _stored_scan_bytes(media_id: Any) -> bytes:
+    """The stored clean scan of one own image, as the upload saved it.
+
+    Read by media id rather than through the film's image list: a scan hidden
+    since the user confirmed is still the image they confirmed, and the row
+    already names it.
+    """
+    try:
+        from .next_app import legacy_data_dir
+    except ImportError:  # pragma: no cover - supports python next_worker.py
+        from next_app import legacy_data_dir
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT storage_key FROM media_assets WHERE id = %s", (media_id,))
+        row = cur.fetchone()
+    path = movievault_assets.stored_image_path(legacy_data_dir(), (row or {}).get("storage_key"))
+    if path is None:
+        raise movievault_assets.refusal("image_unavailable")
+    return path.read_bytes()
+
+
+def process_movievault_v2_asset_contribution(
+    job: dict[str, Any], payload: dict[str, Any], worker_id: str
+) -> dict[str, Any]:
+    """Send one own cover scan: leg 1, then the bytes, until they have arrived.
+
+    The retry ladder is the field correction's. What differs is that one
+    attempt is two requests, and an attempt that stops between them is
+    finished by the next one: leg 1 is sent again (MovieVault answers with the
+    contribution it holds) and the upload follows.
+    """
+    row_id = clean_text(payload.get("assetContributionId"))
+    if not row_id:
+        raise RuntimeError("Asset contribution job carries no row id")
+    attempts = int(job.get("attempts") or 0)
+    with connect() as conn:
+        row = movievault_assets.contribution_by_id(conn, row_id)
+    if not row:
+        # The log row was removed; there is nothing left to send for.
+        return {"workerId": worker_id, "handled": True, "jobType": ASSET_CONTRIBUTION_JOB_TYPE, "outcome": "gone"}
+
+    def update(**values: Any) -> None:
+        with connect() as conn:
+            movievault_assets.update_contribution(conn, row_id, **values)
+
+    def submit(asset_payload: dict[str, Any]) -> dict[str, Any]:
+        with connect() as conn:
+            return submit_asset(conn, asset_payload)
+
+    def upload(asset_id: str, body: bytes) -> dict[str, Any]:
+        with connect() as conn:
+            return upload_asset(conn, asset_id, body)
+
+    try:
+        outcome = movievault_assets.run_send(
+            row,
+            read_image=lambda: _stored_scan_bytes(row["media_id"]),
+            submit=submit,
+            upload=upload,
+            update=update,
+        )
+    except MovieVaultContributionError as exc:
+        retrying = exc.retryable and attempts < len(RELEASE_CONTRIBUTION_BACKOFF_MINUTES)
+        with connect() as conn:
+            if exc.code == "instance_blocked":
+                disable_after_block(conn)
+                movievault_assets.update_contribution(conn, row_id, status="failed", last_error=exc.code)
+                raise RuntimeError("MovieVault blocked this instance: contribution disabled") from exc
+            record_failure(conn, exc.code)
+            movievault_assets.update_contribution(
+                conn,
+                row_id,
+                last_error=exc.code,
+                **({} if retrying or not exc.retryable else {"status": "failed"}),
+            )
+        if retrying:
+            raise JobRetry(
+                exc.code,
+                delay_seconds=RELEASE_CONTRIBUTION_BACKOFF_MINUTES[attempts] * 60,
+                result={"jobType": ASSET_CONTRIBUTION_JOB_TYPE, "attempt": attempts + 1},
+            ) from exc
+        raise RuntimeError(f"MovieVault refused the image: {exc.code}") from exc
+
+    contribution_id = clean_text(outcome.get("contributionId"))
+    status = clean_text(outcome.get("status"))
+    if outcome.get("outcome") == "uploaded" and contribution_id and status not in TERMINAL_CONTRIBUTION_STATUSES:
+        _queue_contribution_status_poll(contribution_id, worker_id, log=ASSET_STATUS_LOG)
+    elif outcome.get("outcome") == "closed" and contribution_id:
+        # Decided before the upload: record the verdict the way a poll would,
+        # so the person hears about it once, like any other verdict.
+        with connect() as conn:
+            settled = movievault_assets.settle_by_contribution_id(conn, contribution_id, status)
+            if settled:
+                notify_asset_contribution_settled(conn, settled)
+    return {
+        "workerId": worker_id,
+        "handled": True,
+        "jobType": ASSET_CONTRIBUTION_JOB_TYPE,
+        **outcome,
+    }
+
+
+#: Which log a status poll writes its answer to. Absent means the field
+#: correction log, so polls queued before image sends existed keep working.
+ASSET_STATUS_LOG = "asset"
+
+
+def _queue_contribution_status_poll(contribution_id: str, worker_id: str, *, log: str | None = None) -> None:
     with connect() as conn, conn.cursor() as cur:
         cur.execute(
             """
@@ -1015,7 +1225,7 @@ def _queue_contribution_status_poll(contribution_id: str, worker_id: str) -> Non
             """,
             (
                 CONTRIBUTION_STATUS_JOB_TYPE,
-                Jsonb({"contributionId": contribution_id, "workerId": worker_id}),
+                Jsonb({"contributionId": contribution_id, "workerId": worker_id, **({"log": log} if log else {})}),
                 CONTRIBUTION_STATUS_BACKOFF_MINUTES[0],
             ),
         )
@@ -1064,18 +1274,25 @@ def process_movievault_v2_contribution_status(
         "duplicateOf": result.get("duplicateOf"),
     }
     with connect() as conn:
-        settled = update_contribution_by_contribution_id(
-            conn,
-            contribution_id,
-            status=status or "pending",
-            canonical_target_id=result.get("canonicalTargetId"),
-            duplicate_of=result.get("duplicateOf"),
-        )
-        # Only on the transition, and only once - the update guards it. A
-        # verdict arrives days after the person stopped looking, so this is the
-        # difference between a decision they find and one they are told.
-        if settled:
-            notify_contribution_settled(conn, settled)
+        if payload.get("log") == ASSET_STATUS_LOG:
+            # An image send keeps its own log; the update guards the
+            # transition the same way, so the verdict is announced once.
+            settled_asset = movievault_assets.settle_by_contribution_id(conn, contribution_id, status or "pending")
+            if settled_asset:
+                notify_asset_contribution_settled(conn, settled_asset)
+        else:
+            settled = update_contribution_by_contribution_id(
+                conn,
+                contribution_id,
+                status=status or "pending",
+                canonical_target_id=result.get("canonicalTargetId"),
+                duplicate_of=result.get("duplicateOf"),
+            )
+            # Only on the transition, and only once - the update guards it. A
+            # verdict arrives days after the person stopped looking, so this is the
+            # difference between a decision they find and one they are told.
+            if settled:
+                notify_contribution_settled(conn, settled)
     if status in TERMINAL_CONTRIBUTION_STATUSES:
         return summary
     if attempts < len(CONTRIBUTION_STATUS_BACKOFF_MINUTES):
@@ -1124,9 +1341,68 @@ def notify_contribution_settled(conn, settled: dict[str, Any]) -> None:
         pass
 
 
-def process_movievault_v2_poster_cache(payload: dict[str, Any], worker_id: str) -> dict[str, Any]:
+ASSET_CONTRIBUTION_VERDICT_TITLES = {
+    "accepted": "MovieVault accepted your cover photo",
+    "partially_accepted": "MovieVault accepted your cover photo",
+    "rejected": "MovieVault declined your cover photo",
+}
+
+
+def notify_asset_contribution_settled(conn, settled: dict[str, Any]) -> None:
+    """Tell the person who confirmed a send what a moderator decided.
+
+    `failed` is ours, not a verdict, and is not announced: the sheet shows it
+    the next time it is opened. Silent when nobody can be told, for the reason
+    `notify_contribution_settled` gives.
+    """
+    user_id = settled.get("submitted_by")
+    title = ASSET_CONTRIBUTION_VERDICT_TITLES.get(str(settled.get("status") or ""))
+    if not user_id or not title:
+        return
+    side = "back" if settled.get("asset_type") == "back_cover" else "front"
+    if settled.get("status") == "rejected":
+        body = f"The {side} cover you sent was not accepted."
+    elif side == "front":
+        body = "The front cover you sent is now a candidate cover for its release."
+    else:
+        body = "The back cover you sent is now an approved image on its release."
+    try:
+        create_user_notification(
+            conn,
+            user_id,
+            title=title,
+            body=body,
+            pref_key="contributions",
+            payload={
+                "contributionStatus": settled.get("status"),
+                "movieId": str(settled["movie_id"]) if settled.get("movie_id") else None,
+            },
+        )
+    except Exception:  # pragma: no cover - delivery is never the job's problem
+        pass
+
+
+def process_movievault_v2_poster_cache(
+    job: dict[str, Any], payload: dict[str, Any], worker_id: str
+) -> dict[str, Any]:
     with connect() as conn:
         summary = run_poster_cache_job(conn, payload)
+    attempts = int(job.get("attempts") or 0)
+    error = str(summary.get("error") or "")
+    if (
+        summary.get("outcome") == "failed"
+        and is_transient_poster_error(error)
+        and attempts < len(POSTER_RETRY_BACKOFF_MINUTES)
+    ):
+        # The cache row already says 'error'/'degraded'; the job goes back to the
+        # queue rather than finishing, so a rate limit that outlasts the in-job
+        # wait is retried later instead of stranding the cover.
+        raise JobRetry(
+            error,
+            delay_seconds=POSTER_RETRY_BACKOFF_MINUTES[attempts] * 60,
+            result={**summary, "attempt": attempts + 1},
+        )
+    with connect() as conn:
         # Auto-link ready display posters to matching DiscVault containers.
         if summary.get("outcome") == "ready" and str(payload.get("variant", "")) == "display":
             asset_id = str(summary.get("assetId") or payload.get("assetId") or "")
@@ -1188,7 +1464,11 @@ def process_plugin_execute(payload: dict[str, Any], worker_id: str) -> dict[str,
         raise RuntimeError(str(execution.get("error") or execution.get("state") or "Plugin execution failed"))
     persist_summary = {}
     if entrypoint == "sync_library":
-        persist_summary = persist_digital_sync(plugin_id, execution.get("result") or {})
+        library = execution.get("result") or {}
+        persist_summary = persist_digital_sync(plugin_id, library)
+        # Do not retain a second copy of every episode in each background job.
+        if plugin_id in ("plex", "jellyfin"):
+            library.pop("episodes", None)
     elif entrypoint == "sync_personal_lists":
         persist_summary = persist_personal_list_sync(plugin_id, execution.get("result") or {}, queued_actor)
     elif entrypoint == "sync_index" and plugin_id == MOVIEVAULT_V2_PLUGIN_ID:
@@ -1205,7 +1485,11 @@ def process_plugin_execute(payload: dict[str, Any], worker_id: str) -> dict[str,
                     sync_result.get("identityChangedReleaseIds")
                     if isinstance(sync_result, dict)
                     else None,
-                )
+                ),
+                # Posters are queued for the collection only, never for the
+                # whole mirrored catalogue (see enqueue_collection_poster_cache).
+                "posterCache": enqueue_collection_poster_cache(conn),
+                "remotePosterRefresh": queue_movievault_remote_poster_refreshes(conn),
             }
             conn.commit()
     elif entrypoint == "import_source":
@@ -2636,32 +2920,21 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
 
 def match_digital_movie(conn, *, tmdb_id: str = "", imdb_id: str = "", title: str = "", year: str = ""):
     with conn.cursor() as cur:
-        if tmdb_id:
+        for provider, identifier in (("tmdb", tmdb_id), ("imdb", imdb_id)):
+            if not identifier:
+                continue
             cur.execute(
                 """
-                SELECT movie_id
-                FROM movie_identifiers
-                WHERE provider_id='tmdb'
-                  AND identifier_type='movie_id'
-                  AND identifier=%s
+                SELECT mi.movie_id
+                FROM movie_identifiers mi
+                JOIN movies m ON m.id=mi.movie_id
+                WHERE mi.provider_id=%s
+                  AND mi.identifier_type='movie_id'
+                  AND mi.identifier=%s
+                  AND m.media_type='MOVIE' AND m.deleted_at IS NULL
                 LIMIT 1
                 """,
-                (str(tmdb_id),),
-            )
-            row = cur.fetchone()
-            if row:
-                return row["movie_id"]
-        if imdb_id:
-            cur.execute(
-                """
-                SELECT movie_id
-                FROM movie_identifiers
-                WHERE provider_id='imdb'
-                  AND identifier_type='movie_id'
-                  AND identifier=%s
-                LIMIT 1
-                """,
-                (str(imdb_id),),
+                (provider, str(identifier)),
             )
             row = cur.fetchone()
             if row:
@@ -2673,6 +2946,7 @@ def match_digital_movie(conn, *, tmdb_id: str = "", imdb_id: str = "", title: st
                 FROM movies
                 WHERE lower(title)=lower(%s)
                   AND year=%s
+                  AND media_type='MOVIE' AND deleted_at IS NULL
                 ORDER BY updated_at DESC
                 LIMIT 1
                 """,
@@ -2805,9 +3079,10 @@ def personal_list_movie_snapshot(conn, movie_id: UUID | str | None, item: dict[s
                 cur.execute(
                     """
                     SELECT dms.plugin_id, dms.name AS source_name, dms.source_type
-                    FROM digital_media_items dmi
+                    FROM digital_media_disc_links links
+                    JOIN digital_media_items dmi ON dmi.id=links.item_id
                     JOIN digital_media_sources dms ON dms.id=dmi.source_id
-                    WHERE dmi.matched_movie_id=%s
+                    WHERE links.movie_id=%s
                     GROUP BY dms.plugin_id, dms.name, dms.source_type
                     ORDER BY dms.name
                     """,
@@ -2929,7 +3204,66 @@ def persist_personal_list_sync(
     return summary
 
 
+def _digital_episode_number(value: Any) -> int | None:
+    # Plex sends XML attributes, Jellyfin JSON numbers. Never turn a missing
+    # season into zero: zero is the actual season for specials.
+    text = str(value)
+    if re.fullmatch(r"[0-9]{1,10}", text) and int(text) <= 2147483647:
+        return int(text)
+    return None
+
+
+def _digital_season_ids(plugin_id: str, shows: dict[str, UUID], episodes: list[dict[str, Any]]) -> set[str]:
+    # A server ID cannot be both an episode and a season, or name two different
+    # seasons. Check the entire source before streaming the first row to COPY.
+    parents: dict[str, tuple[str, int]] = {}
+    excluded = set(shows)
+    for episode in episodes:
+        if not isinstance(episode, dict):
+            raise ValueError("Invalid digital episode.")
+        excluded.add(clean_text(episode.get("externalId")) or "")
+        parent = episode.get("seasonExternalId")
+        if not isinstance(parent, str) or not parent.strip():
+            continue
+        parent = parent.strip()
+        if plugin_id == "plex" and not re.fullmatch(r"[1-9][0-9]*", parent):
+            continue
+        show = clean_text(episode.get("seriesExternalId"))
+        number = _digital_episode_number(episode.get("seasonNumber"))
+        if not show or show not in shows or number is None:
+            continue
+        if parents.setdefault(parent, (show, number)) != (show, number):
+            excluded.add(parent)
+    return parents.keys() - excluded
+
+
+def _persist_digital_episodes(cur, plugin_id: str, shows: dict[str, UUID], episodes: list[dict[str, Any]]) -> None:
+    season_ids = _digital_season_ids(plugin_id, shows, episodes)
+    with cur.copy(
+        "COPY digital_media_episodes (show_item_id, external_id, season_number, "
+        "episode_number, episode_number_end, playback_url, season_external_id) FROM STDIN"
+    ) as copy:
+        for episode in episodes:
+            show_id = shows.get(clean_text(episode.get("seriesExternalId")) or "")
+            external_id = clean_text(episode.get("externalId"))
+            url = clean_text(episode.get("playbackUrl"))
+            if not show_id or not external_id or external_id in shows or not url:
+                continue
+            season = _digital_episode_number(episode.get("seasonNumber"))
+            first = _digital_episode_number(episode.get("episodeNumber"))
+            end = episode.get("episodeNumberEnd")
+            last = first if end is None else _digital_episode_number(end)
+            if season is None or first is None or last is None or last < first:
+                continue
+            raw_parent = episode.get("seasonExternalId")
+            parent = raw_parent.strip() if isinstance(raw_parent, str) else None
+            copy.write_row((show_id, external_id, season, first, last, url, parent if parent in season_ids else None))
+
+
 def persist_digital_sync(plugin_id: str, result: dict[str, Any]) -> dict[str, Any]:
+    strict = plugin_id in ("jellyfin", "plex")
+    if strict and (result.get("status") != "completed" or not isinstance(result.get("items"), list)):
+        raise RuntimeError(f"{plugin_id} library sync did not complete; keeping the previous library.")
     source = result.get("source") or {}
     items = result.get("items") or []
     if not isinstance(items, list):
@@ -2988,26 +3322,38 @@ def persist_digital_sync(plugin_id: str, result: dict[str, Any]) -> dict[str, An
                 source_id = cur.fetchone()["id"]
                 cur.execute("DELETE FROM digital_media_items WHERE source_id=%s", (source_id,))
 
-                matched = 0
+                shows = {}
                 for item in items:
                     if not isinstance(item, dict):
+                        if strict:
+                            raise ValueError(f"Invalid {plugin_id} library item.")
                         continue
                     external_id = clean_text(item.get("externalId") or item.get("external_id"))
                     title = clean_text(item.get("title"))
                     if not external_id or not title:
+                        if strict:
+                            raise ValueError(f"{plugin_id} library item lacks an ID or title.")
                         continue
-                    tmdb_id = clean_text(item.get("tmdbId") or item.get("tmdb_id"))
+                    media_type = clean_text(item.get("mediaType") or item.get("media_type"))
+                    if not media_type and strict:
+                        raise ValueError(f"{plugin_id} library item lacks a media type.")
+                    media_type = (media_type or "movie").lower()
+                    if media_type not in ("movie", "show"):
+                        raise ValueError(f"Unsupported digital media type: {media_type}")
                     imdb_id = clean_text(item.get("imdbId") or item.get("imdb_id"))
                     year = clean_text(item.get("year"))
-                    movie_id = match_digital_movie(
-                        conn,
-                        tmdb_id=tmdb_id,
-                        imdb_id=imdb_id,
-                        title=title,
-                        year=year,
-                    )
-                    if movie_id:
-                        matched += 1
+                    movie_id = tmdb_id = tmdb_tv_id = None
+                    if media_type == "show":
+                        tmdb_tv_id = normalize_series_identifier(
+                            SERIES_IDENTIFIER_TYPE, item.get("tmdbTvId") or item.get("tmdb_tv_id")
+                        )
+                        if tmdb_tv_id and not re.fullmatch(r"[1-9][0-9]*", tmdb_tv_id):
+                            tmdb_tv_id = None
+                    else:
+                        tmdb_id = clean_text(item.get("tmdbId") or item.get("tmdb_id"))
+                        movie_id = match_digital_movie(
+                            conn, tmdb_id=tmdb_id, imdb_id=imdb_id, title=title, year=year
+                        )
                     cur.execute(
                         """
                         INSERT INTO digital_media_items (
@@ -3017,6 +3363,7 @@ def persist_digital_sync(plugin_id: str, result: dict[str, Any]) -> dict[str, An
                             title,
                             year,
                             tmdb_id,
+                            tmdb_tv_id,
                             imdb_id,
                             playback_url,
                             matched_movie_id,
@@ -3024,32 +3371,53 @@ def persist_digital_sync(plugin_id: str, result: dict[str, Any]) -> dict[str, An
                             synced_at,
                             updated_at
                         )
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
                         ON CONFLICT (source_id, external_id) DO UPDATE SET
                             media_type=EXCLUDED.media_type,
                             title=EXCLUDED.title,
                             year=EXCLUDED.year,
                             tmdb_id=EXCLUDED.tmdb_id,
+                            tmdb_tv_id=EXCLUDED.tmdb_tv_id,
                             imdb_id=EXCLUDED.imdb_id,
                             playback_url=EXCLUDED.playback_url,
                             matched_movie_id=EXCLUDED.matched_movie_id,
                             metadata=EXCLUDED.metadata,
                             synced_at=now(),
                             updated_at=now()
+                        RETURNING id
                         """,
                         (
                             source_id,
                             external_id,
-                            clean_text(item.get("mediaType") or item.get("media_type")) or "movie",
+                            media_type,
                             title,
                             year or None,
                             tmdb_id or None,
+                            tmdb_tv_id,
                             imdb_id or None,
                             clean_text(item.get("playbackUrl") or item.get("playback_url")) or None,
                             movie_id,
                             Jsonb(json_ready(item.get("metadata") or {})),
                         ),
                     )
+                    if media_type == "show":
+                        shows[external_id] = cur.fetchone()["id"]
+                if strict and shows:
+                    episodes = result.get("episodes")
+                    if not isinstance(episodes, list):
+                        raise ValueError(f"{plugin_id} library lacks an episode snapshot.")
+                    if episodes:
+                        _persist_digital_episodes(cur, plugin_id, shows, episodes)
+                cur.execute(
+                    """
+                    SELECT count(*) AS matched
+                    FROM digital_media_items d
+                    JOIN digital_media_matches dm ON dm.item_id=d.id
+                    WHERE d.source_id=%s
+                    """,
+                    (source_id,),
+                )
+                matched = cur.fetchone()["matched"]
     return {"sourceId": source_id, "items": len(items), "matched": matched}
 
 
@@ -3433,6 +3801,7 @@ def work_loop(worker_id: str, poll_interval: float) -> int:
     while not STOP:
         _maybe_enqueue_price_sweep(worker_id)
         _maybe_enqueue_artwork_trash_purge(worker_id)
+        _maybe_enqueue_remote_artwork_sweep(worker_id)
         try:
             with connect() as conn:
                 enqueue_due_scheduled_jobs(conn, worker_id)

@@ -121,7 +121,8 @@ def pwa_manifest_payload(asset_prefix: str = "/api/next/assets", start_url: str 
         "start_url": start_url,
         "scope": "/",
         "display": "standalone",
-        "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+        # Keep the desktop title bar: the PWA has no draggable overlay region.
+        "display_override": ["standalone", "minimal-ui"],
         "orientation": "any",
         "background_color": "#090F1A",
         "theme_color": "#090F1A",

@@ -72,6 +72,8 @@ __all__ = [
     "link_box_set_poster_to_containers",
     "run_poster_cache_job",
     "run_poster_cleanup",
+    "POSTER_RETRY_BACKOFF_MINUTES",
+    "is_transient_poster_error",
 ]
 
 # HTTP status/media-type/byte-limit bounds for the anonymous poster fetch.
@@ -106,6 +108,33 @@ POSTER_RATE_LIMIT_STATUS = 429
 POSTER_RATE_LIMIT_MAX_RETRIES = 2
 POSTER_RATE_LIMIT_MIN_WAIT_SECONDS = 1
 POSTER_RATE_LIMIT_MAX_WAIT_SECONDS = 5
+
+# A failed download is not final when the cause is transient. The in-job wait
+# above is clamped to seconds because it holds a row lock, so a rate limit that
+# outlasts it used to leave the row at 'error' for good: the cache key
+# (asset, variant, checksum) never changes, so nothing ever enqueued it again
+# and the cover stayed a broken image until someone refreshed the film by hand.
+# The worker now returns the job to the queue with these delays instead. Minutes
+# between attempts; MovieVault's anonymous limit is per window, so the ladder
+# reaches well past one window.
+POSTER_RETRY_BACKOFF_MINUTES = (2, 10, 30, 120, 360, 720)
+
+# Errors worth another attempt. Everything else (checksum, content type, image
+# decode, 404 -> evicted) fails identically every time and stays terminal.
+POSTER_TRANSIENT_ERRORS = frozenset({"rate_limited", "network_error", "http_error"})
+
+
+def is_transient_poster_error(error: str | None) -> bool:
+    """True when `error` (as recorded in `last_error`) may succeed if retried."""
+    text = str(error or "")
+    if text in POSTER_TRANSIENT_ERRORS:
+        return True
+    if text.startswith("http_status_"):
+        try:
+            return int(text.removeprefix("http_status_")) >= 500
+        except ValueError:
+            return False
+    return text.startswith("storage_error:")
 
 
 def _retry_after_seconds(value: str | None) -> int:
@@ -397,6 +426,7 @@ def run_poster_cache_job(
         "variant": str(variant),
         "outcome": outcome["status"],
         "evicted": outcome.get("error") == "http_status_404",
+        **({"error": outcome["error"]} if outcome.get("error") else {}),
         **({"mediaAssetId": str(outcome["mediaAssetId"])} if outcome.get("mediaAssetId") else {}),
     }
 

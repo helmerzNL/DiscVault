@@ -134,6 +134,7 @@ try:
     from .next_metadata import refresh_season_episodes
     from .next_metadata import available_series_seasons
     from .next_metadata import search_series_candidates
+    from .next_metadata import search_series_identifier_candidates
     from .next_metadata import (
         normalize_audio_tracks,
         normalize_movie_field_locks,
@@ -215,11 +216,14 @@ try:
     from .next_movievault_v2 import enforced_origin as enforced_movievault_v2_origin
     from .next_movievault_v2 import RELEASE_CONTRIBUTION_JOB_TYPE
     from .next_movievault_v2 import FIELD_CORRECTION_JOB_TYPE
+    from .next_movievault_v2 import ASSET_CONTRIBUTION_JOB_TYPE
+    from . import next_movievault_v2_assets as movievault_assets
+    from .next_movievault_v2_contributions import owner_contribution_enabled
     from .next_movievault_v2 import release_technical_contribution_payload
     from .next_movievault_v2_contributions import release_contribution_enabled
     from .next_movievault_v2_contributions import field_correction_enabled
     from .next_movievault_v2_contributions import field_correction_gate
-    from .next_movievault_v2_field_corrections import correction_preview
+    from .next_movievault_v2_field_corrections import UnknownChoice, correction_preview
     from .next_movievault_v2_field_corrections import contribution_history
     from .next_movievault_v2_field_corrections import latest_contribution
     from .next_movievault_v2_field_corrections import record_contribution
@@ -302,6 +306,7 @@ try:
     from .next_people import people_list_entities
     from .next_people import person_entity
     from .next_series import normalize_season_ids
+    from .next_series import normalize_series_identifier
     from .next_series import season_payload
     from .next_series import series_payload
     from .next_discs import DISC_COLUMNS
@@ -388,6 +393,8 @@ try:
     from .next_export import register_next_export_routes
     from .next_static import NEXT_SCRIPT_URL_PREFIX
     from .next_static import register_next_static_routes
+    from .next_whatsnew import register_next_whatsnew_routes
+    from .next_diagnostics import register_next_diagnostics_routes
     from .next_crawlers import register_next_crawler_routes
     from .next_technical_specs import derive_release_technical_from_discs
     from .next_technical_specs import disc_union_snapshot
@@ -485,6 +492,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_metadata import refresh_season_episodes
     from next_metadata import available_series_seasons
     from next_metadata import search_series_candidates
+    from next_metadata import search_series_identifier_candidates
     from next_metadata import (
         normalize_audio_tracks,
         normalize_movie_field_locks,
@@ -566,11 +574,14 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_movievault_v2 import enforced_origin as enforced_movievault_v2_origin
     from next_movievault_v2 import RELEASE_CONTRIBUTION_JOB_TYPE
     from next_movievault_v2 import FIELD_CORRECTION_JOB_TYPE
+    from next_movievault_v2 import ASSET_CONTRIBUTION_JOB_TYPE
+    import next_movievault_v2_assets as movievault_assets
+    from next_movievault_v2_contributions import owner_contribution_enabled
     from next_movievault_v2 import release_technical_contribution_payload
     from next_movievault_v2_contributions import release_contribution_enabled
     from next_movievault_v2_contributions import field_correction_enabled
     from next_movievault_v2_contributions import field_correction_gate
-    from next_movievault_v2_field_corrections import correction_preview
+    from next_movievault_v2_field_corrections import UnknownChoice, correction_preview
     from next_movievault_v2_field_corrections import contribution_history
     from next_movievault_v2_field_corrections import latest_contribution
     from next_movievault_v2_field_corrections import record_contribution
@@ -653,6 +664,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_people import people_list_entities
     from next_people import person_entity
     from next_series import normalize_season_ids
+    from next_series import normalize_series_identifier
     from next_series import season_payload
     from next_series import series_payload
     from next_discs import DISC_COLUMNS
@@ -738,6 +750,8 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_export import register_next_export_routes
     from next_static import NEXT_SCRIPT_URL_PREFIX
     from next_static import register_next_static_routes
+    from next_whatsnew import register_next_whatsnew_routes
+    from next_diagnostics import register_next_diagnostics_routes
     from next_crawlers import register_next_crawler_routes
     from next_technical_specs import derive_release_technical_from_discs
     from next_technical_specs import disc_union_snapshot
@@ -1678,7 +1692,7 @@ def pwa_manifest_payload(asset_prefix: str = "/api/next/assets", start_url: str 
         "start_url": start_url,
         "scope": "/",
         "display": "standalone",
-        "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+        "display_override": ["standalone", "minimal-ui"],
         "orientation": "any",
         "background_color": "#090F1A",
         "theme_color": "#090F1A",
@@ -3892,6 +3906,14 @@ def import_source_action_preview(
     }
     containers: dict[tuple[str, str, str], dict[str, Any]] = {}
     suggestion_count = 0
+    # One compact entry per row of the whole file. `actions` and `reviewQueue`
+    # stop at `limit`, which is right for a list a person reads and wrong for a
+    # choice that applies to the file: "leave the films I already have alone"
+    # has to reach row 201 as well. The import wizard turns its choices into
+    # per-row decisions from this list, so the preview and the import cannot
+    # disagree about which rows a choice covers.
+    row_states: list[dict[str, Any]] = []
+    box_set_candidates: list[dict[str, Any]] = []
     source_title = clean_text(source.get("sourceKind") or plugin_id).replace("_", " ")
     import_collection = {
         "containerType": "collection",
@@ -3908,6 +3930,26 @@ def import_source_action_preview(
             match = (conflict_by_index.get(index) or {}).get("match")
             action = "update" if match else "create"
             counts[action] += 1
+        is_box_set = import_source_item_is_box_set(item)
+        row_states.append({"index": index, "action": action, "boxSet": is_box_set})
+        if is_box_set and title:
+            evidence = box_set_proposal_evidence(item.get("boxSetProposal") if isinstance(item.get("boxSetProposal"), dict) else {})
+            box_set_candidates.append(
+                {
+                    "index": index,
+                    "title": title,
+                    "format": import_source_item_format(item),
+                    "barcode": clean_text(item.get("barcode")),
+                    "existing": action == "update",
+                    "detectionPhrase": clean_text(evidence.get("detectionPhrase")),
+                    "discCount": evidence.get("discCount"),
+                    "memberCount": len(item.get("boxSetMembers") or []),
+                    # A box set the file itself lists members for is a fact. One
+                    # read off a title phrase is a question for a person
+                    # (collection-import-normalization.md, 3a).
+                    "needsConfirmation": not (item.get("boxSetMembers") or []),
+                }
+            )
         specs = import_source_item_container_specs(item)
         counts["linkCollection"] += sum(1 for spec in specs if spec.get("containerType") == "collection")
         counts["linkContainers"] += len(specs)
@@ -4034,6 +4076,8 @@ def import_source_action_preview(
         "boxSetReviews": box_set_reviews,
         "containers": container_preview,
         "importCollection": import_collection,
+        "rowStates": row_states,
+        "boxSetCandidates": box_set_candidates,
         "truncated": len(items) > limit,
     }
 
@@ -4467,6 +4511,7 @@ def import_upload_candidates(
     source_path: Path,
     plugins: list[dict[str, Any]],
     actor: dict[str, Any],
+    include_metadata_suggestions: bool = True,
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     candidates: list[dict[str, Any]] = []
     best_preview: dict[str, Any] | None = None
@@ -4557,7 +4602,7 @@ def import_upload_candidates(
             plugin_id=best_plugin_id,
             payload=best_payload,
             actor=actor,
-            include_metadata_suggestions=True,
+            include_metadata_suggestions=include_metadata_suggestions,
         )
     candidates.sort(
         key=lambda item: (
@@ -5941,6 +5986,7 @@ def collection_series_preview_entities(
             (*visibility_params, limit),
         )
         rows = cur.fetchall()
+    digital = series_digital_items(conn, [row["id"] for row in rows])
     return [
         {
             "id": str(row["id"]),
@@ -5953,6 +5999,7 @@ def collection_series_preview_entities(
             "discCount": int(row["disc_count"] or 0),
             "posterUrl": series_poster_url(row),
             "seasonPosterUrl": series_season_poster_url(row),
+            "digitalItems": digital.get(row["id"], []),
         }
         for row in rows
     ]
@@ -6471,6 +6518,16 @@ def installation_count_announced_in_setup(conn, phase: str) -> bool:
     except Exception:  # noqa: BLE001 - never at the expense of the setup wizard
         logger.exception("Installation count: could not tell whether the count is on")
         return False
+
+
+def library_viewer(conn) -> tuple[bool, dict[str, Any] | None]:
+    """Distinguish a signed-out viewer from a server with authentication off."""
+    auth_enabled = next_auth_effective_enabled(conn, table_exists)
+    user = next_auth_current_user(conn) if auth_enabled else None
+    if user:
+        user["role"] = next_user_primary_role(conn, user["id"])
+        user["permissions"] = sorted(next_user_permission_keys(conn, user["id"]))
+    return auth_enabled, user
 
 
 def collection_dashboard_snapshot(conn, user: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -9398,6 +9455,7 @@ def season_episode_entities(conn, season_uuid: UUID, actor: dict[str, Any] | Non
             {"actor": actor_id, "season": season_uuid},
         )
         rows = cur.fetchall()
+    digital = episode_digital_items(conn, season_uuid) if rows else {}
     entities = []
     for row in rows:
         still_url = server_usable_image(clean_text(row.get("still_url"))) or None
@@ -9438,6 +9496,7 @@ def season_episode_entities(conn, season_uuid: UUID, actor: dict[str, Any] | Non
                 "id": str(row["id"]),
                 "publicId": row["public_id"],
                 "episodeNumber": row["episode_number"],
+                "digitalItems": digital.get(row["id"], []),
                 "title": row["title"],
                 "overview": row["overview"],
                 "airDate": row["air_date"],
@@ -12845,6 +12904,10 @@ def apply_pin_marker_writes(payload: dict[str, Any], metadata: dict[str, Any]) -
     without resending a URL it never changed, so refusing the write would drop a
     legitimate pin; the marker is instead withheld at publication by
     `movie_pin_markers`, which is what every consumer actually reads.
+
+    This writes `{kind}_locked` and nothing else, which made it the fourth
+    writer of a three-store fact. `stated_pin_markers` below is what lets
+    `apply_movie_upsert` carry the other two.
     """
     for wire_key, camel_key, locked_key, _url_key in _MOVIE_PIN_MARKERS:
         for source in (metadata, payload):
@@ -12860,6 +12923,35 @@ def apply_pin_marker_writes(payload: dict[str, Any], metadata: dict[str, Any]) -
             metadata.pop(camel_key, None)
             metadata.pop(wire_key, None)
             break
+
+
+def stated_pin_markers(payload: dict[str, Any]) -> dict[str, bool]:
+    """Which §4.8b pin markers a mutation states, read before the fold.
+
+    Deliberately **not** carried on `movie_payload_fields`' return. That dict is
+    the column map, and `test_every_field_the_push_accepts_is_readable_back`
+    rightly refuses a key there that is never published back to a client -- a
+    field the server accepts and never publishes is write-only. The first
+    attempt at this smuggled `pin_markers` in there and that guard caught it.
+
+    Reads the same `_MOVIE_PIN_MARKERS` table as the fold, so the two cannot
+    come to disagree about a spelling, and **must run before**
+    `apply_pin_marker_writes`, which pops the wire keys off the payload.
+    """
+    metadata = payload.get("metadata")
+    metadata = metadata if isinstance(metadata, dict) else {}
+    stated: dict[str, bool] = {}
+    for wire_key, camel_key, locked_key, _url_key in _MOVIE_PIN_MARKERS:
+        for source in (metadata, payload):
+            present = next(
+                (key for key in (camel_key, wire_key) if key in source),
+                None,
+            )
+            if present is None:
+                continue
+            stated[locked_key.removesuffix("_locked")] = parse_bool_value(source[present])
+            break
+    return stated
 
 
 def movie_payload_fields(payload: dict[str, Any]) -> dict[str, Any]:
@@ -13375,6 +13467,11 @@ def write_movie_edit_record(
     field_locks = payload.get("field_locks")
     if field_locks is not None:
         metadata_patch[MOVIE_METADATA_LOCKS_KEY] = field_locks
+        # `metadata_patch` is merged with `||`, so it would leave `{kind}_locked`
+        # and the asset-level pin flags behind: the edit form was the one writer
+        # of `field_locks` that did not carry the artwork pin with it, and the
+        # three stores drifted apart again on every save. Applied after the
+        # UPDATE below, where the merge cannot overwrite it.
     if payload.get("media_type") != MEDIA_TYPE_SHOW:
         # Ordered before the column write on purpose. movies_series_requires_show
         # forbids a series on a film, so switching the type back while a link is
@@ -13442,6 +13539,8 @@ def write_movie_edit_record(
             movie_uuid,
         ),
     )
+    if field_locks is not None:
+        sync_movie_artwork_pin(cur, movie_uuid, list(field_locks))
     upsert_movie_technical_edits(
         cur,
         movie_uuid,
@@ -13514,11 +13613,13 @@ def season_entities(conn, series_id: UUID) -> list[dict[str, Any]]:
             (series_id,),
         )
         rows = cur.fetchall()
+    digital = season_digital_items(conn, series_id) if rows else {}
     return [
         {
             "id": str(row["id"]),
             "publicId": row["public_id"],
             "seasonNumber": row["season_number"],
+            "digitalItems": digital.get(row["id"], []),
             "title": row["title"],
             "year": row["year"],
             "overview": row["overview"],
@@ -13633,6 +13734,7 @@ def series_list_entities(
         rows = cur.fetchall()
     has_more = len(rows) > limit
     rows = rows[:limit]
+    digital = series_digital_items(conn, [row["id"] for row in rows])
     return [
         {
             "id": str(row["id"]),
@@ -13644,6 +13746,7 @@ def series_list_entities(
             "seasonCount": int(row["season_count"] or 0),
             "discCount": int(row["disc_count"] or 0),
             "posterUrl": series_poster_url(row),
+            "digitalItems": digital.get(row["id"], []),
         }
         for row in rows
     ], has_more
@@ -14179,6 +14282,257 @@ def movie_series_assignment(body: dict[str, Any]) -> dict[str, Any] | None:
     return {"series_id": series_id, "season_ids": normalize_season_ids(raw_seasons)}
 
 
+# The kinds whose field lock is also an artwork pin -- see
+# `sync_movie_artwork_pin`.
+_ARTWORK_LOCK_FIELDS: tuple[str, ...] = ("poster", "backdrop")
+
+#: The asset-level pin flags `has_locked_primary_media` consults, both
+#: spellings of each, plus the `source` value that only a pin ever writes.
+_PRIMARY_PIN_FLAGS: tuple[str, ...] = (
+    "lockedPrimary",
+    "locked_primary",
+    "userSelectedPrimary",
+    "user_selected_primary",
+)
+_PIN_ONLY_SOURCE = "manual_selection"
+
+
+#: Asset `source` values that mean "the operator put this here", so the image is
+#: theirs and never the catalogue's default. `manual_selection` is in
+#: `_PIN_ONLY_SOURCE` and is cleared with the pin, so it cannot reach here.
+_OPERATOR_SOURCES: tuple[str, ...] = ("upload", "user_upload", "manual_selection")
+
+
+def apply_movie_pin_marker_stores(cur, movie_uuid: UUID, stated: dict[str, bool]) -> None:
+    """Carry a §4.8b pin marker onto the pin's other two stores.
+
+    `apply_pin_marker_writes` folds the marker onto `{kind}_locked`, which is
+    one of three places the pin lives (see `sync_movie_artwork_pin`). Left at
+    that, a sync client pinning a poster set the flag the badge reads without
+    marking the asset, and a client *unpinning* one cleared that flag but left
+    `lockedPrimary` / `userSelectedPrimary` behind -- so `has_locked_primary_media`
+    stayed true, the refresh guard stayed shut and the catalogue cover never
+    came back. The mobile apps would have unlocked differently from the web for
+    the same user action, which is the one outcome the contract exists to stop.
+
+    Presence-keyed like the marker itself: only a kind the mutation actually
+    stated is touched, so a client that predates §4.8b changes nothing here.
+    """
+    for kind, pinned in stated.items():
+        if pinned:
+            cur.execute(
+                """
+                UPDATE media_assets ma
+                SET metadata = COALESCE(ma.metadata, '{}'::jsonb) || %s
+                FROM entity_media em
+                WHERE em.media_id = ma.id
+                  AND em.entity_type='movie'
+                  AND em.entity_id=%s
+                  AND em.role=%s
+                  AND ma.kind=%s
+                  AND em.is_primary=true
+                  AND em.deleted_at IS NULL
+                """,
+                (
+                    Jsonb(json_ready({"lockedPrimary": True, "userSelectedPrimary": True})),
+                    movie_uuid,
+                    kind,
+                    kind,
+                ),
+            )
+            continue
+        cur.execute(
+            """
+            UPDATE media_assets ma
+            SET metadata = CASE
+                    WHEN ma.metadata->>'source' = %s
+                        THEN (ma.metadata - %s::text[]) - 'source'
+                    ELSE ma.metadata - %s::text[]
+                END
+            FROM entity_media em
+            WHERE em.media_id = ma.id
+              AND em.entity_type='movie'
+              AND em.entity_id=%s
+              AND em.deleted_at IS NULL
+              AND ma.kind=%s
+              AND ma.metadata IS NOT NULL
+            """,
+            (
+                _PIN_ONLY_SOURCE,
+                list(_PRIMARY_PIN_FLAGS),
+                list(_PRIMARY_PIN_FLAGS),
+                movie_uuid,
+                kind,
+            ),
+        )
+        restore_source_default_artwork(cur, movie_uuid, kind)
+
+
+def restore_source_default_artwork(cur, movie_uuid: UUID, kind: str) -> dict[str, Any] | None:
+    """Hand the primary place back to the artwork a source supplied.
+
+    Called when a pin is released. The candidate is the live link whose image
+    came from a catalogue rather than from the operator, by the precedence the
+    refresh pipeline already applies (`apply_media_update`): MovieVault's cover
+    first -- once it is primary no other provider replaces it -- then whatever
+    a provider offered, in the order the pipeline linked them (`sort_order`,
+    then age). Expressed as an ORDER BY over the same facts rather than as a
+    second ranking, so the gallery cannot disagree with the refresh about which
+    cover is this film's own.
+
+    An operator's own upload is not a source default and is skipped. A film
+    whose only artwork is theirs therefore has nothing to fall back to: the
+    primary is left exactly as it is, which is the honest outcome -- there is no
+    catalogue cover to return to, and silently clearing the poster would be
+    worse than leaving the one they chose.
+
+    Returns the row that became primary, or None when nothing changed.
+    """
+    cur.execute(
+        """
+        SELECT em.media_id, ma.provider_id, em.is_primary
+        FROM entity_media em
+        JOIN media_assets ma ON ma.id = em.media_id
+        WHERE em.entity_type='movie'
+          AND em.entity_id=%s
+          AND em.role=%s
+          AND ma.kind=%s
+          AND em.deleted_at IS NULL
+          AND em.hidden_at IS NULL
+          AND COALESCE(ma.metadata->>'source', '') <> ALL(%s)
+        ORDER BY (ma.provider_id = %s) DESC, em.sort_order, ma.created_at
+        LIMIT 1
+        """,
+        (movie_uuid, kind, kind, list(_OPERATOR_SOURCES), MOVIEVAULT_V2_PLUGIN_ID),
+    )
+    candidate = cur.fetchone()
+    if not candidate:
+        return None
+    media_id = candidate["media_id"] if isinstance(candidate, dict) else candidate[0]
+    if candidate["is_primary"] if isinstance(candidate, dict) else candidate[2]:
+        return None
+    cur.execute(
+        """
+        UPDATE entity_media em
+        SET is_primary=false, sort_order=GREATEST(em.sort_order, 1)
+        FROM media_assets ma
+        WHERE ma.id = em.media_id
+          AND em.entity_type='movie'
+          AND em.entity_id=%s
+          AND em.role=%s
+          AND ma.kind=%s
+          AND em.is_primary=true
+        """,
+        (movie_uuid, kind, kind),
+    )
+    cur.execute(
+        """
+        UPDATE entity_media
+        SET is_primary=true, sort_order=0
+        WHERE entity_type='movie' AND entity_id=%s AND media_id=%s AND role=%s
+        """,
+        (movie_uuid, media_id, kind),
+    )
+    # `{kind}_url` is the shelf cover every list reads; leaving it on the
+    # released image would show the pinned poster everywhere but in the gallery.
+    cur.execute(
+        """
+        SELECT ma.id, ma.kind, ma.provider_id, ma.storage_backend, ma.storage_key, ma.source_url
+        FROM media_assets ma WHERE ma.id=%s
+        """,
+        (media_id,),
+    )
+    asset = cur.fetchone()
+    url = media_asset_public_url(asset) if asset else ""
+    cur.execute(
+        "UPDATE movies SET metadata = COALESCE(metadata, '{}'::jsonb) || %s WHERE id=%s",
+        (Jsonb(json_ready({f"{kind}_url": url})), movie_uuid),
+    )
+    return {"mediaId": str(media_id), "kind": kind, "url": url}
+
+
+def sync_movie_artwork_pin(cur, movie_uuid: UUID, locks: list[str]) -> dict[str, bool]:
+    """Bring the pin behind `poster`/`backdrop` in step with the field locks.
+
+    The web UI offers one artwork lock button, but the pin behind it has been
+    stored in three places since long before that button existed:
+
+    * `movies.metadata.field_locks` -- what the button reads and writes;
+    * `movies.metadata.{kind}_locked` -- the §4.8b stored truth (see
+      `_MOVIE_PIN_MARKERS`) that every refresh guard, the sync wire and the
+      PWA's "Locked" badge consult;
+    * `lockedPrimary` / `userSelectedPrimary` on the primary media asset, which
+      `has_locked_primary_media` reads.
+
+    Setting a primary poster writes the second and third and not the first, so
+    the button read "Lock poster" over an already-pinned poster and toggling it
+    twice changed nothing the user could see, while every badge stayed locked
+    (#957). Writing `field_locks` therefore carries the other two with it.
+
+    Releasing a pin also hands the primary place back to the image a source
+    supplied, because that is what the operator means by unlocking one: the
+    poster they picked stops being the poster and the catalogue's own cover
+    returns. `_source_default_artwork` picks it by the precedence the refresh
+    pipeline already applies, so there is one rule and not a second copy of it.
+    No file is deleted and nothing is unlinked -- the image they had chosen
+    stays in the gallery as an option, and picking it again re-pins it.
+
+    **Handing the primary place back needs the pin to have been set.**
+    `field_locks` is a complete-set write and carries every lockable field, so
+    this also runs for a caller that never mentioned artwork. Clearing a flag
+    that is already clear is harmless; moving somebody's poster is not, so the
+    previous pin is read first and only a kind that really was pinned is
+    re-elected. An image whose `source` records a real provenance (`upload`,
+    `user_upload`) keeps it; `manual_selection` is not a provenance at all -- a
+    pin is its only writer -- so it goes with the rest of the pin.
+    """
+    wanted = {kind: kind in locks for kind in _ARTWORK_LOCK_FIELDS}
+    cur.execute("SELECT COALESCE(metadata, '{}'::jsonb) AS metadata FROM movies WHERE id=%s", (movie_uuid,))
+    row = cur.fetchone()
+    before = row["metadata"] if isinstance(row, dict) and row else {}
+    before = before if isinstance(before, dict) else {}
+    cur.execute(
+        "UPDATE movies SET metadata = COALESCE(metadata, '{}'::jsonb) || %s WHERE id=%s",
+        (
+            Jsonb(json_ready({f"{kind}_locked": value for kind, value in wanted.items()})),
+            movie_uuid,
+        ),
+    )
+    unlocked = [kind for kind, value in wanted.items() if not value]
+    if unlocked:
+        cur.execute(
+            """
+            UPDATE media_assets ma
+            SET metadata = CASE
+                    WHEN ma.metadata->>'source' = %s
+                        THEN (ma.metadata - %s::text[]) - 'source'
+                    ELSE ma.metadata - %s::text[]
+                END
+            FROM entity_media em
+            WHERE em.media_id = ma.id
+              AND em.entity_type='movie'
+              AND em.entity_id=%s
+              AND em.deleted_at IS NULL
+              AND ma.kind = ANY(%s)
+              AND ma.metadata IS NOT NULL
+            """,
+            (
+                _PIN_ONLY_SOURCE,
+                list(_PRIMARY_PIN_FLAGS),
+                list(_PRIMARY_PIN_FLAGS),
+                movie_uuid,
+                unlocked,
+            ),
+        )
+        # Only a kind that was actually pinned hands its primary place back. A
+        # caller that never mentioned artwork -- the public field-lock route,
+        # say -- must not be able to move somebody's poster as a side effect.
+        for kind in unlocked:
+            if parse_bool_value(before.get(f"{kind}_locked")):
+                restore_source_default_artwork(cur, movie_uuid, kind)
+    return wanted
+
+
 def set_movie_field_locks(movie_uuid: UUID, body: dict[str, Any], *, permission: str) -> list[str]:
     """Persist the set of locked field names for a movie and return the stored list."""
     locks = normalize_movie_field_locks(body.get("fieldLocks", body.get("field_locks")))
@@ -14197,6 +14551,7 @@ def set_movie_field_locks(movie_uuid: UUID, body: dict[str, Any], *, permission:
                     "UPDATE movies SET metadata = COALESCE(metadata, '{}'::jsonb) || %s, updated_at=now() WHERE id=%s",
                     (Jsonb(json_ready({MOVIE_METADATA_LOCKS_KEY: locks})), movie_uuid),
                 )
+                sync_movie_artwork_pin(cur, movie_uuid, locks)
     return locks
 
 
@@ -14998,17 +15353,18 @@ def attach_digital_availability(conn, rows: list[dict[str, Any]]) -> list[dict[s
         cur.execute(
             """
             SELECT
-                dmi.matched_movie_id AS movie_id,
+                links.movie_id,
                 COUNT(DISTINCT dms.id)::int AS digital_count,
                 jsonb_agg(DISTINCT jsonb_build_object(
                     'pluginId', dms.plugin_id,
                     'name', dms.name,
                     'sourceType', dms.source_type
                 )) AS digital_sources
-            FROM digital_media_items dmi
+            FROM digital_media_disc_links links
+            JOIN digital_media_items dmi ON dmi.id = links.item_id
             JOIN digital_media_sources dms ON dms.id = dmi.source_id
-            WHERE dmi.matched_movie_id = ANY(%s)
-            GROUP BY dmi.matched_movie_id
+            WHERE links.movie_id = ANY(%s)
+            GROUP BY links.movie_id
             """,
             (ids,),
         )
@@ -17381,6 +17737,8 @@ def digital_item_web_url(row: dict[str, Any]) -> str | None:
     machine_id = str(row.get("machine_id") or "").strip()
 
     if "plex" in service:
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", machine_id):
+            machine_id = ""
         # No machine id means Plex's /identity call failed at sync time (the
         # plugin swallows that and stores ""), and there is no honest web URL to
         # build. Better no link than a malformed one.
@@ -17389,6 +17747,8 @@ def digital_item_web_url(row: dict[str, Any]) -> str | None:
             return f"https://app.plex.tv/desktop/#!/server/{machine_id}/details?key={key}"
         return None
     if "jellyfin" in service:
+        if not re.fullmatch(r"https?://[^/?#\s]+(?:/[^?#\s]*)?", base_url, re.IGNORECASE):
+            base_url = ""
         if base_url and external_id:
             return f"{base_url}/web/index.html#!/details?id={quote(external_id, safe='')}"
         return None
@@ -17415,6 +17775,7 @@ def movie_digital_item_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
                     dmi.title,
                     dmi.year,
                     dmi.tmdb_id,
+                    dmi.tmdb_tv_id,
                     dmi.imdb_id,
                     dmi.playback_url,
                     dmi.metadata,
@@ -17425,10 +17786,10 @@ def movie_digital_item_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
                     dms.base_url,
                     dms.machine_id,
                     COUNT(*) OVER (
-                        PARTITION BY dms.id, dmi.matched_movie_id
+                        PARTITION BY dms.id, links.movie_id
                     )::int AS variant_count,
                     ROW_NUMBER() OVER (
-                        PARTITION BY dms.id, dmi.matched_movie_id
+                        PARTITION BY dms.id, links.movie_id
                         ORDER BY
                             CASE
                                 WHEN dmi.playback_url IS NULL OR dmi.playback_url = '' THEN 1
@@ -17438,9 +17799,10 @@ def movie_digital_item_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
                             dmi.title,
                             dmi.external_id
                     ) AS source_rank
-                FROM digital_media_items dmi
+                FROM digital_media_disc_links links
+                JOIN digital_media_items dmi ON dmi.id = links.item_id
                 JOIN digital_media_sources dms ON dms.id = dmi.source_id
-                WHERE dmi.matched_movie_id=%s
+                WHERE links.movie_id=%s
             )
             SELECT
                 id,
@@ -17449,6 +17811,7 @@ def movie_digital_item_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
                 title,
                 year,
                 tmdb_id,
+                tmdb_tv_id,
                 imdb_id,
                 playback_url,
                 metadata,
@@ -17469,6 +17832,100 @@ def movie_digital_item_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
     for row in rows:
         row["web_url"] = digital_item_web_url(row)
     return rows
+
+
+def _digital_links_by_entity(rows) -> dict[UUID, list[dict[str, Any]]]:
+    links = {}
+    for row in rows:
+        web_url = digital_item_web_url(row)
+        if web_url:
+            links.setdefault(row["entity_id"], []).append({
+                "plugin_id": row["plugin_id"],
+                "source_name": row["source_name"],
+                "external_id": row["external_id"],
+                "playback_url": row["playback_url"],
+                "web_url": web_url,
+            })
+    return links
+
+
+def series_digital_items(conn, series_ids: list[UUID]) -> dict[UUID, list[dict[str, Any]]]:
+    if not series_ids or not table_exists(conn, "digital_media_matches"):
+        return {}
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT DISTINCT ON (dm.series_id, s.plugin_id)
+                   dm.series_id AS entity_id, s.plugin_id, s.name AS source_name,
+                   s.machine_id, s.base_url, d.external_id, d.playback_url
+            FROM digital_media_matches dm
+            JOIN digital_media_items d ON d.id = dm.item_id
+            JOIN digital_media_sources s ON s.id = d.source_id
+            WHERE dm.series_id = ANY(%s) AND s.enabled AND s.plugin_id IN ('jellyfin', 'plex')
+            ORDER BY dm.series_id, s.plugin_id, d.synced_at DESC, d.title, d.external_id
+            """,
+            (series_ids,),
+        )
+        return _digital_links_by_entity(cur.fetchall())
+
+
+def season_digital_items(conn, series_id: UUID) -> dict[UUID, list[dict[str, Any]]]:
+    """One explicit parent per source, independent of local episode metadata."""
+    if not table_exists(conn, "digital_media_episodes"):
+        return {}
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT ss.id AS entity_id, s.plugin_id, s.name AS source_name, s.machine_id, s.base_url,
+                   min(ep.season_external_id) AS external_id
+            FROM series_seasons ss
+            JOIN digital_media_matches dm ON dm.series_id = ss.series_id
+            JOIN digital_media_items d ON d.id = dm.item_id
+            JOIN digital_media_sources s ON s.id = d.source_id
+            JOIN digital_media_episodes ep ON ep.show_item_id = d.id AND ep.season_number = ss.season_number
+            WHERE ss.series_id = %s AND ss.deleted_at IS NULL AND ep.season_external_id IS NOT NULL
+                AND s.enabled AND s.plugin_id IN ('jellyfin', 'plex')
+            GROUP BY ss.id, s.id
+            HAVING count(DISTINCT ep.season_external_id) = 1
+            ORDER BY ss.id, s.plugin_id
+            """,
+            (series_id,),
+        )
+        rows = cur.fetchall()
+    for row in rows:
+        row["playback_url"] = (
+            f"plex://server/{row['machine_id']}/details?key=/library/metadata/{row['external_id']}"
+            if row["plugin_id"] == "plex" else digital_item_web_url(row)
+        )
+    return _digital_links_by_entity(rows)
+
+
+def episode_digital_items(conn, season_id: UUID) -> dict[UUID, list[dict[str, Any]]]:
+    """Resolve a season at read time, never via a disc or a guessed show link."""
+    if not table_exists(conn, "digital_media_episodes"):
+        return {}
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT e.id AS entity_id, s.plugin_id, s.name AS source_name, s.machine_id, s.base_url,
+                   min(ep.external_id) AS external_id, min(ep.playback_url) AS playback_url
+            FROM series_seasons ss
+            JOIN series_episodes e ON e.season_id = ss.id AND e.series_id = ss.series_id
+            JOIN digital_media_matches dm ON dm.series_id = ss.series_id
+            JOIN digital_media_items d ON d.id = dm.item_id
+            JOIN digital_media_sources s ON s.id = d.source_id
+            JOIN digital_media_episodes ep ON ep.show_item_id = d.id
+                AND ep.season_number = ss.season_number
+                AND e.episode_number BETWEEN ep.episode_number AND ep.episode_number_end
+            WHERE ss.id = %s AND ss.deleted_at IS NULL AND e.deleted_at IS NULL
+                AND s.enabled AND s.plugin_id IN ('jellyfin', 'plex')
+            GROUP BY e.id, s.id
+            HAVING count(DISTINCT ep.external_id) = 1
+            ORDER BY e.id, s.plugin_id
+            """,
+            (season_id,),
+        )
+        return _digital_links_by_entity(cur.fetchall())
 
 
 def digital_source_entities(conn) -> list[dict[str, Any]]:
@@ -17493,9 +17950,10 @@ def digital_source_entities(conn) -> list[dict[str, Any]]:
                 dms.created_at,
                 dms.updated_at,
                 COUNT(dmi.id)::int AS stored_item_count,
-                COUNT(dmi.matched_movie_id)::int AS matched_item_count
+                COUNT(dm.item_id)::int AS matched_item_count
             FROM digital_media_sources dms
             LEFT JOIN digital_media_items dmi ON dmi.source_id = dms.id
+            LEFT JOIN digital_media_matches dm ON dm.item_id = dmi.id
             GROUP BY dms.id
             ORDER BY lower(dms.name), dms.plugin_id
             """
@@ -17784,18 +18242,23 @@ def digital_item_entities(conn, *, limit: int = 200, offset: int = 0) -> list[di
                 dmi.title,
                 dmi.year,
                 dmi.tmdb_id,
+                dmi.tmdb_tv_id,
                 dmi.imdb_id,
                 dmi.playback_url,
-                dmi.matched_movie_id,
+                dm.movie_id AS matched_movie_id,
+                dm.series_id AS matched_series_id,
                 dmi.metadata,
                 dmi.synced_at,
                 dms.plugin_id,
                 dms.name AS source_name,
                 dms.source_type,
-                m.title AS matched_movie_title
+                m.title AS matched_movie_title,
+                s.title AS matched_series_title
             FROM digital_media_items dmi
             JOIN digital_media_sources dms ON dms.id = dmi.source_id
-            LEFT JOIN movies m ON m.id = dmi.matched_movie_id
+            LEFT JOIN digital_media_matches dm ON dm.item_id = dmi.id
+            LEFT JOIN movies m ON m.id = dm.movie_id
+            LEFT JOIN series s ON s.id = dm.series_id
             ORDER BY dms.name, lower(dmi.title)
             LIMIT %s OFFSET %s
             """,
@@ -19392,6 +19855,8 @@ def set_primary_movie_media_asset(
             ),
         )
 
+    if kind == "poster":
+        sync_scan_primary_with_poster(conn, "movie", movie_id, media_metadata)
     revision = record_sync_change(
         conn,
         movie_id,
@@ -20151,6 +20616,8 @@ def set_primary_entity_media_asset(
                 container_id,
             ),
         )
+    if kind == "poster":
+        sync_scan_primary_with_poster(conn, entity_type, entity_id, media_metadata)
     media["is_primary"] = True
     media["sort_order"] = 0
     media["role"] = kind
@@ -20633,6 +21100,65 @@ def _clear_other_primary_scans(conn, entity_type: str, entity_id: UUID, keep_med
         )
 
 
+def sync_scan_primary_with_poster(
+    conn,
+    entity_type: str,
+    entity_id: UUID,
+    poster_metadata: dict[str, Any] | None,
+) -> None:
+    """Keep "Primary" on the own images in step with the poster that is primary.
+
+    There is one primary poster at a time, and the "Primary" badge on an own
+    image means "this photograph is the cover". Picking another poster therefore
+    has to take the badge off whichever own image carried it; picking a poster
+    that was promoted from an own image (`promotedFromScan`) hands the badge to
+    that image instead. Without this the images tab kept saying "Primary" on a
+    photograph that was no longer the cover.
+    """
+    if not table_exists(conn, "entity_media"):
+        return
+    promoted_raw = (poster_metadata or {}).get("promotedFromScan")
+    try:
+        promoted = UUID(str(promoted_raw)) if promoted_raw else None
+    except ValueError:
+        promoted = None
+    changed = 0
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE entity_media
+            SET is_primary=false,
+                updated_at=now()
+            WHERE entity_type=%s
+              AND entity_id=%s
+              AND role=%s
+              AND is_primary=true
+              AND deleted_at IS NULL
+              AND (%s::uuid IS NULL OR media_id <> %s::uuid)
+            """,
+            (entity_type, entity_id, SCAN_MEDIA_ROLE, promoted, promoted),
+        )
+        changed += cur.rowcount or 0
+        if promoted is not None:
+            cur.execute(
+                """
+                UPDATE entity_media
+                SET is_primary=true,
+                    updated_at=now()
+                WHERE entity_type=%s
+                  AND entity_id=%s
+                  AND media_id=%s
+                  AND role=%s
+                  AND is_primary=false
+                  AND deleted_at IS NULL
+                """,
+                (entity_type, entity_id, promoted, SCAN_MEDIA_ROLE),
+            )
+            changed += cur.rowcount or 0
+    if changed:
+        emit_entity_scan_change(conn, entity_type, entity_id)
+
+
 def _scan_link_row(conn, entity_type: str, entity_id: UUID, media_id: UUID) -> dict[str, Any] | None:
     rows = entity_scan_entities(conn, entity_type, entity_id, include_deleted=True)
     for row in rows:
@@ -20916,11 +21442,11 @@ def set_primary_entity_scan(
     """Mark one own image as the representative one of its set.
 
     This deliberately does **not** write the entity's `poster_url` /
-    `poster_locked`. Those two carry the shelf cover, and the sync contract has
-    one stored truth behind that pin already spelled four ways across the
-    server, the wire and the clients; a fifth writer would be the mistake that
-    section exists to prevent. "Primary" here means: the one image that stands
-    for the user's own photographs of this release.
+    `poster_locked` itself: the sync contract has one stored truth behind that
+    pin, and a fifth writer would be the mistake that section exists to
+    prevent. The primary route follows this with
+    `promote_entity_scan_to_artwork`, which pins the cover through the ordinary
+    path.
     """
     entity_artwork_table(entity_type)
     if not table_exists(conn, "entity_media"):
@@ -23113,7 +23639,16 @@ def container_detail_entity(conn, container_id: UUID, actor: dict[str, Any] | No
     # Barcode import builds an unscoped detail; it must not read user values.
     if actor is not None:
         attach_custom_values(conn, [container], target="container", actor=actor)
+    member_movies = container_member_movie_entities(conn, container_id, actor=actor)
     aggregate_movies = container_aggregate_movie_entities(conn, container_id, actor=actor)
+    if container["container_type"] == "box_set" and actor and actor.get("id"):
+        order = _next_preferences.box_set_movie_order(conn, actor["id"], container_id)
+        if order:
+            # Sort only the visible detail rows. Unranked additions keep their source
+            # order, and MovieVault matching and sync still read the original links.
+            rank = {movie_id: index for index, movie_id in enumerate(order)}
+            for rows in (member_movies, aggregate_movies):
+                rows.sort(key=lambda movie: rank.get(str(movie["id"]), len(rank)))
     aggregate_assets = container_aggregate_media_asset_entities(conn, aggregate_movies)
     aggregate_videos = container_aggregate_video_entities(aggregate_movies)
     aggregate_own_images = container_aggregate_own_image_entities(conn, aggregate_movies)
@@ -23125,7 +23660,7 @@ def container_detail_entity(conn, container_id: UUID, actor: dict[str, Any] | No
     return {
         "container": container,
         "identifiers": container_identifier_entities(conn, container_id),
-        "memberMovies": container_member_movie_entities(conn, container_id, actor=actor),
+        "memberMovies": member_movies,
         "collectionItems": collection_item_entities(conn, container_id, actor=actor),
         "mediaAssets": entity_media_asset_entities(conn, "container", container_id),
         "ownImages": entity_scan_entities(conn, "container", container_id),
@@ -23177,6 +23712,37 @@ def series_disc_entities(conn, series_id: UUID, actor: dict[str, Any] | None = N
     """
     if not table_exists(conn, "movies"):
         return []
+    # A database without the media tables has no stored posters to prefer.
+    media_join = table_exists(conn, "entity_media") and table_exists(conn, "media_assets")
+    poster_columns = (
+        """,
+                poster_asset.id AS poster_asset_id,
+                poster_asset.storage_backend AS poster_asset_storage_backend,
+                poster_asset.storage_key AS poster_asset_storage_key,
+                poster_asset.source_url AS poster_asset_source_url,
+                poster_asset.kind AS poster_asset_kind,
+                poster_asset.provider_id AS poster_asset_provider_id"""
+        if media_join
+        else ""
+    )
+    poster_join = (
+        """
+            LEFT JOIN LATERAL (
+                SELECT ma.id, ma.storage_backend, ma.storage_key, ma.source_url, ma.kind, ma.provider_id
+                FROM entity_media em
+                JOIN media_assets ma ON ma.id = em.media_id
+                WHERE em.entity_type='movie'
+                  AND em.entity_id=m.id
+                  AND em.deleted_at IS NULL
+                  AND em.hidden_at IS NULL
+                  AND ma.kind='poster'
+                ORDER BY em.is_primary DESC, em.sort_order, ma.created_at
+                LIMIT 1
+            ) poster_asset ON true
+"""
+        if media_join
+        else ""
+    )
     visibility_where, visibility_params = visible_movie_where_sql(conn, actor, "m") if actor else ("TRUE", [])
     with conn.cursor() as cur:
         cur.execute(
@@ -23203,15 +23769,32 @@ def series_disc_entities(conn, series_id: UUID, actor: dict[str, Any] | None = N
                 m.created_at,
                 m.updated_at,
                 m.metadata->>'poster_url' AS poster_url,
-                m.metadata->>'backdrop_url' AS backdrop_url
+                m.metadata->>'backdrop_url' AS backdrop_url{poster_columns}
             FROM movies m
-            WHERE m.series_id=%s
+{poster_join}            WHERE m.series_id=%s
               AND {visibility_where}
             ORDER BY lower(COALESCE(m.sort_title, m.title)), m.year NULLS LAST
             """,
             (series_id, *visibility_params),
         )
-        return cur.fetchall()
+        rows = cur.fetchall()
+    # The disc's own page serves the poster stored for it; metadata.poster_url is
+    # only the address a source once gave, which may no longer load. A card must
+    # show what the page it opens shows, so the stored poster wins and the
+    # metadata address is the fallback for a disc that has none.
+    for row in rows:
+        asset = {
+            "id": row.pop("poster_asset_id", None),
+            "storage_backend": row.pop("poster_asset_storage_backend", None),
+            "storage_key": row.pop("poster_asset_storage_key", None),
+            "source_url": row.pop("poster_asset_source_url", None),
+            "kind": row.pop("poster_asset_kind", None),
+            "provider_id": row.pop("poster_asset_provider_id", None),
+        }
+        stored = media_asset_public_url(asset) if asset["id"] else ""
+        if stored:
+            row["poster_url"] = stored
+    return rows
 
 
 def series_detail_entity(
@@ -23244,6 +23827,7 @@ def series_detail_entity(
     ]
     return {
         "series": series,
+        "digitalItems": series_digital_items(conn, [series_id]).get(series_id, []),
         "identifiers": series_identifier_entities(conn, series_id),
         "discs": discs,
         "seasonCoverage": coverage,
@@ -24318,6 +24902,9 @@ def apply_movie_upsert(
 
     client_entity_id = str(mutation.get("clientEntityId") or "").strip() or None
     provided_entity_id = parse_uuid(mutation.get("entityId"), "entityId")
+    # Before `movie_payload_fields`, which folds the markers onto `{kind}_locked`
+    # and pops the wire keys off the payload on its way through.
+    pin_markers = stated_pin_markers(payload)
     fields = movie_payload_fields(payload)
 
     # Persistent per-record identity fields (contract Deel 1). These are distinct
@@ -24692,6 +25279,9 @@ def apply_movie_upsert(
     # `technical_edits` is empty and this is a no-op — which is what makes it
     # safe to ship the server ahead of the clients.
     with conn.cursor() as cur:
+        # Before the rest: the pin's other two stores, so a mobile unlock lands
+        # exactly where a web unlock does.
+        apply_movie_pin_marker_stores(cur, entity_id, pin_markers)
         upsert_movie_technical_edits(
             cur,
             entity_id,
@@ -28404,6 +28994,17 @@ def register_routes(flask_app: Flask) -> None:
     # opens a database connection for it. Flask runs before_request hooks in
     # registration order, and a refused crawler must cost nothing.
     register_next_crawler_routes(flask_app, connect=connect)
+    # Before the auth gate, so even a 401 carries an X-Request-Id the browser can
+    # quote in a problem report.
+    register_next_diagnostics_routes(
+        flask_app,
+        connect=connect,
+        require_user=_require_ai_apps_user,
+        require_owner=require_next_owner_user,
+        build_version=build_version,
+        build_sha=build_sha,
+        update_channel=lambda conn: resolve_update_channel(conn)[0],
+    )
     register_next_auth_routes(
         flask_app,
         connect=connect,
@@ -28429,7 +29030,20 @@ def register_routes(flask_app: Flask) -> None:
     register_next_discover_routes(flask_app, connect=connect)
     register_next_push_routes(flask_app, connect=connect)
     register_next_static_routes(flask_app, connect=connect)
-    register_next_library_data_routes(flask_app, connect=connect)
+    register_next_whatsnew_routes(
+        flask_app,
+        connect=connect,
+        require_user=require_next_authenticated_user,
+        build_version=build_version,
+    )
+    register_next_library_data_routes(
+        flask_app,
+        connect=connect,
+        resolve_viewer=library_viewer,
+        count_movies=collection_movie_total_count,
+        preview_movies=collection_movie_preview_entities,
+        enrich_movies=attach_library_movie_enrichments,
+    )
     register_next_export_routes(flask_app, connect=connect)
     register_demo_library_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_film_grouping_routes(flask_app, connect=connect, api=sys.modules[__name__])
@@ -28446,7 +29060,11 @@ def register_routes(flask_app: Flask) -> None:
         payload = {"status": "error", "error": str(error)}
         if error.code:
             payload["errorCode"] = error.code
-        return response(payload, error.status_code)
+        body, status = response(payload, error.status_code)
+        retry_after = getattr(error, "retry_after", None)
+        if retry_after:
+            body.headers["Retry-After"] = str(int(retry_after))
+        return body, status
 
     @flask_app.errorhandler(HTTPException)
     def handle_http_error(error: HTTPException):
@@ -28635,13 +29253,9 @@ def register_routes(flask_app: Flask) -> None:
     @flask_app.get("/api/next/app/snapshot")
     def app_snapshot():
         with connect() as conn:
-            auth_enabled = next_auth_effective_enabled(conn, table_exists)
-            user = next_auth_current_user(conn) if auth_enabled else None
+            auth_enabled, user = library_viewer(conn)
             if auth_enabled and not user:
                 return response({"status": "ok", "snapshot": empty_collection_dashboard_snapshot()})
-            if user:
-                user["role"] = next_user_primary_role(conn, user["id"])
-                user["permissions"] = sorted(next_user_permission_keys(conn, user["id"]))
             # Before the snapshot, so that its unread count already includes a
             # notice this request created.
             notice = installation_count_notice_for(conn, user)
@@ -30346,6 +30960,13 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("identifierType and identifier are required", 400)
         if len(identifier_type) > 64 or len(identifier) > 160:
             raise NextApiError("identifierType or identifier is too long", 400)
+        # A typed id is checked against the namespace it was typed into, and a
+        # pasted page address is reduced to the id. Without this a typo is stored
+        # and surfaces only as a source that quietly answers nothing.
+        canonical = normalize_series_identifier(identifier_type, identifier)
+        if canonical is None:
+            raise NextApiError(f"{identifier} is not a valid {identifier_type} identifier", 400)
+        identifier = canonical
 
         with connect() as conn:
             actor = require_next_permission(conn, "containers.edit")
@@ -30414,6 +31035,13 @@ def register_routes(flask_app: Flask) -> None:
                 # the path anyone testing by hand exercises, so the gap only shows
                 # up on a fresh install.
                 emit_series_change(conn, series_uuid, operation="upsert")
+            # A caller setting several ids in a row says `refresh: false` on all
+            # but the last, so the sources are consulted once with every id in
+            # hand instead of once per id -- each consultation is a round of
+            # requests to sources that ask for restraint.
+            if body.get("refresh") is False:
+                detail = series_detail_entity(conn, series_uuid, actor=actor)
+                return response({"status": "ok", "result": {"status": "deferred"}, "detail": detail})
             # Refreshed in the same request. The identifier exists to be used, and
             # a separate "now press refresh" step is a way to leave a series that
             # was just identified still looking empty.
@@ -31093,7 +31721,15 @@ def register_routes(flask_app: Flask) -> None:
                     "target": preview["target"],
                     # The count rather than the diff: a button needs to know
                     # whether there is anything to send, not what it is.
-                    "changedFields": [item["field"] for item in preview["changes"]],
+                    # A field with a choice counts while the catalogue holds
+                    # none of the record's values, or the sheet that offers the
+                    # choice could never be opened for it.
+                    "changedFields": [item["field"] for item in preview["changes"]]
+                    + [
+                        field
+                        for field, choice in (preview.get("choices") or {}).items()
+                        if choice["expected"] not in choice["options"]
+                    ],
                     "withheld": preview["withheld"],
                     # What became of the last correction sent for this record.
                     # On the same round trip the button already makes: a second
@@ -31124,6 +31760,11 @@ def register_routes(flask_app: Flask) -> None:
         fields = body.get("fields")
         if fields is not None and not isinstance(fields, list):
             raise NextApiError("fields must be a list", 400)
+        choices = body.get("choices")
+        if choices is not None and (
+            not isinstance(choices, dict) or not all(isinstance(value, str) for value in choices.values())
+        ):
+            raise NextApiError("choices must be an object of strings", 400)
         with connect() as conn:
             actor = require_next_permission(conn, "collection.edit_all")
             if not field_correction_enabled(conn, actor.get("id") if actor else None):
@@ -31133,13 +31774,17 @@ def register_routes(flask_app: Flask) -> None:
             # that sent its own diff could name a field it was never offered,
             # or an `expected` it never saw -- and `expected` is the whole
             # conflict check on the other side.
-            preview = correction_preview(
-                conn,
-                entity=entity,
-                record=record,
-                metadata=metadata,
-                fields=[str(item) for item in fields] if fields is not None else None,
-            )
+            try:
+                preview = correction_preview(
+                    conn,
+                    entity=entity,
+                    record=record,
+                    metadata=metadata,
+                    fields=[str(item) for item in fields] if fields is not None else None,
+                    choices=choices,
+                )
+            except UnknownChoice as exc:
+                raise NextApiError(str(exc), 400) from exc
             if preview["mode"] != "correction" or not preview["changes"]:
                 raise NextApiError("There is nothing to correct", 409)
             job = queue_field_correction_job(
@@ -31897,7 +32542,7 @@ def register_routes(flask_app: Flask) -> None:
                     },
                 )
                 emit_container_change(conn, container_uuid, operation="upsert")
-            detail = container_detail_entity(conn, container_uuid)
+            detail = container_detail_entity(conn, container_uuid, actor=actor)
         return response({"status": "ok", "detail": detail, "artworkLocks": updates})
 
     @flask_app.delete("/api/next/containers/<container_id>")
@@ -32524,7 +33169,8 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Container order request body must be an object", 400)
-        movie_ids = parse_uuid_list(body.get("movieIds") or body.get("movie_ids"), "movieIds", maximum=1000)
+        requested_ids = body.get("movieIds") or body.get("movie_ids")
+        movie_ids = parse_uuid_list(requested_ids, "movieIds", maximum=1000)
         if not movie_ids:
             raise NextApiError("movieIds must be a non-empty array", 400)
         with connect() as conn:
@@ -32534,18 +33180,20 @@ def register_routes(flask_app: Flask) -> None:
             container_type = container_type_for_id(conn, container_uuid)
             if container_type not in {"box_set", "vault"}:
                 raise NextApiError("Target container must be a box-set or vault", 400)
-            with conn.cursor() as cur:
-                cur.execute("SELECT movie_id FROM container_movies WHERE container_id=%s", (container_uuid,))
-                current = {row["movie_id"] for row in cur.fetchall()}
-            missing = [str(item) for item in movie_ids if item not in current]
-            if missing:
-                raise NextApiError(f"Movie is not linked to this container: {', '.join(missing)}", 400)
-            # The client can only echo back the members it was shown, and
-            # container_member_movie_entities hides links whose movie is
-            # tombstoned (soft delete keeps the container_movies row) or outside
-            # the actor's visibility scope. Requiring the raw link set here made
-            # such containers permanently un-reorderable, so only the members
-            # the actor can see are required; hidden links keep their order.
+            personal_order = container_type == "box_set" and actor.get("id") is not None
+            if personal_order:
+                if not actor_can_view_container(conn, actor, container_uuid):
+                    raise NextApiError("Container not found", 404)
+                if len(requested_ids) != len(movie_ids):
+                    raise NextApiError("movieIds must not contain duplicates", 400)
+            else:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT movie_id FROM container_movies WHERE container_id=%s", (container_uuid,))
+                    current = {row["movie_id"] for row in cur.fetchall()}
+                missing = [str(item) for item in movie_ids if item not in current]
+                if missing:
+                    raise NextApiError(f"Movie is not linked to this container: {', '.join(missing)}", 400)
+            # Match the detail query: a soft-deleted movie can still have a link.
             visibility_where, visibility_params = visible_movie_where_sql(conn, actor, "m")
             with conn.cursor() as cur:
                 cur.execute(
@@ -32559,18 +33207,24 @@ def register_routes(flask_app: Flask) -> None:
                     (container_uuid, *visibility_params),
                 )
                 required = {row["movie_id"] for row in cur.fetchall()}
-            omitted = [str(item) for item in required if item not in set(movie_ids)]
-            if omitted:
+            submitted = set(movie_ids)
+            if personal_order and submitted - required:
+                raise NextApiError("Movie is not linked to this container or not visible", 400)
+            if required - submitted:
                 raise NextApiError("movieIds must include every linked movie for this container", 400)
             with conn.transaction():
-                with conn.cursor() as cur:
-                    for index, movie_uuid in enumerate(movie_ids, start=1):
-                        cur.execute(
-                            "UPDATE container_movies SET sort_order=%s WHERE container_id=%s AND movie_id=%s",
-                            (index, container_uuid, movie_uuid),
-                        )
-                    cur.execute("UPDATE containers SET updated_at=now() WHERE id=%s", (container_uuid,))
-                emit_container_membership_change(conn, container_uuid)
+                if personal_order:
+                    _next_preferences.set_box_set_movie_order(conn, actor["id"], container_uuid, movie_ids)
+                else:
+                    # Vaults and auth-disabled installations retain shared ordering.
+                    with conn.cursor() as cur:
+                        for index, movie_uuid in enumerate(movie_ids, start=1):
+                            cur.execute(
+                                "UPDATE container_movies SET sort_order=%s WHERE container_id=%s AND movie_id=%s",
+                                (index, container_uuid, movie_uuid),
+                            )
+                        cur.execute("UPDATE containers SET updated_at=now() WHERE id=%s", (container_uuid,))
+                    emit_container_membership_change(conn, container_uuid)
             detail = container_detail_entity(conn, container_uuid, actor=actor)
         return response({"status": "ok", "detail": detail})
 
@@ -34992,6 +35646,26 @@ def register_routes(flask_app: Flask) -> None:
         with connect() as conn:
             actor = require_any_next_permission(conn, ("collection.edit_all", "metadata.search"))
             result = search_movie_identifier_candidates(conn, provider, title, year, actor)
+        return response({"status": "ok", "search": result})
+
+    @flask_app.get("/api/next/series/identifier-search")
+    def search_series_identifier():
+        """Catalogue records for a series title, so an id can be picked, not typed.
+
+        The television twin of `/movies/identifier-search`, with TMDb, TheTVDB and
+        IMDb as the ids the series page can fill in. Static segment, so it wins over
+        `/series/<series_id>`.
+        """
+        provider = (clean_text(request.args.get("provider")) or "").lower()
+        title = clean_text(request.args.get("title")) or ""
+        year = clean_text(request.args.get("year")) or ""
+        if provider not in {"tmdb", "tvdb", "imdb"}:
+            raise NextApiError("provider must be tmdb, tvdb or imdb", 400)
+        if not title:
+            raise NextApiError("title is required", 400)
+        with connect() as conn:
+            actor = require_next_permission(conn, "containers.edit")
+            result = search_series_identifier_candidates(conn, provider, title, year, actor)
         return response({"status": "ok", "search": result})
 
     @flask_app.get("/api/next/movies/<movie_id>/identifiers")
@@ -38389,11 +39063,26 @@ def register_routes(flask_app: Flask) -> None:
             with connect() as conn:
                 actor = authorize_scan_entity(conn, entity_type, entity_uuid, write=True)
                 with conn.transaction():
-                    result = set_primary_entity_scan(
+                    # Primary also becomes the poster, so only a photograph of
+                    # the front can be it.
+                    row = _scan_link_row(conn, entity_type, entity_uuid, media_uuid)
+                    if row is not None and not row.get("deleted_at") and clean_scan_label(row.get("label")) != "front":
+                        raise NextApiError("Only an image labelled front can be primary", 400)
+                    set_primary_entity_scan(
                         conn,
                         entity_type=entity_type,
                         entity_id=entity_uuid,
                         media_id=media_uuid,
+                        actor=actor,
+                    )
+                    # Primary means "the cover": the image is also stored as a
+                    # poster and pinned through the ordinary primary path.
+                    result = promote_entity_scan_to_artwork(
+                        conn,
+                        entity_type=entity_type,
+                        entity_id=entity_uuid,
+                        media_id=media_uuid,
+                        kind="poster",
                         actor=actor,
                     )
             return response({"status": "ok", **result})
@@ -38454,6 +39143,137 @@ def register_routes(flask_app: Flask) -> None:
                     )
             return response({"status": "ok", **result})
 
+        def movievault_contribution_route(entity_id: str, media_id: str):
+            """Send this own image to MovieVault as a cover, through this server.
+
+            App-Guidance `contributing-own-photos-as-posters.md` §5b. `GET`
+            answers what the confirmation sheet shows and never contacts
+            MovieVault; `POST` records the send and queues it. The network work
+            happens in the worker, as for every other contribution.
+            """
+            entity_uuid = scan_route_entity(entity_type, entity_id, id_field)
+            media_uuid = parse_uuid(media_id, "mediaId")
+            if not media_uuid:
+                raise NextApiError("mediaId is required", 400)
+            sending = request.method == "POST"
+            if sending:
+                body = request.get_json(silent=True) or {}
+                if not isinstance(body, dict):
+                    raise NextApiError("Contribution body must be an object", 400)
+                # The JSON value true and nothing else. `"yes"`, `1` or a
+                # missing key would let a client send `original` on the user's
+                # behalf without the user having said it.
+                if body.get("confirmedOriginal") is not True:
+                    raise NextApiError(
+                        "Confirm that you took this photo or made this scan yourself.",
+                        400,
+                        "confirmation_required",
+                    )
+            with connect() as conn:
+                actor = authorize_scan_entity(conn, entity_type, entity_uuid, write=True)
+                movie = movie_entity(conn, entity_uuid) or {}
+                if is_demo_metadata(movie.get("metadata")):
+                    raise NextApiError("Demo library records are never sent to MovieVault.", 409, "demo_library")
+                scan = _scan_link_row(conn, entity_type, entity_uuid, media_uuid)
+                if scan is None or scan.get("deleted_at"):
+                    raise NextApiError("Image is not linked to this item", 404)
+                offer = movievault_assets.evaluate_offer(
+                    conn,
+                    movie=movie,
+                    scan=scan,
+                    data_dir=legacy_data_dir(),
+                    owner_enabled=owner_contribution_enabled(conn),
+                )
+                release = offer["release"]
+                existing = (
+                    movievault_assets.find_contribution(
+                        conn,
+                        media_id=media_uuid,
+                        release_id=release["releaseId"],
+                        asset_type=offer["assetType"],
+                    )
+                    if release and offer["assetType"]
+                    else None
+                )
+                reason = offer["reason"]
+                retry_after = 0
+                if not reason and existing is None:
+                    # Only a new send counts against the hour; finishing one
+                    # already recorded is the same contribution.
+                    sent, retry_after = movievault_assets.recent_send_count(conn)
+                    if sent >= movievault_assets.SENDS_PER_HOUR:
+                        reason = "rate_limited"
+                if not sending:
+                    return response(
+                        {
+                            "status": "ok",
+                            "mediaId": str(media_uuid),
+                            "assetType": offer["assetType"],
+                            "offer": {"available": reason is None, "reason": reason},
+                            "release": release,
+                            "check": offer["check"],
+                            "contribution": movievault_assets.contribution_state(existing),
+                        }
+                    )
+                if existing is not None and not movievault_assets.needs_send(existing):
+                    # Finished, or refused for good: the same answer again,
+                    # never a second contribution.
+                    return response(
+                        {"status": "ok", "queued": False, "contribution": movievault_assets.contribution_state(existing)},
+                        202,
+                    )
+                if existing is not None and reason in {"image_too_small", "image_aspect_invalid"}:
+                    reason = None  # cannot have changed since it was accepted; the worker re-checks
+                if reason == "rate_limited":
+                    error = NextApiError("Too many images were sent from this server in the last hour.", 429, "rate_limited")
+                    error.retry_after = retry_after
+                    raise error
+                if reason:
+                    refused = movievault_assets.refusal(reason)
+                    raise NextApiError(refused.message, refused.status, refused.code)
+                with conn.transaction():
+                    row, created = movievault_assets.create_contribution(
+                        conn,
+                        media_id=media_uuid,
+                        movie_id=entity_uuid,
+                        release_id=release["releaseId"],
+                        asset_type=offer["assetType"],
+                        submitted_by=actor.get("id") if actor else None,
+                    )
+                    queued = False
+                    if movievault_assets.needs_send(row) and not movievault_assets.send_in_flight(conn, row):
+                        job = create_background_job(
+                            conn,
+                            job_type=ASSET_CONTRIBUTION_JOB_TYPE,
+                            payload={
+                                "assetContributionId": str(row["id"]),
+                                "requestedBy": actor_job_payload(actor or {}),
+                            },
+                        )
+                        movievault_assets.update_contribution(conn, row["id"], job_id=job.get("id"))
+                        queued = True
+                    if created:
+                        audit_event(
+                            conn,
+                            event_type="movie.image_contributed",
+                            category="admin",
+                            actor=actor,
+                            target_type="movie",
+                            target_id=entity_uuid,
+                            summary="Sent an own image to MovieVault",
+                            metadata={
+                                "mediaId": str(media_uuid),
+                                "assetType": offer["assetType"],
+                                "releaseId": release["releaseId"],
+                                "assetId": str(row["asset_id"]),
+                            },
+                        )
+                    row = movievault_assets.contribution_by_id(conn, row["id"]) or row
+            return response(
+                {"status": "ok", "queued": queued, "contribution": movievault_assets.contribution_state(row)},
+                202,
+            )
+
         def delete_route(entity_id: str, media_id: str):
             entity_uuid = scan_route_entity(entity_type, entity_id, id_field)
             media_uuid = parse_uuid(media_id, "mediaId")
@@ -38505,6 +39325,16 @@ def register_routes(flask_app: Flask) -> None:
             use_as_artwork_route,
             methods=["POST"],
         )
+        if entity_type == "movie":
+            # Films only: a box set or a series has no MovieVault release to
+            # receive a cover (§5b), so the route does not exist for them and a
+            # client probing it gets the honest 404.
+            flask_app.add_url_rule(
+                f"{base}/<media_id>/movievault-contribution",
+                f"{entity_type}_images_movievault_contribution",
+                movievault_contribution_route,
+                methods=["GET", "POST"],
+            )
 
     for _scan_entity_type, _scan_path_segment, _scan_id_field in (
         ("movie", "movies", "movieId"),
@@ -40425,6 +41255,10 @@ def register_routes(flask_app: Flask) -> None:
                 plugin_id=plugin_id,
                 payload=payload,
                 actor=actor,
+                include_metadata_suggestions=parse_bool_value(
+                    body.get("metadataSuggestions", body.get("metadata_suggestions")),
+                    default=True,
+                ),
             )
         return response({"status": "ok", "preview": result})
 
@@ -40437,6 +41271,14 @@ def register_routes(flask_app: Flask) -> None:
             or request.form.get("pluginId")
             or request.args.get("importSourceId")
             or request.args.get("pluginId")
+        )
+        # Looking every row up at the metadata sources is what makes a preview
+        # take minutes. The wizard asks for the preview without it: the check it
+        # shows is about the file and the library, and a row's match can still
+        # be looked up on demand in the per-title review.
+        include_metadata_suggestions = parse_bool_value(
+            request.form.get("metadataSuggestions") or request.args.get("metadataSuggestions"),
+            default=True,
         )
         upload_id = uuid.uuid4().hex
         upload_dir = import_upload_root() / upload_id
@@ -40458,6 +41300,7 @@ def register_routes(flask_app: Flask) -> None:
                 source_path=source_path,
                 plugins=plugins,
                 actor=actor,
+                include_metadata_suggestions=include_metadata_suggestions,
             )
             selected_source_id = None
             if preview and isinstance(preview.get("source"), dict):
