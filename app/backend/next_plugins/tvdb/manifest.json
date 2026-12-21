@@ -1,7 +1,7 @@
 {
   "id": "tvdb",
   "name": "TheTVDB",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "manifestVersion": 1,
   "discVaultPluginApi": "next-1",
   "categories": [
@@ -33,17 +33,17 @@
     "secrets": [
       {
         "name": "apiKey",
-        "label": "TheTVDB API key",
+        "label": "TheTVDB project API key (optional)",
         "type": "password",
         "required": true,
-        "description": "TheTVDB v4 API key from thetvdb.com/dashboard/account/apikey."
+        "description": "TheTVDB only issues API keys per project now, so most people cannot get one. This plugin is optional: TMDB and MovieVault already cover series, and you can still enter a TheTVDB id by hand. Use it only with your own project key, or with a subscriber PIN below."
       },
       {
         "name": "pin",
-        "label": "Subscriber PIN",
+        "label": "Subscriber PIN (optional)",
         "type": "password",
         "required": false,
-        "description": "Only for a user-supported subscription key. Leave empty for an ordinary project key, which is what most installations use."
+        "description": "TheTVDB v4 subscriber PIN. Fill this in next to the API key if you subscribe to TheTVDB as an individual and use the key shown on your account page. Leave empty for a project key."
       }
     ]
   },
