@@ -71,6 +71,13 @@ def service_worker_source(path: Path, *, token: str | None = None) -> str:
     return source.replace(SW_BUILD_PLACEHOLDER, token or service_worker_build_token())
 
 
+STORE_BADGE_LOCALES = (
+    "bg-bg", "cs-cz", "da-dk", "de-de", "el-gr", "en-us", "es-es", "et-ee", "fi-fi", "fr-fr",
+    "hr-hr", "hu-hu", "it-it", "ja-jp", "ko-kr", "lt-lt", "lv-lv", "nb-no", "nl-nl", "pl-pl",
+    "pt-pt", "ro-ro", "sk-sk", "sl-si", "sv-se", "tr-tr", "uk-ua", "zh-cn", "zh-tw",
+)
+
+
 PWA_ICON_ASSETS = {
     "apple-touch-icon-152.png",
     "apple-touch-icon-167.png",
@@ -92,6 +99,10 @@ PWA_ICON_ASSETS = {
     "pwa-icon-512.png",
     "pwa-maskable-192.png",
     "pwa-maskable-512.png",
+    # Official App Store / Google Play badges, served locally for the same
+    # reason as the Buy Me a Coffee button: no third-party request.
+    *(f"store-badge-appstore-{loc}.svg" for loc in STORE_BADGE_LOCALES),
+    *(f"store-badge-play-{loc}.png" for loc in STORE_BADGE_LOCALES),
     # Still here for the IMDb/TMDb link chips on a movie's detail page, which are
     # a link mark rather than a credit: they must keep rendering from a movie's
     # stored identifier even when the TMDB plugin is switched off. The About

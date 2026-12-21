@@ -188,12 +188,52 @@ class LocationQrTests(unittest.TestCase):
         self.assertIn(f"href='/locations/{public_id}'", body)
         self.assertIn("apps.apple.com", body)
         self.assertIn("play.google.com", body)
+        self.assertIn("/api/next/assets/store-badge-appstore-en-us.svg", body)
+        self.assertIn("/api/next/assets/store-badge-play-en-us.png", body)
+        self.assertNotIn("<script src", body)
         # no meta refresh (too quick for a tap) and no token / server UUID
         self.assertNotIn("http-equiv='refresh'", body)
         self.assertNotIn("token", body.lower())
         match = re.search(r"setTimeout\(\(\) => \{ window\.location\.replace\(webUrl\); \}, (\d+)\)", body)
         self.assertIsNotNone(match)
         self.assertGreaterEqual(int(match.group(1)), 8000)
+
+    def test_open_page_follows_browser_language(self):
+        response = next_app_module.app.test_client().get(
+            "/open/locations/next-location-abc", headers={"Accept-Language": "nl-NL,nl;q=0.9"}
+        )
+        body = response.get_data(as_text=True)
+        self.assertIn("<html lang='nl-NL'>", body)
+        self.assertIn("Doorgaan in de browser", body)
+        self.assertIn("store-badge-appstore-nl-nl.svg", body)
+        self.assertIn("store-badge-play-nl-nl.png", body)
+
+    def test_open_page_language_negotiation(self):
+        client = next_app_module.app.test_client()
+        cases = {
+            "ja,en;q=0.5": "ja-JP",
+            "zh-TW,zh;q=0.9": "zh-TW",
+            "zh-Hans-CN": "zh-CN",
+            "nb-NO": "nb-NO",
+            "pt-BR,pt;q=0.9": "pt-PT",
+            "xx-YY,fr;q=0.4": "fr-FR",
+            "xx-YY": "en-US",
+            "": "en-US",
+        }
+        for header, expected in cases.items():
+            body = client.get("/open/locations/abc", headers={"Accept-Language": header}).get_data(as_text=True)
+            self.assertIn(f"<html lang='{expected}'>", body, header)
+
+    def test_every_locale_has_text_and_both_badges_served_locally(self):
+        client = next_app_module.app.test_client()
+        for locale, text in next_app_module.LOCATION_BOUNCE_TEXT.items():
+            self.assertEqual(set(text), {"open_app", "open_browser", "status", "stores_intro"}, locale)
+            self.assertTrue(all(text.values()), locale)
+            key = locale.lower()
+            for name in (f"store-badge-appstore-{key}.svg", f"store-badge-play-{key}.png"):
+                self.assertEqual(client.get(f"/api/next/assets/{name}").status_code, 200, name)
+        supported = {item["locale"] for item in next_app_module.NEXT_I18N_LOCALES}
+        self.assertEqual(supported, set(next_app_module.LOCATION_BOUNCE_TEXT))
 
     def test_public_prefixes_allow_app_location_routes(self):
         self.assertIn("/app/locations/", PUBLIC_NEXT_PREFIXES)
