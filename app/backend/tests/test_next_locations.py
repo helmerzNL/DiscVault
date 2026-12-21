@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from PIL import Image
 
 
@@ -24,6 +25,7 @@ try:
     from app.backend.next_app import location_qr_svg
     from app.backend.next_app import location_qr_png
     from app.backend.next_app import location_deep_link
+    from app.backend import next_app as next_app_module
     from app.backend.next_app import PUBLIC_NEXT_PREFIXES
     from app.backend.next_app import location_summary_object
     from app.backend.next_app import collection_dashboard_html
@@ -46,6 +48,8 @@ except ModuleNotFoundError as exc:  # Local minimal test environments may omit F
     location_qr_svg = None
     location_qr_png = None
     location_deep_link = None
+    next_app_module = None
+    next_app_module = None
     PUBLIC_NEXT_PREFIXES = ()
     location_summary_object = None
     collection_dashboard_html = None
@@ -155,6 +159,41 @@ class LocationQrTests(unittest.TestCase):
 
     def test_deep_link_without_request_context(self):
         self.assertEqual(location_deep_link("next-location-abc"), "/open/locations/next-location-abc")
+
+    def test_deep_link_uses_https_behind_tls_proxy(self):
+        with next_app_module.app.test_request_context(
+            "/api/next/locations/x/qr.png", base_url="http://discvault.example", headers={"X-Forwarded-Proto": "https"}
+        ):
+            self.assertEqual(
+                location_deep_link("next-location-abc"),
+                "https://discvault.example/open/locations/next-location-abc",
+            )
+
+    def test_deep_link_prefers_explicit_public_url(self):
+        with unittest.mock.patch.dict(os.environ, {"DISCVAULT_PUBLIC_URL": "https://vault.example.org"}):
+            with next_app_module.app.test_request_context("/", base_url="http://internal:5000"):
+                self.assertEqual(
+                    location_deep_link("next-location-abc"),
+                    "https://vault.example.org/open/locations/next-location-abc",
+                )
+
+    def test_open_page_has_visible_button_and_store_links(self):
+        public_id = "next-location-abc123"
+        response = next_app_module.app.test_client().get(f"/open/locations/{public_id}")
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn(f"href='discvault://locations/{public_id}'", body)
+        self.assertIn("Open in DiscVault", body)
+        self.assertIn(f"window.location.replace(nativeUrl)", body)
+        self.assertIn(f"href='/locations/{public_id}'", body)
+        self.assertIn("apps.apple.com", body)
+        self.assertIn("play.google.com", body)
+        # no meta refresh (too quick for a tap) and no token / server UUID
+        self.assertNotIn("http-equiv='refresh'", body)
+        self.assertNotIn("token", body.lower())
+        match = re.search(r"setTimeout\(\(\) => \{ window\.location\.replace\(webUrl\); \}, (\d+)\)", body)
+        self.assertIsNotNone(match)
+        self.assertGreaterEqual(int(match.group(1)), 8000)
 
     def test_public_prefixes_allow_app_location_routes(self):
         self.assertIn("/app/locations/", PUBLIC_NEXT_PREFIXES)
