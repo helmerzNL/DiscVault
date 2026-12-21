@@ -7686,35 +7686,271 @@ LOCATION_PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=nl.flux
 LOCATION_BOUNCE_BROWSER_DELAY_MS = 10000
 
 
-def location_bounce_html(location_id: str) -> str:
+LOCATION_BOUNCE_TEXT: dict[str, dict[str, str]] = {
+    "nl-NL": {
+        "open_app": "Open in DiscVault",
+        "open_browser": "Doorgaan in de browser",
+        "status": "DiscVault wordt geopend… Gebeurt er niets, tik dan op de knop.",
+        "stores_intro": "Nog geen app? Haal hem hier en scan daarna de code opnieuw.",
+    },
+    "en-US": {
+        "open_app": "Open in DiscVault",
+        "open_browser": "Continue in browser",
+        "status": "Opening DiscVault… If nothing happens, tap the button.",
+        "stores_intro": "Don’t have the app yet? Get it here, then scan the code again.",
+    },
+    "fr-FR": {
+        "open_app": "Ouvrir dans DiscVault",
+        "open_browser": "Continuer dans le navigateur",
+        "status": "Ouverture de DiscVault… Si rien ne se passe, touchez le bouton.",
+        "stores_intro": "Pas encore l’app ? Téléchargez-la ici, puis scannez à nouveau le code.",
+    },
+    "de-DE": {
+        "open_app": "In DiscVault öffnen",
+        "open_browser": "Im Browser fortfahren",
+        "status": "DiscVault wird geöffnet… Passiert nichts, tippe auf die Schaltfläche.",
+        "stores_intro": "Noch keine App? Hol sie dir hier und scanne den Code danach erneut.",
+    },
+    "es-ES": {
+        "open_app": "Abrir en DiscVault",
+        "open_browser": "Continuar en el navegador",
+        "status": "Abriendo DiscVault… Si no pasa nada, toca el botón.",
+        "stores_intro": "¿Aún no tienes la app? Descárgala aquí y vuelve a escanear el código.",
+    },
+    "pt-PT": {
+        "open_app": "Abrir no DiscVault",
+        "open_browser": "Continuar no navegador",
+        "status": "A abrir o DiscVault… Se nada acontecer, toque no botão.",
+        "stores_intro": "Ainda não tem a app? Obtenha-a aqui e digitalize o código novamente.",
+    },
+    "it-IT": {
+        "open_app": "Apri in DiscVault",
+        "open_browser": "Continua nel browser",
+        "status": "Apertura di DiscVault… Se non succede nulla, tocca il pulsante.",
+        "stores_intro": "Non hai ancora l’app? Scaricala qui, poi scansiona di nuovo il codice.",
+    },
+    "sv-SE": {
+        "open_app": "Öppna i DiscVault",
+        "open_browser": "Fortsätt i webbläsaren",
+        "status": "DiscVault öppnas… Händer inget, tryck på knappen.",
+        "stores_intro": "Har du inte appen än? Hämta den här och skanna sedan koden igen.",
+    },
+    "da-DK": {
+        "open_app": "Åbn i DiscVault",
+        "open_browser": "Fortsæt i browseren",
+        "status": "Åbner DiscVault… Sker der ikke noget, så tryk på knappen.",
+        "stores_intro": "Har du ikke appen endnu? Hent den her, og scan derefter koden igen.",
+    },
+    "nb-NO": {
+        "open_app": "Åpne i DiscVault",
+        "open_browser": "Fortsett i nettleseren",
+        "status": "Åpner DiscVault… Skjer det ingenting, trykk på knappen.",
+        "stores_intro": "Har du ikke appen ennå? Last den ned her, og skann deretter koden på nytt.",
+    },
+    "fi-FI": {
+        "open_app": "Avaa DiscVaultissa",
+        "open_browser": "Jatka selaimessa",
+        "status": "DiscVaultia avataan… Jos mitään ei tapahdu, napauta painiketta.",
+        "stores_intro": "Eikö sovellusta vielä ole? Lataa se tästä ja skannaa koodi sen jälkeen uudelleen.",
+    },
+    "pl-PL": {
+        "open_app": "Otwórz w DiscVault",
+        "open_browser": "Kontynuuj w przeglądarce",
+        "status": "Otwieranie DiscVault… Jeśli nic się nie dzieje, dotknij przycisku.",
+        "stores_intro": "Nie masz jeszcze aplikacji? Pobierz ją tutaj, a potem zeskanuj kod ponownie.",
+    },
+    "cs-CZ": {
+        "open_app": "Otevřít v DiscVault",
+        "open_browser": "Pokračovat v prohlížeči",
+        "status": "Otevírá se DiscVault… Pokud se nic nestane, klepněte na tlačítko.",
+        "stores_intro": "Ještě nemáte aplikaci? Stáhněte si ji zde a potom kód naskenujte znovu.",
+    },
+    "sk-SK": {
+        "open_app": "Otvoriť v DiscVault",
+        "open_browser": "Pokračovať v prehliadači",
+        "status": "Otvára sa DiscVault… Ak sa nič nestane, klepnite na tlačidlo.",
+        "stores_intro": "Ešte nemáte aplikáciu? Stiahnite si ju tu a potom kód naskenujte znova.",
+    },
+    "hu-HU": {
+        "open_app": "Megnyitás a DiscVaultban",
+        "open_browser": "Folytatás a böngészőben",
+        "status": "A DiscVault megnyitása… Ha nem történik semmi, koppints a gombra.",
+        "stores_intro": "Még nincs meg az app? Töltsd le itt, majd olvasd be újra a kódot.",
+    },
+    "ro-RO": {
+        "open_app": "Deschide în DiscVault",
+        "open_browser": "Continuă în browser",
+        "status": "Se deschide DiscVault… Dacă nu se întâmplă nimic, atinge butonul.",
+        "stores_intro": "Nu ai încă aplicația? Instalează-o de aici, apoi scanează din nou codul.",
+    },
+    "bg-BG": {
+        "open_app": "Отвори в DiscVault",
+        "open_browser": "Продължи в браузъра",
+        "status": "DiscVault се отваря… Ако нищо не се случи, докоснете бутона.",
+        "stores_intro": "Още нямате приложението? Изтеглете го оттук и после сканирайте кода отново.",
+    },
+    "el-GR": {
+        "open_app": "Άνοιγμα στο DiscVault",
+        "open_browser": "Συνέχεια στο πρόγραμμα περιήγησης",
+        "status": "Το DiscVault ανοίγει… Αν δεν συμβεί τίποτα, πατήστε το κουμπί.",
+        "stores_intro": "Δεν έχετε ακόμη την εφαρμογή; Κατεβάστε την από εδώ και σαρώστε ξανά τον κωδικό.",
+    },
+    "uk-UA": {
+        "open_app": "Відкрити в DiscVault",
+        "open_browser": "Продовжити в браузері",
+        "status": "DiscVault відкривається… Якщо нічого не відбувається, натисніть кнопку.",
+        "stores_intro": "Ще немає застосунку? Завантажте його тут і відскануйте код знову.",
+    },
+    "hr-HR": {
+        "open_app": "Otvori u DiscVaultu",
+        "open_browser": "Nastavi u pregledniku",
+        "status": "Otvara se DiscVault… Ako se ništa ne dogodi, dodirnite gumb.",
+        "stores_intro": "Još nemate aplikaciju? Preuzmite je ovdje, a zatim ponovno skenirajte kod.",
+    },
+    "sl-SI": {
+        "open_app": "Odpri v DiscVaultu",
+        "open_browser": "Nadaljuj v brskalniku",
+        "status": "Odpiranje DiscVaulta… Če se nič ne zgodi, tapnite gumb.",
+        "stores_intro": "Še nimate aplikacije? Prenesite jo tukaj in nato znova optično preberite kodo.",
+    },
+    "et-EE": {
+        "open_app": "Ava DiscVaultis",
+        "open_browser": "Jätka brauseris",
+        "status": "DiscVaulti avatakse… Kui midagi ei juhtu, puuduta nuppu.",
+        "stores_intro": "Rakendust veel pole? Laadi see siit alla ja skanni seejärel kood uuesti.",
+    },
+    "lv-LV": {
+        "open_app": "Atvērt DiscVault",
+        "open_browser": "Turpināt pārlūkā",
+        "status": "Notiek DiscVault atvēršana… Ja nekas nenotiek, pieskarieties pogai.",
+        "stores_intro": "Vēl nav lietotnes? Lejupielādējiet to šeit un pēc tam skenējiet kodu vēlreiz.",
+    },
+    "lt-LT": {
+        "open_app": "Atidaryti „DiscVault“",
+        "open_browser": "Tęsti naršyklėje",
+        "status": "Atidaromas „DiscVault“… Jei nieko neįvyksta, palieskite mygtuką.",
+        "stores_intro": "Dar neturite programėlės? Atsisiųskite ją čia ir tada dar kartą nuskaitykite kodą.",
+    },
+    "tr-TR": {
+        "open_app": "DiscVault’ta aç",
+        "open_browser": "Tarayıcıda devam et",
+        "status": "DiscVault açılıyor… Bir şey olmazsa düğmeye dokunun.",
+        "stores_intro": "Henüz uygulamanız yok mu? Buradan indirin, ardından kodu yeniden tarayın.",
+    },
+    "ja-JP": {
+        "open_app": "DiscVaultで開く",
+        "open_browser": "ブラウザで続ける",
+        "status": "DiscVaultを開いています…何も起きない場合は、ボタンをタップしてください。",
+        "stores_intro": "アプリをお持ちでない場合は、こちらから入手して、もう一度コードをスキャンしてください。",
+    },
+    "zh-CN": {
+        "open_app": "在 DiscVault 中打开",
+        "open_browser": "在浏览器中继续",
+        "status": "正在打开 DiscVault…如果没有反应，请点按按钮。",
+        "stores_intro": "还没有应用？请在此获取，然后重新扫描二维码。",
+    },
+    "zh-TW": {
+        "open_app": "在 DiscVault 中開啟",
+        "open_browser": "在瀏覽器中繼續",
+        "status": "正在開啟 DiscVault…若沒有反應，請輕點按鈕。",
+        "stores_intro": "還沒有 App？請在此取得，然後重新掃描 QR 碼。",
+    },
+    "ko-KR": {
+        "open_app": "DiscVault에서 열기",
+        "open_browser": "브라우저에서 계속",
+        "status": "DiscVault를 여는 중… 아무 일도 일어나지 않으면 버튼을 탭하세요.",
+        "stores_intro": "앱이 아직 없나요? 여기에서 받은 뒤 코드를 다시 스캔하세요.",
+    },
+}
+LOCATION_BOUNCE_FALLBACK_LOCALE = "en-US"
+
+LOCATION_BOUNCE_CSS = (
+    ":root{color-scheme:light;--font-sans:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;"
+    "--bg:#F4F7FB;--s1:#FFFFFF;--s2:#EDF1F7;--border:#D0D9E5;--text:#0E141F;--text2:#4A5666;--text3:#7C8798;"
+    "--accent:#2A6FD6;--accent-h:#3C7CE1;--accent-p:#2259B0;--link:#1F5FBF;--bright:#6CB4FC;--on:#FFFFFF;"
+    "--shadow:0 2px 6px rgba(20,30,45,.10),0 22px 60px rgba(30,60,110,.16);--glow:rgba(42,111,214,.16)}"
+    "@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#090F1A;--s1:#111A2A;--s2:#1A2438;"
+    "--border:#394863;--text:#EAF0F7;--text2:#C7D2DE;--text3:#8996A6;--link:#6CB4FC;"
+    "--shadow:0 2px 6px rgba(0,0,0,.4),0 22px 60px rgba(0,0,0,.5);--glow:rgba(108,180,252,.14)}}"
+    "*{box-sizing:border-box}"
+    "body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:16px;font-family:var(--font-sans);"
+    "color:var(--text);line-height:1.45;"
+    "background:radial-gradient(70% 45% at 50% 0%,var(--glow),transparent 70%),var(--bg)}"
+    ".card{width:100%;max-width:26rem;background:var(--s1);border:1px solid var(--border);border-radius:16px;"
+    "box-shadow:var(--shadow);padding:32px 18px 24px;text-align:center}"
+    ".logo{width:84px;height:84px;border-radius:22%;display:block;margin:0 auto 18px;"
+    "box-shadow:0 0 0 1px var(--border),0 6px 18px rgba(0,0,0,.25)}"
+    "h1{font-size:1.4rem;margin:0 0 6px;letter-spacing:-.01em}"
+    ".sub{margin:0;color:var(--text2)}"
+    ".spin{display:inline-block;width:.8em;height:.8em;border:2px solid var(--border);"
+    "border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite;vertical-align:-.1em;margin-right:.4em}"
+    "@keyframes s{to{transform:rotate(360deg)}}"
+    ".btn{display:block;text-align:center;padding:14px 16px;margin:12px 0 0;border-radius:8px;"
+    "border:1px solid var(--border);text-decoration:none;font-weight:600;color:var(--text);background:var(--s2)}"
+    ".btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on)}"
+    ".btn.primary:hover{background:var(--accent-h)}.btn.primary:active{background:var(--accent-p)}"
+    ".btn:focus-visible,.stores a:focus-visible{outline:2px solid var(--bright);outline-offset:2px}"
+    ".stores{margin:22px 0 0;padding-top:16px;border-top:1px solid var(--border);font-size:.875rem;color:var(--text3)}"
+    ".stores p{margin:0 0 10px}"
+    ".badges{display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap}"
+    ".badges a{display:block;line-height:0;border-radius:8px}"
+    ".badges img{display:block;width:auto;height:40px}"
+    "@media(prefers-reduced-motion:reduce){.spin{animation:none}}"
+)
+
+
+def location_bounce_locale() -> str:
+    """Pick the page language from Accept-Language, best-liked first; English if none is supported."""
+
+    extra = {"nb": "nb-NO", "nn": "nb-NO", "zh": "zh-CN", "zh-hans": "zh-CN", "zh-hant": "zh-TW",
+             "zh-hk": "zh-TW", "zh-mo": "zh-TW", "zh-sg": "zh-CN"}
+    try:
+        for tag, _quality in request.accept_languages:
+            key = str(tag or "").strip().replace("_", "-").lower()
+            if not key or key == "*":
+                continue
+            for candidate in (key, key.split("-", 1)[0]):
+                found = extra.get(candidate) or NEXT_I18N_ALIASES.get(candidate)
+                if found in LOCATION_BOUNCE_TEXT:
+                    return found
+    except Exception:
+        pass
+    return LOCATION_BOUNCE_FALLBACK_LOCALE
+
+
+def location_bounce_html(location_id: str, locale: str = LOCATION_BOUNCE_FALLBACK_LOCALE) -> str:
     target = quote(str(location_id or "").strip(), safe="")
     web_url = f"/locations/{target}"
     native_url = f"discvault://locations/{target}"
+    locale = locale if locale in LOCATION_BOUNCE_TEXT else LOCATION_BOUNCE_FALLBACK_LOCALE
+    text = LOCATION_BOUNCE_TEXT[locale]
+    badge_key = locale.lower()
     esc = lambda value: html_lib.escape(value, quote=True)  # noqa: E731
     return (
         "<!doctype html>"
-        "<html lang='en'>"
+        f"<html lang='{esc(locale)}'>"
         "<head>"
         "<meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-        "<title>Open DiscVault</title>"
-        "<style>"
-        "body{font-family:system-ui,sans-serif;margin:0;padding:24px;max-width:28rem;margin-inline:auto;line-height:1.45}"
-        ".btn{display:block;box-sizing:border-box;text-align:center;padding:14px 16px;margin:12px 0;"
-        "border-radius:10px;border:1px solid #888;text-decoration:none;font-weight:600;color:inherit}"
-        ".btn.primary{background:#2563eb;border-color:#2563eb;color:#fff}"
-        "small,.hint{opacity:.75}"
-        "</style>"
+        "<meta name='color-scheme' content='light dark'>"
+        "<title>DiscVault</title>"
+        f"<style>{LOCATION_BOUNCE_CSS}</style>"
         "</head>"
         "<body>"
-        "<h1>Open DiscVault</h1>"
-        "<p id='status'>Opening DiscVault\u2026 If nothing happens, tap the button.</p>"
-        f"<a class='btn primary' id='open-app' href='{esc(native_url)}'>Open in DiscVault</a>"
-        f"<a class='btn' id='open-browser' href='{esc(web_url)}'>Continue in browser</a>"
-        "<p class='hint'>Don\u2019t have the app? Get DiscVault for "
-        f"<a id='store-ios' href='{esc(LOCATION_APP_STORE_URL)}'>iPhone and iPad (App Store)</a> or "
-        f"<a id='store-android' href='{esc(LOCATION_PLAY_STORE_URL)}'>Android (Google Play)</a>. "
-        "Then scan the code again.</p>"
+        "<main class='card'>"
+        "<img class='logo' src='/api/next/assets/pwa-icon-192.png' width='84' height='84' alt='DiscVault'>"
+        "<h1>DiscVault</h1>"
+        f"<p class='sub' id='status'><span class='spin' aria-hidden='true'></span>{esc(text['status'])}</p>"
+        f"<a class='btn primary' id='open-app' href='{esc(native_url)}'>{esc(text['open_app'])}</a>"
+        f"<a class='btn' id='open-browser' href='{esc(web_url)}'>{esc(text['open_browser'])}</a>"
+        f"<div class='stores'><p>{esc(text['stores_intro'])}</p>"
+        "<div class='badges'>"
+        f"<a id='store-ios' href='{esc(LOCATION_APP_STORE_URL)}' aria-label='App Store'>"
+        f"<img class='badge-apple' src='/api/next/assets/store-badge-appstore-{badge_key}.svg' alt='' height='40'></a>"
+        f"<a id='store-android' href='{esc(LOCATION_PLAY_STORE_URL)}' aria-label='Google Play'>"
+        f"<img class='badge-play' src='/api/next/assets/store-badge-play-{badge_key}.png' alt='' height='40'></a>"
+        "</div></div>"
+        "</main>"
         "<script>"
         f"const nativeUrl = {json_lib.dumps(native_url)};"
         f"const webUrl = {json_lib.dumps(web_url)};"
@@ -42952,7 +43188,7 @@ def register_routes(flask_app: Flask) -> None:
     def open_location_deep_link(location_id: str):
         if not str(location_id or "").strip():
             raise NextApiError("Location ID is required", 400)
-        return html_response(location_bounce_html(location_id))
+        return html_response(location_bounce_html(location_id, location_bounce_locale()))
 
     @flask_app.get("/")
     @flask_app.get("/app")
