@@ -198,8 +198,9 @@ def ui_preview_html(
     movie_cards = ui_preview_movie_cards(movies)
     container_cards = ui_preview_container_cards(containers)
     build = snapshot.get("build") or {}
-    # The admin's update preference need not match the image actually running.
-    ui_style_trial = os.environ.get("DISCVAULT_IMAGE_CHANNEL") == "beta"
+    # The Modern interface style is offered on every image, beta and production alike.
+    # It stays opt-in: the default is Classic until a person picks Modern.
+    ui_style_trial = True
     modern_invitation = ui_style_trial and app_mode
     mode_label_key = "uiPreview.app" if app_mode else "uiPreview.preview"
     mode_label_fallback = "Library" if app_mode else "UI Preview"
@@ -31810,7 +31811,7 @@ def ui_preview_html(
         // is "personalRating": reusing the key would silently repurpose the
         // content-rating column. Both score columns stay available in compact mode.
         : new Set(["title", "director", "actors", "studios", "rating", "personalRating", "externalScore", "tags", "behavior"]);
-      // Keep the visible Format column sortable across the breakpoint in the beta trial.
+      // Keep the visible Format column sortable across the breakpoint in the Modern style.
       if (!compact && globalThis.document?.documentElement?.dataset?.uiStyle === "modern") allowed.add("format");
       // A custom field is sortable on the wide layout too, but it cannot be in a
       // literal set: the keys only exist at runtime. Shape check plus a lookup
