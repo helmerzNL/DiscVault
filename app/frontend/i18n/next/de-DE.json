@@ -454,6 +454,7 @@
   "appAdmin.noProposalYet": "Noch kein Vorschlag.",
   "appAdmin.noRoles": "Keine Rollen gefunden.",
   "appAdmin.noSecretsRequired": "Keine Secrets",
+  "appAdmin.notSetUp": "Nicht eingerichtet",
   "appAdmin.noStoredBackups": "Noch keine gespeicherten Backups.",
   "appAdmin.noUsers": "Keine Benutzer gefunden.",
   "appAdmin.openFeatureSurface": "Open",

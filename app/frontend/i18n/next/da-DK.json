@@ -454,6 +454,7 @@
   "appAdmin.noProposalYet": "Intet forslag endnu.",
   "appAdmin.noRoles": "Ingen roller fundet.",
   "appAdmin.noSecretsRequired": "Ingen secrets",
+  "appAdmin.notSetUp": "Ikke sat op",
   "appAdmin.noStoredBackups": "Ingen gemte backups endnu.",
   "appAdmin.noUsers": "Ingen brugere fundet.",
   "appAdmin.openFeatureSurface": "Open",

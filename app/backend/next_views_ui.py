@@ -24614,7 +24614,7 @@ def ui_preview_html(
             ${plugin.updateAvailable ? `<span class="tag blue">${escapeHtml(tNext("appAdmin.updateAvailable", "Update available"))}: ${escapeHtml(plugin.bundledVersion || "")}</span>` : ""}
             ${plugin.canRollback ? `<span class="tag">${escapeHtml(tNext("appAdmin.rollbackAvailable", "Rollback available"))}${plugin.rollbackVersion ? `: ${escapeHtml(plugin.rollbackVersion)}` : ""}</span>` : ""}
             <span class="tag ${runtime.loaded || health.state === "ok" ? "good" : ""}">${escapeHtml(tNext("appAdmin.runtime", "Runtime"))} ${escapeHtml(String(runtimeState).replaceAll("_", " "))}</span>
-            ${plugin.requiresSecrets ? `<span class="tag ${plugin.secretsConfigured ? "good" : ""}">${escapeHtml(tNext("appAdmin.secrets", "Secrets"))} ${escapeHtml(plugin.secretsConfigured ? tNext("appAdmin.configured", "Configured") : tNext("appAdmin.missing", "Missing"))}</span>` : `<span class="tag good">${escapeHtml(tNext("appAdmin.noSecretsRequired", "No secrets"))}</span>`}
+            ${plugin.requiresSecrets ? `<span class="tag ${plugin.secretsConfigured ? "good" : ""}">${escapeHtml(tNext("appAdmin.secrets", "Secrets"))} ${escapeHtml(plugin.secretsConfigured ? tNext("appAdmin.configured", "Configured") : (plugin.enabled ? tNext("appAdmin.missing", "Missing") : tNext("appAdmin.notSetUp", "Not set up")))}</span>` : `<span class="tag good">${escapeHtml(tNext("appAdmin.noSecretsRequired", "No secrets"))}</span>`}
             ${plugin.settingsConfigured ? `<span class="tag good">${escapeHtml(tNext("appAdmin.settingsConfigured", "Settings configured"))}</span>` : `<span class="tag">${escapeHtml(tNext("appAdmin.defaultSettings", "Default settings"))}</span>`}
             ${appAdminPluginHasCategory(plugin, "metadata_source") ? `<span class="tag blue">${escapeHtml(tNext("appAdmin.metadataSource", "Metadata source"))}</span>` : ""}
             ${appAdminPluginHasCategory(plugin, "metadata_receiver") ? `<span class="tag blue">${escapeHtml(tNext("appAdmin.metadataReceiver", "Metadata receiver"))}</span>` : ""}
@@ -25934,7 +25934,7 @@ def ui_preview_html(
       const list = document.getElementById("appAdminPluginsList");
       const plugins = appAdmin.plugins || [];
       const enabled = plugins.filter((plugin) => plugin.enabled).length;
-      const configNeeded = plugins.filter((plugin) => plugin.requiresSecrets && !plugin.secretsConfigured).length;
+      const configNeeded = plugins.filter(appAdminPluginNeedsConfiguration).length;
       const digitalSources = appAdmin.digitalSources || [];
       const enabledNode = document.getElementById("appAdminPluginEnabledCount");
       const configNode = document.getElementById("appAdminPluginConfigNeededCount");
