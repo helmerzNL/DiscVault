@@ -3564,7 +3564,7 @@
   "ownImages.limitReached": "Φτάσατε το όριο των {limit} εικόνων για αυτό το αντικείμενο.",
   "importWizard.again": "Εισαγωγή άλλου αρχείου",
   "importWizard.back": "Πίσω",
-  "importWizard.boxSetHelp": "Ο τίτλος λέει ότι το κουτί περιέχει αρκετές ταινίες, αλλά το αρχείο δεν αναφέρει ποιες.",
+  "importWizard.boxSetHelp": "Αυτοί οι τίτλοι μοιάζουν με box set, αλλά το αρχείο δεν αναφέρει ποιες ταινίες περιέχει.",
   "importWizard.boxSetImport": "Προσθήκη καθενός ως κενό σετ",
   "importWizard.boxSetImportHelp": "Προσθέτετε μόνοι σας τις ταινίες σε κάθε σετ αργότερα.",
   "importWizard.boxSetLegend": "Πιθανά σετ: {count}",
@@ -3730,5 +3730,7 @@
   "whatsNew.sectionFixed": "Διορθώθηκε",
   "whatsNew.empty": "Δεν έχει γραφτεί ακόμη τίποτα για αυτή την έκδοση.",
   "whatsNew.unavailable": "Δεν ήταν δυνατή η φόρτωση των νέων.",
-  "whatsNew.button": "Τι νέο υπάρχει"
+  "whatsNew.button": "Τι νέο υπάρχει",
+  "importWizard.resultEmptyBoxSets": "Δημιουργήθηκαν {count} κενά box set. Δεν έχουν ακόμη ταινίες: ανοίξτε τον δημιουργό box set για να προσθέσετε ταινίες σε καθένα.",
+  "importWizard.openBoxSetBuilder": "Άνοιγμα του δημιουργού box set"
 }

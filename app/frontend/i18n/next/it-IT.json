@@ -3564,7 +3564,7 @@
   "ownImages.limitReached": "Hai raggiunto il limite di {limit} immagini per questo elemento.",
   "importWizard.again": "Importa un altro file",
   "importWizard.back": "Indietro",
-  "importWizard.boxSetHelp": "Secondo il titolo il cofanetto contiene più film, ma il file non indica quali.",
+  "importWizard.boxSetHelp": "Questi titoli sembrano un cofanetto, ma il file non indica quali film contiene.",
   "importWizard.boxSetImport": "Aggiungi ciascuno come cofanetto vuoto",
   "importWizard.boxSetImportHelp": "Poi aggiungi tu i film di ogni cofanetto.",
   "importWizard.boxSetLegend": "Possibili cofanetti: {count}",
@@ -3730,5 +3730,7 @@
   "whatsNew.sectionFixed": "Risolto",
   "whatsNew.empty": "Per questa versione non è ancora stato scritto nulla.",
   "whatsNew.unavailable": "Impossibile caricare le novità.",
-  "whatsNew.button": "Novità"
+  "whatsNew.button": "Novità",
+  "importWizard.resultEmptyBoxSets": "Sono stati creati {count} cofanetti vuoti. Non contengono ancora film: apri il generatore di cofanetti per aggiungere i film a ciascuno.",
+  "importWizard.openBoxSetBuilder": "Apri il generatore di cofanetti"
 }

@@ -3564,7 +3564,7 @@
   "ownImages.limitReached": "此項目的圖片數量已達上限 {limit} 張。",
   "importWizard.again": "匯入其他檔案",
   "importWizard.back": "返回",
-  "importWizard.boxSetHelp": "從標題看，盒中包含多部電影，但檔案裡沒有列出是哪幾部。",
+  "importWizard.boxSetHelp": "這些標題看起來像套裝，但檔案沒有說明其中包含哪些影片。",
   "importWizard.boxSetImport": "將每一項新增為空套裝",
   "importWizard.boxSetImportHelp": "之後由你自行加入每個套裝中的電影。",
   "importWizard.boxSetLegend": "可能是套裝：{count}",
@@ -3730,5 +3730,7 @@
   "whatsNew.sectionFixed": "已修正",
   "whatsNew.empty": "此版本尚未撰寫任何說明。",
   "whatsNew.unavailable": "無法載入更新內容。",
-  "whatsNew.button": "新功能"
+  "whatsNew.button": "新功能",
+  "importWizard.resultEmptyBoxSets": "已建立 {count} 個空套裝。它們還沒有影片：開啟套裝建立器，為每個套裝加入影片。",
+  "importWizard.openBoxSetBuilder": "開啟套裝建立器"
 }

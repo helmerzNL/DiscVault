@@ -3564,7 +3564,7 @@
   "ownImages.limitReached": "Atingiu o limite de {limit} imagens para este item.",
   "importWizard.again": "Importar outro ficheiro",
   "importWizard.back": "Voltar",
-  "importWizard.boxSetHelp": "Segundo o título, o conjunto tem vários filmes, mas o ficheiro não indica quais.",
+  "importWizard.boxSetHelp": "Estes títulos parecem uma caixa, mas o ficheiro não indica quais os filmes que contém.",
   "importWizard.boxSetImport": "Adicionar cada um como conjunto vazio",
   "importWizard.boxSetImportHelp": "Depois adicionas tu os filmes de cada conjunto.",
   "importWizard.boxSetLegend": "Possíveis conjuntos: {count}",
@@ -3730,5 +3730,7 @@
   "whatsNew.sectionFixed": "Corrigido",
   "whatsNew.empty": "Ainda não há nada escrito para esta versão.",
   "whatsNew.unavailable": "Não foi possível carregar as novidades.",
-  "whatsNew.button": "Novidades"
+  "whatsNew.button": "Novidades",
+  "importWizard.resultEmptyBoxSets": "Foram criadas {count} caixas vazias. Ainda não têm filmes: abra o criador de caixas para adicionar os filmes a cada uma.",
+  "importWizard.openBoxSetBuilder": "Abrir o criador de caixas"
 }

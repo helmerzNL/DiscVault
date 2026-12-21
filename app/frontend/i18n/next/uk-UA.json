@@ -3564,7 +3564,7 @@
   "ownImages.limitReached": "Ви досягли ліміту в {limit} зображень для цього елемента.",
   "importWizard.again": "Імпортувати інший файл",
   "importWizard.back": "Назад",
-  "importWizard.boxSetHelp": "У назві сказано, що в коробці кілька фільмів, але у файлі не вказано, які саме.",
+  "importWizard.boxSetHelp": "Ці назви схожі на бокс-сет, але файл не вказує, які фільми до нього входять.",
   "importWizard.boxSetImport": "Додати кожен як порожній бокс-сет",
   "importWizard.boxSetImportHelp": "Фільми до кожного бокс-сета ви додасте самі пізніше.",
   "importWizard.boxSetLegend": "Можливі бокс-сети: {count}",
@@ -3730,5 +3730,7 @@
   "whatsNew.sectionFixed": "Виправлено",
   "whatsNew.empty": "Для цієї версії ще нічого не написано.",
   "whatsNew.unavailable": "Не вдалося завантажити список новинок.",
-  "whatsNew.button": "Що нового"
+  "whatsNew.button": "Що нового",
+  "importWizard.resultEmptyBoxSets": "Створено порожніх бокс-сетів: {count}. У них ще немає фільмів: відкрийте конструктор бокс-сетів, щоб додати фільми до кожного.",
+  "importWizard.openBoxSetBuilder": "Відкрити конструктор бокс-сетів"
 }

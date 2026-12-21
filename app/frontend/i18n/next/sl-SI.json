@@ -3564,7 +3564,7 @@
   "ownImages.limitReached": "Dosegli ste omejitev {limit} slik za ta element.",
   "importWizard.again": "Uvozi drugo datoteko",
   "importWizard.back": "Nazaj",
-  "importWizard.boxSetHelp": "Naslov pravi, da je v škatli več filmov, vendar v datoteki ni navedeno, kateri.",
+  "importWizard.boxSetHelp": "Ti naslovi so videti kot box set, a datoteka ne navaja, kateri filmi so v njem.",
   "importWizard.boxSetImport": "Dodaj vsakega kot prazen komplet",
   "importWizard.boxSetImportHelp": "Filme v vsak komplet nato dodate sami.",
   "importWizard.boxSetLegend": "Možni kompleti: {count}",
@@ -3730,5 +3730,7 @@
   "whatsNew.sectionFixed": "Popravljeno",
   "whatsNew.empty": "Za to različico še ni nič zapisanega.",
   "whatsNew.unavailable": "Novosti ni bilo mogoče naložiti.",
-  "whatsNew.button": "Kaj je novega"
+  "whatsNew.button": "Kaj je novega",
+  "importWizard.resultEmptyBoxSets": "Ustvarjenih je bilo {count} praznih box setov. Še nimajo filmov: odprite ustvarjalnik box setov, da vsakemu dodate filme.",
+  "importWizard.openBoxSetBuilder": "Odpri ustvarjalnik box setov"
 }

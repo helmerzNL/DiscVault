@@ -3564,7 +3564,7 @@
   "ownImages.limitReached": "Du har nått gränsen på {limit} bilder för det här objektet.",
   "importWizard.again": "Importera en fil till",
   "importWizard.back": "Tillbaka",
-  "importWizard.boxSetHelp": "Enligt titeln innehåller boxen flera filmer, men filen anger inte vilka.",
+  "importWizard.boxSetHelp": "De här titlarna ser ut som en box, men filen anger inte vilka filmer som ingår.",
   "importWizard.boxSetImport": "Lägg till var och en som tom box",
   "importWizard.boxSetImportHelp": "Filmerna i varje box lägger du själv till efteråt.",
   "importWizard.boxSetLegend": "Möjliga boxar: {count}",
@@ -3730,5 +3730,7 @@
   "whatsNew.sectionFixed": "Åtgärdat",
   "whatsNew.empty": "Inget har skrivits för den här versionen ännu.",
   "whatsNew.unavailable": "Nyheterna kunde inte laddas.",
-  "whatsNew.button": "Nyheter"
+  "whatsNew.button": "Nyheter",
+  "importWizard.resultEmptyBoxSets": "{count} tomma boxar skapades. De har inga filmer än: öppna boxbyggaren för att lägga till filmerna i varje box.",
+  "importWizard.openBoxSetBuilder": "Öppna boxbyggaren"
 }

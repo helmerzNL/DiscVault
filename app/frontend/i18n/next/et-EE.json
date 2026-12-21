@@ -3564,7 +3564,7 @@
   "ownImages.limitReached": "Oled jõudnud selle kirje piirini: {limit} pilti.",
   "importWizard.again": "Impordi veel üks fail",
   "importWizard.back": "Tagasi",
-  "importWizard.boxSetHelp": "Pealkirja järgi on karbis mitu filmi, kuid failis pole kirjas, millised.",
+  "importWizard.boxSetHelp": "Need pealkirjad näivad komplektina, kuid fail ei ütle, millised filmid sinna kuuluvad.",
   "importWizard.boxSetImport": "Lisa igaüks tühja karbikomplektina",
   "importWizard.boxSetImportHelp": "Filmid lisad igasse karbikomplekti hiljem ise.",
   "importWizard.boxSetLegend": "Võimalikke karbikomplekte: {count}",
@@ -3730,5 +3730,7 @@
   "whatsNew.sectionFixed": "Parandatud",
   "whatsNew.empty": "Selle versiooni kohta pole veel midagi kirja pandud.",
   "whatsNew.unavailable": "Uudiseid ei õnnestunud laadida.",
-  "whatsNew.button": "Mis on uut"
+  "whatsNew.button": "Mis on uut",
+  "importWizard.resultEmptyBoxSets": "Loodi {count} tühja komplekti. Neis pole veel filme: ava komplektiloome, et lisada igaühele filmid.",
+  "importWizard.openBoxSetBuilder": "Ava komplektiloome"
 }

@@ -2638,6 +2638,7 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
             container_links = 0
             box_sets_imported = 0
             box_sets_created = 0
+            empty_box_sets_created = 0
             box_sets_updated = 0
             imported = 0
             created = 0
@@ -2773,6 +2774,8 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
                         if local_container_created:
                             box_sets_created += 1
                             created += 1
+                            if not item.get("boxSetMembers"):
+                                empty_box_sets_created += 1
                         else:
                             box_sets_updated += 1
                             updated += 1
@@ -2898,6 +2901,7 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
         "linkedToContainers": container_links,
         "boxSetsImported": box_sets_imported,
         "boxSetsCreated": box_sets_created,
+        "emptyBoxSetsCreated": empty_box_sets_created,
         "boxSetsUpdated": box_sets_updated,
         "containersCreated": len(container_created),
         "containersTouched": len(container_cache),
