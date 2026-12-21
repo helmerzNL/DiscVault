@@ -3563,7 +3563,7 @@
   "ownImages.limitReached": "Bu öğe için {limit} görsel sınırına ulaştınız.",
   "importWizard.again": "Başka bir dosya içe aktar",
   "importWizard.back": "Geri",
-  "importWizard.boxSetHelp": "Başlığa göre kutuda birden fazla film var, ancak dosyada hangileri olduğu yazmıyor.",
+  "importWizard.boxSetHelp": "Bu başlıklar bir box sete benziyor, ancak dosya içinde hangi filmlerin olduğunu belirtmiyor.",
   "importWizard.boxSetImport": "Her birini boş kutu seti olarak ekle",
   "importWizard.boxSetImportHelp": "Her kutu setindeki filmleri sonradan kendiniz eklersiniz.",
   "importWizard.boxSetLegend": "Olası kutu setleri: {count}",
@@ -3729,5 +3729,7 @@
   "whatsNew.sectionFixed": "Düzeltildi",
   "whatsNew.empty": "Bu sürüm için henüz bir şey yazılmadı.",
   "whatsNew.unavailable": "Yenilikler yüklenemedi.",
-  "whatsNew.button": "Yenilikler"
+  "whatsNew.button": "Yenilikler",
+  "importWizard.resultEmptyBoxSets": "{count} boş box set oluşturuldu. Henüz film içermiyorlar: her birine film eklemek için box set oluşturucuyu açın.",
+  "importWizard.openBoxSetBuilder": "Box set oluşturucuyu aç"
 }

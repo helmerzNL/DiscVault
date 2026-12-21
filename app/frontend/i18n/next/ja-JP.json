@@ -3563,7 +3563,7 @@
   "ownImages.limitReached": "この項目の画像は上限の {limit} 枚に達しました。",
   "importWizard.again": "別のファイルをインポート",
   "importWizard.back": "戻る",
-  "importWizard.boxSetHelp": "タイトルからは複数の映画が入ったボックスと思われますが、ファイルにはどの映画かが記載されていません。",
+  "importWizard.boxSetHelp": "これらのタイトルはボックスセットのようですが、ファイルにはどの映画が含まれるか記載がありません。",
   "importWizard.boxSetImport": "それぞれを空のボックスセットとして追加",
   "importWizard.boxSetImportHelp": "各ボックスセットの映画は、あとでご自身で追加します。",
   "importWizard.boxSetLegend": "ボックスセットの可能性あり: {count}",
@@ -3729,5 +3729,7 @@
   "whatsNew.sectionFixed": "修正",
   "whatsNew.empty": "このバージョンについてはまだ何も書かれていません。",
   "whatsNew.unavailable": "新着情報を読み込めませんでした。",
-  "whatsNew.button": "新機能"
+  "whatsNew.button": "新機能",
+  "importWizard.resultEmptyBoxSets": "空のボックスセットを {count} 件作成しました。まだ映画が入っていません。ボックスセットビルダーを開いて、それぞれに映画を追加してください。",
+  "importWizard.openBoxSetBuilder": "ボックスセットビルダーを開く"
 }

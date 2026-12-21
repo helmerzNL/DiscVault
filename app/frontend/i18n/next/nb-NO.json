@@ -3563,7 +3563,7 @@
   "ownImages.limitReached": "Du har nådd grensen på {limit} bilder for dette elementet.",
   "importWizard.again": "Importer en fil til",
   "importWizard.back": "Tilbake",
-  "importWizard.boxSetHelp": "Tittelen tyder på at det er flere filmer i boksen, men filen sier ikke hvilke.",
+  "importWizard.boxSetHelp": "Disse titlene ser ut som en boks, men filen oppgir ikke hvilke filmer som er i den.",
   "importWizard.boxSetImport": "Legg til hver av dem som et tomt bokssett",
   "importWizard.boxSetImportHelp": "Du legger selv til filmene i hvert bokssett etterpå.",
   "importWizard.boxSetLegend": "Mulige bokssett: {count}",
@@ -3729,5 +3729,7 @@
   "whatsNew.sectionFixed": "Rettet",
   "whatsNew.empty": "Det er ikke skrevet noe om denne versjonen ennå.",
   "whatsNew.unavailable": "Nyhetene kunne ikke lastes inn.",
-  "whatsNew.button": "Nyheter"
+  "whatsNew.button": "Nyheter",
+  "importWizard.resultEmptyBoxSets": "{count} tomme bokser ble opprettet. De har ingen filmer ennå: åpne bokseteditoren for å legge filmene til i hver boks.",
+  "importWizard.openBoxSetBuilder": "Åpne bokseteditoren"
 }

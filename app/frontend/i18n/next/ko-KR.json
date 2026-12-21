@@ -3563,7 +3563,7 @@
   "ownImages.limitReached": "이 항목의 이미지 한도인 {limit}개에 도달했습니다.",
   "importWizard.again": "다른 파일 가져오기",
   "importWizard.back": "뒤로",
-  "importWizard.boxSetHelp": "제목으로 보면 박스에 영화가 여러 편 들어 있지만, 파일에는 어떤 영화인지 나와 있지 않습니다.",
+  "importWizard.boxSetHelp": "이 제목들은 박스 세트처럼 보이지만, 파일에는 어떤 영화가 들어 있는지 나와 있지 않습니다.",
   "importWizard.boxSetImport": "각각 빈 박스 세트로 추가",
   "importWizard.boxSetImportHelp": "각 박스 세트의 영화는 나중에 직접 추가합니다.",
   "importWizard.boxSetLegend": "박스 세트일 수 있음: {count}",
@@ -3729,5 +3729,7 @@
   "whatsNew.sectionFixed": "수정됨",
   "whatsNew.empty": "이 버전에 대해 아직 작성된 내용이 없습니다.",
   "whatsNew.unavailable": "새로운 소식을 불러오지 못했습니다.",
-  "whatsNew.button": "새로운 소식"
+  "whatsNew.button": "새로운 소식",
+  "importWizard.resultEmptyBoxSets": "빈 박스 세트 {count}개가 만들어졌습니다. 아직 영화가 없습니다. 박스 세트 빌더를 열어 각각에 영화를 추가하세요.",
+  "importWizard.openBoxSetBuilder": "박스 세트 빌더 열기"
 }

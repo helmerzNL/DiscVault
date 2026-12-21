@@ -3563,7 +3563,7 @@
   "ownImages.limitReached": "Vous avez atteint la limite de {limit} images pour cet élément.",
   "importWizard.again": "Importer un autre fichier",
   "importWizard.back": "Retour",
-  "importWizard.boxSetHelp": "D'après le titre, le coffret contient plusieurs films, mais le fichier n'indique pas lesquels.",
+  "importWizard.boxSetHelp": "Ces titres ressemblent à un coffret, mais le fichier n'indique pas quels films il contient.",
   "importWizard.boxSetImport": "Ajouter chacun comme coffret vide",
   "importWizard.boxSetImportHelp": "Vous ajoutez ensuite vous-même les films de chaque coffret.",
   "importWizard.boxSetLegend": "Coffrets possibles : {count}",
@@ -3729,5 +3729,7 @@
   "whatsNew.sectionFixed": "Corrigé",
   "whatsNew.empty": "Rien n'a encore été noté pour cette version.",
   "whatsNew.unavailable": "Les nouveautés n'ont pas pu être chargées.",
-  "whatsNew.button": "Nouveautés"
+  "whatsNew.button": "Nouveautés",
+  "importWizard.resultEmptyBoxSets": "{count} coffrets vides ont été créés. Ils ne contiennent pas encore de films : ouvrez le créateur de coffrets pour ajouter les films à chacun.",
+  "importWizard.openBoxSetBuilder": "Ouvrir le créateur de coffrets"
 }

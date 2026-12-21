@@ -11099,6 +11099,13 @@ def visible_container_where_sql(conn, actor: dict[str, Any] | None, alias: str =
         return "TRUE", []
     clauses: list[str] = []
     params: list[Any] = []
+    # A container its own user created stays visible while it has no films yet:
+    # an empty box-set from the import wizard or the box-set builder is otherwise
+    # invisible to the person who just made it and has to be filled.
+    actor_id = actor.get("id") if actor else None
+    if actor_id and actor_collection_visibility_scope(actor)["own"]:
+        clauses.append(f"{alias}.owner_id=%s")
+        params.append(actor_id)
     if table_exists(conn, "container_movies") and table_exists(conn, "movies"):
         movie_where, movie_params = visible_movie_where_sql(conn, actor, "vis_m")
         clauses.append(

@@ -3563,7 +3563,7 @@
   "ownImages.limitReached": "Pasiekėte šio įrašo {limit} vaizdų ribą.",
   "importWizard.again": "Importuoti kitą failą",
   "importWizard.back": "Atgal",
-  "importWizard.boxSetHelp": "Pavadinimas rodo, kad dėžutėje yra keli filmai, bet faile nenurodyta, kurie.",
+  "importWizard.boxSetHelp": "Šie pavadinimai atrodo kaip rinkinys, bet faile nenurodyta, kokie filmai į jį įeina.",
   "importWizard.boxSetImport": "Pridėti kiekvieną kaip tuščią rinkinį",
   "importWizard.boxSetImportHelp": "Filmus į kiekvieną rinkinį vėliau pridėsite patys.",
   "importWizard.boxSetLegend": "Galimi rinkiniai: {count}",
@@ -3729,5 +3729,7 @@
   "whatsNew.sectionFixed": "Ištaisyta",
   "whatsNew.empty": "Apie šią versiją dar nieko neparašyta.",
   "whatsNew.unavailable": "Nepavyko įkelti naujienų.",
-  "whatsNew.button": "Kas naujo"
+  "whatsNew.button": "Kas naujo",
+  "importWizard.resultEmptyBoxSets": "Sukurta {count} tuščių rinkinių. Juose dar nėra filmų: atidarykite rinkinių kūrimo įrankį, kad pridėtumėte filmus prie kiekvieno.",
+  "importWizard.openBoxSetBuilder": "Atidaryti rinkinių kūrimo įrankį"
 }

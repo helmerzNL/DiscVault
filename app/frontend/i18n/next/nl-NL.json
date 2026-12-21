@@ -3563,7 +3563,7 @@
   "ownImages.limitReached": "Je hebt de limiet van {limit} afbeeldingen voor dit item bereikt.",
   "importWizard.again": "Nog een bestand importeren",
   "importWizard.back": "Terug",
-  "importWizard.boxSetHelp": "Volgens de titel zitten er meerdere films in de box, maar het bestand vermeldt niet welke.",
+  "importWizard.boxSetHelp": "Deze titels lijken op een boxset, maar het bestand vermeldt niet welke films erin zitten.",
   "importWizard.boxSetImport": "Elk als lege boxset toevoegen",
   "importWizard.boxSetImportHelp": "De films in elke boxset voeg je daarna zelf toe.",
   "importWizard.boxSetLegend": "Mogelijke boxsets: {count}",
@@ -3729,5 +3729,7 @@
   "whatsNew.sectionFixed": "Opgelost",
   "whatsNew.empty": "Voor deze versie is nog niets opgeschreven.",
   "whatsNew.unavailable": "Wat is er nieuw kon niet worden geladen.",
-  "whatsNew.button": "Wat is er nieuw"
+  "whatsNew.button": "Wat is er nieuw",
+  "importWizard.resultEmptyBoxSets": "Er zijn {count} lege boxsets gemaakt. Ze bevatten nog geen films: open de boxset-bouwer om de films aan elke boxset toe te voegen.",
+  "importWizard.openBoxSetBuilder": "Boxset-bouwer openen"
 }

@@ -3563,7 +3563,7 @@
   "ownImages.limitReached": "Sasniegts šī ieraksta attēlu ierobežojums: {limit}.",
   "importWizard.again": "Importēt citu failu",
   "importWizard.back": "Atpakaļ",
-  "importWizard.boxSetHelp": "Nosaukums liecina, ka kastē ir vairākas filmas, taču failā nav norādīts, kuras.",
+  "importWizard.boxSetHelp": "Šie nosaukumi izskatās pēc komplekta, bet failā nav norādīts, kādas filmas tajā ietilpst.",
   "importWizard.boxSetImport": "Pievienot katru kā tukšu komplektu",
   "importWizard.boxSetImportHelp": "Filmas katrā komplektā pēc tam pievienosiet paši.",
   "importWizard.boxSetLegend": "Iespējamie komplekti: {count}",
@@ -3729,5 +3729,7 @@
   "whatsNew.sectionFixed": "Labots",
   "whatsNew.empty": "Par šo versiju vēl nekas nav uzrakstīts.",
   "whatsNew.unavailable": "Jaunumus neizdevās ielādēt.",
-  "whatsNew.button": "Kas jauns"
+  "whatsNew.button": "Kas jauns",
+  "importWizard.resultEmptyBoxSets": "Izveidoti {count} tukši komplekti. Tajos vēl nav filmu: atveriet komplektu veidotāju, lai pievienotu filmas katram.",
+  "importWizard.openBoxSetBuilder": "Atvērt komplektu veidotāju"
 }

@@ -3563,7 +3563,7 @@
   "ownImages.limitReached": "Olet saavuttanut tämän kohteen rajan: {limit} kuvaa.",
   "importWizard.again": "Tuo toinen tiedosto",
   "importWizard.back": "Takaisin",
-  "importWizard.boxSetHelp": "Nimen perusteella boksissa on useita elokuvia, mutta tiedostossa ei kerrota, mitkä.",
+  "importWizard.boxSetHelp": "Nämä nimikkeet näyttävät boksilta, mutta tiedosto ei kerro, mitkä elokuvat siihen kuuluvat.",
   "importWizard.boxSetImport": "Lisää jokainen tyhjänä boksina",
   "importWizard.boxSetImportHelp": "Lisäät kunkin boksin elokuvat itse jälkikäteen.",
   "importWizard.boxSetLegend": "Mahdollisia bokseja: {count}",
@@ -3729,5 +3729,7 @@
   "whatsNew.sectionFixed": "Korjattu",
   "whatsNew.empty": "Tästä versiosta ei ole vielä kirjoitettu mitään.",
   "whatsNew.unavailable": "Uutuuksia ei voitu ladata.",
-  "whatsNew.button": "Uutta"
+  "whatsNew.button": "Uutta",
+  "importWizard.resultEmptyBoxSets": "{count} tyhjää boksia luotiin. Niissä ei ole vielä elokuvia: avaa boksien luontityökalu lisätäksesi elokuvat kuhunkin.",
+  "importWizard.openBoxSetBuilder": "Avaa boksien luontityökalu"
 }
