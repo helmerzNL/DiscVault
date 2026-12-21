@@ -454,6 +454,7 @@
   "appAdmin.noProposalYet": "아직 제안이 없습니다.",
   "appAdmin.noRoles": "No roles found.",
   "appAdmin.noSecretsRequired": "No secrets",
+  "appAdmin.notSetUp": "설정되지 않음",
   "appAdmin.noStoredBackups": "No stored backups yet.",
   "appAdmin.noUsers": "No users found.",
   "appAdmin.openFeatureSurface": "Open",

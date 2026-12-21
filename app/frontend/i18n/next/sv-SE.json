@@ -454,6 +454,7 @@
   "appAdmin.noProposalYet": "Inget förslag ännu.",
   "appAdmin.noRoles": "Inga roller hittades.",
   "appAdmin.noSecretsRequired": "Inga hemligheter",
+  "appAdmin.notSetUp": "Inte konfigurerad",
   "appAdmin.noStoredBackups": "Inga sparade backuper an.",
   "appAdmin.noUsers": "Inga användare hittades.",
   "appAdmin.openFeatureSurface": "Open",

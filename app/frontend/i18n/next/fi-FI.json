@@ -454,6 +454,7 @@
   "appAdmin.noProposalYet": "Ei vielä ehdotusta.",
   "appAdmin.noRoles": "Rooleja ei löytynyt.",
   "appAdmin.noSecretsRequired": "Ei salaisuuksia",
+  "appAdmin.notSetUp": "Ei määritetty",
   "appAdmin.noStoredBackups": "Tallennettuja varmuuskopioita ei viela ole.",
   "appAdmin.noUsers": "Käyttäjiä ei löytynyt.",
   "appAdmin.openFeatureSurface": "Open",
