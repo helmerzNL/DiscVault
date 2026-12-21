@@ -7682,7 +7682,7 @@ def location_deep_link(public_id: str) -> str:
 
 
 LOCATION_APP_STORE_URL = "https://apps.apple.com/app/discvault/id6788772918"
-LOCATION_PLAY_STORE_URL = "https://play.google.com/store/search?q=discvault&c=apps"
+LOCATION_PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=nl.flux76.discvault.app&hl=en-US"
 LOCATION_BOUNCE_BROWSER_DELAY_MS = 10000
 
 
