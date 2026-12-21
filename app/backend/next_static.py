@@ -27,6 +27,7 @@ NEXT_SCRIPT_ASSETS = {
     "library-wall.js",
     "own-image-case-frames.js",
     "problem-report.js",
+    "whatsnew.js",
 }
 
 NEXT_SCRIPT_URL_PREFIX = "/api/next/app/js"

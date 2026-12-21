@@ -3719,5 +3719,13 @@
   "problemReport.bannerRecording": "Recording a problem report - {minutes} min left. Tap to view or stop.",
   "problemReport.bannerReview": "Recording stopped. Tap to review the report before sending it.",
   "problemReport.bannerDismiss": "Dismiss",
-  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it."
+  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it.",
+  "whatsNew.title": "新機能",
+  "whatsNew.done": "了解",
+  "whatsNew.sectionNew": "新機能",
+  "whatsNew.sectionImproved": "改善",
+  "whatsNew.sectionFixed": "修正",
+  "whatsNew.empty": "このバージョンについてはまだ何も書かれていません。",
+  "whatsNew.unavailable": "新着情報を読み込めませんでした。",
+  "whatsNew.button": "新機能"
 }

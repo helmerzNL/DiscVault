@@ -3719,5 +3719,13 @@
   "problemReport.bannerRecording": "Recording a problem report - {minutes} min left. Tap to view or stop.",
   "problemReport.bannerReview": "Recording stopped. Tap to review the report before sending it.",
   "problemReport.bannerDismiss": "Dismiss",
-  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it."
+  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it.",
+  "whatsNew.title": "Újdonságok",
+  "whatsNew.done": "Értem",
+  "whatsNew.sectionNew": "Új",
+  "whatsNew.sectionImproved": "Továbbfejlesztve",
+  "whatsNew.sectionFixed": "Javítva",
+  "whatsNew.empty": "Ehhez a verzióhoz még nem írtak semmit.",
+  "whatsNew.unavailable": "Az újdonságokat nem sikerült betölteni.",
+  "whatsNew.button": "Újdonságok"
 }

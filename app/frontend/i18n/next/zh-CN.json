@@ -3719,5 +3719,13 @@
   "problemReport.bannerRecording": "Recording a problem report - {minutes} min left. Tap to view or stop.",
   "problemReport.bannerReview": "Recording stopped. Tap to review the report before sending it.",
   "problemReport.bannerDismiss": "Dismiss",
-  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it."
+  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it.",
+  "whatsNew.title": "新功能",
+  "whatsNew.done": "知道了",
+  "whatsNew.sectionNew": "新增",
+  "whatsNew.sectionImproved": "改进",
+  "whatsNew.sectionFixed": "已修复",
+  "whatsNew.empty": "此版本尚未撰写任何说明。",
+  "whatsNew.unavailable": "无法加载更新内容。",
+  "whatsNew.button": "新功能"
 }

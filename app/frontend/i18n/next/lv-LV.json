@@ -3719,5 +3719,13 @@
   "problemReport.bannerRecording": "Recording a problem report - {minutes} min left. Tap to view or stop.",
   "problemReport.bannerReview": "Recording stopped. Tap to review the report before sending it.",
   "problemReport.bannerDismiss": "Dismiss",
-  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it."
+  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it.",
+  "whatsNew.title": "Kas jauns",
+  "whatsNew.done": "Skaidrs",
+  "whatsNew.sectionNew": "Jauns",
+  "whatsNew.sectionImproved": "Uzlabots",
+  "whatsNew.sectionFixed": "Labots",
+  "whatsNew.empty": "Par šo versiju vēl nekas nav uzrakstīts.",
+  "whatsNew.unavailable": "Jaunumus neizdevās ielādēt.",
+  "whatsNew.button": "Kas jauns"
 }

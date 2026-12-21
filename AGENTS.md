@@ -569,6 +569,7 @@ The CI jobs that run on a pull request, and the name each one is findable by:
 |---|---|
 | `version-guard` | that `app/VERSION` is unchanged into beta, and newer into `main` |
 | `agent-instructions-lint` | that `AGENTS.md` stays canonical and unduplicated |
+| `changelog-check` | that a pull request that changes the app adds a valid "What's new" fragment, or carries the label `no-changelog` (§13) |
 
 A control has to be findable on the pull request under the name a document cites
 it by. Renaming a job without renaming its citations breaks the control as surely
@@ -605,6 +606,7 @@ python scripts/check_agent_instructions.py
 5. Push and open the PR **into `beta`** with the same type prefix in
    its title.
 6. Confirm translations are complete across all locales (§6).
+   Add the "What's new" fragment, or the `no-changelog` label (§13).
 7. For a feature, state the **iOS/Android decision** in the PR body and prepare its
    entry for the mobile parity list (§2).
 8. Never merge a PR whose version guard is red.
@@ -622,6 +624,37 @@ python scripts/check_agent_instructions.py
 4. After promotion, verify `main` and `beta` are content-identical
    (`git diff origin/main origin/beta --stat` empty).
 5. Promotion only merges — **never delete `beta`**.
+
+## 13. What's new: a user-visible change adds a fragment
+
+After an update DiscVault shows a pop-up with what the release changed, and the same text
+is the GitHub release notes. It follows App-Guidance
+[`shared/guidelines/whats-new.md`](https://github.com/Flux76HQ/App-Guidance/blob/main/shared/guidelines/whats-new.md).
+
+- **Write a fragment** in the pull request: `app/changelog.d/<branch-name>.json`, one file
+  per pull request, so fragments never conflict. A pull request never knows its version
+  number (§5), so it never writes one.
+
+  ```json
+  {"entries": [{"type": "fix", "nl": "Het label past nu op het vel.", "en": "The label now fits the sheet."}]}
+  ```
+
+- **Rules for an entry.** `type` is `new`, `improved` or `fix` (a bug a person could have run
+  into). Exactly `type`, `en` and `nl`: a missing language is an error, not a fallback. Each
+  text is one plain line, at most 300 characters, no HTML, no Markdown, no version number.
+  Write for the person using the app: what they see or can now do, not what the code does.
+- **Nothing a person would notice** (a refactor, a test, a pipeline change): add the label
+  `no-changelog` instead. A pull request that changes only documentation needs neither.
+- **The `changelog-check` job** enforces it, validates every fragment even when the label is
+  there, and re-runs when the label is added or removed. Check locally with
+  `python app/scripts/changelog.py validate`.
+- **After the merge**, the step that raises `app/VERSION` on `beta` turns the fragments into
+  `app/changelog/<X.Y.Z>.json` in the same commit and deletes them. A fragment that is not
+  valid stays where it is with a warning and never fails the build. Nobody edits the
+  versioned files by hand: they are history.
+- **The image** copies `app/changelog/` (`COPY changelog` in `Dockerfile.v26`), so an
+  installation needs no change. The release workflow prints the notes from the same files,
+  English first, then Dutch; a hand-written `docs/releases/v<VERSION>.md` still wins.
 
 ---
 

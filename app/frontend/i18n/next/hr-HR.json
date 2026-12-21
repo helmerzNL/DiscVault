@@ -3719,5 +3719,13 @@
   "problemReport.bannerRecording": "Recording a problem report - {minutes} min left. Tap to view or stop.",
   "problemReport.bannerReview": "Recording stopped. Tap to review the report before sending it.",
   "problemReport.bannerDismiss": "Dismiss",
-  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it."
+  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it.",
+  "whatsNew.title": "Što je novo",
+  "whatsNew.done": "Razumijem",
+  "whatsNew.sectionNew": "Novo",
+  "whatsNew.sectionImproved": "Poboljšano",
+  "whatsNew.sectionFixed": "Ispravljeno",
+  "whatsNew.empty": "Za ovu verziju još ništa nije zapisano.",
+  "whatsNew.unavailable": "Novosti se nisu mogle učitati.",
+  "whatsNew.button": "Što je novo"
 }

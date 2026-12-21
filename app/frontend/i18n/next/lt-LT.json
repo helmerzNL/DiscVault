@@ -3719,5 +3719,13 @@
   "problemReport.bannerRecording": "Recording a problem report - {minutes} min left. Tap to view or stop.",
   "problemReport.bannerReview": "Recording stopped. Tap to review the report before sending it.",
   "problemReport.bannerDismiss": "Dismiss",
-  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it."
+  "problemReport.stoppedNotice": "Recording stopped. Review the report before you send it.",
+  "whatsNew.title": "Kas naujo",
+  "whatsNew.done": "Supratau",
+  "whatsNew.sectionNew": "Nauja",
+  "whatsNew.sectionImproved": "Patobulinta",
+  "whatsNew.sectionFixed": "Ištaisyta",
+  "whatsNew.empty": "Apie šią versiją dar nieko neparašyta.",
+  "whatsNew.unavailable": "Nepavyko įkelti naujienų.",
+  "whatsNew.button": "Kas naujo"
 }

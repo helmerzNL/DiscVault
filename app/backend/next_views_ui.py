@@ -13243,6 +13243,30 @@ def ui_preview_html(
       max-height: calc(100dvh - 24px);
     }
     .problem-report-dialog::backdrop { background: rgba(0,0,0,.42); backdrop-filter: blur(18px); }
+    .whatsnew-dialog {
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      padding: 0;
+      background: var(--bg-solid);
+      color: inherit;
+      box-shadow: var(--shadow-strong);
+      width: min(560px, calc(100vw - 24px));
+      max-height: calc(100dvh - 24px);
+      overflow: hidden;
+    }
+    .whatsnew-dialog[open] { display: flex; flex-direction: column; }
+    .whatsnew-dialog::backdrop { background: rgba(0,0,0,.42); backdrop-filter: blur(18px); }
+    .whatsnew-panel { position: relative; display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: clamp(18px, 4vw, 26px); }
+    .whatsnew-panel h2 { margin: 0; padding-right: 36px; font-size: 1.2rem; }
+    .whatsnew-body { display: grid; gap: 18px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+    .whatsnew-version { display: grid; gap: 6px; }
+    .whatsnew-version + .whatsnew-version { border-top: 1px solid var(--line); padding-top: 16px; }
+    .whatsnew-version-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+    .whatsnew-version-date { color: var(--muted); font-size: .85rem; }
+    .whatsnew-section { margin: 8px 0 0; font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+    .whatsnew-list { margin: 0; padding-left: 1.2rem; display: grid; gap: 6px; font-size: .94rem; line-height: 1.5; }
+    .whatsnew-empty { margin: 0; color: var(--muted); font-size: .92rem; line-height: 1.5; }
+    .whatsnew-actions { display: flex; justify-content: flex-end; }
     .problem-report-panel { position: relative; display: grid; gap: 14px; padding: clamp(18px, 4vw, 26px); }
     .problem-report-panel h2 { margin: 0; padding-right: 36px; font-size: 1.2rem; }
     .problem-report-step { display: grid; gap: 12px; }
@@ -20073,6 +20097,7 @@ def ui_preview_html(
                           </select>
                         </label>
                         <button type="button" class="secondary-button" id="profileUpdateCheckButton" data-next-i18n="profile.checkForUpdate">Check for update</button>
+                        <button type="button" class="secondary-button" id="profileWhatsNewButton" data-next-i18n="whatsNew.button">What's new</button>
                       </div>
                       <div class="profile-update-result" id="profileUpdateResult" hidden></div>
                     </div>
@@ -57620,6 +57645,8 @@ def ui_preview_html(
       else showLibraryPage(false);
       const supportScheduled = maybeShowSupportPrompt(route);
 """ + ("      maybeShowModernPrompt(route, supportScheduled);" if modern_invitation else "") + """
+      // After the prompts above: whatsnew.js waits for any dialog that is open, and never retries a failed fetch.
+      if (window.DiscVaultWhatsNew) window.DiscVaultWhatsNew.maybeShow();
       renderOidcCallbackFeedback(route.view === "profile");
     }
     function movieMeta(movie) {
@@ -59447,6 +59474,7 @@ def ui_preview_html(
   <script src="/api/next/app/js/library-export.js" defer></script>
   <script src="/api/next/app/js/own-image-case-frames.js" defer></script>
   <script src="/api/next/app/js/problem-report.js" defer></script>
+  <script src="/api/next/app/js/whatsnew.js" defer></script>
 </body>
 </html>
 """
