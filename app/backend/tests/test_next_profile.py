@@ -212,15 +212,16 @@ class NextProfileUiTests(unittest.TestCase):
     def setUpClass(cls):
         cls.html = next_views_ui.ui_preview_html(app_mode=True)
 
-    def test_only_the_beta_image_offers_the_local_interface_trial(self):
+    def test_every_image_offers_the_local_interface_style(self):
         with patch.dict(os.environ, DISCVAULT_IMAGE_CHANNEL="stable", DISCVAULT_UPDATE_CHANNEL="beta"):
             stable = next_views_ui.ui_preview_html(app_mode=True)
         with patch.dict(os.environ, DISCVAULT_IMAGE_CHANNEL="beta", DISCVAULT_UPDATE_CHANNEL="stable"):
             beta = next_views_ui.ui_preview_html(app_mode=True)
+        with patch.dict(os.environ, DISCVAULT_IMAGE_CHANNEL="stable"):
             preview = next_views_ui.ui_preview_html()
         for marker in ('<dialog id="modernPrompt"', "dv_next_modern_prompt_seen", "maybeShowModernPrompt"):
-            self.assertNotIn(marker, stable)
             self.assertNotIn(marker, preview)
+            self.assertIn(marker, stable)
             self.assertIn(marker, beta)
         for marker in (
             'data-ui-style-choice="modern"', 'data-ui-style="modern"', "dv_next_ui_style",
@@ -228,10 +229,10 @@ class NextProfileUiTests(unittest.TestCase):
             "syncModernLocations", "modern-location-row",
             "syncModernDetailActions", "modern-detail-panel",
         ):
-            self.assertNotIn(marker, stable)
+            self.assertIn(marker, stable)
             self.assertIn(marker, beta)
         parser = _ElementAncestryParser()
-        parser.feed(beta)
+        parser.feed(stable)
         self.assertIn("preferencePanelAppearance", parser.ancestors_by_id["uiStyleLabel"])
         # The trial must not fork any of the library, detail or editing controls.
         def library_and_details(html):
