@@ -41319,6 +41319,22 @@ def ui_preview_html(
         state.busy = false;
       }
     }
+    function showBoxSetBuilder() {
+      setImportCenterTab("add");
+      setImportMethodTab("boxset");
+      document.getElementById("importMethodPanelBoxset")?.scrollIntoView({block: "start"});
+    }
+    // By id: a set read off a title often has no barcode, and typing its title
+    // into the builder would create a second set next to it.
+    async function fillImportedBoxSet(containerId) {
+      const boxSet = (importJobPersistence(importWizardState().job || {}).emptyBoxSets || [])
+        .find((entry) => String(entry.id) === String(containerId));
+      if (!boxSet) return;
+      pinBoxSetBuilderTarget(boxSet, []);
+      setBoxSetBuilderMessage("boxSetBuilderMemberMessage", "", "");
+      showBoxSetBuilder();
+      await refreshBoxSetBuilderMembers();
+    }
     async function refreshBoxSetBuilderMembers() {
       const state = boxSetBuilderState();
       if (!state.target?.id) return;
@@ -42082,7 +42098,8 @@ def ui_preview_html(
       ].filter(([count]) => Number(count || 0) > 0)
         .map(([count, key, fallback]) => importWizardText(key, fallback, {count: formatNumber(count)}));
       const rolledBack = importJobRollback(job).status === "completed";
-      const emptyBoxSets = Number(persistence.emptyBoxSetsCreated || 0);
+      const emptyBoxSetList = Array.isArray(persistence.emptyBoxSets) ? persistence.emptyBoxSets : [];
+      const emptyBoxSets = Number(persistence.emptyBoxSetCount ?? persistence.emptyBoxSetsCreated ?? 0);
       const tile = (value, label, tone) => `
         <div class="import-wizard-tile ${tone || ""}">
           <strong>${escapeHtml(formatNumber(value))}</strong>
@@ -42105,7 +42122,8 @@ def ui_preview_html(
             <ul class="import-wizard-notes">${errors.slice(0, 50).map((error) => `<li><strong>${escapeHtml(error.title || tNext("common.untitled", "Untitled"))}</strong> <span class="import-source-meta">${escapeHtml(error.error || "")}</span></li>`).join("")}</ul>
           </details>
         ` : ""}
-        ${emptyBoxSets > 0 && !rolledBack ? `<p class="import-wizard-outcome" role="status" data-import-wizard-empty-box-sets>${escapeHtml(importWizardText("importWizard.resultEmptyBoxSets", "{count} empty box sets were created. They have no films yet: open the box-set builder to add the films to each one.", {count: formatNumber(emptyBoxSets)}))}</p>` : ""}
+        ${emptyBoxSets > 0 && !rolledBack ? `<p class="import-wizard-outcome" role="status" data-import-wizard-empty-box-sets>${escapeHtml(importWizardText("importWizard.resultEmptyBoxSets", "Box sets without films yet: {count}. Add the films to each one.", {count: formatNumber(emptyBoxSets)}))}</p>` : ""}
+        ${emptyBoxSetList.length && !rolledBack ? `<ul class="import-wizard-notes" data-import-wizard-empty-box-set-list>${emptyBoxSetList.map((boxSet) => `<li><span>${escapeHtml(boxSet.title || tNext("importCenter.boxSetUntitled", "Untitled box-set"))}</span> <button type="button" class="secondary-button" data-import-wizard-fill-box-set="${escapeHtml(boxSet.id)}">${escapeHtml(tNext("importWizard.addFilms", "Add films"))}</button></li>`).join("")}</ul>` : ""}
         ${Number(persistence.metadataRefreshQueued || 0) > 0 && !rolledBack ? `<p class="import-source-meta">${escapeHtml(tNext("importWizard.metadataNote", "Covers and film details are being looked up in the background. They appear in your library as they arrive."))}</p>` : ""}
         <div class="button-row compact">
           <button type="button" class="${emptyBoxSets > 0 && !rolledBack ? "secondary-button" : "primary-button"}" data-import-wizard-library>${escapeHtml(tNext("importWizard.openLibrary", "Go to my library"))}</button>
@@ -58613,9 +58631,10 @@ def ui_preview_html(
         if (rollbackButton) rollbackImportJob(rollbackButton.dataset.importRollback);
         else if (event.target.closest("[data-import-wizard-library]")) showLibraryPage(true);
         else if (event.target.closest("[data-import-wizard-box-set-builder]")) {
-          setImportCenterTab("add");
-          setImportMethodTab("boxset");
-          document.getElementById("importMethodPanelBoxset")?.scrollIntoView({block: "start"});
+          showBoxSetBuilder();
+        }
+        else if (event.target.closest("[data-import-wizard-fill-box-set]")) {
+          fillImportedBoxSet(event.target.closest("[data-import-wizard-fill-box-set]").dataset.importWizardFillBoxSet);
         }
         else if (event.target.closest("[data-import-wizard-again]")) resetImportWizard();
         else if (event.target.closest("[data-import-wizard-retry]")) {

@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Tästä versiosta ei ole vielä kirjoitettu mitään.",
   "whatsNew.unavailable": "Uutuuksia ei voitu ladata.",
   "whatsNew.button": "Uutta",
-  "importWizard.resultEmptyBoxSets": "{count} tyhjää boksia luotiin. Niissä ei ole vielä elokuvia: avaa boksien luontityökalu lisätäksesi elokuvat kuhunkin.",
+  "importWizard.resultEmptyBoxSets": "Kokoelmabokseja vielä ilman elokuvia: {count}. Lisää elokuvat kuhunkin.",
+  "importWizard.addFilms": "Lisää elokuvia",
   "importWizard.openBoxSetBuilder": "Avaa boksien luontityökalu"
 }

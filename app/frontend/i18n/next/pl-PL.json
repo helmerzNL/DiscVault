@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Dla tej wersji nic jeszcze nie opisano.",
   "whatsNew.unavailable": "Nie udało się wczytać listy zmian.",
   "whatsNew.button": "Co nowego",
-  "importWizard.resultEmptyBoxSets": "Utworzono {count} pustych zestawów. Nie mają jeszcze filmów: otwórz kreator zestawów, aby dodać filmy do każdego z nich.",
+  "importWizard.resultEmptyBoxSets": "Zestawy jeszcze bez filmów: {count}. Dodaj filmy do każdego z nich.",
+  "importWizard.addFilms": "Dodaj filmy",
   "importWizard.openBoxSetBuilder": "Otwórz kreator zestawów"
 }

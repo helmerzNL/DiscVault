@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Za to različico še ni nič zapisanega.",
   "whatsNew.unavailable": "Novosti ni bilo mogoče naložiti.",
   "whatsNew.button": "Kaj je novega",
-  "importWizard.resultEmptyBoxSets": "Ustvarjenih je bilo {count} praznih box setov. Še nimajo filmov: odprite ustvarjalnik box setov, da vsakemu dodate filme.",
+  "importWizard.resultEmptyBoxSets": "Kompleti še brez filmov: {count}. V vsakega dodajte filme.",
+  "importWizard.addFilms": "Dodaj filme",
   "importWizard.openBoxSetBuilder": "Odpri ustvarjalnik box setov"
 }

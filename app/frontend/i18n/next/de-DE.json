@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Für diese Version wurde noch nichts festgehalten.",
   "whatsNew.unavailable": "Die Neuigkeiten konnten nicht geladen werden.",
   "whatsNew.button": "Neuigkeiten",
-  "importWizard.resultEmptyBoxSets": "{count} leere Box-Sets wurden angelegt. Sie enthalten noch keine Filme: Öffne den Box-Set-Builder, um die Filme zu jedem Box-Set hinzuzufügen.",
+  "importWizard.resultEmptyBoxSets": "Boxsets noch ohne Filme: {count}. Füge jeder die Filme hinzu.",
+  "importWizard.addFilms": "Filme hinzufügen",
   "importWizard.openBoxSetBuilder": "Box-Set-Builder öffnen"
 }

@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Ehhez a verzióhoz még nem írtak semmit.",
   "whatsNew.unavailable": "Az újdonságokat nem sikerült betölteni.",
   "whatsNew.button": "Újdonságok",
-  "importWizard.resultEmptyBoxSets": "{count} üres díszdoboz jött létre. Még nincs bennük film: nyisd meg a díszdoboz-készítőt, hogy filmeket adhass mindegyikhez.",
+  "importWizard.resultEmptyBoxSets": "Még film nélküli díszdobozok: {count}. Adja hozzá a filmeket mindegyikhez.",
+  "importWizard.addFilms": "Filmek hozzáadása",
   "importWizard.openBoxSetBuilder": "Díszdoboz-készítő megnyitása"
 }

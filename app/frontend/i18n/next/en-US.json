@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Nothing has been written down for this release yet.",
   "whatsNew.unavailable": "What's new could not be loaded.",
   "whatsNew.button": "What's new",
-  "importWizard.resultEmptyBoxSets": "{count} empty box sets were created. They have no films yet: open the box-set builder to add the films to each one.",
+  "importWizard.resultEmptyBoxSets": "Box sets without films yet: {count}. Add the films to each one.",
+  "importWizard.addFilms": "Add films",
   "importWizard.openBoxSetBuilder": "Open the box-set builder"
 }

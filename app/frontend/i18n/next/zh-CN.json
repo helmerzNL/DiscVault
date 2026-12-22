@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "此版本尚未撰写任何说明。",
   "whatsNew.unavailable": "无法加载更新内容。",
   "whatsNew.button": "新功能",
-  "importWizard.resultEmptyBoxSets": "已创建 {count} 个空套装。它们还没有影片：打开套装构建器，为每个套装添加影片。",
+  "importWizard.resultEmptyBoxSets": "{count} 个套装还没有影片。请为每个套装添加影片。",
+  "importWizard.addFilms": "添加影片",
   "importWizard.openBoxSetBuilder": "打开套装构建器"
 }

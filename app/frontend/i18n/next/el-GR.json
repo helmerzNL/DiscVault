@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Δεν έχει γραφτεί ακόμη τίποτα για αυτή την έκδοση.",
   "whatsNew.unavailable": "Δεν ήταν δυνατή η φόρτωση των νέων.",
   "whatsNew.button": "Τι νέο υπάρχει",
-  "importWizard.resultEmptyBoxSets": "Δημιουργήθηκαν {count} κενά box set. Δεν έχουν ακόμη ταινίες: ανοίξτε τον δημιουργό box set για να προσθέσετε ταινίες σε καθένα.",
+  "importWizard.resultEmptyBoxSets": "Κασετίνες χωρίς ταινίες ακόμη: {count}. Προσθέστε τις ταινίες σε καθεμία.",
+  "importWizard.addFilms": "Προσθήκη ταινιών",
   "importWizard.openBoxSetBuilder": "Άνοιγμα του δημιουργού box set"
 }

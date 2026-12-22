@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Par šo versiju vēl nekas nav uzrakstīts.",
   "whatsNew.unavailable": "Jaunumus neizdevās ielādēt.",
   "whatsNew.button": "Kas jauns",
-  "importWizard.resultEmptyBoxSets": "Izveidoti {count} tukši komplekti. Tajos vēl nav filmu: atveriet komplektu veidotāju, lai pievienotu filmas katram.",
+  "importWizard.resultEmptyBoxSets": "Komplekti, kuros vēl nav filmu: {count}. Pievienojiet filmas katram no tiem.",
+  "importWizard.addFilms": "Pievienot filmas",
   "importWizard.openBoxSetBuilder": "Atvērt komplektu veidotāju"
 }

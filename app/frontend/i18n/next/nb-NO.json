@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Det er ikke skrevet noe om denne versjonen ennå.",
   "whatsNew.unavailable": "Nyhetene kunne ikke lastes inn.",
   "whatsNew.button": "Nyheter",
-  "importWizard.resultEmptyBoxSets": "{count} tomme bokser ble opprettet. De har ingen filmer ennå: åpne bokseteditoren for å legge filmene til i hver boks.",
+  "importWizard.resultEmptyBoxSets": "Bokssett uten filmer ennå: {count}. Legg til filmene i hvert av dem.",
+  "importWizard.addFilms": "Legg til filmer",
   "importWizard.openBoxSetBuilder": "Åpne bokseteditoren"
 }

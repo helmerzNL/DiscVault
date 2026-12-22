@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Inget har skrivits för den här versionen ännu.",
   "whatsNew.unavailable": "Nyheterna kunde inte laddas.",
   "whatsNew.button": "Nyheter",
-  "importWizard.resultEmptyBoxSets": "{count} tomma boxar skapades. De har inga filmer än: öppna boxbyggaren för att lägga till filmerna i varje box.",
+  "importWizard.resultEmptyBoxSets": "Boxar utan filmer ännu: {count}. Lägg till filmerna i var och en.",
+  "importWizard.addFilms": "Lägg till filmer",
   "importWizard.openBoxSetBuilder": "Öppna boxbyggaren"
 }

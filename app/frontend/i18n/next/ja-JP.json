@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "このバージョンについてはまだ何も書かれていません。",
   "whatsNew.unavailable": "新着情報を読み込めませんでした。",
   "whatsNew.button": "新機能",
-  "importWizard.resultEmptyBoxSets": "空のボックスセットを {count} 件作成しました。まだ映画が入っていません。ボックスセットビルダーを開いて、それぞれに映画を追加してください。",
+  "importWizard.resultEmptyBoxSets": "{count}件のボックスセットにはまだ映画がありません。それぞれに映画を追加してください。",
+  "importWizard.addFilms": "映画を追加",
   "importWizard.openBoxSetBuilder": "ボックスセットビルダーを開く"
 }
