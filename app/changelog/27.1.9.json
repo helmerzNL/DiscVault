@@ -1,0 +1,11 @@
+{
+  "version": "27.1.9",
+  "date": "2026-12-22",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "Tags written in scripts such as Cyrillic or Chinese no longer overwrite each other; each name gets its own tag.",
+      "nl": "Tags in bijvoorbeeld Cyrillisch of Chinees schrift overschrijven elkaar niet meer; elke naam krijgt een eigen tag."
+    }
+  ]
+}
