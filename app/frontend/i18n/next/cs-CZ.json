@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "K této verzi zatím nebylo nic napsáno.",
   "whatsNew.unavailable": "Novinky se nepodařilo načíst.",
   "whatsNew.button": "Co je nového",
-  "importWizard.resultEmptyBoxSets": "Bylo vytvořeno {count} prázdných box setů. Zatím neobsahují žádné filmy: otevřete tvůrce box setů a filmy ke každému přidejte.",
+  "importWizard.resultEmptyBoxSets": "Boxy zatím bez filmů: {count}. Ke každému je přidejte.",
+  "importWizard.addFilms": "Přidat filmy",
   "importWizard.openBoxSetBuilder": "Otevřít tvůrce box setů"
 }

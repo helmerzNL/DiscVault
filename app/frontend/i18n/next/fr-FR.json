@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Rien n'a encore été noté pour cette version.",
   "whatsNew.unavailable": "Les nouveautés n'ont pas pu être chargées.",
   "whatsNew.button": "Nouveautés",
-  "importWizard.resultEmptyBoxSets": "{count} coffrets vides ont été créés. Ils ne contiennent pas encore de films : ouvrez le créateur de coffrets pour ajouter les films à chacun.",
+  "importWizard.resultEmptyBoxSets": "Coffrets encore sans film : {count}. Ajoutez les films à chacun.",
+  "importWizard.addFilms": "Ajouter des films",
   "importWizard.openBoxSetBuilder": "Ouvrir le créateur de coffrets"
 }

@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Voor deze versie is nog niets opgeschreven.",
   "whatsNew.unavailable": "Wat is er nieuw kon niet worden geladen.",
   "whatsNew.button": "Wat is er nieuw",
-  "importWizard.resultEmptyBoxSets": "Er zijn {count} lege boxsets gemaakt. Ze bevatten nog geen films: open de boxset-bouwer om de films aan elke boxset toe te voegen.",
+  "importWizard.resultEmptyBoxSets": "Boxsets zonder films: {count}. Voeg aan elke boxset de films toe.",
+  "importWizard.addFilms": "Films toevoegen",
   "importWizard.openBoxSetBuilder": "Boxset-bouwer openen"
 }

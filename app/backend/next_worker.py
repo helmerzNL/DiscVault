@@ -2152,6 +2152,19 @@ def import_container_public_id(
     return f"{slug}-{container_id.hex[:8]}"
 
 
+def import_box_sets_without_films(conn, box_sets: dict[UUID, dict[str, str]]) -> list[dict[str, str]]:
+    """The given box sets that have no film in them, in the order they were seen."""
+    if not box_sets or not table_exists(conn, "container_movies"):
+        return []
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT DISTINCT container_id FROM container_movies WHERE container_id = ANY(%s)",
+            (list(box_sets),),
+        )
+        filled = {str(row["container_id"]) for row in cur.fetchall()}
+    return [entry for container_id, entry in box_sets.items() if str(container_id) not in filled]
+
+
 def upsert_import_container(
     conn,
     *,
@@ -2639,6 +2652,8 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
             box_sets_imported = 0
             box_sets_created = 0
             empty_box_sets_created = 0
+            # Box sets this file asked for without listing their films.
+            memberless_box_sets: dict[UUID, dict[str, str]] = {}
             box_sets_updated = 0
             imported = 0
             created = 0
@@ -2769,6 +2784,12 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
                                         local_container_cache[key] = spec_container_id
                                         if was_container_created:
                                             local_container_created.add(spec_container_id)
+                                    if not item.get("boxSetMembers"):
+                                        memberless_box_sets[spec_container_id] = {
+                                            "id": str(spec_container_id),
+                                            "title": spec["title"],
+                                            "barcode": clean_text(spec.get("barcode") or item.get("barcode")) or "",
+                                        }
                         imported += 1
                         box_sets_imported += 1
                         if local_container_created:
@@ -2878,6 +2899,9 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
                 plugin_id=plugin_id,
                 source_kind=source_kind,
             )
+            # Asked after every row is in, so a set that another row or an
+            # earlier import already filled is not reported as empty.
+            empty_box_sets = import_box_sets_without_films(conn, memberless_box_sets)
 
     review = result.get("review") if isinstance(result.get("review"), dict) else {}
     warnings = result.get("warnings") if isinstance(result.get("warnings"), list) else []
@@ -2902,6 +2926,8 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
         "boxSetsImported": box_sets_imported,
         "boxSetsCreated": box_sets_created,
         "emptyBoxSetsCreated": empty_box_sets_created,
+        "emptyBoxSetCount": len(empty_box_sets),
+        "emptyBoxSets": empty_box_sets[:100],
         "boxSetsUpdated": box_sets_updated,
         "containersCreated": len(container_created),
         "containersTouched": len(container_cache),

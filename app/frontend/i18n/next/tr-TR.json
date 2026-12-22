@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Bu sürüm için henüz bir şey yazılmadı.",
   "whatsNew.unavailable": "Yenilikler yüklenemedi.",
   "whatsNew.button": "Yenilikler",
-  "importWizard.resultEmptyBoxSets": "{count} boş box set oluşturuldu. Henüz film içermiyorlar: her birine film eklemek için box set oluşturucuyu açın.",
+  "importWizard.resultEmptyBoxSets": "{count} kutu setinde henüz film yok. Her birine filmleri ekleyin.",
+  "importWizard.addFilms": "Film ekle",
   "importWizard.openBoxSetBuilder": "Box set oluşturucuyu aç"
 }

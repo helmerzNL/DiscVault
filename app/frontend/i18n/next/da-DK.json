@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Der er endnu ikke skrevet noget om denne version.",
   "whatsNew.unavailable": "Nyhederne kunne ikke indlæses.",
   "whatsNew.button": "Nyheder",
-  "importWizard.resultEmptyBoxSets": "{count} tomme boxsæt blev oprettet. De har endnu ingen film: åbn boxsæt-byggeren for at tilføje filmene til hvert enkelt.",
+  "importWizard.resultEmptyBoxSets": "Bokssæt uden film endnu: {count}. Føj filmene til hvert enkelt.",
+  "importWizard.addFilms": "Tilføj film",
   "importWizard.openBoxSetBuilder": "Åbn boxsæt-byggeren"
 }

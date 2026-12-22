@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Selle versiooni kohta pole veel midagi kirja pandud.",
   "whatsNew.unavailable": "Uudiseid ei õnnestunud laadida.",
   "whatsNew.button": "Mis on uut",
-  "importWizard.resultEmptyBoxSets": "Loodi {count} tühja komplekti. Neis pole veel filme: ava komplektiloome, et lisada igaühele filmid.",
+  "importWizard.resultEmptyBoxSets": "Ilma filmideta komplekte: {count}. Lisa igaühele filmid.",
+  "importWizard.addFilms": "Lisa filme",
   "importWizard.openBoxSetBuilder": "Ava komplektiloome"
 }

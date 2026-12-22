@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Apie šią versiją dar nieko neparašyta.",
   "whatsNew.unavailable": "Nepavyko įkelti naujienų.",
   "whatsNew.button": "Kas naujo",
-  "importWizard.resultEmptyBoxSets": "Sukurta {count} tuščių rinkinių. Juose dar nėra filmų: atidarykite rinkinių kūrimo įrankį, kad pridėtumėte filmus prie kiekvieno.",
+  "importWizard.resultEmptyBoxSets": "Rinkiniai dar be filmų: {count}. Pridėkite filmus į kiekvieną.",
+  "importWizard.addFilms": "Pridėti filmų",
   "importWizard.openBoxSetBuilder": "Atidaryti rinkinių kūrimo įrankį"
 }

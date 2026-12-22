@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Для цієї версії ще нічого не написано.",
   "whatsNew.unavailable": "Не вдалося завантажити список новинок.",
   "whatsNew.button": "Що нового",
-  "importWizard.resultEmptyBoxSets": "Створено порожніх бокс-сетів: {count}. У них ще немає фільмів: відкрийте конструктор бокс-сетів, щоб додати фільми до кожного.",
+  "importWizard.resultEmptyBoxSets": "Бокссетів без фільмів: {count}. Додайте фільми до кожного.",
+  "importWizard.addFilms": "Додати фільми",
   "importWizard.openBoxSetBuilder": "Відкрити конструктор бокс-сетів"
 }

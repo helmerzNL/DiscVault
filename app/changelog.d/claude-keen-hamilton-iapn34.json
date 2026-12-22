@@ -1,0 +1,9 @@
+{
+  "entries": [
+    {
+      "type": "fix",
+      "nl": "Na een import zie je nu welke boxsets nog leeg zijn, ook als ze al bestonden, met per boxset een knop om films toe te voegen.",
+      "en": "After an import you now see which box sets are still empty, also ones that already existed, with a button on each to add its films."
+    }
+  ]
+}

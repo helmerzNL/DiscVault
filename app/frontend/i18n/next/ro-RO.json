@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Pentru această versiune nu s-a scris încă nimic.",
   "whatsNew.unavailable": "Noutățile nu au putut fi încărcate.",
   "whatsNew.button": "Noutăți",
-  "importWizard.resultEmptyBoxSets": "Au fost create {count} box set-uri goale. Nu au încă filme: deschide generatorul de box set-uri pentru a adăuga filmele la fiecare.",
+  "importWizard.resultEmptyBoxSets": "Seturi încă fără filme: {count}. Adăugați filmele în fiecare.",
+  "importWizard.addFilms": "Adăugați filme",
   "importWizard.openBoxSetBuilder": "Deschide generatorul de box set-uri"
 }

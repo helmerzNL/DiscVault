@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Todavía no se ha escrito nada para esta versión.",
   "whatsNew.unavailable": "No se pudieron cargar las novedades.",
   "whatsNew.button": "Novedades",
-  "importWizard.resultEmptyBoxSets": "Se crearon {count} packs vacíos. Aún no tienen películas: abre el creador de packs para añadirlas a cada uno.",
+  "importWizard.resultEmptyBoxSets": "Packs todavía sin películas: {count}. Añade las películas a cada uno.",
+  "importWizard.addFilms": "Añadir películas",
   "importWizard.openBoxSetBuilder": "Abrir el creador de packs"
 }

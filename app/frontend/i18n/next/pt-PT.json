@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Ainda não há nada escrito para esta versão.",
   "whatsNew.unavailable": "Não foi possível carregar as novidades.",
   "whatsNew.button": "Novidades",
-  "importWizard.resultEmptyBoxSets": "Foram criadas {count} caixas vazias. Ainda não têm filmes: abra o criador de caixas para adicionar os filmes a cada uma.",
+  "importWizard.resultEmptyBoxSets": "Caixas ainda sem filmes: {count}. Adicione os filmes a cada uma.",
+  "importWizard.addFilms": "Adicionar filmes",
   "importWizard.openBoxSetBuilder": "Abrir o criador de caixas"
 }

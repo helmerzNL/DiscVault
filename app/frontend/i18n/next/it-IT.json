@@ -3731,6 +3731,7 @@
   "whatsNew.empty": "Per questa versione non è ancora stato scritto nulla.",
   "whatsNew.unavailable": "Impossibile caricare le novità.",
   "whatsNew.button": "Novità",
-  "importWizard.resultEmptyBoxSets": "Sono stati creati {count} cofanetti vuoti. Non contengono ancora film: apri il generatore di cofanetti per aggiungere i film a ciascuno.",
+  "importWizard.resultEmptyBoxSets": "Cofanetti ancora senza film: {count}. Aggiungi i film a ciascuno.",
+  "importWizard.addFilms": "Aggiungi film",
   "importWizard.openBoxSetBuilder": "Apri il generatore di cofanetti"
 }
