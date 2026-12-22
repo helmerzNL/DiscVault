@@ -1,0 +1,36 @@
+name: DiscVault Add Issues To Project
+
+# Puts every new or reopened issue on the shared Flux76HQ project board, next to the
+# issues of the iOS and Android apps. The board belongs to another owner than this
+# repository, so GitHub's built-in auto-add cannot be relied on and the default
+# GITHUB_TOKEN has no access to it.
+#
+# Setup, under Settings > Secrets and variables > Actions:
+#   variable PROJECT_BOARD_URL     https://github.com/orgs/Flux76HQ/projects/<number>
+#   secret   ADD_TO_PROJECT_TOKEN  fine-grained token, resource owner Flux76HQ, with only
+#                                  the organization permission "Projects: read and write"
+# Without the variable the job is skipped, so a fork or a fresh clone stays quiet.
+#
+# `issues` events always run the copy of this file on the default branch (main): a change
+# here has no effect until it is promoted.
+
+on:
+  issues:
+    types: [opened, reopened]
+
+# The board is reached with the secret alone; the default token needs nothing.
+permissions: {}
+
+jobs:
+  add-to-project:
+    if: vars.PROJECT_BOARD_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Anyone can open an issue here, so this job must never check out code or put issue
+      # text in a script. The action is pinned to a commit because it receives the secret.
+      - name: Add the issue to the board
+        uses: actions/add-to-project@f2c1f1fa649a891be84948ea89b5dfba1526ef05 # v2.0.1
+        with:
+          project-url: ${{ vars.PROJECT_BOARD_URL }}
+          github-token: ${{ secrets.ADD_TO_PROJECT_TOKEN }}
