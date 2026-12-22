@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Kas naujo",
   "importWizard.resultEmptyBoxSets": "Rinkiniai dar be filmų: {count}. Pridėkite filmus į kiekvieną.",
   "importWizard.addFilms": "Pridėti filmų",
-  "importWizard.openBoxSetBuilder": "Atidaryti rinkinių kūrimo įrankį"
+  "importWizard.openBoxSetBuilder": "Atidaryti rinkinių kūrimo įrankį",
+  "seriesMissing.progress": "{owned} iš {total}",
+  "seriesMissing.count": "Trūksta: {count}",
+  "seriesMissing.label": "Trūksta",
+  "preferences.filmSeries": "Filmų serijos",
+  "preferences.filmSeriesHelp": "Siūlo kolekcijas filmų serijoms ir rodo, kurių filmų dar trūksta. Reikia TMDb rakto."
 }

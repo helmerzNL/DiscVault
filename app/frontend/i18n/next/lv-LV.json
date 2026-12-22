@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Kas jauns",
   "importWizard.resultEmptyBoxSets": "Komplekti, kuros vēl nav filmu: {count}. Pievienojiet filmas katram no tiem.",
   "importWizard.addFilms": "Pievienot filmas",
-  "importWizard.openBoxSetBuilder": "Atvērt komplektu veidotāju"
+  "importWizard.openBoxSetBuilder": "Atvērt komplektu veidotāju",
+  "seriesMissing.progress": "{owned} no {total}",
+  "seriesMissing.count": "Trūkst: {count}",
+  "seriesMissing.label": "Trūkst",
+  "preferences.filmSeries": "Filmu sērijas",
+  "preferences.filmSeriesHelp": "Iesaka kolekcijas filmu sērijām un parāda, kuru filmu vēl trūkst. Nepieciešama TMDb atslēga."
 }

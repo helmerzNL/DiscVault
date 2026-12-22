@@ -3733,5 +3733,10 @@
   "whatsNew.button": "새로운 소식",
   "importWizard.resultEmptyBoxSets": "아직 영화가 없는 박스 세트가 {count}개 있습니다. 각각에 영화를 추가하세요.",
   "importWizard.addFilms": "영화 추가",
-  "importWizard.openBoxSetBuilder": "박스 세트 빌더 열기"
+  "importWizard.openBoxSetBuilder": "박스 세트 빌더 열기",
+  "seriesMissing.progress": "{total}편 중 {owned}편",
+  "seriesMissing.count": "미보유: {count}편",
+  "seriesMissing.label": "미보유",
+  "preferences.filmSeries": "영화 시리즈",
+  "preferences.filmSeriesHelp": "영화 시리즈 컬렉션을 제안하고 아직 없는 영화를 보여 줍니다. TMDb 키가 필요합니다."
 }

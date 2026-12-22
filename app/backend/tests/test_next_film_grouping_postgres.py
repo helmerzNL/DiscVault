@@ -24,17 +24,20 @@ except ModuleNotFoundError:  # pragma: no cover - minimal environments
 try:
     from app.backend import next_app as na
     from app.backend import next_film_grouping_store as store
+    from app.backend.next_plugins.tmdb import plugin as tmdb_plugin
 except ModuleNotFoundError as exc:  # pragma: no cover - minimal environments
     if exc.name not in {"app", "flask", "psycopg", "cbor2", "argon2", "jwt", "segno", "PIL"}:
         raise
     try:
         import next_app as na
         import next_film_grouping_store as store
+        from next_plugins.tmdb import plugin as tmdb_plugin
     except ModuleNotFoundError as inner:
         if inner.name not in {"flask", "psycopg", "cbor2", "argon2", "jwt", "segno", "PIL"}:
             raise
         na = None
         store = None
+        tmdb_plugin = None
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 HAVE_DATABASE = bool(DATABASE_URL and psycopg is not None and na is not None)
@@ -71,6 +74,7 @@ class FilmGroupingPostgresTests(unittest.TestCase):
             )
             cur.execute("DELETE FROM movies WHERE title LIKE %s", (f"{self.prefix}%",))
             cur.execute("DELETE FROM tmdb_film_series WHERE film_id = ANY(%s)", (self.film_ids,))
+            cur.execute("DELETE FROM tmdb_series_films WHERE series_id = ANY(%s)", (self.series_ids,))
             cur.execute("DELETE FROM series_suggestion_answers WHERE user_id = %s", (self.owner_id,))
             cur.execute("DELETE FROM app_settings WHERE key = %s", (store.SETTING_KEY,))
             cur.execute("DELETE FROM users WHERE id = %s", (self.owner_id,))
@@ -267,6 +271,131 @@ class FilmGroupingPostgresTests(unittest.TestCase):
             )
         self.assertEqual(dismissed.status_code, 200, dismissed.get_json())
         self.assertIsNone(self.suggestion(series_id))
+
+    # -- missing films -----------------------------------------------------------
+
+    def tmdb(self, *film_ids):
+        """TMDB, answering that these films make up any series asked for."""
+        calls = []
+
+        def fetch(series_id):
+            calls.append(series_id)
+            films = [
+                {"filmId": film_id, "title": f"{self.prefix} part {film_id}", "releaseDate": f"{1990 + n}-01-01", "posterUrl": ""}
+                for n, film_id in enumerate(film_ids)
+            ]
+            return {"status": "ok", "result": {"status": "hit", "films": films}}
+
+        patcher = patch.object(store, "tmdb_series_films_fetcher", return_value=fetch)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return calls
+
+    def series_collection(self, series_id, count=2):
+        film_ids = [self.film(series_id) for _ in range(count)]
+        for film_id in film_ids:
+            self.disc(film_id)
+        with self.actor():
+            accepted = self.client.post(f"{SUGGESTIONS}/{series_id}/accept", json={"filmIds": film_ids}).get_json()
+        return film_ids, accepted["containerId"]
+
+    def missing(self, container_id):
+        with self.actor():
+            answer = self.client.get(f"/api/next/containers/{container_id}/missing-films")
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        return answer.get_json()
+
+    def test_a_collection_shows_what_is_missing_and_stores_nothing(self):
+        series_id = self.series()
+        (first, second), collection_id = self.series_collection(series_id)
+        absent = self.film()
+        calls = self.tmdb(first, absent, second)
+        with self.db.cursor() as cur:
+            cur.execute("SELECT count(*) AS n FROM movies")
+            before = cur.fetchone()["n"]
+
+        found = self.missing(collection_id)
+        self.assertEqual((found["state"], found["ownedCount"], found["totalCount"]), ("ok", 2, 3))
+        [film] = found["missing"]
+        self.assertEqual((film["filmId"], film["year"], film["onWishlist"]), (absent, "1991", False))
+        with self.db.cursor() as cur:
+            cur.execute("SELECT id FROM movies WHERE metadata->>'tmdb_id' = %s", (first,))
+            self.assertEqual(film["afterItemId"], str(cur.fetchone()["id"]))
+            cur.execute("SELECT count(*) AS n FROM movies")
+            self.assertEqual(cur.fetchone()["n"], before)
+        self.assertEqual(len(self.items(collection_id)), 2)
+
+        with self.actor():
+            body = {"title": film["title"], "year": film["year"], "tmdbId": absent, "tmdbMediaType": "movie"}
+            statuses = [self.client.post("/api/next/lists/wishlist", json=body).status_code for _ in range(2)]
+        self.assertEqual(statuses, [201, 200])
+        self.assertTrue(self.missing(collection_id)["missing"][0]["onWishlist"])
+        # Asked once; the rest came from the cache.
+        self.assertEqual(calls, [series_id])
+
+    def test_a_suggestion_carries_the_missing_films_once_looked_up(self):
+        series_id = self.series()
+        film_ids = [self.film(series_id), self.film(series_id)]
+        for film_id in film_ids:
+            self.disc(film_id)
+        absent = self.film()
+        self.assertNotIn("missing", self.suggestion(series_id))
+        self.assertIn(series_id, store.series_to_look_up(self.db, limit=10_000))
+        store.store_series_films(
+            self.db,
+            series_id,
+            {"films": [{"filmId": f, "title": f, "releaseDate": "2000-01-01", "posterUrl": ""} for f in [*film_ids, absent]]},
+        )
+        offered = self.suggestion(series_id)
+        self.assertEqual((offered["ownedCount"], offered["totalCount"]), (2, 3))
+        self.assertEqual([film["filmId"] for film in offered["missing"]], [absent])
+        self.assertNotIn(series_id, store.series_to_look_up(self.db, limit=10_000))
+
+    def test_the_switch_hides_suggestions_and_missing_films_for_one_user(self):
+        series_id = self.series()
+        film_ids, collection_id = self.series_collection(series_id)
+        self.tmdb(*film_ids)
+        self.disc(self.film(series_id))
+        self.assertIsNotNone(self.suggestion(series_id))
+        with self.db.transaction():
+            na.set_app_user_preferences(self.db, self.owner_id, {"film_series_enabled": False})
+        self.assertIsNone(self.suggestion(series_id))
+        self.assertEqual(self.missing(collection_id)["state"], "off")
+        self.assertEqual(len(self.containers_of(series_id)), 1)
+
+    def test_no_key_and_no_answer_are_quiet(self):
+        series_id = self.series()
+        _, collection_id = self.series_collection(series_id)
+        with patch.object(store, "tmdb_series_films_fetcher", return_value=None):
+            self.assertEqual(self.missing(collection_id)["state"], "unavailable")
+        calls = []
+
+        def fails(asked):
+            calls.append(asked)
+            raise RuntimeError("TMDB is down")
+
+        with patch.object(store, "tmdb_series_films_fetcher", return_value=fails):
+            self.assertEqual(self.missing(collection_id)["state"], "unavailable")
+            self.assertEqual(self.missing(collection_id)["state"], "unavailable")
+        self.assertEqual(calls, [series_id])
+
+
+class SeriesFilmsPluginTests(unittest.TestCase):
+    @unittest.skipIf(na is None, "Flask is not installed in this test environment")
+    def test_the_plugin_lists_a_series_in_release_order(self):
+        plugin = tmdb_plugin
+        parts = [
+            {"id": 3, "title": "Announced", "release_date": ""},
+            {"id": 2, "title": "Second", "release_date": "1986-07-18", "poster_path": "/b.jpg"},
+            {"id": 1, "title": "First", "release_date": "1979-05-25", "poster_path": None},
+        ]
+        with patch.object(plugin, "_request_optional", return_value={"parts": parts}) as request:
+            answer = plugin.movie_series_films({"seriesId": "8091"}, {})
+        self.assertEqual(request.call_args.args[1], "/collection/8091")
+        self.assertEqual([film["filmId"] for film in answer["films"]], ["1", "2", "3"])
+        self.assertTrue(answer["films"][1]["posterUrl"].endswith("/b.jpg"))
+        with patch.object(plugin, "_request_optional", return_value=None):
+            self.assertEqual(plugin.movie_series_films({"seriesId": "8091"}, {})["status"], "miss")
 
 
 if __name__ == "__main__":

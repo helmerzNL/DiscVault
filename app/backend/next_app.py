@@ -815,6 +815,7 @@ TEST_DATABASE_RESET_TABLES = (
     "container_movies",
     "container_identifiers",
     "tmdb_film_series",
+    "tmdb_series_films",
     "series_suggestion_answers",
     "edition_vault_discs",
     "movie_credits",

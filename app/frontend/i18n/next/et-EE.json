@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Mis on uut",
   "importWizard.resultEmptyBoxSets": "Ilma filmideta komplekte: {count}. Lisa igaühele filmid.",
   "importWizard.addFilms": "Lisa filme",
-  "importWizard.openBoxSetBuilder": "Ava komplektiloome"
+  "importWizard.openBoxSetBuilder": "Ava komplektiloome",
+  "seriesMissing.progress": "{owned} / {total}",
+  "seriesMissing.count": "Puudu: {count}",
+  "seriesMissing.label": "Puudu",
+  "preferences.filmSeries": "Filmisarjad",
+  "preferences.filmSeriesHelp": "Soovitab filmisarjadele kogusid ja näitab, millised filmid on veel puudu. Vajab TMDb võtit."
 }

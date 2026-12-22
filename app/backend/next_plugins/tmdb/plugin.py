@@ -654,6 +654,33 @@ def movie_series_membership(payload, context=None):
     return {"status": "hit", "provider": "tmdb", "series": series}
 
 
+def movie_series_films(payload, context=None):
+    """The films TMDB files into one series, in release order.
+
+    Announced films are in the answer too, with whatever date TMDB has: whether
+    a film is out yet depends on the day it is asked, not on the day it is cached.
+    """
+    series_id = str((payload or {}).get("seriesId") or "").strip()
+    if not series_id.isdigit():
+        return {"status": "miss", "provider": "tmdb"}
+    data = _request_optional(context or {}, f"/collection/{series_id}", language=_language(context or {}))
+    if data is None:
+        return {"status": "miss", "provider": "tmdb"}
+    films = [
+        {
+            "filmId": str(part["id"]),
+            "title": str(part.get("title") or part.get("original_title") or ""),
+            "releaseDate": str(part.get("release_date") or ""),
+            "posterUrl": _image(part.get("poster_path")),
+        }
+        for part in data.get("parts") or []
+        if part.get("id") and (part.get("title") or part.get("original_title"))
+    ]
+    # An undated film is one that has not been released.
+    films.sort(key=lambda film: (not film["releaseDate"], film["releaseDate"], film["title"]))
+    return {"status": "hit", "provider": "tmdb", "films": films}
+
+
 def movie_details(payload, context=None):
     direct = lookup_external_id(payload or {}, context or {})
     if direct.get("status") == "hit":

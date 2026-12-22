@@ -10459,6 +10459,89 @@ def ui_preview_html(
       object-fit: cover;
       display: block;
     }
+    .is-missing-film .container-member-poster,
+    .is-missing-film .mode-list-poster {
+      border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent);
+    }
+    .is-missing-film :is(.container-member-poster, .mode-list-poster) img {
+      opacity: .5;
+      filter: grayscale(.75);
+    }
+    .is-missing-film:hover :is(.container-member-poster, .mode-list-poster) img {
+      opacity: .8;
+    }
+    .container-member-card.is-missing-film {
+      background: transparent;
+      border-style: dashed;
+    }
+    .is-missing-film strong {
+      color: var(--muted);
+    }
+    .is-missing-film [data-missing-film] {
+      cursor: pointer;
+      -webkit-touch-callout: none;
+      user-select: none;
+    }
+    .missing-film-copy {
+      min-width: 0;
+      display: grid;
+      gap: 8px;
+      justify-items: start;
+    }
+    .missing-film-wish {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: .8rem;
+      line-height: 1.2;
+      text-align: left;
+    }
+    .missing-film-wish svg {
+      width: 14px;
+      height: 14px;
+      flex: 0 0 auto;
+      fill: currentColor;
+    }
+    .missing-film-wish.active {
+      opacity: 1;
+    }
+    .missing-film-wish.active svg {
+      fill: #ef4444;
+    }
+    .series-progress {
+      display: grid;
+      gap: 6px;
+      margin: 0 0 12px;
+    }
+    .series-progress progress {
+      width: 100%;
+      height: 6px;
+      accent-color: var(--accent);
+    }
+    .series-progress-line {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px 12px;
+      align-items: baseline;
+    }
+    .series-progress-line span {
+      color: var(--muted);
+      font-size: .86rem;
+    }
+    .series-missing-list {
+      display: grid;
+      gap: 8px;
+      margin: 8px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .series-missing-list li {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
     .container-member-copy {
       min-width: 0;
       display: grid;
@@ -18819,6 +18902,7 @@ def ui_preview_html(
                   <button type="button" data-container-view-scope="items" data-container-view-mode="detail" data-next-i18n="collection.viewDetail">Detail</button>
                 </div>
               </div>
+              <div class="series-progress hidden" id="containerDetailSeriesProgress"></div>
               <div class="container-member-grid" id="containerDetailItems"></div>
             </div>
           </div>
@@ -38295,7 +38379,7 @@ def ui_preview_html(
       }
       return entries.map((entry) => containerMemberMovieCardHtml(entry.item, entry.index, entry.total, entry.canEdit, entry.options)).join("");
     }
-    function renderContainerCollectionEntries(collectionItems, aggregateMovieById, canEditContainerLinks) {
+    function renderContainerCollectionEntries(collectionItems, aggregateMovieById, canEditContainerLinks, missingFilms = []) {
       const entries = collectionItems.map((item, index) => {
         const itemId = item.entity_id || item.item_id || item.id || "";
         const itemType = item.item_type || item.container_type || item.entity_type || "movie";
@@ -38317,18 +38401,191 @@ def ui_preview_html(
         }
         return {type: "container", item, index, total: collectionItems.length, canEdit: canEditContainerLinks};
       });
+      insertMissingFilms(entries, missingFilms);
       if (!entries.length) return "";
       if (containerItemsViewMode === "detail") return containerMemberDetailTableHtml(entries, "items");
       if (containerItemsViewMode === "list") {
-        return entries.map((entry) => entry.type === "movie"
+        return entries.map((entry) => entry.type === "missing"
+          ? missingFilmListHtml(entry.item)
+          : entry.type === "movie"
           ? containerMemberMovieListHtml(entry.item, entry.index, entry.total, entry.canEdit, entry.options)
           : containerMemberContainerListHtml(entry.item, entry.index, entry.total, entry.canEdit)
         ).join("");
       }
-      return entries.map((entry) => entry.type === "movie"
+      return entries.map((entry) => entry.type === "missing"
+        ? missingFilmCardHtml(entry.item)
+        : entry.type === "movie"
         ? containerMemberMovieCardHtml(entry.item, entry.index, entry.total, entry.canEdit, entry.options)
         : containerMemberContainerCardHtml(entry.item, entry.index, entry.total, entry.canEdit)
       ).join("");
+    }
+    // ---- Films missing from a film series -----------------------------------
+    //
+    // A missing film is TMDB data on the screen and nothing else: it is never a
+    // member of the Collection, so it stays out of every count and of the edit
+    // form. Only the wishlist button stores something.
+    let containerSeries = {detail: null, payload: null};
+    function insertMissingFilms(entries, missingFilms) {
+      const keyOf = (entry) => String(entry.type === "movie" ? entry.item.id : (entry.item.entity_id || entry.item.item_id || entry.item.id || ""));
+      const known = new Set(entries.map(keyOf));
+      const after = new Map();
+      missingFilms.forEach((film) => {
+        // An anchor this reader cannot see puts the film at the end.
+        const anchor = !film.afterItemId || known.has(film.afterItemId) ? (film.afterItemId || "") : null;
+        after.set(anchor, [...(after.get(anchor) || []), {type: "missing", item: film}]);
+      });
+      const owned = entries.splice(0);
+      entries.push(...(after.get("") || []));
+      owned.forEach((entry) => entries.push(entry, ...(after.get(keyOf(entry)) || [])));
+      entries.push(...(after.get(null) || []));
+    }
+    function missingFilmWishButtonHtml(film) {
+      if (!hasPermission("watchlist.manage")) return "";
+      const label = film.onWishlist
+        ? tNext("lists.wishlistSectionPending", "On wishlist")
+        : tNext("discover.addWishlist", "Add to wishlist");
+      return `<button type="button" class="secondary-button small missing-film-wish${film.onWishlist ? " active" : ""}" data-missing-wish="${escapeHtml(film.filmId)}" aria-label="${escapeHtml(`${label}: ${film.title}`)}" ${film.onWishlist ? "disabled" : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12,21.35L10.55,20.03C5.4,15.36 2,12.27 2,8.5C2,5.41 4.42,3 7.5,3C9.24,3 10.91,3.81 12,5.08C13.09,3.81 14.76,3 16.5,3C19.58,3 22,5.41 22,8.5C22,12.27 18.6,15.36 13.45,20.03L12,21.35Z"/></svg><span>${escapeHtml(label)}</span></button>`;
+    }
+    function missingFilmPosterHtml(film) {
+      const poster = usableImage(film.posterUrl || "");
+      return poster ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" draggable="false">` : `<span>${escapeHtml(tNext("collection.noPoster", "No poster"))}</span>`;
+    }
+    function missingFilmCardHtml(film) {
+      const missing = tNext("seriesMissing.label", "Missing");
+      return `
+        <div class="container-member-card is-missing-film" title="${escapeHtml(film.title)}">
+          <div class="container-member-poster" role="button" tabindex="0" data-missing-film="${escapeHtml(film.filmId)}" aria-label="${escapeHtml(`${film.title}, ${missing}`)}">${missingFilmPosterHtml(film)}</div>
+          <div class="missing-film-copy">
+            <div class="container-member-copy" data-missing-film="${escapeHtml(film.filmId)}">
+              <strong>${escapeHtml(film.title)}</strong>
+              <span class="container-member-kind">${escapeHtml(missing)}</span>
+              <span>${escapeHtml(film.year || "")}</span>
+            </div>
+            ${missingFilmWishButtonHtml(film)}
+          </div>
+        </div>
+      `;
+    }
+    function missingFilmListHtml(film) {
+      const missing = tNext("seriesMissing.label", "Missing");
+      return `
+        <article class="mode-list-card is-missing-film" title="${escapeHtml(film.title)}">
+          <span class="mode-list-poster" role="button" tabindex="0" data-missing-film="${escapeHtml(film.filmId)}" aria-label="${escapeHtml(`${film.title}, ${missing}`)}">${missingFilmPosterHtml(film)}</span>
+          <span class="mode-list-body">
+            <span data-missing-film="${escapeHtml(film.filmId)}"><strong>${escapeHtml(film.title)}</strong></span>
+            <span class="mode-list-meta">${[missing, film.year].filter(Boolean).map(escapeHtml).join(" / ")}</span>
+            <span>${missingFilmWishButtonHtml(film)}</span>
+          </span>
+        </article>
+      `;
+    }
+    function missingFilmDetailRowHtml(film) {
+      return `
+        <div class="mode-detail-row is-missing-film" role="row" title="${escapeHtml(film.title)}">
+          <span role="cell"><strong role="button" tabindex="0" data-missing-film="${escapeHtml(film.filmId)}">${escapeHtml(film.title)}</strong></span>
+          <span role="cell">${escapeHtml(film.year || "")}</span>
+          <span role="cell">${escapeHtml(tNext("seriesMissing.label", "Missing"))}</span>
+          <span role="cell">${missingFilmWishButtonHtml(film)}</span>
+          <span role="cell"></span>
+        </div>
+      `;
+    }
+    function seriesProgressText(series) {
+      return tNext("seriesMissing.progress", "{owned} of {total}")
+        .replace("{owned}", formatNumber(series.ownedCount))
+        .replace("{total}", formatNumber(series.totalCount));
+    }
+    function seriesMissingCountText(series) {
+      return tNext("seriesMissing.count", "Missing: {count}").replace("{count}", formatNumber(series.missing.length));
+    }
+    async function addMissingFilmToWishlist(film) {
+      if (film.onWishlist || film.saving || !hasPermission("watchlist.manage")) return false;
+      film.saving = true;
+      try {
+        const payload = await authApiJson("/api/next/lists/wishlist", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            title: film.title,
+            year: film.year ? Number(film.year) || null : null,
+            posterUrl: film.posterUrl || null,
+            tmdbId: film.filmId,
+            tmdbMediaType: "movie",
+            source: "film_series"
+          })
+        });
+        film.onWishlist = true;
+        mergeWishlistEntryIntoState(payload && payload.entry);
+        return true;
+      } finally {
+        film.saving = false;
+      }
+    }
+    async function addContainerMissingFilm(film) {
+      try {
+        if (!await addMissingFilmToWishlist(film)) return;
+        renderContainerItems();
+        setContainerDetailMessage(`${tNext("lists.wishlistAdded", "Added to wishlist.")} ${film.title}`, "good");
+      } catch (error) {
+        setContainerDetailMessage(error.message || String(error), "bad");
+      }
+    }
+    function openMissingFilm(film) {
+      ensureDiscoverWishlistLoaded();
+      openDiscoverDetail({id: film.filmId, mediaType: "movie", title: film.title, year: film.year, posterUrl: film.posterUrl});
+    }
+    function renderContainerItems() {
+      const detail = activeContainerPayload || {};
+      const node = document.getElementById("containerDetailItems");
+      const progressNode = document.getElementById("containerDetailSeriesProgress");
+      if (!node || !progressNode) return;
+      const series = containerSeries.detail === detail ? containerSeries.payload : null;
+      const missing = series ? series.missing : [];
+      const aggregateMovieById = new Map((detail.aggregateMovies || []).map((movie) => [String(movie.id), movie]));
+      setContainerMemberGridMode(node, containerItemsViewMode);
+      node.innerHTML = renderContainerCollectionEntries(detail.collectionItems || [], aggregateMovieById, hasPermission("containers.edit"), missing) || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noItems", "No collection items linked yet."))}</div>`;
+      document.getElementById("containerDetailSeriesTag")?.remove();
+      if (series) {
+        document.getElementById("containerDetailTags")?.insertAdjacentHTML("beforeend", `<span class="pill" id="containerDetailSeriesTag">${escapeHtml(seriesProgressText(series))}</span>`);
+      }
+      progressNode.classList.toggle("hidden", !series);
+      progressNode.innerHTML = series ? `
+        <div class="series-progress-line">
+          <strong>${escapeHtml(series.seriesName)}: ${escapeHtml(seriesProgressText(series))}</strong>
+          ${missing.length ? `<span>${escapeHtml(seriesMissingCountText(series))}</span>` : ""}
+        </div>
+        <progress max="${escapeHtml(series.totalCount || 1)}" value="${escapeHtml(series.ownedCount)}" aria-label="${escapeHtml(seriesProgressText(series))}"></progress>` : "";
+      const byId = new Map(missing.map((film) => [film.filmId, film]));
+      node.querySelectorAll("[data-missing-film]").forEach((element) => {
+        const film = byId.get(element.dataset.missingFilm);
+        bindLongPress(element, {
+          onClick: () => openMissingFilm(film),
+          onLongPress: () => addContainerMissingFilm(film)
+        });
+        element.addEventListener("contextmenu", (event) => event.preventDefault());
+      });
+      node.querySelectorAll("[data-missing-wish]").forEach((button) => {
+        button.onclick = () => {
+          button.disabled = true;
+          addContainerMissingFilm(byId.get(button.dataset.missingWish)).finally(() => { button.disabled = !!byId.get(button.dataset.missingWish).onWishlist; });
+        };
+      });
+    }
+    async function refreshContainerSeries(detail) {
+      const container = detail.container || {};
+      if (containerSeries.detail === detail) return;
+      if (container.container_type !== "collection" || !container.id || preferences.film_series_enabled === false) {
+        containerSeries = {detail, payload: null};
+        return;
+      }
+      try {
+        const payload = await authApiJson(`/api/next/containers/${encodeURIComponent(container.id)}/missing-films`);
+        if (activeContainerPayload !== detail) return;
+        containerSeries = {detail, payload: payload.state === "ok" ? payload : null};
+        if (containerSeries.payload) renderContainerItems();
+      } catch (error) {
+        /* the Collection itself is complete without this */
+      }
     }
     function renderContainerDetail(detail) {
       const activePanelId = activeDetailPanel("containerDetail", "containerDetailFilmsPanel");
@@ -38434,9 +38691,8 @@ def ui_preview_html(
       setContainerMemberGridMode(moviesNode, containerMoviesViewMode);
       moviesNode.innerHTML = renderContainerMovieEntries(memberMovies, aggregateMovieById, canEditContainerLinks) || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noMovies", "No movies linked yet."))}</div>`;
       const collectionItems = detail.collectionItems || [];
-      const itemsNode = document.getElementById("containerDetailItems");
-      setContainerMemberGridMode(itemsNode, containerItemsViewMode);
-      itemsNode.innerHTML = renderContainerCollectionEntries(collectionItems, aggregateMovieById, canEditContainerLinks) || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noItems", "No collection items linked yet."))}</div>`;
+      renderContainerItems();
+      void refreshContainerSeries(detail);
       const editMoviesNode = document.getElementById("containerEditMovies");
       if (editMoviesNode) {
         setContainerMemberGridMode(editMoviesNode, "list");
@@ -38445,7 +38701,7 @@ def ui_preview_html(
       const editItemsNode = document.getElementById("containerEditItems");
       if (editItemsNode) {
         setContainerMemberGridMode(editItemsNode, "list");
-        editItemsNode.innerHTML = itemsNode.innerHTML;
+        editItemsNode.innerHTML = renderContainerCollectionEntries(collectionItems, aggregateMovieById, canEditContainerLinks);
         const hasItems = collectionItems.length > 0;
         editItemsNode.classList.toggle("hidden", !hasItems);
         document.getElementById("containerEditItemsHead")?.classList.toggle("hidden", !hasItems);
@@ -39834,6 +40090,7 @@ def ui_preview_html(
       const editItemsReset = document.getElementById("containerEditItems");
       if (editItemsReset) editItemsReset.innerHTML = "";
       document.getElementById("containerDetailItems").innerHTML = "";
+      document.getElementById("containerDetailSeriesProgress").classList.add("hidden");
       document.getElementById("containerDetailIdentifiers").innerHTML = "";
       document.getElementById("containerDetailCollectorsFields").innerHTML = "";
       document.getElementById("containerDetailTechnicalFields").innerHTML = "";
@@ -40256,6 +40513,7 @@ def ui_preview_html(
       `;
     }
     function containerMemberDetailRowHtml(entry, scope) {
+      if (entry.type === "missing") return missingFilmDetailRowHtml(entry.item);
       const isMovie = entry.type === "movie";
       const item = entry.item || {};
       const movie = isMovie ? item : null;
@@ -47808,10 +48066,14 @@ def ui_preview_html(
       const onLongPress = (opts && opts.onLongPress) || (function () {});
       let timer = null;
       let longFired = false;
+      // A long press can redraw the list under the finger. The release then
+      // lands on a new element that was never pressed, which is not a tap.
+      let pressed = false;
       let startX = 0;
       let startY = 0;
       const clear = () => { if (timer) { clearTimeout(timer); timer = null; } };
       const start = (x, y) => {
+        pressed = true;
         longFired = false;
         startX = x;
         startY = y;
@@ -47828,9 +48090,11 @@ def ui_preview_html(
       });
       el.addEventListener("pointerup", (event) => {
         const wasLong = longFired;
+        const wasPressed = pressed;
+        pressed = false;
         clear();
         if (wasLong) { event.preventDefault(); return; }
-        onClick();
+        if (wasPressed) onClick();
       });
       el.addEventListener("pointerleave", clear);
       el.addEventListener("pointercancel", clear);
@@ -53941,7 +54205,8 @@ def ui_preview_html(
           ["show_auto_videos", "preferences.showAutoVideos", "preferences.showAutoVideosHelp"],
           ["show_local_title", "preferences.showLocalTitle", "preferences.showLocalTitleHelp"],
           ["rating_country", "preferences.ratingCountry", "preferences.ratingCountryHelp"],
-          ["show_extended_people_pages", "preferences.showExtendedPeoplePages", "preferences.showExtendedPeoplePagesHelp"]
+          ["show_extended_people_pages", "preferences.showExtendedPeoplePages", "preferences.showExtendedPeoplePagesHelp"],
+          ["film_series_enabled", "preferences.filmSeries", "preferences.filmSeriesHelp"]
         ]
       },
       {
@@ -55136,6 +55401,7 @@ def ui_preview_html(
         renderCollectionSurface();
         if (listsState.loaded) renderListsView();
         if (activeDetailPayload) renderMovieDetail(activeDetailPayload);
+        if (key === "film_series_enabled") refreshSeriesSuggestions();
         if (message) message.textContent = tNext("preferences.saved", "Saved.");
       } catch (error) {
         if (message) message.textContent = error.message || String(error);
@@ -55958,6 +56224,7 @@ def ui_preview_html(
             <strong>${escapeHtml(item.seriesName || "")}</strong>
             <span>${escapeHtml(help)}</span>
             <ul>${films}</ul>
+            ${seriesSuggestionMissingHtml(item, index)}
             <div class="metadata-job-row">
               <button type="button" class="primary-button small" data-series-accept="${index}">${escapeHtml(create ? tNext("seriesSuggestions.create", "Create Collection") : tNext("seriesSuggestions.add", "Add to Collection"))}</button>
               <button type="button" class="secondary-button small" data-series-dismiss="${index}">${escapeHtml(tNext("seriesSuggestions.dismiss", "Dismiss"))}</button>
@@ -55967,9 +56234,38 @@ def ui_preview_html(
       list.querySelectorAll("[data-series-accept]").forEach((button) => {
         button.onclick = () => answerSeriesSuggestion(items[Number(button.dataset.seriesAccept)], "accept", button);
       });
+      list.querySelectorAll("[data-series-missing] [data-missing-wish]").forEach((button) => {
+        const item = items[Number(button.closest("[data-series-missing]").dataset.seriesMissing)];
+        const film = item.missing.find((entry) => entry.filmId === button.dataset.missingWish);
+        button.onclick = async () => {
+          button.disabled = true;
+          setInlineMessage("librarySeriesSuggestionsMessage", "", "");
+          try {
+            await addMissingFilmToWishlist(film);
+            button.outerHTML = missingFilmWishButtonHtml(film);
+          } catch (error) {
+            button.disabled = false;
+            setInlineMessage("librarySeriesSuggestionsMessage", error?.message || String(error), "bad");
+          }
+        };
+      });
       list.querySelectorAll("[data-series-dismiss]").forEach((button) => {
         button.onclick = () => answerSeriesSuggestion(items[Number(button.dataset.seriesDismiss)], "dismiss", button);
       });
+    }
+    function seriesSuggestionMissingHtml(item, index) {
+      // Absent until the server has looked the series up.
+      if (!Array.isArray(item.missing)) return "";
+      const progress = `<strong>${escapeHtml(seriesProgressText(item))}</strong>`;
+      if (!item.missing.length) return progress;
+      return `
+        ${progress}
+        <details data-series-missing="${index}">
+          <summary>${escapeHtml(seriesMissingCountText(item))}</summary>
+          <ul class="series-missing-list">
+            ${item.missing.map((film) => `<li><span>${escapeHtml(film.title)}${film.year ? ` (${escapeHtml(film.year)})` : ""}</span>${missingFilmWishButtonHtml(film)}</li>`).join("")}
+          </ul>
+        </details>`;
     }
     async function answerSeriesSuggestion(item, answer, button) {
       if (!item) return;

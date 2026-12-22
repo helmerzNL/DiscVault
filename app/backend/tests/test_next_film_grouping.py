@@ -139,6 +139,53 @@ class SeriesSuggestionTests(unittest.TestCase):
         self.assertEqual(sorted(suggestion["units"]), [("box_set", "trilogy"), ("movie", "c")])
 
 
+def tmdb_film(film_id, released):
+    return {"filmId": film_id, "title": f"Film {film_id}", "releaseDate": released, "posterUrl": ""}
+
+
+ALIEN_FILMS = [
+    tmdb_film("348", "1979-05-25"),
+    tmdb_film("679", "1986-07-18"),
+    tmdb_film("8077", "1992-05-22"),
+    tmdb_film("999", "2099-01-01"),
+    tmdb_film("1000", ""),
+]
+
+
+class MissingFilmTests(unittest.TestCase):
+    def test_only_released_films_are_missing(self):
+        progress = rules.series_progress(ALIEN_FILMS, {"348", "1"}, "2026-12-22")
+        self.assertEqual((progress["ownedCount"], progress["totalCount"]), (1, 3))
+        self.assertEqual([film["filmId"] for film in progress["missing"]], ["679", "8077"])
+
+    def test_an_owned_film_counts_whatever_its_date(self):
+        progress = rules.series_progress(ALIEN_FILMS, {"348", "679", "8077", "1000"}, "2026-12-22")
+        self.assertEqual((progress["ownedCount"], progress["totalCount"], progress["missing"]), (4, 4, []))
+
+    def test_a_missing_film_follows_the_item_with_the_film_before_it(self):
+        items = [("box", {"679", "8077"}), ("disc", {"348"})]
+        self.assertEqual(rules.anchor_missing_films(ALIEN_FILMS, {"999"}, items), {"999": "box"})
+        self.assertEqual(
+            rules.anchor_missing_films(ALIEN_FILMS, {"348", "8077"}, [("disc", {"679"})]),
+            {"348": "", "8077": "disc"},
+        )
+
+    def test_the_series_of_a_collection(self):
+        discs = [disc("a", "348")]
+        marked = container("c", "collection", title="Mine", identifiers={"collection_id": "8091"})
+        named = container("n", "collection", title="Alien", items=[("movie", "a")])
+        other = container("f", "collection", title="Favourites", items=[("movie", "a")])
+
+        def found(collection, *containers):
+            return rules.series_of_collection(collection, list(containers), films(discs), series("348"))
+
+        self.assertEqual(found(marked, marked), ALIEN)
+        self.assertEqual(found(named, named), ALIEN)
+        self.assertIsNone(found(other, other))
+        # The marked one is the series' Collection, so the namesake is not.
+        self.assertIsNone(found(named, named, marked))
+
+
 class EditionGroupTests(unittest.TestCase):
     def plan(self, discs, containers=(), **kwargs):
         return rules.plan_edition_groups(discs, list(containers), films(discs), **kwargs)

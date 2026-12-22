@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import timezone
+from datetime import datetime, timezone
 from typing import Any
 
 try:  # pragma: no cover - package import for tests and local tooling
@@ -49,11 +49,20 @@ QUIET_SECONDS = 120
 ANONYMOUS_USER_ID = uuid.UUID(int=0)
 TMDB_PLUGIN_ID = "tmdb"
 SERIES_ENTRYPOINT = "movie_series_membership"
+SERIES_FILMS_ENTRYPOINT = "movie_series_films"
+#: The switch of one user for everything about film series.
+SERIES_PREFERENCE = "film_series_enabled"
 #: How long a series lookup is trusted. TMDB allows caching for six months.
 RECHECK_DAYS_WITH_SERIES = 180
 #: A film without a series can still join one when a sequel appears.
 RECHECK_DAYS_WITHOUT_SERIES = 90
 RECHECK_DAYS_AFTER_ERROR = 1
+#: A new sequel should not stay unknown for half a year.
+RECHECK_DAYS_SERIES_FILMS = 30
+#: Short, because someone may be looking at the Collection.
+RECHECK_HOURS_SERIES_FILMS_ERROR = 1
+#: The longest TMDB allows its data to be kept.
+MAX_CACHE_DAYS = 180
 LOOKUP_BATCH = 25
 _LOCK_KEY = "discvault.film_grouping"
 
@@ -180,13 +189,14 @@ def load_containers(conn) -> list[dict[str, Any]]:
     """Live containers with their live members and their TMDB identifiers."""
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT id, container_type, title, created_at FROM containers WHERE deleted_at IS NULL"
+            "SELECT id, container_type, title, metadata, created_at FROM containers WHERE deleted_at IS NULL"
         )
         containers = {
             str(row["id"]): {
                 "id": str(row["id"]),
                 "container_type": row["container_type"],
                 "title": row["title"],
+                "demo": is_demo_metadata(row["metadata"]),
                 "created_at": row["created_at"].astimezone(timezone.utc).isoformat() if row["created_at"] else "",
                 "identifiers": {},
                 "movie_ids": [],
@@ -388,11 +398,143 @@ def suggestions(api, conn, actor) -> dict[str, Any]:
         {film_id: series for film_id, series in cache.items() if series},
         read_answers(conn, actor),
     )
+    known_films = series_films_cache(conn, [item["seriesId"] for item in planned])
+    if known_films:
+        owned = {disc["film_id"] for disc in discs}
+        wishes = wishlist_films(conn, actor)
+        for item in planned:
+            if item["seriesId"] in known_films:
+                progress = rules.series_progress(known_films[item["seriesId"]]["films"], owned, _today())
+                item.update(progress, missing=_public_missing(progress["missing"], wishes))
     return {
         "suggestions": planned,
         # Films whose series has not been looked up yet, so an empty list can
         # say "still looking" instead of "nothing".
         "pendingFilms": len({disc["film_id"] for disc in discs} - set(cache)),
+    }
+
+
+# --- Missing films -----------------------------------------------------------
+
+
+def series_enabled(api, conn, actor) -> bool:
+    preferences = api.app_effective_preferences(conn, actor.get("id") if actor else None)
+    return preferences.get(SERIES_PREFERENCE) is not False
+
+
+def _today() -> str:
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def series_films_cache(conn, series_ids: list[str]) -> dict[str, dict[str, Any]]:
+    """``{series_id: {"films": [...], "due": bool}}`` for the series looked up."""
+    if not series_ids:
+        return {}
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT series_id, films, retry_after <= now() AS due
+            FROM tmdb_series_films
+            WHERE series_id = ANY(%s)
+              AND checked_at > now() - make_interval(days => %s)
+              AND jsonb_array_length(films) > 0
+            """,
+            (series_ids, MAX_CACHE_DAYS),
+        )
+        return {row["series_id"]: {"films": row["films"], "due": row["due"]} for row in cur.fetchall()}
+
+
+def wishlist_films(conn, actor) -> dict[str, set]:
+    """What this user's wishlist holds: TMDB film ids, and title and year where
+    an entry (typed in, imported) carries no TMDB id."""
+    wishes: dict[str, set] = {"ids": set(), "titles": set()}
+    if not actor or not actor.get("id"):
+        return wishes
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT title, year, snapshot->>'tmdb_id' AS tmdb_id,
+                   COALESCE(NULLIF(snapshot->>'tmdb_media_type', ''), 'movie') AS media_type
+            FROM wishlist_items WHERE user_id=%s
+            """,
+            (actor["id"],),
+        )
+        for row in cur.fetchall():
+            if not row["tmdb_id"]:
+                wishes["titles"].add((rules.title_key(row["title"]), str(row["year"] or "")))
+            elif row["media_type"] == "movie":
+                wishes["ids"].add(row["tmdb_id"])
+    return wishes
+
+
+def _public_missing(films: list[dict[str, Any]], wishes: dict[str, set]) -> list[dict[str, Any]]:
+    public = []
+    for film in films:
+        year = film["releaseDate"][:4]
+        public.append(
+            {
+                "filmId": film["filmId"],
+                "title": film["title"],
+                "year": year,
+                "posterUrl": film.get("posterUrl") or "",
+                "onWishlist": film["filmId"] in wishes["ids"]
+                or (rules.title_key(film["title"]), year) in wishes["titles"],
+            }
+        )
+    return public
+
+
+def missing_films(api, conn, actor, container_id: str) -> dict[str, Any]:
+    """The state of a Collection that belongs to a film series.
+
+    ``state`` is ``ok``, or why there is nothing to show: ``off`` (the user's
+    switch), ``no_series``, or ``unavailable`` (no TMDB key, or no answer).
+    Holds no transaction while TMDB is asked. Creates and changes no record.
+    """
+    if not series_enabled(api, conn, actor):
+        return {"state": "off"}
+    containers = load_containers(conn)
+    collection = next((item for item in containers if item["id"] == container_id), None)
+    if not collection or collection["container_type"] != "collection" or collection["demo"]:
+        return {"state": "no_series"}
+    movies = load_movies(api, conn)
+    film_by_movie = {movie["id"]: movie["film_id"] for movie in movies}
+    series_by_film = {film_id: series for film_id, series in series_cache(conn).items() if series}
+    series = rules.series_of_collection(collection, containers, film_by_movie, series_by_film)
+    if not series:
+        return {"state": "no_series"}
+    series_id, series_name = series
+
+    # Without the plugin or its key the feature is absent, cached or not: a
+    # missing film opens on TMDB data too.
+    fetch = tmdb_series_films_fetcher(conn)
+    if not fetch:
+        return {"state": "unavailable"}
+    known = series_films_cache(conn, [series_id]).get(series_id)
+    if (known is None or known["due"]) and _series_films_due(conn, series_id):
+        _look_up_each(conn, [series_id], fetch, store_series_films)
+        known = series_films_cache(conn, [series_id]).get(series_id)
+    if known is None:
+        return {"state": "unavailable"}
+
+    visible = visible_movie_ids(api, conn, actor)
+    owned = {disc["film_id"] for disc in eligible_discs(movies) if disc["id"] in visible}
+    progress = rules.series_progress(known["films"], owned, _today())
+    containers_by_id = {item["id"]: item for item in containers}
+    item_films = []
+    for item_type, item_id in collection["items"]:
+        members = {item_id} if item_type == "movie" else rules.collection_movie_ids(item_id, containers_by_id)
+        item_films.append((item_id, {film_by_movie.get(movie_id) for movie_id in members & visible}))
+    anchors = rules.anchor_missing_films(
+        known["films"], {film["filmId"] for film in progress["missing"]}, item_films
+    )
+    missing = _public_missing(progress["missing"], wishlist_films(conn, actor))
+    return {
+        "state": "ok",
+        "seriesId": series_id,
+        "seriesName": series_name,
+        **progress,
+        "missing": [{**film, "afterItemId": anchors[film["filmId"]]} for film in missing],
     }
 
 
@@ -641,21 +783,77 @@ def store_series(conn, film_id: str, series: dict[str, Any] | None, *, failed: b
         )
 
 
-def look_up_series(conn, fetch, *, limit: int = LOOKUP_BATCH) -> dict[str, int]:
-    """Ask TMDB for the series of films not looked up yet.
+def _series_films_due(conn, series_id: str) -> bool:
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM tmdb_series_films WHERE series_id=%s AND retry_after > now()", (series_id,))
+        return cur.fetchone() is None
 
-    ``fetch(film_id)`` returns the plugin's execution result. No transaction is
-    held while it runs. Three failures in a row end the batch.
+
+def series_to_look_up(conn, *, limit: int = LOOKUP_BATCH) -> list[str]:
+    """Series with at least two films in the library: the ones suggested."""
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT film.series_id
+            FROM (
+                SELECT DISTINCT membership.series_id, membership.film_id
+                FROM tmdb_film_series membership
+                JOIN (SELECT {_FILM_ID_SQL} AS film_id FROM movies m WHERE m.deleted_at IS NULL) held
+                  ON held.film_id = membership.film_id
+                WHERE membership.series_id IS NOT NULL
+            ) film
+            LEFT JOIN tmdb_series_films cached ON cached.series_id = film.series_id
+            WHERE cached.series_id IS NULL OR cached.retry_after <= now()
+            GROUP BY film.series_id
+            HAVING count(*) >= 2
+            ORDER BY film.series_id
+            LIMIT %s
+            """,
+            (limit,),
+        )
+        return [row["series_id"] for row in cur.fetchall()]
+
+
+def store_series_films(conn, series_id: str, result: dict[str, Any] | None) -> None:
+    """Keep the films of a series; ``None`` is a failure, and keeps what is known."""
+    films = (result or {}).get("films") or []
+    with conn.cursor() as cur:
+        if result is None:
+            cur.execute(
+                """
+                INSERT INTO tmdb_series_films (series_id, retry_after)
+                VALUES (%s, now() + make_interval(hours => %s))
+                ON CONFLICT (series_id) DO UPDATE SET retry_after=EXCLUDED.retry_after
+                """,
+                (series_id, RECHECK_HOURS_SERIES_FILMS_ERROR),
+            )
+            return
+        cur.execute(
+            """
+            INSERT INTO tmdb_series_films (series_id, films, checked_at, retry_after)
+            VALUES (%s, %s, now(), now() + make_interval(days => %s))
+            ON CONFLICT (series_id) DO UPDATE SET
+                films=EXCLUDED.films, checked_at=EXCLUDED.checked_at, retry_after=EXCLUDED.retry_after
+            """,
+            (series_id, Jsonb(films), RECHECK_DAYS_SERIES_FILMS),
+        )
+
+
+def _look_up_each(conn, ids: list[str], fetch, store) -> dict[str, int]:
+    """Ask TMDB about each id and store the answer.
+
+    ``fetch(id)`` returns the plugin's execution result; ``store(conn, id,
+    result)`` gets None for a failure. No transaction is held while it runs.
+    Three failures in a row end the batch.
     """
-    film_ids = films_to_look_up(conn, limit=limit)
     conn.commit()
-    summary = {"requested": len(film_ids), "stored": 0, "failed": 0}
+    summary = {"requested": len(ids), "stored": 0, "failed": 0}
     failures = 0
-    for film_id in film_ids:
+    for item_id in ids:
         try:
-            execution = fetch(film_id)
-        except Exception:  # noqa: BLE001 - one film must not stop the worker
-            logger.warning("series lookup failed for TMDB film %s", film_id, exc_info=True)
+            execution = fetch(item_id)
+        except Exception:  # noqa: BLE001 - one lookup must not stop the worker
+            logger.warning("series lookup failed for TMDB id %s", item_id, exc_info=True)
             execution = None
         if isinstance(execution, dict) and execution.get("state") == "entrypoint_unavailable":
             # An older installed plugin. Nothing to remember.
@@ -664,7 +862,7 @@ def look_up_series(conn, fetch, *, limit: int = LOOKUP_BATCH) -> dict[str, int]:
         ok = isinstance(execution, dict) and execution.get("status") == "ok" and isinstance(result, dict)
         ok = ok and result.get("status") in {"hit", "miss"}
         with conn.transaction():
-            store_series(conn, film_id, result.get("series") if ok else None, failed=not ok)
+            store(conn, item_id, result if ok else None)
         conn.commit()
         if ok:
             summary["stored"] += 1
@@ -677,12 +875,25 @@ def look_up_series(conn, fetch, *, limit: int = LOOKUP_BATCH) -> dict[str, int]:
     return summary
 
 
+def look_up_series(conn, fetch, *, limit: int = LOOKUP_BATCH) -> dict[str, int]:
+    """Ask TMDB for the series of films not looked up yet."""
+
+    def store(conn, film_id, result):
+        store_series(conn, film_id, (result or {}).get("series"), failed=result is None)
+
+    return _look_up_each(conn, films_to_look_up(conn, limit=limit), fetch, store)
+
+
+def look_up_series_films(conn, fetch, *, limit: int = LOOKUP_BATCH) -> dict[str, int]:
+    """Ask TMDB which films are in the series of the library."""
+    return _look_up_each(conn, series_to_look_up(conn, limit=limit), fetch, store_series_films)
+
 
 # --- The worker --------------------------------------------------------------
 
 
-def tmdb_series_fetcher(conn):
-    """``fetch(film_id)`` over the configured TMDB plugin, or None without one."""
+def _tmdb_fetcher(conn, entrypoint: str, argument: str):
+    """``fetch(id)`` over the configured TMDB plugin, or None without one."""
     plugin = next(
         (item for item in metadata_source_plugins(conn) if str(item.get("id") or "") == TMDB_PLUGIN_ID),
         None,
@@ -690,10 +901,18 @@ def tmdb_series_fetcher(conn):
     if not plugin:
         return None
     config = plugin_config_from_db(conn, TMDB_PLUGIN_ID)
-    if plugin_requires_config(plugin, config, SERIES_ENTRYPOINT):
+    if plugin_requires_config(plugin, config, entrypoint):
         return None
     context = plugin_execution_context(conn, plugin, config)
-    return lambda film_id: run_plugin_entrypoint(TMDB_PLUGIN_ID, SERIES_ENTRYPOINT, {"tmdbId": film_id}, context)
+    return lambda item_id: run_plugin_entrypoint(TMDB_PLUGIN_ID, entrypoint, {argument: item_id}, context)
+
+
+def tmdb_series_fetcher(conn):
+    return _tmdb_fetcher(conn, SERIES_ENTRYPOINT, "tmdbId")
+
+
+def tmdb_series_films_fetcher(conn):
+    return _tmdb_fetcher(conn, SERIES_FILMS_ENTRYPOINT, "seriesId")
 
 
 def run_worker_pass(conn, load_api) -> dict[str, Any]:
@@ -715,6 +934,7 @@ def run_worker_pass(conn, load_api) -> dict[str, Any]:
     conn.commit()
     if fetch:
         summary["series"] = look_up_series(conn, fetch)
+        summary["seriesFilms"] = look_up_series_films(conn, tmdb_series_films_fetcher(conn))
     return summary
 
 
@@ -745,10 +965,25 @@ def register_film_grouping_routes(flask_app, *, connect, api) -> None:
     def collection_suggestions():
         with connect() as conn:
             actor = api.require_next_permission(conn, "containers.edit")
+            if not series_enabled(api, conn, actor):
+                return api.response({"status": "ok", "enabled": False, "suggestions": [], "pendingFilms": 0})
             found = suggestions(api, conn, actor)
         # The units are how the server adds a suggestion, not part of the API.
         public = [{key: value for key, value in item.items() if key != "units"} for item in found["suggestions"]]
-        return api.response({"status": "ok", "suggestions": public, "pendingFilms": found["pendingFilms"]})
+        return api.response({"status": "ok", "enabled": True, "suggestions": public, "pendingFilms": found["pendingFilms"]})
+
+    @flask_app.get("/api/next/containers/<container_id>/missing-films")
+    def collection_missing_films(container_id: str):
+        container_uuid = api.parse_uuid(container_id, "containerId")
+        with connect() as conn:
+            actor = api.require_any_next_permission(
+                conn,
+                ("containers.view", "collection.view", "collection.view_own", "collection.view_group", "collection.view_all"),
+            )
+            if not api.actor_can_view_container(conn, actor, container_uuid):
+                raise api.NextApiError("Container not found", 404)
+            found = missing_films(api, conn, actor, str(container_uuid))
+        return api.response({"status": "ok", **found})
 
     @flask_app.post("/api/next/collection-suggestions/<series_id>/accept")
     def accept_collection_suggestion(series_id: str):

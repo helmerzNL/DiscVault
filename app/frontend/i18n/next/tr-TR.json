@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Yenilikler",
   "importWizard.resultEmptyBoxSets": "{count} kutu setinde henüz film yok. Her birine filmleri ekleyin.",
   "importWizard.addFilms": "Film ekle",
-  "importWizard.openBoxSetBuilder": "Box set oluşturucuyu aç"
+  "importWizard.openBoxSetBuilder": "Box set oluşturucuyu aç",
+  "seriesMissing.progress": "{owned} / {total}",
+  "seriesMissing.count": "Eksik: {count}",
+  "seriesMissing.label": "Eksik",
+  "preferences.filmSeries": "Film serileri",
+  "preferences.filmSeriesHelp": "Film serileri için koleksiyonlar önerir ve hangi filmlerin eksik olduğunu gösterir. TMDb anahtarı gerekir."
 }

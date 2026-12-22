@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Čo je nové",
   "importWizard.resultEmptyBoxSets": "Boxy zatiaľ bez filmov: {count}. Pridajte filmy do každého z nich.",
   "importWizard.addFilms": "Pridať filmy",
-  "importWizard.openBoxSetBuilder": "Otvoriť tvorcu box setov"
+  "importWizard.openBoxSetBuilder": "Otvoriť tvorcu box setov",
+  "seriesMissing.progress": "{owned} z {total}",
+  "seriesMissing.count": "Chýba: {count}",
+  "seriesMissing.label": "Chýba",
+  "preferences.filmSeries": "Filmové série",
+  "preferences.filmSeriesHelp": "Navrhuje kolekcie pre filmové série a ukazuje, ktoré filmy vám ešte chýbajú. Vyžaduje kľúč TMDb."
 }
