@@ -16,6 +16,7 @@ from difflib import SequenceMatcher
 import hashlib
 import ipaddress
 import io
+import itertools
 import json as json_lib
 import logging
 import mimetypes
@@ -17024,6 +17025,68 @@ def _tag_row_entity(row: dict[str, Any]) -> dict[str, Any]:
         "color": row.get("color"),
         "createdAt": row.get("created_at"),
     }
+
+
+def _tag_name_key(name: str) -> str:
+    """One spelling per name, whatever case or Unicode form a client sent."""
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", name or "").casefold())
+
+
+def _tag_slug(name: str) -> str:
+    """Letters and digits of any script, joined by hyphens.
+
+    A plain ASCII name gets the slug it always got. Combining marks stay with the
+    letter they follow: without its vowel signs a Hindi or Thai name is a
+    different one. A name with no letter or digit at all (an emoji, say) gets a
+    digest of itself, so that two such names are still two tags.
+    """
+    key = _tag_name_key(name)
+    chars: list[str] = []
+    in_word = False
+    for char in key:
+        kind = unicodedata.category(char)[0]
+        in_word = kind in "LN" or (kind == "M" and in_word)
+        chars.append(char if in_word else " ")
+    return "-".join("".join(chars).split()) or f"tag-{hashlib.sha256(key.encode()).hexdigest()[:12]}"
+
+
+def _upsert_tag(conn, user_id, name: str, color: str | None):
+    """Return `(tag_id, inserted)` for the user's tag of this name.
+
+    The name decides before the slug does: a row keeps the slug it was stored
+    with, including the `tag` or `am-lie` an a-z-only slug gave it. For the same
+    reason a slug can be taken by an unrelated name, and then the new tag gets a
+    numbered one instead of renaming that row.
+    """
+    base = _tag_slug(name)
+    key = _tag_name_key(name)
+    update = "UPDATE tags SET name=%s, color=COALESCE(%s, color) WHERE id=%s"
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, name FROM tags WHERE user_id=%s ORDER BY created_at, id", (user_id,))
+        for row in cur.fetchall():
+            if _tag_name_key(row.get("name")) == key:
+                cur.execute(update, (name, color, row.get("id")))
+                return row.get("id"), False
+        for number in itertools.count(1):
+            slug = base if number == 1 else f"{base}-{number}"
+            cur.execute(
+                """
+                INSERT INTO tags (user_id, name, slug, color)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (user_id, slug) DO NOTHING
+                RETURNING id
+                """,
+                (user_id, name, slug, color),
+            )
+            row = cur.fetchone()
+            if row:
+                return row.get("id"), True
+            cur.execute("SELECT id, name FROM tags WHERE user_id=%s AND slug=%s", (user_id, slug))
+            row = cur.fetchone()
+            # Same slug by today's rule: the same tag, spelled with other punctuation.
+            if row and _tag_slug(row.get("name")) == base:
+                cur.execute(update, (name, color, row.get("id")))
+                return row.get("id"), False
 
 
 def tag_sync_entity(conn, user_id, tag_id) -> dict[str, Any] | None:
@@ -37265,27 +37328,6 @@ def register_routes(flask_app: Flask) -> None:
     # ------------------------------------------------------------------
     # Tags: per-user private labels on owned movies.
     # ------------------------------------------------------------------
-    def _tag_slug(name: str) -> str:
-        slug = re.sub(r"[^a-z0-9]+", "-", (name or "").casefold()).strip("-")
-        return slug or "tag"
-
-    def _upsert_tag(conn, user_id, name: str, color: str | None):
-        slug = _tag_slug(name)
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO tags (user_id, name, slug, color)
-                VALUES (%s, %s, %s, %s)
-                ON CONFLICT (user_id, slug)
-                DO UPDATE SET name=EXCLUDED.name,
-                             color=COALESCE(EXCLUDED.color, tags.color)
-                RETURNING id, (xmax = 0) AS inserted
-                """,
-                (user_id, name, slug, color),
-            )
-            row = cur.fetchone() or {}
-        return row.get("id"), bool(row.get("inserted"))
-
     @flask_app.get("/api/next/tags")
     def list_tags():
         with connect() as conn:
