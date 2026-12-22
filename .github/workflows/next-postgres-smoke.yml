@@ -1085,6 +1085,12 @@ jobs:
       - name: Test the container tombstone guard on a sync upsert
         run: python -m tests.smoke tests.test_next_sync_container_tombstone_postgres
 
+      # A tag's slug is its upsert key, so names that share one are one tag and
+      # the second renames the first. Which row an upsert lands on, including
+      # rows stored under the old a-z-only slug, is only visible in a database.
+      - name: Test tag names in any script
+        run: python -m tests.smoke tests.test_next_tag_slug_postgres
+
       # The server half of the link wizard (sync-contract §5f): the permission,
       # the safety snapshot, the one destructive step, and the flag that lets a
       # leading phone bring back what the server had tombstoned. They share a
