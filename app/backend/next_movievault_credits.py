@@ -1,10 +1,11 @@
-"""Cast and crew from MovieVault, for films TMDB gives no cast for.
+"""Cast and crew from MovieVault, completed by TMDB when the server has a key.
 
 MovieVault publishes one list for every client (contract ``credits-1``). It is
 downloaded whole and then by what changed, never asked per film: that would tell
 MovieVault what is on somebody's shelf. The download follows the catalogue sync;
 the worker of ``next_movie_credits`` then fills the films that have no cast of
-their own. TMDB always wins: its answer replaces MovieVault's list.
+their own. When TMDB answers as well, a film shows the people of both: TMDB's rows,
+and MovieVault's people TMDB does not name. Nothing is added to an imported cast.
 
 What came from MovieVault is marked (``movie_credits.source``), because it has to
 go again when MovieVault takes it away, or after ``maxAgeDays`` without contact.
@@ -24,9 +25,11 @@ from uuid import UUID
 try:  # pragma: no cover - package import for tests and local tooling
     from . import next_metadata as metadata
     from .next_movievault_v2 import DEFAULT_MAX_ARTIFACT_BYTES, MovieVaultV2Error, _request, enforced_origin
+    from .next_people import person_credit_type_is_acting
 except ImportError:  # pragma: no cover - direct module execution
     import next_metadata as metadata
     from next_movievault_v2 import DEFAULT_MAX_ARTIFACT_BYTES, MovieVaultV2Error, _request, enforced_origin
+    from next_people import person_credit_type_is_acting
 
 logger = logging.getLogger(__name__)
 
@@ -321,21 +324,21 @@ LEFT JOIN LATERAL (
            OR feed.tmdb_tv = split_part(film.identity, ':', 3))
     ORDER BY feed.rank, feed.film_id
     LIMIT 1
-) wanted ON NOT EXISTS (
+) wanted ON (lookup.tmdb_cast AND lookup.identity = film.identity) OR NOT EXISTS (
         SELECT 1 FROM movie_credits own WHERE own.movie_id = film.id AND own.source IS DISTINCT FROM 'movievault'
     )
-    -- With a TMDB key, TMDB is asked first.
-    AND (NOT %(tmdb_first)s OR lookup.movie_id IS NOT NULL)
 WHERE wanted.record_hash IS DISTINCT FROM CASE
     WHEN EXISTS (SELECT 1 FROM movie_credits mc WHERE mc.movie_id = film.id AND mc.source = 'movievault')
     THEN COALESCE(lookup.movievault_hash, '')
+    -- Beside TMDB's cast there may have been nobody to add.
+    WHEN lookup.tmdb_cast THEN lookup.movievault_hash
 END
 ORDER BY film.created_at DESC, film.id
 LIMIT %(limit)s
 """
 
 
-def fill_films(conn, films_sql: str, *, tmdb_first: bool, limit: int = FILL_BATCH) -> list[Any]:
+def fill_films(conn, films_sql: str, *, limit: int = FILL_BATCH) -> list[Any]:
     """Give films MovieVault's list, or take it away. Returns the films that changed."""
     if not available(conn):
         return []
@@ -349,7 +352,7 @@ def fill_films(conn, films_sql: str, *, tmdb_first: bool, limit: int = FILL_BATC
         )
         if not cur.fetchone()["needed"]:
             return []
-        cur.execute(_FILL_SQL.format(films=films_sql), {"tmdb_first": tmdb_first, "limit": limit})
+        cur.execute(_FILL_SQL.format(films=films_sql), {"limit": limit})
         films = cur.fetchall()
     removed = False
     for film in films:
@@ -372,9 +375,41 @@ def fill_films(conn, films_sql: str, *, tmdb_first: bool, limit: int = FILL_BATC
     return [film["id"] for film in films]
 
 
-def _write(conn, movie_id: Any, credits: list[dict[str, Any]]) -> None:
+def _beside_tmdb(conn, movie_id: Any, credits: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    """The people the film's own cast does not have, and the place after it.
+
+    A person counts once as cast and once as crew: MovieVault says "Writer" where
+    TMDB says "Screenplay". By number, and by name only for somebody without a
+    TMDB number, which within one film is safe.
+    """
     with conn.cursor() as cur:
-        for index, credit in enumerate(credits):
+        cur.execute(
+            """
+            SELECT mc.credit_type, mc.job, mc.character, mc.sort_order, lower(p.name) AS name,
+                   COALESCE(p.metadata->>'tmdb_id', (
+                       SELECT pi.identifier FROM person_identifiers pi
+                       WHERE pi.person_id = p.id AND lower(pi.provider_id) = 'tmdb' LIMIT 1
+                   )) AS tmdb
+            FROM movie_credits mc JOIN people p ON p.id = mc.person_id
+            WHERE mc.movie_id=%s
+            """,
+            (movie_id,),
+        )
+        own = cur.fetchall()
+    known = {(person_credit_type_is_acting(row), key) for row in own for key in (row["tmdb"], row["name"]) if key}
+    named = {(person_credit_type_is_acting(row), row["name"]) for row in own if not row["tmdb"]}
+
+    def is_known(credit: dict[str, Any]) -> bool:
+        acting, number, name = not credit.get("job"), credit["providerIds"].get("tmdb"), credit["name"].lower()
+        return ((acting, number) in known or (acting, name) in named) if number else (acting, name) in known
+
+    return [credit for credit in credits if not is_known(credit)], max((row["sort_order"] for row in own), default=-1) + 1
+
+
+def _write(conn, movie_id: Any, credits: list[dict[str, Any]]) -> None:
+    credits, first = _beside_tmdb(conn, movie_id, credits)
+    with conn.cursor() as cur:
+        for index, credit in enumerate(credits, first):
             cur.execute(
                 """
                 INSERT INTO movie_credits (movie_id, person_id, credit_type, character, job, sort_order, source)
