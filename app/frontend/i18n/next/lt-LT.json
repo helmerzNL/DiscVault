@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "Trūksta: {count}",
   "seriesMissing.label": "Trūksta",
   "preferences.filmSeries": "Filmų serijos",
-  "preferences.filmSeriesHelp": "Siūlo kolekcijas filmų serijoms ir rodo, kurių filmų dar trūksta. Reikia TMDb rakto."
+  "preferences.filmSeriesHelp": "Siūlo kolekcijas filmų serijoms ir rodo, kurių filmų dar trūksta. Reikia TMDb rakto.",
+  "preferences.filmSeriesOff": "Išjungus, iš pasiūlymo sukurtos kolekcijos dingsta iš bibliotekos, o jų filmai ir rinkiniai vėl rodomi joje. Niekas neištrinama."
 }

@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "Fehlend: {count}",
   "seriesMissing.label": "Fehlt",
   "preferences.filmSeries": "Filmreihen",
-  "preferences.filmSeriesHelp": "Schlägt Sammlungen für Filmreihen vor und zeigt, welche Filme noch fehlen. Benötigt einen TMDb-Schlüssel."
+  "preferences.filmSeriesHelp": "Schlägt Sammlungen für Filmreihen vor und zeigt, welche Filme noch fehlen. Benötigt einen TMDb-Schlüssel.",
+  "preferences.filmSeriesOff": "Ausgeschaltet verschwinden Sammlungen, die aus einem Vorschlag entstanden sind, aus der Bibliothek, und ihre Filme und Box-Sets erscheinen dort wieder. Es wird nichts gelöscht."
 }

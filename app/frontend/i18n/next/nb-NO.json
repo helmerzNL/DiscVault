@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "Mangler: {count}",
   "seriesMissing.label": "Mangler",
   "preferences.filmSeries": "Filmserier",
-  "preferences.filmSeriesHelp": "Foreslår samlinger for filmserier og viser hvilke filmer du fortsatt mangler. Krever en TMDb-nøkkel."
+  "preferences.filmSeriesHelp": "Foreslår samlinger for filmserier og viser hvilke filmer du fortsatt mangler. Krever en TMDb-nøkkel.",
+  "preferences.filmSeriesOff": "Når dette er av, forsvinner samlinger laget fra et forslag fra biblioteket, og filmene og bokssettene deres vises der igjen. Ingenting slettes."
 }

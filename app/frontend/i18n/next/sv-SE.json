@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "Saknas: {count}",
   "seriesMissing.label": "Saknas",
   "preferences.filmSeries": "Filmserier",
-  "preferences.filmSeriesHelp": "Föreslår samlingar för filmserier och visar vilka filmer du fortfarande saknar. Kräver en TMDb-nyckel."
+  "preferences.filmSeriesHelp": "Föreslår samlingar för filmserier och visar vilka filmer du fortfarande saknar. Kräver en TMDb-nyckel.",
+  "preferences.filmSeriesOff": "När detta är av försvinner samlingar som skapats från ett förslag ur biblioteket, och deras filmer och boxar visas där igen. Inget raderas."
 }

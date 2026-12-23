@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "Nedostaje: {count}",
   "seriesMissing.label": "Nedostaje",
   "preferences.filmSeries": "Filmski serijali",
-  "preferences.filmSeriesHelp": "Predlaže kolekcije za filmske serijale i pokazuje koji vam filmovi još nedostaju. Potreban je TMDb ključ."
+  "preferences.filmSeriesHelp": "Predlaže kolekcije za filmske serijale i pokazuje koji vam filmovi još nedostaju. Potreban je TMDb ključ.",
+  "preferences.filmSeriesOff": "Kad je isključeno, kolekcije nastale iz prijedloga nestaju iz knjižnice, a njihovi se filmovi i box setovi ondje ponovno prikazuju. Ništa se ne briše."
 }

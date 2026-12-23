@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "Trūkst: {count}",
   "seriesMissing.label": "Trūkst",
   "preferences.filmSeries": "Filmu sērijas",
-  "preferences.filmSeriesHelp": "Iesaka kolekcijas filmu sērijām un parāda, kuru filmu vēl trūkst. Nepieciešama TMDb atslēga."
+  "preferences.filmSeriesHelp": "Iesaka kolekcijas filmu sērijām un parāda, kuru filmu vēl trūkst. Nepieciešama TMDb atslēga.",
+  "preferences.filmSeriesOff": "Izslēdzot, no ieteikuma izveidotās kolekcijas pazūd no bibliotēkas, un to filmas un komplekti tajā atkal ir redzami. Nekas netiek dzēsts."
 }

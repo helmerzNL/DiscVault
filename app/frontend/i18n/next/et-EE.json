@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "Puudu: {count}",
   "seriesMissing.label": "Puudu",
   "preferences.filmSeries": "Filmisarjad",
-  "preferences.filmSeriesHelp": "Soovitab filmisarjadele kogusid ja näitab, millised filmid on veel puudu. Vajab TMDb võtit."
+  "preferences.filmSeriesHelp": "Soovitab filmisarjadele kogusid ja näitab, millised filmid on veel puudu. Vajab TMDb võtit.",
+  "preferences.filmSeriesOff": "Kui see on välja lülitatud, kaovad soovitusest loodud kogud teegist ning nende filmid ja karbikomplektid on seal taas näha. Midagi ei kustutata."
 }

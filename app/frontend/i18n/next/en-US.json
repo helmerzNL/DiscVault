@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "Missing: {count}",
   "seriesMissing.label": "Missing",
   "preferences.filmSeries": "Film series",
-  "preferences.filmSeriesHelp": "Suggests Collections for film series and shows which films you are still missing. Needs a TMDb key."
+  "preferences.filmSeriesHelp": "Suggests Collections for film series and shows which films you are still missing. Needs a TMDb key.",
+  "preferences.filmSeriesOff": "Turned off, Collections made from a suggestion leave your library, and their films and box sets are shown there again. Nothing is deleted."
 }

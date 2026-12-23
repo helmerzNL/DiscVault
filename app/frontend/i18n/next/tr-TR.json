@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "Eksik: {count}",
   "seriesMissing.label": "Eksik",
   "preferences.filmSeries": "Film serileri",
-  "preferences.filmSeriesHelp": "Film serileri için koleksiyonlar önerir ve hangi filmlerin eksik olduğunu gösterir. TMDb anahtarı gerekir."
+  "preferences.filmSeriesHelp": "Film serileri için koleksiyonlar önerir ve hangi filmlerin eksik olduğunu gösterir. TMDb anahtarı gerekir.",
+  "preferences.filmSeriesOff": "Kapatıldığında, bir öneriden oluşturulan koleksiyonlar kitaplıktan kalkar; filmleri ve kutu setleri orada yeniden gösterilir. Hiçbir şey silinmez."
 }

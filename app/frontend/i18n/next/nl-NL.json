@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "Ontbreekt nog: {count}",
   "seriesMissing.label": "Ontbreekt",
   "preferences.filmSeries": "Filmreeksen",
-  "preferences.filmSeriesHelp": "Stelt collecties voor bij filmreeksen en toont welke films je nog mist. Hiervoor is een TMDb-sleutel nodig."
+  "preferences.filmSeriesHelp": "Stelt collecties voor bij filmreeksen en toont welke films je nog mist. Hiervoor is een TMDb-sleutel nodig.",
+  "preferences.filmSeriesOff": "Zet je dit uit, dan verdwijnen collecties die uit een suggestie zijn gemaakt uit je bibliotheek en staan hun films en boxsets daar weer. Er wordt niets verwijderd."
 }

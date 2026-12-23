@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "缺少：{count}",
   "seriesMissing.label": "缺少",
   "preferences.filmSeries": "电影系列",
-  "preferences.filmSeriesHelp": "为电影系列推荐合集，并显示您还缺少哪些电影。需要 TMDb 密钥。"
+  "preferences.filmSeriesHelp": "为电影系列推荐合集，并显示您还缺少哪些电影。需要 TMDb 密钥。",
+  "preferences.filmSeriesOff": "关闭后，由推荐创建的合集会从影库中隐藏，其中的电影和套装会重新显示在影库中。不会删除任何内容。"
 }
