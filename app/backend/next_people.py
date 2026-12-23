@@ -819,15 +819,34 @@ def person_filmography_entities(conn, person_metadata: dict[str, Any] | None, *,
                     m.title,
                     m.year,
                     m.format,
-                    m.metadata->>'poster_url' AS poster_url
+                    m.metadata,
+                    poster_asset.id AS poster_asset_id,
+                    poster_asset.storage_backend AS poster_asset_storage_backend,
+                    poster_asset.storage_key AS poster_asset_storage_key,
+                    poster_asset.source_url AS poster_asset_source_url,
+                    poster_asset.provider_id AS poster_asset_provider_id
                 FROM movie_identifiers mi
                 JOIN movies m ON m.id = mi.movie_id
+                LEFT JOIN LATERAL (
+                    SELECT ma.id, ma.storage_backend, ma.storage_key, ma.source_url, ma.provider_id
+                    FROM entity_media em
+                    JOIN media_assets ma ON ma.id = em.media_id
+                    WHERE em.entity_type='movie'
+                      AND em.entity_id=m.id
+                      AND em.deleted_at IS NULL
+                      AND em.hidden_at IS NULL
+                      AND ma.kind='poster'
+                    ORDER BY em.is_primary DESC, em.sort_order, ma.created_at
+                    LIMIT 1
+                ) poster_asset ON true
                 WHERE mi.provider_id='tmdb'
                   AND mi.identifier = ANY(%s)
                 """,
                 (tmdb_ids,),
             )
-            local_by_tmdb = {str(row["tmdb_id"]): row for row in cur.fetchall()}
+            local_by_tmdb = {
+                str(row["tmdb_id"]): _next_app().with_preview_media_urls(row) for row in cur.fetchall()
+            }
 
     digital_by_tmdb: dict[str, list[dict[str, Any]]] = {}
     if table_exists(conn, "digital_media_items") and table_exists(conn, "digital_media_sources"):
@@ -870,7 +889,8 @@ def person_filmography_entities(conn, person_metadata: dict[str, Any] | None, *,
             entry["movie_id"] = local.get("movie_id")
             entry["in_collection"] = True
             entry["format"] = local.get("format")
-            entry["poster_url"] = entry.get("poster_url") or local.get("poster_url")
+            # The library's own copy first: the filmography only knows TMDB's address.
+            entry["poster_url"] = local.get("poster_url") or entry.get("poster_url")
         digital_items = digital_by_tmdb.get(tmdb_id) or []
         if digital_items:
             digital = digital_items[0]

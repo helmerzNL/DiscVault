@@ -151,7 +151,7 @@ class CacheRemoteMediaAssetTests(unittest.TestCase):
         self.assertTrue(any("cacheError" in str(s[1]) or "cacheError" in s[0] for s in cursor.statements))
 
     def test_rate_limit_and_server_errors_are_transient(self):
-        for status in (429, 500, 503):
+        for status in (403, 408, 429, 500, 503):
             with self.subTest(status=status):
                 conn, _ = _conn(_row())
                 with self.assertRaises(ra.RemoteArtworkError) as ctx:
@@ -263,6 +263,64 @@ class RemoteArtworkPostgresTests(unittest.TestCase):
         later = datetime.now(timezone.utc) + timedelta(days=181)
         ra.run_remote_cache_sweep(self.conn, limit=100000, now=later)
         self.assertEqual(self._jobs_for(fresh), 1, "an expired copy must be queued for a refresh")
+
+    def test_a_refused_download_is_asked_again_after_a_week(self):
+        media_id = self._make()
+        ra.cache_remote_media_asset(self.conn, media_id, get=lambda url: (404, b"", {}))
+        with self.conn.cursor() as cur:
+            cur.execute("DELETE FROM background_jobs WHERE payload ->> 'mediaId' = %s", (str(media_id),))
+        ra.run_remote_cache_sweep(self.conn, limit=100000)
+        self.assertEqual(self._jobs_for(media_id), 0, "a fresh refusal is left alone")
+        later = datetime.now(timezone.utc) + timedelta(days=ra.ERROR_RETRY_DAYS, minutes=1)
+        ra.run_remote_cache_sweep(self.conn, limit=100000, now=later)
+        self.assertEqual(self._jobs_for(media_id), 1, "never asking again would load it from TMDb for good")
+
+    def test_the_sweep_takes_the_shown_poster_before_the_alternatives(self):
+        alternative, shown = self._make(), self._make_other()
+        with self.conn.cursor() as cur:
+            cur.execute("DELETE FROM background_jobs WHERE job_type = %s", (ra.REMOTE_CACHE_JOB_TYPE,))
+            # Older than anything else in the database, so age alone would pick the alternative.
+            cur.execute("UPDATE media_assets SET created_at = '1970-01-01' WHERE id = %s", (alternative,))
+            cur.execute("UPDATE media_assets SET created_at = '1971-01-01' WHERE id = %s", (shown,))
+            cur.execute(
+                "INSERT INTO entity_media (entity_type, entity_id, media_id, role, is_primary, sort_order)"
+                " VALUES ('movie', %s, %s, 'poster', true, 0), ('movie', %s, %s, 'poster', false, 1)",
+                (uuid.uuid4(), shown, uuid.uuid4(), alternative),
+            )
+        ra.run_remote_cache_sweep(self.conn, limit=1)
+        self.assertEqual((self._jobs_for(shown), self._jobs_for(alternative)), (1, 0))
+
+    def test_series_and_filmography_show_the_downloaded_copy(self):
+        """Both read `metadata.poster_url`, which stays TMDb's address after the download."""
+        from app.backend import next_app as na
+        from app.backend import next_film_grouping_store as store
+
+        media_id = self._make()
+        ra.cache_remote_media_asset(self.conn, media_id, get=lambda url: (200, _jpeg(), {"content-type": "image/jpeg"}))
+        tmdb_id = str(uuid.uuid4().int % 10**9 + 10**9)
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO movies (public_id, title, metadata) VALUES (%s, 'Cached', %s) RETURNING id",
+                (uuid.uuid4().hex, ra.Jsonb({"tmdb_id": tmdb_id, "poster_url": self.url})),
+            )
+            movie_id = cur.fetchone()["id"]
+            cur.execute(
+                "INSERT INTO movie_identifiers (movie_id, provider_id, identifier_type, identifier)"
+                " VALUES (%s, 'tmdb', 'movie_id', %s)",
+                (movie_id, tmdb_id),
+            )
+            cur.execute(
+                "INSERT INTO entity_media (entity_type, entity_id, media_id, role, is_primary, sort_order)"
+                " VALUES ('movie', %s, %s, 'poster', true, 0)",
+                (movie_id, media_id),
+            )
+        local = f"/api/next/media/assets/{media_id}"
+        [movie] = [m for m in store.load_movies(na, self.conn) if m["id"] == str(movie_id)]
+        self.assertEqual(movie["poster_url"], local)
+        [entry] = na.person_filmography_entities(
+            self.conn, {"filmography": [{"tmdb_id": tmdb_id, "title": "Cached", "poster_url": self.url}]}
+        )
+        self.assertEqual(entry["poster_url"], local)
 
     def _make_other(self):
         from app.backend import next_metadata as md

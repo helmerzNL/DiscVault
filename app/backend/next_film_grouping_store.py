@@ -125,6 +125,22 @@ def write_setting(api, conn, enabled: bool, actor_id=None) -> dict[str, Any]:
 # --- Reading the library ----------------------------------------------------
 
 
+def _own_poster_url(api, movie: dict[str, Any]) -> str:
+    """The poster the library shows for this record: DiscVault's own copy first.
+
+    `metadata.poster_url` is the provider's address and stays that after the picture
+    was downloaded, so reading it first would load the poster from TMDB every time.
+    """
+    asset = {
+        key: movie.pop(f"poster_asset_{key}", None)
+        for key in ("id", "storage_backend", "storage_key", "source_url", "provider_id")
+    }
+    metadata = movie.get("metadata") if isinstance(movie.get("metadata"), dict) else {}
+    return api.media_asset_public_url({**asset, "kind": "poster"}) or api.first_usable_image(
+        metadata.get("poster_url")
+    )
+
+
 def load_movies(api, conn, *, enabled_at: str | None = None) -> list[dict[str, Any]]:
     """Every live movie record with the facts the rules ask about."""
     with conn.cursor() as cur:
@@ -144,20 +160,22 @@ def load_movies(api, conn, *, enabled_at: str | None = None) -> list[dict[str, A
                 m.created_at <= now() - make_interval(secs => %s) AS settled,
                 COALESCE(m.created_at >= %s::timestamptz, false) AS added_since_enabled,
                 {_FILM_ID_SQL} AS film_id,
-                COALESCE(
-                    m.metadata->>'poster_url',
-                    (
-                        SELECT ma.source_url
-                        FROM entity_media em
-                        JOIN media_assets ma ON ma.id = em.media_id
-                        WHERE em.entity_type='movie' AND em.entity_id=m.id
-                          AND em.deleted_at IS NULL AND em.hidden_at IS NULL
-                          AND ma.kind='poster'
-                        ORDER BY em.is_primary DESC, em.sort_order
-                        LIMIT 1
-                    )
-                ) AS poster_url
+                poster_asset.id AS poster_asset_id,
+                poster_asset.storage_backend AS poster_asset_storage_backend,
+                poster_asset.storage_key AS poster_asset_storage_key,
+                poster_asset.source_url AS poster_asset_source_url,
+                poster_asset.provider_id AS poster_asset_provider_id
             FROM movies m
+            LEFT JOIN LATERAL (
+                SELECT ma.id, ma.storage_backend, ma.storage_key, ma.source_url, ma.provider_id
+                FROM entity_media em
+                JOIN media_assets ma ON ma.id = em.media_id
+                WHERE em.entity_type='movie' AND em.entity_id=m.id
+                  AND em.deleted_at IS NULL AND em.hidden_at IS NULL
+                  AND ma.kind='poster'
+                ORDER BY em.is_primary DESC, em.sort_order, ma.created_at
+                LIMIT 1
+            ) poster_asset ON true
             WHERE m.deleted_at IS NULL
             """,
             (QUIET_SECONDS, enabled_at),
@@ -167,6 +185,7 @@ def load_movies(api, conn, *, enabled_at: str | None = None) -> list[dict[str, A
     for row in rows:
         movie = dict(row)
         movie["id"] = str(movie["id"])
+        movie["poster_url"] = _own_poster_url(api, movie)
         film_id = str(movie.get("film_id") or "")
         is_movie = (normalize_media_type(movie.get("media_type")) or MEDIA_TYPE_MOVIE) == MEDIA_TYPE_MOVIE
         movie["film_id"] = film_id if is_movie and film_id.isdigit() else None
