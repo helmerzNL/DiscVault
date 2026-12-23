@@ -249,7 +249,10 @@ def _identity(conn, movie_id: Any) -> str | None:
     return row["identity"] if row else None
 
 
-def _remember(conn, movie_id: Any, identity: str, state: str, *, retry_hours: int | None) -> None:
+def _remember(
+    conn, movie_id: Any, identity: str, state: str, *, retry_hours: int | None, tmdb_cast: bool | None = None
+) -> None:
+    """``tmdb_cast`` says whether the cast is TMDB's from now on; None leaves that as it is."""
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -261,6 +264,12 @@ def _remember(conn, movie_id: Any, identity: str, state: str, *, retry_hours: in
             """,
             (movie_id, identity, state, retry_hours),
         )
+        if tmdb_cast is not None:
+            # The cast was replaced or dropped, and MovieVault's people went with it.
+            cur.execute(
+                "UPDATE movie_credit_lookups SET tmdb_cast=%s, movievault_hash=NULL WHERE movie_id=%s",
+                (tmdb_cast, movie_id),
+            )
 
 
 def record_refreshed_credits(conn, movie_id: Any) -> int:
@@ -270,7 +279,8 @@ def record_refreshed_credits(conn, movie_id: Any) -> int:
     identity = _identity(conn, movie_id)
     if identity is None:
         return 0
-    _remember(conn, movie_id, identity, "ready", retry_hours=None)
+    _remember(conn, movie_id, identity, "ready", retry_hours=None, tmdb_cast=True)
+    _complete_from_movievault(conn, movie_id)
     return emit_movie_credits_change(conn, movie_id, only_if_changed=True)
 
 
@@ -297,9 +307,10 @@ def store_lookup(conn, movie_id: Any, identity: str, result: dict[str, Any] | No
         if hit
         else []
     )
+    dropped = bool(not credits and known and known["identity"] != identity)
     if credits:
         metadata.apply_credit_updates(conn, movie_id=movie_id, credits=credits, replace=True)
-    elif known and known["identity"] != identity:
+    elif dropped:
         # What is stored is the cast of the film this turned out not to be.
         with conn.cursor() as cur:
             cur.execute("DELETE FROM movie_credits WHERE movie_id=%s", (movie_id,))
@@ -309,7 +320,9 @@ def store_lookup(conn, movie_id: Any, identity: str, result: dict[str, Any] | No
         identity,
         "ready" if hit else "unavailable",
         retry_hours=None if credits or not identity else RETRY_DAYS_AFTER_MISS * 24,
+        tmdb_cast=True if credits else False if dropped else None,
     )
+    _complete_from_movievault(conn, movie_id)
     emit_movie_credits_change(conn, movie_id, only_if_changed=True)
 
 
@@ -425,13 +438,18 @@ def look_up_credits(conn, fetch, *, limit: int = LOOKUP_BATCH) -> dict[str, Any]
     return summary
 
 
-def fill_from_movievault(conn, *, tmdb_first: bool) -> int:
-    """Films without a cast of their own get MovieVault's; one batch."""
+def fill_from_movievault(conn) -> int:
+    """MovieVault's cast for films without one, and its people beside TMDB's; one batch."""
     with conn.transaction():
-        films = movievault_credits.fill_films(conn, _FILMS_SQL, tmdb_first=tmdb_first)
+        films = movievault_credits.fill_films(conn, _FILMS_SQL)
         for movie_id in films:
             emit_movie_credits_change(conn, movie_id, only_if_changed=True)
     return len(films)
+
+
+def _complete_from_movievault(conn, movie_id: Any) -> None:
+    """The same for one film whose cast was just stored, so the apps get one list and not two."""
+    movievault_credits.fill_films(conn, f"SELECT * FROM ({_FILMS_SQL}) one WHERE one.id = '{UUID(str(movie_id))}'")
 
 
 _next_pass = 0.0
@@ -449,7 +467,7 @@ def run_worker_pass(connect) -> None:
         fetch = tmdb_fetcher(conn)
         conn.commit()
         summary = look_up_credits(conn, fetch) if fetch else {"requested": 0, "pause": False}
-        filled = fill_from_movievault(conn, tmdb_first=fetch is not None)
+        filled = fill_from_movievault(conn)
     if summary["pause"]:
         _next_pass = time.monotonic() + PAUSE_SECONDS
     elif summary["requested"] == LOOKUP_BATCH or filled == movievault_credits.FILL_BATCH:

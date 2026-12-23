@@ -120,11 +120,11 @@ class MovieVaultCreditsPostgresTests(unittest.TestCase):
         with patch.object(feed, "_request", request):
             return feed.sync(lambda: psycopg.connect(DATABASE_URL, row_factory=dict_row))
 
-    def fill(self, *, tmdb_first=False):
+    def fill(self):
         """The worker's part, over this module's own films."""
         own = f"SELECT * FROM ({credits._FILMS_SQL}) every WHERE id IN (SELECT id FROM movies WHERE title LIKE '{self.prefix}%%')"
         with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn, patch.object(credits, "_FILMS_SQL", own):
-            return credits.fill_from_movievault(conn, tmdb_first=tmdb_first)
+            return credits.fill_from_movievault(conn)
 
     def tmdb_answers(self, movie_id, identity, *people):
         result = {
@@ -177,18 +177,64 @@ class MovieVaultCreditsPostgresTests(unittest.TestCase):
         self.assertEqual(self.fill(), 0)
         self.assertEqual(len(self.sent(film)), 1)
 
-    def test_tmdb_is_asked_first_and_its_answer_replaces_the_list(self):
-        number = _number()
+    def test_a_film_does_not_wait_for_tmdb_and_ends_with_the_people_of_both(self):
+        number, both, twin = _number(), _number(), _number()
         film = self.film(tmdb=number)
-        self.sync(upsert({"tmdb": number}, [self.person("From MovieVault")]))
-        self.assertEqual(self.fill(tmdb_first=True), 0)
-        self.tmdb_answers(film, f"movie:tmdb:{number}")
-        self.assertEqual(self.fill(tmdb_first=True), 1)
-        self.assertEqual(self.names(film), [("From MovieVault", None, None)])
-        self.tmdb_answers(film, f"movie:tmdb:{number}", (_number(), f"{self.prefix} From TMDB"))
-        self.assertEqual(self.names(film), [("From TMDB", None, None)])
-        self.assertEqual(self.fill(tmdb_first=True), 0)
-        self.assertEqual(self.names(film), [("From TMDB", None, None)])
+        self.sync(
+            upsert(
+                {"tmdb": number},
+                [
+                    self.person("Both", numbers={"tmdb": both}, character="Hero"),
+                    self.person("No number"),
+                    self.person("Twin", numbers={"tmdb": twin}),
+                    self.person("Only MovieVault"),
+                ],
+                [self.person("Both", numbers={"tmdb": both}, job="director")],
+            )
+        )
+        self.assertEqual(self.fill(), 1)
+        self.assertEqual(len(self.names(film)), 5)
+        # "Twin" is somebody else at TMDB: both have a number and the numbers differ.
+        self.tmdb_answers(
+            film,
+            f"movie:tmdb:{number}",
+            *((n, f"{self.prefix} {name}") for n, name in ((both, "Both"), (_number(), "no number"), (_number(), "Twin"))),
+        )
+        self.assertEqual(
+            sorted((name, job or "") for name, _, job in self.names(film)),
+            [("Both", ""), ("Both", "Director"), ("Only MovieVault", ""), ("Twin", ""), ("Twin", ""), ("no number", "")],
+        )
+        # One list for the apps, and nothing left to do.
+        self.assertEqual([len(entity["credits"]) for entity in self.sent(film)], [5, 6])
+        self.assertEqual(self.sent(film)[-1]["state"], "ready")
+        self.assertEqual(self.fill(), 0)
+        # What came from MovieVault goes with MovieVault; TMDB's cast stays.
+        self.run_sql("DELETE FROM movievault_credits")
+        self.assertEqual(self.fill(), 1)
+        self.assertEqual({name for name, _, _ in self.names(film)}, {"Both", "no number", "Twin"})
+        self.assertEqual(self.fill(), 0)
+
+    def test_nobody_to_add_is_settled_and_a_new_name_still_arrives(self):
+        number, actor, film_id = _number(), _number(), str(uuid.uuid4())
+        film = self.film(tmdb=number)
+        same = self.person("Same", numbers={"tmdb": actor})
+        self.sync(upsert({"tmdb": number}, [same], film_id=film_id))
+        self.tmdb_answers(film, f"movie:tmdb:{number}", (actor, f"{self.prefix} Same"))
+        self.assertEqual(self.fill(), 0)
+        self.sync(upsert({"tmdb": number}, [same, self.person("New")], film_id=film_id), cursor="c2")
+        self.assertEqual(self.fill(), 1)
+        self.assertEqual([name for name, _, _ in self.names(film)], ["Same", "New"])
+
+    def test_a_corrected_number_does_not_mix_two_films(self):
+        first, second = _number(), _number()
+        film = self.film(tmdb=first)
+        self.sync(upsert({"tmdb": second}, [self.person("Second")]))
+        self.tmdb_answers(film, f"movie:tmdb:{first}", (_number(), f"{self.prefix} First"))
+        self.run_sql("UPDATE movies SET metadata=%s WHERE id=%s", Jsonb({"tmdb_id": second}), film)
+        self.fill()
+        self.assertEqual([name for name, _, _ in self.names(film)], ["First"])
+        self.tmdb_answers(film, f"movie:tmdb:{second}")
+        self.assertEqual([name for name, _, _ in self.names(film)], ["Second"])
 
     def test_a_film_filled_without_a_key_is_looked_up_once_there_is_one(self):
         number = _number()
@@ -219,8 +265,11 @@ class MovieVaultCreditsPostgresTests(unittest.TestCase):
         self.tmdb_answers(film, f"movie:tmdb:{number}", (actor, f"{self.prefix} Same"))
         self.sync(cursor="c2")
         self.run_sql("DELETE FROM movievault_credits")
-        self.assertEqual(self.fill(), 0)
+        told = len(self.sent(film))
+        self.fill()
         self.assertEqual(self.names(film), [("Same", None, None)])
+        self.assertEqual(len(self.sent(film)), told)
+        self.assertEqual(self.fill(), 0)
         self.assertEqual(len(self.run_sql("SELECT 1 FROM people WHERE name=%s", f"{self.prefix} Same")), 1)
 
     # -- recognising ----------------------------------------------------------------
