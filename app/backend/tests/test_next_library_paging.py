@@ -411,6 +411,7 @@ class LibraryPagingSourceTests(unittest.TestCase):
             "collection.hydrationFailed",
             "collection.hydrationTruncated",
             "collection.exportIncomplete",
+            "profile.updateAvailable",
             "app.updateAvailable",
             "app.updateReload",
             "common.close",

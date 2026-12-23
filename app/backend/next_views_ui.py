@@ -3069,25 +3069,76 @@ def ui_preview_html(
     .sw-update-banner {
       position: fixed;
       left: 50%;
-      bottom: 18px;
+      bottom: 24px;
       transform: translateX(-50%);
       z-index: 3400;
-      display: flex;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
       align-items: center;
-      gap: 12px;
-      max-width: min(640px, calc(100vw - 32px));
-      padding: 12px 16px;
-      border: 1px solid var(--line);
-      border-radius: 12px;
+      gap: 18px 16px;
+      width: min(480px, calc(100vw - 24px));
+      padding: 20px;
+      border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--line));
+      border-radius: 16px;
       background: var(--bg-solid);
-      box-shadow: 0 12px 40px rgba(0, 0, 0, .35);
-      font-size: 13px;
+      color: var(--text);
+      box-shadow: var(--shadow-strong);
+      animation: sw-update-banner-in .28s cubic-bezier(.2, .8, .2, 1);
+    }
+    @keyframes sw-update-banner-in {
+      from { opacity: 0; transform: translate(-50%, 16px); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .sw-update-banner { animation: none; }
+    }
+    .sw-update-banner-icon {
+      display: grid;
+      place-items: center;
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: color-mix(in srgb, var(--accent) 16%, var(--bg-solid));
+      color: var(--accent-bright);
+    }
+    .sw-update-banner-copy {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .sw-update-banner-copy strong {
+      display: block;
+      font-size: 1.15rem;
+      line-height: 1.3;
+    }
+    .sw-update-banner-copy p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: .95rem;
+      line-height: 1.45;
+    }
+    .sw-update-banner-actions {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .sw-update-banner-actions button {
+      flex: 1 1 140px;
+      min-height: 46px;
+      padding: 8px 16px;
+      font-weight: 700;
+    }
+    .sw-update-banner-actions .primary-button:hover { background: var(--accent-hover); }
+    .sw-update-banner-actions .primary-button:active { background: var(--accent-press); }
+    .sw-update-banner-actions .secondary-button:hover { background: var(--bg-muted); }
+    .sw-update-banner-actions button:focus-visible {
+      outline: 2px solid var(--text);
+      outline-offset: 2px;
     }
     /* The owner's one-time notice that the anonymous installation count is on.
        It sits on the screen rather than in the inbox because nothing outside
        the notifications page shows an unread count. Above the page and the
-       mobile tabbar, below every dialog (120 and up), and moved up when the
-       update banner is there too. */
+       mobile tabbar, below every dialog (120 and up), and hidden while the
+       update card is there. */
     .installation-count-notice {
       position: fixed;
       left: 50%;
@@ -3127,8 +3178,9 @@ def ui_preview_html(
     .installation-count-notice-actions > button {
       min-height: 44px;
     }
+    /* One card at a time: this notice comes back when the update card closes. */
     body:has(#swUpdateBanner) .installation-count-notice {
-      bottom: 96px;
+      display: none;
     }
     /* Its phone layout is with the other phone rules, in the main
        `max-width: 760px` block next to the mobile tabbar it has to clear. */
@@ -15793,12 +15845,10 @@ def ui_preview_html(
         /* Stick above the floating mobile tabbar (70px tall, 10px inset). */
         bottom: calc(90px + env(safe-area-inset-bottom));
       }
-      /* The installation count notice clears the same tabbar. */
+      /* The update card and the installation count notice clear the same tabbar. */
+      .sw-update-banner,
       .installation-count-notice {
         bottom: calc(92px + env(safe-area-inset-bottom));
-      }
-      body:has(#swUpdateBanner) .installation-count-notice {
-        bottom: calc(170px + env(safe-area-inset-bottom));
       }
       .installation-count-notice-actions > button {
         flex: 1 1 140px;
@@ -21841,21 +21891,31 @@ def ui_preview_html(
       banner.id = "swUpdateBanner";
       banner.className = "sw-update-banner";
       banner.setAttribute("role", "status");
-      const message = document.createElement("span");
+      const icon = document.createElement("span");
+      icon.className = "sw-update-banner-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>';
+      const copy = document.createElement("div");
+      copy.className = "sw-update-banner-copy";
+      const title = document.createElement("strong");
+      title.textContent = tNext("profile.updateAvailable", "Update available");
+      const message = document.createElement("p");
       message.textContent = tNext("app.updateAvailable", "A new version of DiscVault is available.");
+      copy.append(title, message);
+      const actions = document.createElement("div");
+      actions.className = "sw-update-banner-actions";
       const reload = document.createElement("button");
       reload.type = "button";
-      reload.className = "button primary";
+      reload.className = "primary-button";
       reload.textContent = tNext("app.updateReload", "Reload");
       reload.addEventListener("click", () => window.location.reload());
       const dismiss = document.createElement("button");
       dismiss.type = "button";
-      dismiss.className = "button";
+      dismiss.className = "secondary-button";
       dismiss.textContent = tNext("common.close", "Close");
       dismiss.addEventListener("click", () => banner.remove());
-      banner.appendChild(message);
-      banner.appendChild(reload);
-      banner.appendChild(dismiss);
+      actions.append(dismiss, reload);
+      banner.append(icon, copy, actions);
       document.body.appendChild(banner);
     }
     function registerAppServiceWorker() {
