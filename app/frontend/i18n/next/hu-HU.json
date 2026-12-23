@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "Hiányzik: {count}",
   "seriesMissing.label": "Hiányzik",
   "preferences.filmSeries": "Filmsorozatok",
-  "preferences.filmSeriesHelp": "Gyűjteményeket javasol a filmsorozatokhoz, és megmutatja, mely filmek hiányoznak még. TMDb-kulcs szükséges hozzá."
+  "preferences.filmSeriesHelp": "Gyűjteményeket javasol a filmsorozatokhoz, és megmutatja, mely filmek hiányoznak még. TMDb-kulcs szükséges hozzá.",
+  "preferences.filmSeriesOff": "Kikapcsolva a javaslatból létrehozott gyűjtemények eltűnnek a könyvtárból, filmjeik és box setjeik pedig újra megjelennek ott. Semmi sem törlődik."
 }

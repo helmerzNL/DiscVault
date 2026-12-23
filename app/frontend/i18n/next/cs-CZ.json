@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "Chybí: {count}",
   "seriesMissing.label": "Chybí",
   "preferences.filmSeries": "Filmové série",
-  "preferences.filmSeriesHelp": "Navrhuje kolekce pro filmové série a ukazuje, které filmy vám ještě chybí. Vyžaduje klíč TMDb."
+  "preferences.filmSeriesHelp": "Navrhuje kolekce pro filmové série a ukazuje, které filmy vám ještě chybí. Vyžaduje klíč TMDb.",
+  "preferences.filmSeriesOff": "Po vypnutí kolekce vytvořené z návrhu zmizí z knihovny a jejich filmy a box sety se v ní znovu zobrazí. Nic se nesmaže."
 }

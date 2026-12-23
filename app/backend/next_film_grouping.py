@@ -30,6 +30,10 @@ PROVIDER_ID = "tmdb"
 SERIES_IDENTIFIER_TYPE = "collection_id"
 #: ``container_identifiers.identifier_type`` of an edition Vault.
 EDITION_IDENTIFIER_TYPE = "edition_film"
+#: ``containers.metadata`` key of a Collection a series suggestion made, as opposed
+#: to one of the user's own that a suggestion only added films to. Switching film
+#: series off takes the first kind out of the library view and leaves the second.
+SUGGESTED_KEY = "series_suggested"
 #: The only (identifier_type, container_type) pairs a client may store.
 ACCEPTED_IDENTIFIERS = {
     SERIES_IDENTIFIER_TYPE: "collection",

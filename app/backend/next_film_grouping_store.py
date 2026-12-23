@@ -314,6 +314,61 @@ def _set_identifier(conn, container_id: str, identifier_type: str, identifier: s
         )
 
 
+def _set_suggested(conn, container_id: str, suggested: bool) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE containers SET metadata = COALESCE(metadata, '{}'::jsonb) || %s WHERE id=%s",
+            (Jsonb({rules.SUGGESTED_KEY: suggested}), container_id),
+        )
+
+
+def mark_suggested_collections(conn, load_api) -> int:
+    """Tell apart the series Collections made before ``SUGGESTED_KEY`` existed.
+
+    The audit log says which ones a suggestion created. Each Collection is judged
+    once. The caller owns the transaction.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT c.id, EXISTS (
+                SELECT 1 FROM audit_events a
+                WHERE a.event_type = 'container.created' AND a.target_id = c.id::text
+                  AND a.metadata ? %s
+            ) AS suggested
+            FROM containers c
+            JOIN container_identifiers ci ON ci.container_id = c.id
+             AND lower(ci.provider_id) = %s AND ci.identifier_type = %s
+            WHERE c.deleted_at IS NULL AND c.container_type = 'collection'
+              AND NOT COALESCE(c.metadata, '{}'::jsonb) ? %s
+            """,
+            (rules.SERIES_IDENTIFIER_TYPE, rules.PROVIDER_ID, rules.SERIES_IDENTIFIER_TYPE, rules.SUGGESTED_KEY),
+        )
+        rows = cur.fetchall()
+    for row in rows:
+        _set_suggested(conn, row["id"], row["suggested"])
+        if row["suggested"]:
+            load_api().emit_container_change(conn, row["id"], operation="upsert")
+    return sum(1 for row in rows if row["suggested"])
+
+
+def without_suggested_collections(
+    containers: list[dict[str, Any]], membership: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The library of a user who switched film series off.
+
+    What such a Collection holds is then no longer inside anything, so its box
+    sets and films stand in the library themselves. Nothing is deleted.
+    """
+    hidden = {
+        str(item["id"]) for item in containers if (item.get("metadata") or {}).get(rules.SUGGESTED_KEY) is True
+    }
+    return (
+        [item for item in containers if str(item["id"]) not in hidden],
+        [row for row in membership if str(row.get("container_id")) not in hidden],
+    )
+
+
 def _create_container(
     api, conn, actor, *, container_type: str, title: str, year: str | None,
     identifier_type: str, identifier: str,
@@ -670,6 +725,7 @@ def accept_suggestion(api, conn, actor, series_id: str, film_ids: list[str]) -> 
             identifier_type=rules.SERIES_IDENTIFIER_TYPE,
             identifier=series_id,
         )
+        _set_suggested(conn, collection_id, True)
     else:
         collection_id = suggestion["collectionId"]
         _set_identifier(conn, collection_id, rules.SERIES_IDENTIFIER_TYPE, series_id)
@@ -1012,6 +1068,9 @@ def run_worker_pass(conn, load_api) -> dict[str, Any]:
         with conn.transaction():
             summary["vaults"] = run_automatic_grouping(api, conn)
         conn.commit()
+    with conn.transaction():
+        summary["suggestedCollections"] = mark_suggested_collections(conn, load_api)
+    conn.commit()
     fetch = tmdb_series_fetcher(conn)
     conn.commit()
     if fetch:

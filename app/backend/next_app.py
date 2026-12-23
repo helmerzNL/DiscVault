@@ -58,9 +58,10 @@ try:
     from .next_demo_library import is_demo_movie
     from .next_demo_library import is_demo_payload
     from .next_demo_library import register_demo_library_routes
-    from .next_film_grouping_store import register_film_grouping_routes
+    from .next_film_grouping_store import register_film_grouping_routes, without_suggested_collections
     from .next_movie_credits import register_movie_credits_routes
     from .next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
+    from .next_film_grouping import SUGGESTED_KEY as SERIES_SUGGESTED_KEY
     from .next_import import CLIENT_SYNC_SETTING_KEYS
     from .next_import import apply_legacy_metadata_plugin_plan
     from .next_import import clean_text
@@ -417,9 +418,10 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_demo_library import is_demo_movie
     from next_demo_library import is_demo_payload
     from next_demo_library import register_demo_library_routes
-    from next_film_grouping_store import register_film_grouping_routes
+    from next_film_grouping_store import register_film_grouping_routes, without_suggested_collections
     from next_movie_credits import register_movie_credits_routes
     from next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
+    from next_film_grouping import SUGGESTED_KEY as SERIES_SUGGESTED_KEY
     from next_import import CLIENT_SYNC_SETTING_KEYS
     from next_import import apply_legacy_metadata_plugin_plan
     from next_import import clean_text
@@ -6556,6 +6558,11 @@ def collection_dashboard_snapshot(conn, user: dict[str, Any] | None = None) -> d
     movies = attach_library_movie_enrichments(conn, movies, user)
     movies_total = collection_movie_total_count(conn, actor=user)
     containers = collection_container_preview_entities(conn, actor=user)
+    membership = collection_container_membership_entities(conn, actor=user)
+    if preferences.get("film_series_enabled") is False:
+        listed = len(containers)
+        containers, membership = without_suggested_collections(containers, membership)
+        counts["containers"] = max(counts["containers"] - (listed - len(containers)), 0)
     if actor_effective_has_any_permission(user, CONTAINER_VALUE_VIEW_PERMISSIONS):
         attach_custom_values(conn, containers, target="container", actor=user)
     return {
@@ -6565,7 +6572,7 @@ def collection_dashboard_snapshot(conn, user: dict[str, Any] | None = None) -> d
         "moviesPageSize": COLLECTION_MOVIE_PAGE_SIZE,
         "moviesHasMore": len(movies) < movies_total,
         "containers": containers,
-        "containerMembership": collection_container_membership_entities(conn, actor=user),
+        "containerMembership": membership,
         "series": collection_series_preview_entities(conn, actor=user),
         "seriesSeasonCoverage": collection_series_membership_entities(conn, actor=user),
         "locations": location_list_entities(conn),
@@ -7239,6 +7246,9 @@ def container_payload(
     # be open to lookups again.
     if is_demo_metadata(existing.get("metadata")):
         metadata = {**metadata, "demo_library": True}
+    # Nor does an edit change how a Collection came to be.
+    if SERIES_SUGGESTED_KEY in (existing.get("metadata") or {}):
+        metadata = {**metadata, SERIES_SUGGESTED_KEY: existing["metadata"][SERIES_SUGGESTED_KEY]}
     if "locationId" in body or "location_id" in body:
         raw_location = body.get("locationId", body.get("location_id"))
         location_id = parse_uuid(raw_location, "locationId") if raw_location else None
@@ -26497,6 +26507,12 @@ def apply_container_upsert(
         container_type = normalize_container_type(None)
 
     fields = container_payload(payload, existing=existing, container_type=container_type)
+    if not created:
+        # Says how a Collection came to be, so only its creation can say it: an
+        # app's suggestion that lands on the user's own Collection leaves it theirs.
+        fields["metadata"] = {
+            key: value for key, value in fields["metadata"].items() if key != SERIES_SUGGESTED_KEY
+        }
     public_id = clean_text(payload.get("publicId") or payload.get("public_id"))
     public_id = public_id or (existing or {}).get("public_id") or f"next-container-{entity_id.hex[:12]}"
     if len(public_id) > 160:

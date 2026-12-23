@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "缺少：{count}",
   "seriesMissing.label": "缺少",
   "preferences.filmSeries": "電影系列",
-  "preferences.filmSeriesHelp": "為電影系列推薦合輯，並顯示您還缺少哪些電影。需要 TMDb 金鑰。"
+  "preferences.filmSeriesHelp": "為電影系列推薦合輯，並顯示您還缺少哪些電影。需要 TMDb 金鑰。",
+  "preferences.filmSeriesOff": "關閉後，由推薦建立的合輯會從片庫中隱藏，其中的電影和套裝會重新顯示在片庫中。不會刪除任何內容。"
 }

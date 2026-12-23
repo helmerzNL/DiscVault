@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "未所有: {count} 本",
   "seriesMissing.label": "未所有",
   "preferences.filmSeries": "映画シリーズ",
-  "preferences.filmSeriesHelp": "映画シリーズのコレクションを提案し、まだ持っていない映画を表示します。TMDb キーが必要です。"
+  "preferences.filmSeriesHelp": "映画シリーズのコレクションを提案し、まだ持っていない映画を表示します。TMDb キーが必要です。",
+  "preferences.filmSeriesOff": "オフにすると、提案から作成したコレクションはライブラリに表示されなくなり、その映画とボックスセットが再びライブラリに表示されます。何も削除されません。"
 }

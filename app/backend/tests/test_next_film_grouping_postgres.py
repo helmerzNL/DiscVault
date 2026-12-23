@@ -413,6 +413,138 @@ class FilmGroupingPostgresTests(unittest.TestCase):
         self.assertEqual(self.missing(collection_id)["state"], "off")
         self.assertEqual(len(self.containers_of(series_id)), 1)
 
+    def switch_series(self, on):
+        with self.db.transaction():
+            na.set_app_user_preferences(self.db, self.owner_id, {"film_series_enabled": on})
+
+    def library(self):
+        """The ids of the containers in the library, and of those that hold something."""
+        with self.actor():
+            answer = self.client.get("/api/next/app/snapshot")
+        self.assertEqual(answer.status_code, 200, answer.get_json())
+        snapshot = answer.get_json()["snapshot"]
+        return (
+            {str(item["id"]) for item in snapshot["containers"]},
+            {str(row["container_id"]) for row in snapshot["containerMembership"]},
+            snapshot["counts"]["containers"],
+        )
+
+    def container(self, kind, series_id=None):
+        with self.db.cursor() as cur:
+            cur.execute(
+                "INSERT INTO containers (public_id, container_type, title) VALUES (%s, %s, %s) RETURNING id",
+                (f"{self.prefix}-{uuid.uuid4().hex[:8]}", kind, f"{self.prefix} {kind}"),
+            )
+            container_id = str(cur.fetchone()["id"])
+            self.addCleanup(self.db.execute, "DELETE FROM containers WHERE id = %s", (container_id,))
+            if series_id:
+                cur.execute(
+                    "INSERT INTO container_identifiers (container_id, provider_id, identifier_type, identifier)"
+                    " VALUES (%s, 'tmdb', 'collection_id', %s)",
+                    (container_id, series_id),
+                )
+        return container_id
+
+    def metadata_of(self, container_id):
+        with self.db.cursor() as cur:
+            cur.execute("SELECT metadata FROM containers WHERE id = %s", (container_id,))
+            return cur.fetchone()["metadata"]
+
+    def test_switched_off_the_library_shows_box_sets_instead_of_the_series(self):
+        series_id = self.series()
+        _, suggested = self.series_collection(series_id)
+        own = self.container("collection", self.series())
+        box_set = self.container("box_set")
+        with self.db.cursor() as cur:
+            cur.execute(
+                "INSERT INTO container_movies (container_id, movie_id, sort_order) VALUES (%s, %s, 1)",
+                (box_set, self.disc(self.film())),
+            )
+            for collection_id in (suggested, own):
+                cur.execute(
+                    "INSERT INTO collection_items (collection_id, item_type, item_id, sort_order)"
+                    " VALUES (%s, 'box_set', %s, 9)",
+                    (collection_id, box_set),
+                )
+        everything = {suggested, own, box_set}
+        listed, holding, count = self.library()
+        self.assertLessEqual(everything, listed)
+        self.assertLessEqual(everything, holding)
+
+        self.switch_series(False)
+        listed, holding, count_off = self.library()
+        self.assertEqual(everything & listed, {own, box_set})
+        self.assertEqual(everything & holding, {own, box_set})
+        self.assertLess(count_off, count)
+        self.assertEqual(len(self.containers_of(series_id)), 1)
+
+        self.switch_series(True)
+        self.assertEqual(self.library(), (listed | {suggested}, holding | {suggested}, count))
+
+    def test_an_edit_or_an_app_does_not_change_how_a_collection_came_to_be(self):
+        _, suggested = self.series_collection(self.series())
+        own = self.container("collection")
+        with self.actor():
+            edited = self.client.patch(f"/api/next/containers/{suggested}", json={"metadata": {"note": "x"}})
+        self.assertEqual(edited.status_code, 200, edited.get_json())
+        self.assertIs(self.metadata_of(suggested)["series_suggested"], True)
+        for container_id, metadata in ((suggested, {}), (own, {"series_suggested": True})):
+            with self.db.transaction():
+                na.apply_sync_mutation(
+                    self.db,
+                    client_id=f"{self.prefix}-phone",
+                    mutation={
+                        "clientMutationId": uuid.uuid4().hex,
+                        "entityId": container_id,
+                        "entityType": "container",
+                        "operation": "upsert",
+                        "payload": {"title": f"{self.prefix} renamed", "metadata": metadata},
+                    },
+                )
+        self.assertIs(self.metadata_of(suggested)["series_suggested"], True)
+        self.assertNotIn("series_suggested", self.metadata_of(own))
+
+    def test_an_app_says_that_it_made_the_collection_from_a_suggestion(self):
+        series_id = self.series()
+        with self.db.transaction():
+            na.apply_sync_mutation(
+                self.db,
+                client_id=f"{self.prefix}-phone",
+                mutation={
+                    "clientMutationId": uuid.uuid4().hex,
+                    "clientEntityId": str(uuid.uuid4()),
+                    "entityType": "container",
+                    "operation": "upsert",
+                    "payload": {
+                        "containerType": "collection",
+                        "title": f"{self.prefix} phone",
+                        "metadata": {
+                            "identifier_type": "collection_id",
+                            "identifier": series_id,
+                            "series_suggested": True,
+                        },
+                    },
+                },
+            )
+        [collection] = self.containers_of(series_id)
+        self.assertIs(collection["metadata"]["series_suggested"], True)
+
+    def test_collections_from_before_the_marker_are_told_apart_once(self):
+        _, suggested = self.series_collection(self.series())
+        own = self.container("collection", self.series())
+        with self.db.cursor() as cur:
+            cur.execute("UPDATE containers SET metadata = metadata - 'series_suggested' WHERE id = %s", (suggested,))
+            cur.execute("DELETE FROM sync_changes WHERE entity_id = %s", (suggested,))
+        with self.db.transaction():
+            self.assertGreaterEqual(store.mark_suggested_collections(self.db, lambda: na), 1)
+        self.assertIs(self.metadata_of(suggested)["series_suggested"], True)
+        self.assertIs(self.metadata_of(own)["series_suggested"], False)
+        # Announced, so an app that is already up to date hears about it.
+        self.assertEqual(self.announced(suggested), {"container"})
+        self.assertEqual(self.announced(own), set())
+        with self.db.transaction():
+            self.assertEqual(store.mark_suggested_collections(self.db, self.fail), 0)
+
     def test_no_key_and_no_answer_are_quiet(self):
         series_id = self.series()
         _, collection_id = self.series_collection(series_id)

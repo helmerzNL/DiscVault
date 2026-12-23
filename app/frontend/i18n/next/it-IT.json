@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "Mancanti: {count}",
   "seriesMissing.label": "Mancante",
   "preferences.filmSeries": "Saghe cinematografiche",
-  "preferences.filmSeriesHelp": "Suggerisce raccolte per le saghe e mostra quali film ti mancano ancora. Richiede una chiave TMDb."
+  "preferences.filmSeriesHelp": "Suggerisce raccolte per le saghe e mostra quali film ti mancano ancora. Richiede una chiave TMDb.",
+  "preferences.filmSeriesOff": "Se disattivata, le raccolte create da un suggerimento non compaiono più nella libreria e i loro film e box set tornano visibili. Non viene eliminato nulla."
 }

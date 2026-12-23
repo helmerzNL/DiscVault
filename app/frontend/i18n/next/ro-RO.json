@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "Lipsesc: {count}",
   "seriesMissing.label": "Lipsește",
   "preferences.filmSeries": "Serii de filme",
-  "preferences.filmSeriesHelp": "Sugerează colecții pentru seriile de filme și arată ce filme îți mai lipsesc. Necesită o cheie TMDb."
+  "preferences.filmSeriesHelp": "Sugerează colecții pentru seriile de filme și arată ce filme îți mai lipsesc. Necesită o cheie TMDb.",
+  "preferences.filmSeriesOff": "Când este dezactivat, colecțiile create dintr-o sugestie dispar din bibliotecă, iar filmele și box seturile lor apar din nou acolo. Nu se șterge nimic."
 }

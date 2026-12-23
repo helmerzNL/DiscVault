@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "Manjka: {count}",
   "seriesMissing.label": "Manjka",
   "preferences.filmSeries": "Filmske serije",
-  "preferences.filmSeriesHelp": "Predlaga zbirke za filmske serije in pokaže, kateri filmi vam še manjkajo. Potreben je ključ TMDb."
+  "preferences.filmSeriesHelp": "Predlaga zbirke za filmske serije in pokaže, kateri filmi vam še manjkajo. Potreben je ključ TMDb.",
+  "preferences.filmSeriesOff": "Ko je izklopljeno, zbirke, ustvarjene iz predloga, izginejo iz knjižnice, njihovi filmi in kompleti pa so tam znova prikazani. Nič se ne izbriše."
 }

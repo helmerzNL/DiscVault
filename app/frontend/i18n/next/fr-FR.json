@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "Manquants : {count}",
   "seriesMissing.label": "Manquant",
   "preferences.filmSeries": "Sagas de films",
-  "preferences.filmSeriesHelp": "Propose des collections pour les sagas et montre les films qui vous manquent encore. Nécessite une clé TMDb."
+  "preferences.filmSeriesHelp": "Propose des collections pour les sagas et montre les films qui vous manquent encore. Nécessite une clé TMDb.",
+  "preferences.filmSeriesOff": "Si cette option est désactivée, les collections créées à partir d’une suggestion quittent la bibliothèque et leurs films et coffrets y réapparaissent. Rien n’est supprimé."
 }

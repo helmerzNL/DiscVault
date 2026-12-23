@@ -3738,5 +3738,6 @@
   "seriesMissing.count": "Brakuje: {count}",
   "seriesMissing.label": "Brakuje",
   "preferences.filmSeries": "Serie filmów",
-  "preferences.filmSeriesHelp": "Proponuje kolekcje dla serii filmów i pokazuje, których filmów jeszcze brakuje. Wymaga klucza TMDb."
+  "preferences.filmSeriesHelp": "Proponuje kolekcje dla serii filmów i pokazuje, których filmów jeszcze brakuje. Wymaga klucza TMDb.",
+  "preferences.filmSeriesOff": "Po wyłączeniu kolekcje utworzone z propozycji znikają z biblioteki, a ich filmy i box sety są w niej znów widoczne. Nic nie zostaje usunięte."
 }

@@ -37731,7 +37731,7 @@ def ui_preview_html(
       fillMovieEditForm(detail);
       renderMovieListState(detail);
       const mvIds = movieVaultExternalIds(movie, metadata, detail.identifiers);
-      const releaseContainers = (detail.containers || []).filter((container) => container && container.title);
+      const releaseContainers = shownContainers(detail.containers).filter((container) => container.title);
       const releaseContainerText = releaseContainers.map((container) => container.title).join(", ");
       const releaseContainerHtml = containerLinksHtml(releaseContainers);
       // Prefer the axes; fall back to the flat list, then to the free-text
@@ -37931,7 +37931,7 @@ def ui_preview_html(
         collectorsLinksNode.innerHTML = digital.join("");
         collectorsLinksNode.classList.toggle("hidden", !digital.length);
       }
-      const containerCards = collectorsModeEnabled() ? (detail.containers || []).map((container) => relationCardHtml({
+      const containerCards = collectorsModeEnabled() ? shownContainers(detail.containers).map((container) => relationCardHtml({
         title: container.title,
         subtitle: [String(container.container_type || "").replace(/_/g, " "), container.relationship, container.year].filter(Boolean).join(" / "),
         poster: relationEntityPoster(container),
@@ -38566,7 +38566,7 @@ def ui_preview_html(
       const node = document.getElementById("containerDetailItems");
       const progressNode = document.getElementById("containerDetailSeriesProgress");
       if (!node || !progressNode) return;
-      const series = containerSeries.detail === detail ? containerSeries.payload : null;
+      const series = containerSeries.detail === detail && preferences.film_series_enabled !== false ? containerSeries.payload : null;
       const missing = series ? series.missing : [];
       const aggregateMovieById = new Map((detail.aggregateMovies || []).map((movie) => [String(movie.id), movie]));
       setContainerMemberGridMode(node, containerItemsViewMode);
@@ -54233,7 +54233,17 @@ def ui_preview_html(
           ["show_auto_videos", "preferences.showAutoVideos", "preferences.showAutoVideosHelp"],
           ["show_local_title", "preferences.showLocalTitle", "preferences.showLocalTitleHelp"],
           ["rating_country", "preferences.ratingCountry", "preferences.ratingCountryHelp"],
-          ["show_extended_people_pages", "preferences.showExtendedPeoplePages", "preferences.showExtendedPeoplePagesHelp"],
+          ["show_extended_people_pages", "preferences.showExtendedPeoplePages", "preferences.showExtendedPeoplePagesHelp"]
+        ]
+      },
+      {
+        // Its own card, as it is its own section in the iOS Library settings.
+        key: "filmSeries",
+        titleKey: "preferences.filmSeries",
+        title: "Film series",
+        helpKey: "preferences.filmSeriesOff",
+        help: "Turned off, Collections made from a suggestion leave your library, and their films and box sets are shown there again. Nothing is deleted.",
+        items: [
           ["film_series_enabled", "preferences.filmSeries", "preferences.filmSeriesHelp"]
         ]
       },
@@ -55421,7 +55431,7 @@ def ui_preview_html(
           body: JSON.stringify({preferences: patch})
         });
         preferences = Object.assign({}, preferences, payload.preferences || {});
-        const refreshSnapshot = key === "price_monitoring_enabled" || key === "preferred_price_currency";
+        const refreshSnapshot = key === "film_series_enabled" || key === "price_monitoring_enabled" || key === "preferred_price_currency";
         if (refreshSnapshot) {
           await loadAppSnapshot();
         }
@@ -55429,7 +55439,14 @@ def ui_preview_html(
         renderCollectionSurface();
         if (listsState.loaded) renderListsView();
         if (activeDetailPayload) renderMovieDetail(activeDetailPayload);
-        if (key === "film_series_enabled") refreshSeriesSuggestions();
+        if (key === "film_series_enabled") {
+          refreshSeriesSuggestions();
+          containerSeries = {detail: null, payload: null};
+          if (activeContainerPayload) {
+            renderContainerItems();
+            void refreshContainerSeries(activeContainerPayload);
+          }
+        }
         if (message) message.textContent = tNext("preferences.saved", "Saved.");
       } catch (error) {
         if (message) message.textContent = error.message || String(error);
@@ -56209,6 +56226,12 @@ def ui_preview_html(
       if (!node) return;
       node.textContent = message || "";
       node.className = `login-message ${tone || ""}`.trim();
+    }
+    // With film series off, a Collection made from a suggestion is not in the
+    // library either; the server leaves it out of the snapshot the same way.
+    function shownContainers(items) {
+      return (items || []).filter((container) => container
+        && !(preferences.film_series_enabled === false && container.metadata?.series_suggested === true));
     }
     async function refreshSeriesSuggestions() {
       if (!hasPermission("containers.edit")) {
