@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Újdonságok",
   "importWizard.resultEmptyBoxSets": "Még film nélküli díszdobozok: {count}. Adja hozzá a filmeket mindegyikhez.",
   "importWizard.addFilms": "Filmek hozzáadása",
-  "importWizard.openBoxSetBuilder": "Díszdoboz-készítő megnyitása"
+  "importWizard.openBoxSetBuilder": "Díszdoboz-készítő megnyitása",
+  "seriesMissing.progress": "{owned} / {total}",
+  "seriesMissing.count": "Hiányzik: {count}",
+  "seriesMissing.label": "Hiányzik",
+  "preferences.filmSeries": "Filmsorozatok",
+  "preferences.filmSeriesHelp": "Gyűjteményeket javasol a filmsorozatokhoz, és megmutatja, mely filmek hiányoznak még. TMDb-kulcs szükséges hozzá."
 }

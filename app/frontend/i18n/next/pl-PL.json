@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Co nowego",
   "importWizard.resultEmptyBoxSets": "Zestawy jeszcze bez filmów: {count}. Dodaj filmy do każdego z nich.",
   "importWizard.addFilms": "Dodaj filmy",
-  "importWizard.openBoxSetBuilder": "Otwórz kreator zestawów"
+  "importWizard.openBoxSetBuilder": "Otwórz kreator zestawów",
+  "seriesMissing.progress": "{owned} z {total}",
+  "seriesMissing.count": "Brakuje: {count}",
+  "seriesMissing.label": "Brakuje",
+  "preferences.filmSeries": "Serie filmów",
+  "preferences.filmSeriesHelp": "Proponuje kolekcje dla serii filmów i pokazuje, których filmów jeszcze brakuje. Wymaga klucza TMDb."
 }

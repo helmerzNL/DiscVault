@@ -110,6 +110,8 @@ PLUGIN_ENTRYPOINTS = (
     "movie_details",
     # The film series of one film, for the Collection suggestion.
     "movie_series_membership",
+    # Every film of one such series, for the films still missing from it.
+    "movie_series_films",
     # Television. Absent until now, which made every series source call return
     # `entrypoint_unavailable` -- the whole series chain (refresh, identity
     # search, the season offer, episodes) was calling functions the runtime

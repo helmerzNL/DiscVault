@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Τι νέο υπάρχει",
   "importWizard.resultEmptyBoxSets": "Κασετίνες χωρίς ταινίες ακόμη: {count}. Προσθέστε τις ταινίες σε καθεμία.",
   "importWizard.addFilms": "Προσθήκη ταινιών",
-  "importWizard.openBoxSetBuilder": "Άνοιγμα του δημιουργού box set"
+  "importWizard.openBoxSetBuilder": "Άνοιγμα του δημιουργού box set",
+  "seriesMissing.progress": "{owned} από {total}",
+  "seriesMissing.count": "Λείπουν: {count}",
+  "seriesMissing.label": "Λείπει",
+  "preferences.filmSeries": "Σειρές ταινιών",
+  "preferences.filmSeriesHelp": "Προτείνει συλλογές για σειρές ταινιών και δείχνει ποιες ταινίες σας λείπουν ακόμη. Απαιτεί κλειδί TMDb."
 }

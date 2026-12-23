@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Що нового",
   "importWizard.resultEmptyBoxSets": "Бокссетів без фільмів: {count}. Додайте фільми до кожного.",
   "importWizard.addFilms": "Додати фільми",
-  "importWizard.openBoxSetBuilder": "Відкрити конструктор бокс-сетів"
+  "importWizard.openBoxSetBuilder": "Відкрити конструктор бокс-сетів",
+  "seriesMissing.progress": "{owned} із {total}",
+  "seriesMissing.count": "Бракує: {count}",
+  "seriesMissing.label": "Бракує",
+  "preferences.filmSeries": "Кіносерії",
+  "preferences.filmSeriesHelp": "Пропонує колекції для кіносерій і показує, яких фільмів ще бракує. Потрібен ключ TMDb."
 }

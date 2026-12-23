@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Novidades",
   "importWizard.resultEmptyBoxSets": "Caixas ainda sem filmes: {count}. Adicione os filmes a cada uma.",
   "importWizard.addFilms": "Adicionar filmes",
-  "importWizard.openBoxSetBuilder": "Abrir o criador de caixas"
+  "importWizard.openBoxSetBuilder": "Abrir o criador de caixas",
+  "seriesMissing.progress": "{owned} de {total}",
+  "seriesMissing.count": "Em falta: {count}",
+  "seriesMissing.label": "Em falta",
+  "preferences.filmSeries": "Sagas de filmes",
+  "preferences.filmSeriesHelp": "Sugere coleções para sagas e mostra os filmes que ainda lhe faltam. Requer uma chave TMDb."
 }

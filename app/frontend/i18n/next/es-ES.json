@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Novedades",
   "importWizard.resultEmptyBoxSets": "Packs todavía sin películas: {count}. Añade las películas a cada uno.",
   "importWizard.addFilms": "Añadir películas",
-  "importWizard.openBoxSetBuilder": "Abrir el creador de packs"
+  "importWizard.openBoxSetBuilder": "Abrir el creador de packs",
+  "seriesMissing.progress": "{owned} de {total}",
+  "seriesMissing.count": "Faltan: {count}",
+  "seriesMissing.label": "Falta",
+  "preferences.filmSeries": "Sagas de películas",
+  "preferences.filmSeriesHelp": "Sugiere colecciones para las sagas y muestra qué películas te faltan. Requiere una clave de TMDb."
 }

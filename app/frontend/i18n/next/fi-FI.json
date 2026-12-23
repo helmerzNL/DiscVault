@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Uutta",
   "importWizard.resultEmptyBoxSets": "Kokoelmabokseja vielä ilman elokuvia: {count}. Lisää elokuvat kuhunkin.",
   "importWizard.addFilms": "Lisää elokuvia",
-  "importWizard.openBoxSetBuilder": "Avaa boksien luontityökalu"
+  "importWizard.openBoxSetBuilder": "Avaa boksien luontityökalu",
+  "seriesMissing.progress": "{owned} / {total}",
+  "seriesMissing.count": "Puuttuu: {count}",
+  "seriesMissing.label": "Puuttuu",
+  "preferences.filmSeries": "Elokuvasarjat",
+  "preferences.filmSeriesHelp": "Ehdottaa kokoelmia elokuvasarjoille ja näyttää, mitkä elokuvat vielä puuttuvat. Vaatii TMDb-avaimen."
 }

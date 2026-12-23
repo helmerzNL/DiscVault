@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Kaj je novega",
   "importWizard.resultEmptyBoxSets": "Kompleti še brez filmov: {count}. V vsakega dodajte filme.",
   "importWizard.addFilms": "Dodaj filme",
-  "importWizard.openBoxSetBuilder": "Odpri ustvarjalnik box setov"
+  "importWizard.openBoxSetBuilder": "Odpri ustvarjalnik box setov",
+  "seriesMissing.progress": "{owned} od {total}",
+  "seriesMissing.count": "Manjka: {count}",
+  "seriesMissing.label": "Manjka",
+  "preferences.filmSeries": "Filmske serije",
+  "preferences.filmSeriesHelp": "Predlaga zbirke za filmske serije in pokaže, kateri filmi vam še manjkajo. Potreben je ključ TMDb."
 }

@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Wat is er nieuw",
   "importWizard.resultEmptyBoxSets": "Boxsets zonder films: {count}. Voeg aan elke boxset de films toe.",
   "importWizard.addFilms": "Films toevoegen",
-  "importWizard.openBoxSetBuilder": "Boxset-bouwer openen"
+  "importWizard.openBoxSetBuilder": "Boxset-bouwer openen",
+  "seriesMissing.progress": "{owned} van {total}",
+  "seriesMissing.count": "Ontbreekt nog: {count}",
+  "seriesMissing.label": "Ontbreekt",
+  "preferences.filmSeries": "Filmreeksen",
+  "preferences.filmSeriesHelp": "Stelt collecties voor bij filmreeksen en toont welke films je nog mist. Hiervoor is een TMDb-sleutel nodig."
 }

@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Какво е новото",
   "importWizard.resultEmptyBoxSets": "Бокс сетове без филми: {count}. Добавете филмите към всеки.",
   "importWizard.addFilms": "Добавяне на филми",
-  "importWizard.openBoxSetBuilder": "Отваряне на конструктора на бокс сетове"
+  "importWizard.openBoxSetBuilder": "Отваряне на конструктора на бокс сетове",
+  "seriesMissing.progress": "{owned} от {total}",
+  "seriesMissing.count": "Липсват: {count}",
+  "seriesMissing.label": "Липсва",
+  "preferences.filmSeries": "Филмови поредици",
+  "preferences.filmSeriesHelp": "Предлага колекции за филмови поредици и показва кои филми още ви липсват. Изисква ключ за TMDb."
 }

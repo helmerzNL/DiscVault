@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Noutăți",
   "importWizard.resultEmptyBoxSets": "Seturi încă fără filme: {count}. Adăugați filmele în fiecare.",
   "importWizard.addFilms": "Adăugați filme",
-  "importWizard.openBoxSetBuilder": "Deschide generatorul de box set-uri"
+  "importWizard.openBoxSetBuilder": "Deschide generatorul de box set-uri",
+  "seriesMissing.progress": "{owned} din {total}",
+  "seriesMissing.count": "Lipsesc: {count}",
+  "seriesMissing.label": "Lipsește",
+  "preferences.filmSeries": "Serii de filme",
+  "preferences.filmSeriesHelp": "Sugerează colecții pentru seriile de filme și arată ce filme îți mai lipsesc. Necesită o cheie TMDb."
 }

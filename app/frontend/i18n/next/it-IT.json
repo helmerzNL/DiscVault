@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Novità",
   "importWizard.resultEmptyBoxSets": "Cofanetti ancora senza film: {count}. Aggiungi i film a ciascuno.",
   "importWizard.addFilms": "Aggiungi film",
-  "importWizard.openBoxSetBuilder": "Apri il generatore di cofanetti"
+  "importWizard.openBoxSetBuilder": "Apri il generatore di cofanetti",
+  "seriesMissing.progress": "{owned} di {total}",
+  "seriesMissing.count": "Mancanti: {count}",
+  "seriesMissing.label": "Mancante",
+  "preferences.filmSeries": "Saghe cinematografiche",
+  "preferences.filmSeriesHelp": "Suggerisce raccolte per le saghe e mostra quali film ti mancano ancora. Richiede una chiave TMDb."
 }

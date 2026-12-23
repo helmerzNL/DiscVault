@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Neuigkeiten",
   "importWizard.resultEmptyBoxSets": "Boxsets noch ohne Filme: {count}. Füge jeder die Filme hinzu.",
   "importWizard.addFilms": "Filme hinzufügen",
-  "importWizard.openBoxSetBuilder": "Box-Set-Builder öffnen"
+  "importWizard.openBoxSetBuilder": "Box-Set-Builder öffnen",
+  "seriesMissing.progress": "{owned} von {total}",
+  "seriesMissing.count": "Fehlend: {count}",
+  "seriesMissing.label": "Fehlt",
+  "preferences.filmSeries": "Filmreihen",
+  "preferences.filmSeriesHelp": "Schlägt Sammlungen für Filmreihen vor und zeigt, welche Filme noch fehlen. Benötigt einen TMDb-Schlüssel."
 }

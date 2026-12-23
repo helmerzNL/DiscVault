@@ -3733,5 +3733,10 @@
   "whatsNew.button": "Nyheder",
   "importWizard.resultEmptyBoxSets": "Bokssæt uden film endnu: {count}. Føj filmene til hvert enkelt.",
   "importWizard.addFilms": "Tilføj film",
-  "importWizard.openBoxSetBuilder": "Åbn boxsæt-byggeren"
+  "importWizard.openBoxSetBuilder": "Åbn boxsæt-byggeren",
+  "seriesMissing.progress": "{owned} af {total}",
+  "seriesMissing.count": "Mangler: {count}",
+  "seriesMissing.label": "Mangler",
+  "preferences.filmSeries": "Filmserier",
+  "preferences.filmSeriesHelp": "Foreslår samlinger til filmserier og viser, hvilke film du stadig mangler. Kræver en TMDb-nøgle."
 }

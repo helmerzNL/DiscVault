@@ -190,6 +190,78 @@ def unit_for_disc(
     return ("movie", movie_id)
 
 
+def series_of_collection(
+    collection: Mapping[str, Any],
+    containers: list[Mapping[str, Any]],
+    film_by_movie: Mapping[str, str | None],
+    series_by_film: Mapping[str, tuple[str, str]],
+) -> tuple[str, str] | None:
+    """The series a Collection belongs to, as ``(series_id, name)``.
+
+    The other direction of ``series_collection``, by the same rule: only a
+    series whose Collection is this one counts. Without an identifier the series
+    is looked for among the films inside.
+    """
+    if collection.get("container_type") != "collection":
+        return None
+    title = str(collection.get("title") or "")
+    marked = (collection.get("identifiers") or {}).get(SERIES_IDENTIFIER_TYPE)
+    if marked:
+        name = next((series[1] for series in series_by_film.values() if series[0] == marked), "")
+        return (marked, name or title)
+    collection_id = str(collection["id"])
+    members = collection_movie_ids(collection_id, {str(item["id"]): item for item in containers})
+    inside = {series_by_film.get(film_by_movie.get(movie_id) or "") for movie_id in members}
+    for series in sorted(item for item in inside if item):
+        found = series_collection(series[0], series[1], containers)
+        if found and str(found["id"]) == collection_id:
+            return series
+    return None
+
+
+def series_progress(
+    series_films: Iterable[Mapping[str, Any]],
+    owned_film_ids: set[str],
+    today: str,
+) -> dict[str, Any]:
+    """How complete a series is, and which released films are missing.
+
+    ``today`` is an ISO date. An owned film counts whatever date TMDB gives it; a
+    film nobody can own yet does not make a series incomplete.
+    """
+    owned = 0
+    missing = []
+    for film in series_films:
+        if film["filmId"] in owned_film_ids:
+            owned += 1
+        elif film.get("releaseDate") and film["releaseDate"] <= today:
+            missing.append(film)
+    return {"ownedCount": owned, "totalCount": owned + len(missing), "missing": missing}
+
+
+def anchor_missing_films(
+    series_films: Iterable[Mapping[str, Any]],
+    missing_ids: set[str],
+    item_films: list[tuple[str, set[str]]],
+) -> dict[str, str]:
+    """After which Collection item each missing film is shown.
+
+    The user orders a Collection, so a missing film follows the item holding the
+    film released before it. "" means before everything.
+    """
+    anchors = {}
+    anchor = ""
+    for film in series_films:
+        film_id = film["filmId"]
+        if film_id in missing_ids:
+            anchors[film_id] = anchor
+            continue
+        holding = [item_id for item_id, films in item_films if film_id in films]
+        if holding:
+            anchor = holding[-1]
+    return anchors
+
+
 def plan_series_suggestions(
     discs: Iterable[Mapping[str, Any]],
     containers: list[Mapping[str, Any]],
