@@ -1,5 +1,0 @@
-{"entries": [
-  {"type": "fix", "en": "Films added from the mobile apps, the add screen or an import now have an owner and show under My library. Existing films are repaired.", "nl": "Films die je via de apps, het toevoegscherm of een import toevoegt krijgen nu een eigenaar en staan in Mijn bibliotheek. Bestaande films worden hersteld."},
-  {"type": "fix", "en": "Your own empty box sets no longer disappear under My library.", "nl": "Je eigen lege boxsets verdwijnen niet meer in Mijn bibliotheek."},
-  {"type": "improved", "en": "After filling a box set from an import, Done takes you back to the import results, and a tip explains how to show box sets as one item.", "nl": "Na het vullen van een boxset uit een import brengt Klaar je terug naar de resultaten, en een tip legt uit hoe je boxsets als één item ziet."}
-]}
