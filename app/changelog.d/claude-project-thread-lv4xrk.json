@@ -1,4 +1,0 @@
-{"entries": [
-  {"type": "new", "en": "A film added in a linked app gets its cast and crew right away, and the server passes them on to the apps. The apps show them after a coming update.", "nl": "Een film die je in een gekoppelde app toevoegt, krijgt meteen zijn cast en crew, en de server geeft die door aan de apps. De apps tonen ze na een komende update."},
-  {"type": "fix", "en": "Two actors with the same name are no longer merged, and the cast of the wrong film goes once the TMDB number is corrected.", "nl": "Twee acteurs met dezelfde naam worden niet meer samengevoegd, en de cast van de verkeerde film verdwijnt zodra het TMDB-nummer is verbeterd."}
-]}
