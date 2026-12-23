@@ -1091,13 +1091,13 @@ def container_detail_html(detail: dict[str, Any]) -> str:
     }
     .container-art-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(138px, 100%), 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(138px, 100%), 1fr));
       gap: 10px;
       align-items: start;
       min-width: 0;
     }
     .container-art-grid.backdrops {
-      grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
     }
     .container-art-card {
       border: 1px solid var(--line);

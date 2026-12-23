@@ -10963,25 +10963,41 @@ def ui_preview_html(
       gap: 12px;
       min-width: 0;
     }
+    /* A media tile takes its size from the screen and the kind of media, never
+       from how many items there are: one poster is as large as a poster in a
+       full row. So these grids use `auto-fill`, which keeps the empty tracks.
+       `auto-fit` collapses them and stretches a single item across the page. */
     .container-media-group > .art-option-grid {
       width: 100%;
-      grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(132px, 100%), 1fr));
     }
     .container-media-group > .art-option-grid.backdrops {
-      grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
     }
-    .container-video-movie-groups .detail-grid {
+    /* A video is 200 to 300px wide and never as wide as the page. */
+    .movie-media-video-grid,
+    .container-video-movie-groups .detail-grid,
+    .video-type-groups .detail-grid {
+      display: grid;
       width: 100%;
-      grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+      gap: 12px;
     }
-    .container-video-movie-groups .video-card {
+    .movie-media-video-grid .video-card,
+    .container-video-movie-groups .video-card,
+    .video-type-groups .video-card {
       width: 100%;
+      max-width: 300px;
     }
-    #movieDetailVideos,
+    /* These two hold groups of videos, each group with a grid of its own. */
     #containerDetailVideos,
-    .container-video-movie-groups .detail-grid {
+    #seriesDetailVideos {
       width: 100%;
-      grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .art-option-grid > .preview-empty,
+    .movie-media-video-grid > .preview-empty {
+      grid-column: 1 / -1;
     }
     #movieDetailVideos > .container-media-groups {
       grid-column: 1 / -1;
@@ -10991,10 +11007,6 @@ def ui_preview_html(
     #containerDetailBackdropArtwork > .container-media-groups {
       grid-column: 1 / -1;
       width: 100%;
-    }
-    .video-type-groups .detail-grid {
-      width: 100%;
-      grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
     }
     .art-option-grid {
       display: grid;
@@ -11374,16 +11386,6 @@ def ui_preview_html(
       min-width: 0;
       color: inherit;
       text-decoration: none;
-    }
-    .movie-media-video-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 300px));
-      justify-content: start;
-      gap: 12px;
-    }
-    .movie-media-video-grid .video-card {
-      width: 100%;
-      max-width: 300px;
     }
     .video-card strong,
     .video-card span {
@@ -15573,15 +15575,29 @@ def ui_preview_html(
         gap: 7px;
       }
       #movieDetailBackdropArtwork,
-      .movie-media-video-grid {
+      #movieOwnImagesGrid,
+      .own-image-grid,
+      .art-option-grid.backdrops,
+      .container-media-group > .art-option-grid.backdrops,
+      .movie-media-video-grid,
+      .container-video-movie-groups .detail-grid,
+      .video-type-groups .detail-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
       }
-      .movie-media-video-grid .video-card {
+      /* This one holds groups, each with a grid of its own. */
+      #containerDetailBackdropArtwork {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .movie-media-video-grid .video-card,
+      .container-video-movie-groups .video-card,
+      .video-type-groups .video-card {
         max-width: none;
         padding: 8px;
       }
-      .movie-media-video-grid .video-card-copy {
+      .movie-media-video-grid .video-card-copy,
+      .container-video-movie-groups .video-card-copy,
+      .video-type-groups .video-card-copy {
         font-size: .8rem;
       }
       .container-detail-submenu,
