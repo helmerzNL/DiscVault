@@ -325,7 +325,7 @@ LEFT JOIN LATERAL (
     ORDER BY feed.rank, feed.film_id
     LIMIT 1
 ) wanted ON (lookup.tmdb_cast AND lookup.identity = film.identity) OR NOT EXISTS (
-        SELECT 1 FROM movie_credits own WHERE own.movie_id = film.id AND own.source IS DISTINCT FROM 'movievault'
+        SELECT 1 FROM movie_credits own WHERE own.movie_id = film.id AND COALESCE(own.source, '') NOT IN ('movievault', 'user')
     )
 WHERE wanted.record_hash IS DISTINCT FROM CASE
     WHEN EXISTS (SELECT 1 FROM movie_credits mc WHERE mc.movie_id = film.id AND mc.source = 'movievault')
@@ -391,7 +391,7 @@ def _beside_tmdb(conn, movie_id: Any, credits: list[dict[str, Any]]) -> tuple[li
                        WHERE pi.person_id = p.id AND lower(pi.provider_id) = 'tmdb' LIMIT 1
                    )) AS tmdb
             FROM movie_credits mc JOIN people p ON p.id = mc.person_id
-            WHERE mc.movie_id=%s
+            WHERE mc.movie_id=%s AND mc.source IS DISTINCT FROM 'user'
             """,
             (movie_id,),
         )

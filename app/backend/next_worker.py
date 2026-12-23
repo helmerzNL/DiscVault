@@ -1329,7 +1329,9 @@ def notify_contribution_settled(conn, settled: dict[str, Any]) -> None:
     title = CONTRIBUTION_VERDICT_TITLES.get(settled.get("status") or "")
     if not title:
         return
-    fields = ", ".join(settled.get("fields") or [])
+    names = settled.get("fields") or []
+    cast = names and all(str(name).startswith("credit:") for name in names)
+    fields = "cast and crew" if cast else ", ".join(names)
     detail = f" ({fields})" if fields else ""
     try:
         create_user_notification(

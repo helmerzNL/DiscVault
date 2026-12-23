@@ -81,7 +81,7 @@ jobs:
         run: python -m pip install PyYAML==6.0.3
 
       - name: Compile Next tooling
-        run: python -m py_compile dedup_identity.py identity_fixture_contract.py next_metadata.py scripts/sync_dedup_merge.py scripts/validate_identity_ladder_fixture.py next_database.py next_import.py next_app.py next_auth.py next_crawlers.py next_legacy_auth.py next_runtime_secrets.py next_settings_store.py next_plugin_runtime.py next_movievault_v2.py next_movievault_v2_contributions.py next_artwork_trash.py next_installation_count.py next_worker.py next_demo_library.py next_film_grouping.py next_film_grouping_store.py next_movie_credits.py next_movievault_credits.py
+        run: python -m py_compile dedup_identity.py identity_fixture_contract.py next_metadata.py scripts/sync_dedup_merge.py scripts/validate_identity_ladder_fixture.py next_database.py next_import.py next_app.py next_auth.py next_crawlers.py next_legacy_auth.py next_runtime_secrets.py next_settings_store.py next_plugin_runtime.py next_movievault_v2.py next_movievault_v2_contributions.py next_artwork_trash.py next_installation_count.py next_worker.py next_demo_library.py next_film_grouping.py next_film_grouping_store.py next_movie_credits.py next_movievault_credits.py next_cast_edits.py
 
       # `py_compile` above proves these modules parse; it cannot prove a line
       # can run. Every bulk "add to box-set" returned `name 'actor' is not
@@ -1280,7 +1280,7 @@ jobs:
       # Cast and crew for the linked apps: which films are looked up, what is
       # replaced, and what reaches the sync stream.
       - name: Test cast and crew for the apps
-        run: python -m tests.smoke tests.test_next_movie_credits_postgres tests.test_next_movievault_credits_postgres
+        run: python -m tests.smoke tests.test_next_movie_credits_postgres tests.test_next_movievault_credits_postgres tests.test_next_cast_edits_postgres
 
       - name: Run remaining backend tests on the migrated database
         run: python -m tests.smoke --remaining

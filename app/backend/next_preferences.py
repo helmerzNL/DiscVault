@@ -482,6 +482,8 @@ def mobile_feature_capabilities(conn, actor: dict[str, Any]) -> dict[str, Any]:
             "conflictDetection": True,
             # Cast and crew come from this server (sync-contract §4g).
             "movieCredits": True,
+            # A user's own change to a line can be sent here (sync-contract §4g.6).
+            "castEdits": True,
         },
     }
 
