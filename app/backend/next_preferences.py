@@ -480,6 +480,8 @@ def mobile_feature_capabilities(conn, actor: dict[str, Any]) -> dict[str, Any]:
             "queuedMutations": True,
             "syncDelta": True,
             "conflictDetection": True,
+            # Cast and crew come from this server (sync-contract §4g).
+            "movieCredits": True,
         },
     }
 
@@ -502,6 +504,7 @@ def mobile_endpoint_contract_payload() -> dict[str, Any]:
         "sync": {
             "state": "/api/next/sync/state",
             "bootstrap": "/api/next/sync/bootstrap",
+            "movieCredits": "/api/next/sync/bootstrap/movie-credits",
             "delta": "/api/next/sync/delta",
             "mutations": "/api/next/sync/mutations",
             "reconcile": "/api/next/sync/reconcile",

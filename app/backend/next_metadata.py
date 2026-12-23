@@ -6390,10 +6390,25 @@ def ensure_metadata_person(conn, credit: dict[str, Any]) -> UUID | None:
                 SELECT id
                 FROM people
                 WHERE lower(name)=lower(%s)
+                  -- Two people can share a name. One who already has another
+                  -- TMDB id is not this person.
+                  AND (
+                      %s::text IS NULL
+                      OR (
+                          COALESCE(NULLIF(metadata->>'tmdb_id', ''), %s) = %s
+                          AND NOT EXISTS (
+                              SELECT 1 FROM person_identifiers pi
+                              WHERE pi.person_id = people.id
+                                AND lower(pi.provider_id) = 'tmdb'
+                                AND pi.identifier_type = 'person_id'
+                                AND pi.identifier <> %s
+                          )
+                      )
+                  )
                 ORDER BY created_at
                 LIMIT 1
                 """,
-                (name,),
+                (name, tmdb_id, tmdb_id, tmdb_id, tmdb_id),
             )
             row = cur.fetchone()
             if row:
@@ -6454,7 +6469,10 @@ def ensure_metadata_person(conn, credit: dict[str, Any]) -> UUID | None:
     return UUID(str(person_id)) if person_id else None
 
 
-def apply_credit_updates(conn, *, movie_id: UUID, credits: list[dict[str, Any]]) -> dict[str, Any]:
+def apply_credit_updates(
+    conn, *, movie_id: UUID, credits: list[dict[str, Any]], replace: bool = False
+) -> dict[str, Any]:
+    """Store credits. ``replace`` drops what the film had and ``credits`` does not name."""
     if not credits:
         return {"written": 0, "updated": 0, "people": 0, "skipped": 0}
     if not table_exists(conn, "people") or not table_exists(conn, "movie_credits"):
@@ -6465,6 +6483,7 @@ def apply_credit_updates(conn, *, movie_id: UUID, credits: list[dict[str, Any]])
     people: set[str] = set()
     skipped = 0
     applied_items: list[dict[str, Any]] = []
+    kept: list[UUID] = []
     with conn.cursor() as cur:
         for credit in credits:
             if not isinstance(credit, dict):
@@ -6520,6 +6539,7 @@ def apply_credit_updates(conn, *, movie_id: UUID, credits: list[dict[str, Any]])
                     (credit_id, movie_id, person_id, role, character, job, sort_order),
                 )
                 written += int(cur.rowcount or 0)
+            kept.append(UUID(str(credit_id)))
             applied_items.append(
                 {
                     "name": clean_text(credit.get("name")),
@@ -6531,6 +6551,8 @@ def apply_credit_updates(conn, *, movie_id: UUID, credits: list[dict[str, Any]])
                     "sourceLabel": clean_text(credit.get("sourceLabel")),
                 }
             )
+        if replace and kept:
+            cur.execute("DELETE FROM movie_credits WHERE movie_id=%s AND NOT (id = ANY(%s))", (movie_id, kept))
     return {
         "written": written,
         "updated": updated,
@@ -7102,7 +7124,12 @@ def apply_metadata_proposal(
                 )
 
     if credit_updates:
-        applied_credit_updates = apply_credit_updates(conn, movie_id=movie_uuid, credits=credit_updates)
+        # TMDB answers with the whole list, so after a corrected TMDB id the
+        # cast of the wrong film goes. Other sources only add names.
+        from_tmdb = any(clean_text(credit.get("sourceProvider")) == TMDB_PLUGIN_ID for credit in credit_updates)
+        applied_credit_updates = apply_credit_updates(
+            conn, movie_id=movie_uuid, credits=credit_updates, replace=from_tmdb
+        )
 
     applied_genre_keys: list[str] | None = None
     if genre_keys_provided:
@@ -7146,6 +7173,13 @@ def apply_metadata_proposal(
     )
     if identifiers:
         record_movie_identifier_change(conn, movie_uuid)
+    if credit_updates and from_tmdb:
+        # Deferred: next_movie_credits imports this module.
+        try:
+            from .next_movie_credits import record_refreshed_credits
+        except ImportError:  # pragma: no cover - supports direct module execution
+            from next_movie_credits import record_refreshed_credits
+        record_refreshed_credits(conn, movie_uuid)
     applied_payload = {
         "movieUpdates": movie_updates,
         "metadataUpdates": metadata_updates,
