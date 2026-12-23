@@ -59,6 +59,7 @@ try:
     from .next_demo_library import is_demo_payload
     from .next_demo_library import register_demo_library_routes
     from .next_film_grouping_store import register_film_grouping_routes
+    from .next_movie_credits import register_movie_credits_routes
     from .next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
     from .next_import import CLIENT_SYNC_SETTING_KEYS
     from .next_import import apply_legacy_metadata_plugin_plan
@@ -417,6 +418,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_demo_library import is_demo_payload
     from next_demo_library import register_demo_library_routes
     from next_film_grouping_store import register_film_grouping_routes
+    from next_movie_credits import register_movie_credits_routes
     from next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
     from next_import import CLIENT_SYNC_SETTING_KEYS
     from next_import import apply_legacy_metadata_plugin_plan
@@ -818,6 +820,7 @@ TEST_DATABASE_RESET_TABLES = (
     "tmdb_series_films",
     "series_suggestion_answers",
     "edition_vault_discs",
+    "movie_credit_lookups",
     "movie_credits",
     "movie_technical_specs",
     "movie_localizations",
@@ -29428,6 +29431,7 @@ def register_routes(flask_app: Flask) -> None:
     register_next_export_routes(flask_app, connect=connect)
     register_demo_library_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_film_grouping_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_movie_credits_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_photo_recognition_routes(
         flask_app,
         connect=connect,
@@ -43978,6 +43982,7 @@ def register_routes(flask_app: Flask) -> None:
                     "custom_field",
                     "movie_custom_values",
                     "container_custom_values",
+                    "movie_credits",
                 ],
                 "supportedMutations": [
                     "movie.upsert",

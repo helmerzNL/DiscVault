@@ -65,6 +65,7 @@ try:
     from .next_price_alerts import PRICE_ALERT_JOB_TYPE
     from .next_price_alerts import run_price_alert_sweep
     from .next_artwork_trash import ARTWORK_TRASH_PURGE_JOB_TYPE
+    from . import next_movie_credits
     from . import next_remote_artwork
     from .next_artwork_trash import purge_expired_artwork_trash
     from .next_artwork_trash import purge_interval_hours
@@ -142,6 +143,7 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_price_alerts import PRICE_ALERT_JOB_TYPE
     from next_price_alerts import run_price_alert_sweep
     from next_artwork_trash import ARTWORK_TRASH_PURGE_JOB_TYPE
+    import next_movie_credits
     import next_remote_artwork
     from next_artwork_trash import purge_expired_artwork_trash
     from next_artwork_trash import purge_interval_hours
@@ -3874,6 +3876,10 @@ def work_loop(worker_id: str, poll_interval: float) -> int:
             print(json.dumps({"status": "error", "source": "movievault_v2_sync_scheduler", "error": str(exc)}))
         _maybe_report_installation_count()
         _maybe_run_film_grouping()
+        try:
+            next_movie_credits.run_worker_pass(connect)
+        except Exception as exc:  # noqa: BLE001 - never crash the poll loop
+            print(json.dumps({"status": "error", "source": "movie_credits", "error": str(exc)}))
         try:
             run_once(worker_id, quiet_idle=True)
         except Exception as exc:  # noqa: BLE001 - a single bad iteration (e.g. the

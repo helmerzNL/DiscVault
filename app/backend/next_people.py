@@ -1293,6 +1293,15 @@ def register_next_people_routes(flask_app: Flask, *, connect) -> None:  # pragma
             if not _app.actor_can_view_person(conn, actor, person_uuid):
                 raise NextApiError("Person not found", 404)
             detail = person_detail_entity(conn, person_uuid, actor=actor)
+            person_metadata = ((detail or {}).get("person") or {}).get("metadata") or {}
+            if detail and detail.get("tmdbId") and not person_metadata.get("person_metadata_fetched_at"):
+                # A film's cast arrives without biographies; the first visit
+                # fetches this one. Without a TMDB key the page shows what there is.
+                try:
+                    _app.refresh_person_metadata(conn, person_uuid, actor=actor, force=False)
+                    detail = person_detail_entity(conn, person_uuid, actor=actor)
+                except NextApiError:
+                    pass
         if not detail:
             raise NextApiError("Person not found", 404)
         native_person = native_person_detail_payload(detail, language=language)
