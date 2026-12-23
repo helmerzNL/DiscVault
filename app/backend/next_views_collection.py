@@ -667,11 +667,13 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
     }
     .collection-video-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
       gap: 12px;
       min-width: 0;
     }
     .collection-video-card {
+      width: 100%;
+      max-width: 300px;
       border: 1px solid var(--soft-line);
       border-radius: var(--radius-md);
       background: var(--surface-2);
