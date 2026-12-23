@@ -12,14 +12,19 @@ except ModuleNotFoundError:
     psycopg = None
     dict_row = None
 
+# CI runs these from app/backend, a local run from the repository root.
 try:
-    from app.backend import next_app as na
-    from app.backend.next_worker import upsert_import_movie
-except ModuleNotFoundError as exc:  # pragma: no cover - minimal environments
-    if exc.name not in {"flask", "psycopg", "cbor2", "argon2", "jwt", "segno", "PIL"}:
+    import next_app as na
+    from next_worker import upsert_import_movie
+except ModuleNotFoundError as exc:  # pragma: no cover
+    if exc.name not in {"next_app", "next_worker", "flask", "psycopg", "cbor2", "argon2", "jwt", "segno", "PIL"}:
         raise
-    na = None
-    upsert_import_movie = None
+    try:
+        from app.backend import next_app as na
+        from app.backend.next_worker import upsert_import_movie
+    except ModuleNotFoundError:  # minimal environments
+        na = None
+        upsert_import_movie = None
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 BACKFILL = Path(__file__).resolve().parents[1] / "migrations_next" / "112_movie_owner_backfill.sql"
