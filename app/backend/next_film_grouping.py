@@ -262,6 +262,85 @@ def anchor_missing_films(
     return anchors
 
 
+def match_untagged_films(
+    series_films: Iterable[Mapping[str, Any]],
+    movies: Iterable[Mapping[str, Any]],
+) -> dict[str, str]:
+    """``{movie_id: film_id}`` for records without a TMDB id, by title.
+
+    The films of a box set often arrive without one. Within a single series the
+    title is enough. A record older than the film is another film of that name
+    (Casino Royale of 1967 and of 2006); a later year can be that of the disc.
+    """
+    by_title: dict[str, list[Mapping[str, Any]]] = {}
+    for film in series_films:
+        by_title.setdefault(title_key(film.get("title")), []).append(film)
+    found = {}
+    for movie in movies:
+        year = str(movie.get("year") or "")[:4]
+        year = int(year) if year.isdigit() else None
+        for name in (movie.get("title"), movie.get("original_title")):
+            candidates = by_title.get(title_key(name), []) if name else []
+            if year:
+                candidates = [
+                    film for film in candidates
+                    if film.get("releaseDate") and int(film["releaseDate"][:4]) <= year + 1
+                ]
+            if len(candidates) == 1:
+                found[str(movie["id"])] = candidates[0]["filmId"]
+                break
+    return found
+
+
+def arrange_series(
+    series_films: Iterable[Mapping[str, Any]],
+    missing_ids: set[str],
+    inside: list[Mapping[str, Any]],
+    library: Iterable[Mapping[str, Any]],
+    film_by_movie: Mapping[str, str | None],
+    holders: Mapping[str, str],
+) -> tuple[list[dict[str, Any]], list[Mapping[str, Any]]]:
+    """A series' Collection as single films: ``(films, others)``.
+
+    ``films`` follows the series, each with the records to show for it. A box set
+    or Vault (``holders``: movie id to container id) is taken apart, and holds one
+    place per film however many editions are in it; loose discs are all shown.
+    ``inside`` are the records in the Collection, ``library`` every disc: an owned
+    film the user has not filed in the Collection is still not a gap.
+    ``others`` are the records of the Collection that TMDB does not file into the
+    series, in their own order.
+    """
+    series_films = list(series_films)
+    in_series = {film["filmId"] for film in series_films}
+
+    def by_film(movies):
+        grouped: dict[str, list[Mapping[str, Any]]] = {}
+        for movie in movies:
+            grouped.setdefault(film_by_movie.get(str(movie["id"])) or "", []).append(movie)
+        return grouped
+
+    def one_per_holder(movies):
+        ranked = sorted(movies, key=lambda movie: (format_rank(movie.get("format_key") or ""), _age_key(movie)))
+        shown, seen = [], set()
+        for movie in ranked:
+            holder = holders.get(str(movie["id"]))
+            if holder and holder in seen:
+                continue
+            seen.add(holder)
+            shown.append(movie)
+        return shown
+
+    collected, owned = by_film(inside), by_film(library)
+    films = []
+    for film in series_films:
+        film_id = film["filmId"]
+        copies = one_per_holder(collected.get(film_id, [])) or one_per_holder(owned.get(film_id, []))[:1]
+        if copies or film_id in missing_ids:
+            films.append({"film": film, "copies": copies})
+    others = [movie for movie in inside if film_by_movie.get(str(movie["id"])) not in in_series]
+    return films, others
+
+
 def plan_series_suggestions(
     discs: Iterable[Mapping[str, Any]],
     containers: list[Mapping[str, Any]],

@@ -170,6 +170,37 @@ class MissingFilmTests(unittest.TestCase):
             {"348": "", "8077": "disc"},
         )
 
+    def test_a_box_set_film_without_a_tmdb_id_is_recognised_by_its_title(self):
+        def found(title, year="", original=""):
+            movie = {"id": "m", "title": title, "original_title": original, "year": year}
+            return rules.match_untagged_films(ALIEN_FILMS, [movie]).get("m")
+
+        [alien, aliens] = ALIEN_FILMS[:2]
+        self.assertEqual(found(aliens["title"]), aliens["filmId"])
+        self.assertEqual(found("Alien, de film", original=alien["title"]), alien["filmId"])
+        # The year of a later disc says nothing; an earlier one is another film.
+        self.assertEqual(found(alien["title"], "2010"), alien["filmId"])
+        self.assertIsNone(found(alien["title"], "1950"))
+        self.assertIsNone(found("Something else"))
+
+    def test_a_series_is_shown_film_by_film_in_its_own_order(self):
+        library = [
+            disc("boxed-dvd", "679", fmt="DVD"),
+            disc("boxed-uhd", "679", fmt="4K UHD"),
+            disc("loose", "679"),
+            disc("elsewhere", "8077"),
+        ]
+        extra = disc("extra", "11")
+        inside = [extra, *library[:3]]
+        arranged, others = rules.arrange_series(
+            ALIEN_FILMS, {"348"}, inside, library, films([*library, extra]), {"boxed-dvd": "box", "boxed-uhd": "box"}
+        )
+        self.assertEqual(
+            [(entry["film"]["filmId"], [movie["id"] for movie in entry["copies"]]) for entry in arranged],
+            [("348", []), ("679", ["boxed-uhd", "loose"]), ("8077", ["elsewhere"])],
+        )
+        self.assertEqual(others, [extra])
+
     def test_the_series_of_a_collection(self):
         discs = [disc("a", "348")]
         marked = container("c", "collection", title="Mine", identifiers={"collection_id": "8091"})
