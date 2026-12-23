@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Novidades",
   "importWizard.resultEmptyBoxSets": "Caixas ainda sem filmes: {count}. Adicione os filmes a cada uma.",
   "importWizard.addFilms": "Adicionar filmes",
+  "importWizard.collectorsHint": "Para ver cada caixa como um único item com os filmes lá dentro, ative o Modo colecionador em Preferencias > Colecionadores.",
   "importWizard.openBoxSetBuilder": "Abrir o criador de caixas",
   "seriesMissing.progress": "{owned} de {total}",
   "seriesMissing.count": "Em falta: {count}",

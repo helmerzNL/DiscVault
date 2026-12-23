@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Nouveautés",
   "importWizard.resultEmptyBoxSets": "Coffrets encore sans film : {count}. Ajoutez les films à chacun.",
   "importWizard.addFilms": "Ajouter des films",
+  "importWizard.collectorsHint": "Pour voir chaque coffret comme un seul élément contenant ses films, activez Mode collectionneur dans Preferences > Collectionneurs.",
   "importWizard.openBoxSetBuilder": "Ouvrir le créateur de coffrets",
   "seriesMissing.progress": "{owned} sur {total}",
   "seriesMissing.count": "Manquants : {count}",

@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Újdonságok",
   "importWizard.resultEmptyBoxSets": "Még film nélküli díszdobozok: {count}. Adja hozzá a filmeket mindegyikhez.",
   "importWizard.addFilms": "Filmek hozzáadása",
+  "importWizard.collectorsHint": "Ha minden díszdobozt egyetlen elemként, benne a filmekkel szeretne látni, kapcsolja be a következőt: Gyűjtő mód (Beállítások > Gyűjtők).",
   "importWizard.openBoxSetBuilder": "Díszdoboz-készítő megnyitása",
   "seriesMissing.progress": "{owned} / {total}",
   "seriesMissing.count": "Hiányzik: {count}",

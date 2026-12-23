@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Uutta",
   "importWizard.resultEmptyBoxSets": "Kokoelmabokseja vielä ilman elokuvia: {count}. Lisää elokuvat kuhunkin.",
   "importWizard.addFilms": "Lisää elokuvia",
+  "importWizard.collectorsHint": "Jos haluat nähdä kunkin kokoelmaboksin yhtenä kohteena, jonka sisällä elokuvat ovat, ota Kerailijatila käyttöön: Asetukset > Keraajat.",
   "importWizard.openBoxSetBuilder": "Avaa boksien luontityökalu",
   "seriesMissing.progress": "{owned} / {total}",
   "seriesMissing.count": "Puuttuu: {count}",

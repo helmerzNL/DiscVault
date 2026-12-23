@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Mis on uut",
   "importWizard.resultEmptyBoxSets": "Ilma filmideta komplekte: {count}. Lisa igaühele filmid.",
   "importWizard.addFilms": "Lisa filme",
+  "importWizard.collectorsHint": "Et näha iga komplekti ühe kirjena koos selles olevate filmidega, lülitage sisse Kogujarežiim: Eelistused > Kogujad.",
   "importWizard.openBoxSetBuilder": "Ava komplektiloome",
   "seriesMissing.progress": "{owned} / {total}",
   "seriesMissing.count": "Puudu: {count}",

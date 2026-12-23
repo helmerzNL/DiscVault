@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Τι νέο υπάρχει",
   "importWizard.resultEmptyBoxSets": "Κασετίνες χωρίς ταινίες ακόμη: {count}. Προσθέστε τις ταινίες σε καθεμία.",
   "importWizard.addFilms": "Προσθήκη ταινιών",
+  "importWizard.collectorsHint": "Για να βλέπετε κάθε κασετίνα ως ένα στοιχείο με τις ταινίες μέσα, ενεργοποιήστε τη ρύθμιση «Λειτουργία συλλέκτη» στις Προτιμήσεις > Συλλέκτες.",
   "importWizard.openBoxSetBuilder": "Άνοιγμα του δημιουργού box set",
   "seriesMissing.progress": "{owned} από {total}",
   "seriesMissing.count": "Λείπουν: {count}",

@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Novedades",
   "importWizard.resultEmptyBoxSets": "Packs todavía sin películas: {count}. Añade las películas a cada uno.",
   "importWizard.addFilms": "Añadir películas",
+  "importWizard.collectorsHint": "Para ver cada pack como un solo elemento con sus películas dentro, activa Modo coleccionista en Preferencias > Coleccionistas.",
   "importWizard.openBoxSetBuilder": "Abrir el creador de packs",
   "seriesMissing.progress": "{owned} de {total}",
   "seriesMissing.count": "Faltan: {count}",

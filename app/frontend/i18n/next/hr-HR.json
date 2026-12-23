@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Što je novo",
   "importWizard.resultEmptyBoxSets": "Kompleti još bez filmova: {count}. U svaki dodajte filmove.",
   "importWizard.addFilms": "Dodaj filmove",
+  "importWizard.collectorsHint": "Da biste svaki komplet vidjeli kao jednu stavku s filmovima unutra, uključite Način za kolekcionare u Postavke > Kolekcionari.",
   "importWizard.openBoxSetBuilder": "Otvori izrađivač box setova",
   "seriesMissing.progress": "{owned} od {total}",
   "seriesMissing.count": "Nedostaje: {count}",

@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Čo je nové",
   "importWizard.resultEmptyBoxSets": "Boxy zatiaľ bez filmov: {count}. Pridajte filmy do každého z nich.",
   "importWizard.addFilms": "Pridať filmy",
+  "importWizard.collectorsHint": "Ak chcete vidieť každý box ako jednu položku s filmami vnútri, zapnite Zberateľský režim v Predvoľby > Zberatelia.",
   "importWizard.openBoxSetBuilder": "Otvoriť tvorcu box setov",
   "seriesMissing.progress": "{owned} z {total}",
   "seriesMissing.count": "Chýba: {count}",

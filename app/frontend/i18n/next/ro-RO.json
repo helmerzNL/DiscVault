@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Noutăți",
   "importWizard.resultEmptyBoxSets": "Seturi încă fără filme: {count}. Adăugați filmele în fiecare.",
   "importWizard.addFilms": "Adăugați filme",
+  "importWizard.collectorsHint": "Pentru a vedea fiecare set ca un singur element cu filmele în el, activează Mod colecționar în Preferințe > Colecționari.",
   "importWizard.openBoxSetBuilder": "Deschide generatorul de box set-uri",
   "seriesMissing.progress": "{owned} din {total}",
   "seriesMissing.count": "Lipsesc: {count}",

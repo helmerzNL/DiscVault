@@ -31246,8 +31246,13 @@ def ui_preview_html(
       const selected = effectiveCollectionGroupFilter();
       if (!selected) return true;
       const memberMovies = containerMemberMovies(container.id);
-      if (!memberMovies.length) return selected === "__ungrouped";
+      if (!memberMovies.length) return selected === "__ungrouped" || (selected === "__mine" && containerOwnedByViewer(container));
       return memberMovies.some((movie) => movieMatchesGroup(movie));
+    }
+    function containerOwnedByViewer(container) {
+      const ownerId = container?.owner_id || container?.ownerId || "";
+      const userId = currentUserId();
+      return !!ownerId && !!userId && String(ownerId) === String(userId);
     }
     function containerMatchesSearch(container) {
       if (!containerGroupingEnabled()) return false;
@@ -31390,7 +31395,8 @@ def ui_preview_html(
           !containerMatchesAdvancedArtwork(container, filters)) return false;
       const members = containerMemberMovies(container.id);
       const group = effectiveCollectionGroupFilter();
-      const ownGroup = !group || (group === "__ungrouped" && !members.length);
+      const ownGroup = !group || (group === "__ungrouped" && !members.length)
+        || (group === "__mine" && !members.length && containerOwnedByViewer(container));
       const ownSearch = containerOwnSearchText(container).includes(activeSearchQuery());
       const ownLocation = filters.location === "any" || locationSubtreeIds(filters.location).has(entityLocationId(container));
       if (ownGroup && ownSearch && ownLocation && !advancedSearchNeedsMemberMovie(filters) &&
@@ -41995,6 +42001,7 @@ def ui_preview_html(
       };
       state.members = Array.isArray(members) ? members : [];
       state.captureToCamera = false;
+      state.fromImportResult = false;
       renderBoxSetBuilder();
     }
     async function identifyBoxSetBuilderTarget(event) {
@@ -42060,6 +42067,7 @@ def ui_preview_html(
         .find((entry) => String(entry.id) === String(containerId));
       if (!boxSet) return;
       pinBoxSetBuilderTarget(boxSet, []);
+      boxSetBuilderState().fromImportResult = true;
       setBoxSetBuilderMessage("boxSetBuilderMemberMessage", "", "");
       showBoxSetBuilder();
       await refreshBoxSetBuilderMembers();
@@ -42369,7 +42377,14 @@ def ui_preview_html(
     function finishBoxSetBuilder() {
       const state = boxSetBuilderState();
       const targetId = state.target?.id || "";
+      const fromImportResult = state.fromImportResult === true && Boolean(importWizardState().jobId);
       resetBoxSetBuilder();
+      // Several sets are usually waiting after an import, so go back to the list.
+      if (fromImportResult) {
+        setImportCenterTab("sources");
+        document.querySelector('[data-import-wizard-step="result"]')?.scrollIntoView({block: "start"});
+        return;
+      }
       if (targetId) openAppContainerDetail(targetId);
     }
     function resetBoxSetBuilder() {
@@ -42786,7 +42801,7 @@ def ui_preview_html(
       // Drawn again only when what it shows changed. A redraw replaces the
       // heading that holds the focus, and the page refreshes its other panels
       // (the history, the library) more often than this result moves.
-      const resultKey = [wizard.jobId, status, importJobRollback(job).status || "", wizard.pollError, localeState.locale].join("|");
+      const resultKey = [wizard.jobId, status, importJobRollback(job).status || "", wizard.pollError, localeState.locale, collectorsModeEnabled()].join("|");
       if (node.dataset.resultKey === resultKey) return;
       node.dataset.resultKey = resultKey;
       if (!wizard.jobId) {
@@ -42829,6 +42844,10 @@ def ui_preview_html(
       const rolledBack = importJobRollback(job).status === "completed";
       const emptyBoxSetList = Array.isArray(persistence.emptyBoxSets) ? persistence.emptyBoxSets : [];
       const emptyBoxSets = Number(persistence.emptyBoxSetCount ?? persistence.emptyBoxSetsCreated ?? 0);
+      // Box sets only show as one item with Collectors mode on; say so where
+      // someone has just imported some.
+      const collectorsHint = !rolledBack && !collectorsModeEnabled()
+        && (emptyBoxSets > 0 || Number(persistence.boxSetsImported || 0) > 0);
       const tile = (value, label, tone) => `
         <div class="import-wizard-tile ${tone || ""}">
           <strong>${escapeHtml(formatNumber(value))}</strong>
@@ -42852,6 +42871,7 @@ def ui_preview_html(
           </details>
         ` : ""}
         ${emptyBoxSets > 0 && !rolledBack ? `<p class="import-wizard-outcome" role="status" data-import-wizard-empty-box-sets>${escapeHtml(importWizardText("importWizard.resultEmptyBoxSets", "Box sets without films yet: {count}. Add the films to each one.", {count: formatNumber(emptyBoxSets)}))}</p>` : ""}
+        ${collectorsHint ? `<p class="import-source-meta" data-import-wizard-collectors-hint>${escapeHtml(tNext("importWizard.collectorsHint", "To see each box set as one item with its films inside, turn on Collectors mode under Preferences > Collectors."))}</p>` : ""}
         ${emptyBoxSetList.length && !rolledBack ? `<ul class="import-wizard-notes" data-import-wizard-empty-box-set-list>${emptyBoxSetList.map((boxSet) => `<li><span>${escapeHtml(boxSet.title || tNext("importCenter.boxSetUntitled", "Untitled box-set"))}</span> <button type="button" class="secondary-button" data-import-wizard-fill-box-set="${escapeHtml(boxSet.id)}">${escapeHtml(tNext("importWizard.addFilms", "Add films"))}</button></li>`).join("")}</ul>` : ""}
         ${Number(persistence.metadataRefreshQueued || 0) > 0 && !rolledBack ? `<p class="import-source-meta">${escapeHtml(tNext("importWizard.metadataNote", "Covers and film details are being looked up in the background. They appear in your library as they arrive."))}</p>` : ""}
         <div class="button-row compact">
