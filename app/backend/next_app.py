@@ -60,6 +60,7 @@ try:
     from .next_demo_library import register_demo_library_routes
     from .next_film_grouping_store import register_film_grouping_routes, without_suggested_collections
     from .next_movie_credits import register_movie_credits_routes
+    from .next_movievault_credits import attributions as movievault_credit_attributions
     from .next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
     from .next_film_grouping import SUGGESTED_KEY as SERIES_SUGGESTED_KEY
     from .next_import import CLIENT_SYNC_SETTING_KEYS
@@ -420,6 +421,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_demo_library import register_demo_library_routes
     from next_film_grouping_store import register_film_grouping_routes, without_suggested_collections
     from next_movie_credits import register_movie_credits_routes
+    from next_movievault_credits import attributions as movievault_credit_attributions
     from next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
     from next_film_grouping import SUGGESTED_KEY as SERIES_SUGGESTED_KEY
     from next_import import CLIENT_SYNC_SETTING_KEYS
@@ -822,6 +824,8 @@ TEST_DATABASE_RESET_TABLES = (
     "tmdb_series_films",
     "series_suggestion_answers",
     "edition_vault_discs",
+    "movievault_credits",
+    "movievault_credits_state",
     "movie_credit_lookups",
     "movie_credits",
     "movie_technical_specs",
@@ -6489,6 +6493,23 @@ def collection_attribution_entities(conn) -> list[dict[str, Any]]:
                 ),
             }
         )
+    # The sources behind MovieVault's cast and crew, in the words it passes on.
+    # Not twice: with the TMDB plugin on, TMDB already has its card.
+    shown = {str(entity["pluginId"]).lower() for entity in entities}
+    entities.extend(
+        {
+            "pluginId": "",
+            "name": credit["name"],
+            "statement": credit["text"],
+            "statementKey": "",
+            "disclaimer": "",
+            "disclaimerKey": "",
+            "url": credit["url"] if credit["url"].startswith("https://") else "",
+            "logoUrl": "",
+        }
+        for credit in movievault_credit_attributions(conn)
+        if credit["name"].lower() not in shown
+    )
     return entities
 
 

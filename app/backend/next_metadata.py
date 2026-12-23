@@ -6517,7 +6517,7 @@ def apply_credit_updates(
                 cur.execute(
                     """
                     UPDATE movie_credits
-                    SET sort_order=%s
+                    SET sort_order=%s, source=NULL
                     WHERE id=%s
                     """,
                     (sort_order, credit_id),

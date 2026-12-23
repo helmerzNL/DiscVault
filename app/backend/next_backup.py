@@ -58,7 +58,18 @@ class TableSpec:
     columns: tuple[str, ...]
     jsonb_columns: frozenset[str] = frozenset()
     conflict: tuple[str, ...] = ()
+    #: Rows that stay out of the archive, as a condition on the ones that go in.
+    where: str = ""
 
+
+# MovieVault's cast and crew is downloaded again, and its contract asks to keep it
+# out of a backup. A person with a credit from elsewhere goes along.
+_NOT_FROM_MOVIEVAULT = (
+    "NOT EXISTS (SELECT 1 FROM people held WHERE held.id = {person}"
+    " AND held.metadata->>'source_provider' = 'movievault'"
+    " AND NOT EXISTS (SELECT 1 FROM movie_credits own"
+    " WHERE own.person_id = held.id AND own.source IS DISTINCT FROM 'movievault'))"
+)
 
 CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
     TableSpec(
@@ -193,14 +204,17 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
             "updated_at",
         ),
         frozenset({"metadata"}),
+        where=_NOT_FROM_MOVIEVAULT.format(person="people.id"),
     ),
     TableSpec(
         "person_identifiers",
         ("person_id", "provider_id", "identifier_type", "identifier", "created_at"),
+        where=_NOT_FROM_MOVIEVAULT.format(person="person_identifiers.person_id"),
     ),
     TableSpec(
         "person_localizations",
         ("person_id", "lang", "biography", "created_at", "updated_at"),
+        where=_NOT_FROM_MOVIEVAULT.format(person="person_localizations.person_id"),
     ),
     TableSpec(
         "movie_credits",
@@ -214,6 +228,7 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
             "sort_order",
             "created_at",
         ),
+        where="source IS DISTINCT FROM 'movievault'",
     ),
     TableSpec(
         "containers",
@@ -854,6 +869,8 @@ def fetch_table_rows(conn, spec: TableSpec) -> list[dict[str, Any]]:
         columns=sql.SQL(", ").join(columns),
         table=sql.Identifier(spec.name),
     )
+    if spec.where:
+        query += sql.SQL(" WHERE " + spec.where)
     with conn.cursor() as cur:
         cur.execute(query)
         return [dict(row) for row in cur.fetchall()]
