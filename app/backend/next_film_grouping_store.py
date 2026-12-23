@@ -503,7 +503,15 @@ def suggestions(api, conn, actor) -> dict[str, Any]:
 # --- Missing films -----------------------------------------------------------
 
 
-def series_enabled(api, conn, actor) -> bool:
+#: A device that keeps its own preferences (App-Guidance ``display-preferences-sync.md``
+#: §4a) says so on a read: ``?filmSeries=1``.
+DEVICE_SERIES_ARG = "filmSeries"
+
+
+def series_enabled(api, conn, actor, *, on_this_device: bool = False) -> bool:
+    """The user's switch, unless the asking device has film series on for itself."""
+    if on_this_device:
+        return True
     preferences = api.app_effective_preferences(conn, actor.get("id") if actor else None)
     return preferences.get(SERIES_PREFERENCE) is not False
 
@@ -624,14 +632,14 @@ def _public_films(
     ], [public(movie) for movie in others]
 
 
-def missing_films(api, conn, actor, container_id: str) -> dict[str, Any]:
+def missing_films(api, conn, actor, container_id: str, *, on_this_device: bool = False) -> dict[str, Any]:
     """The state of a Collection that belongs to a film series.
 
     ``state`` is ``ok``, or why there is nothing to show: ``off`` (the user's
     switch), ``no_series``, or ``unavailable`` (no TMDB key, or no answer).
     Holds no transaction while TMDB is asked. Creates and changes no record.
     """
-    if not series_enabled(api, conn, actor):
+    if not series_enabled(api, conn, actor, on_this_device=on_this_device):
         return {"state": "off"}
     containers = load_containers(conn)
     collection = next((item for item in containers if item["id"] == container_id), None)
@@ -1118,6 +1126,9 @@ def register_film_grouping_routes(flask_app, *, connect, api) -> None:
             raise api.NextApiError("Request body must be an object", 400)
         return body
 
+    def on_this_device() -> bool:
+        return request.args.get(DEVICE_SERIES_ARG) == "1"
+
     def refused(exc: GroupingError):
         return api.NextApiError(str(exc), exc.status, exc.code)
 
@@ -1125,7 +1136,7 @@ def register_film_grouping_routes(flask_app, *, connect, api) -> None:
     def collection_suggestions():
         with connect() as conn:
             actor = api.require_next_permission(conn, "containers.edit")
-            if not series_enabled(api, conn, actor):
+            if not series_enabled(api, conn, actor, on_this_device=on_this_device()):
                 return api.response({"status": "ok", "enabled": False, "suggestions": [], "pendingFilms": 0})
             found = suggestions(api, conn, actor)
         # The units are how the server adds a suggestion, not part of the API.
@@ -1142,7 +1153,7 @@ def register_film_grouping_routes(flask_app, *, connect, api) -> None:
             )
             if not api.actor_can_view_container(conn, actor, container_uuid):
                 raise api.NextApiError("Container not found", 404)
-            found = missing_films(api, conn, actor, str(container_uuid))
+            found = missing_films(api, conn, actor, str(container_uuid), on_this_device=on_this_device())
         return api.response({"status": "ok", **found})
 
     @flask_app.post("/api/next/collection-suggestions/<series_id>/accept")

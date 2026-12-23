@@ -413,6 +413,20 @@ class FilmGroupingPostgresTests(unittest.TestCase):
         self.assertEqual(self.missing(collection_id)["state"], "off")
         self.assertEqual(len(self.containers_of(series_id)), 1)
 
+    def test_a_device_with_its_own_switch_on_still_reads_them(self):
+        series_id = self.series()
+        film_ids, collection_id = self.series_collection(series_id)
+        self.tmdb(*film_ids)
+        self.disc(self.film(series_id))
+        self.switch_series(False)
+        with self.actor():
+            offered = self.client.get(f"{SUGGESTIONS}?filmSeries=1").get_json()
+            missing = self.client.get(f"/api/next/containers/{collection_id}/missing-films?filmSeries=1").get_json()
+        self.assertTrue(offered["enabled"])
+        self.assertIn(series_id, [item["seriesId"] for item in offered["suggestions"]])
+        self.assertEqual(missing["state"], "ok")
+        self.assertEqual(self.missing(collection_id)["state"], "off")
+
     def switch_series(self, on):
         with self.db.transaction():
             na.set_app_user_preferences(self.db, self.owner_id, {"film_series_enabled": on})
