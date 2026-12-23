@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Какво е новото",
   "importWizard.resultEmptyBoxSets": "Бокс сетове без филми: {count}. Добавете филмите към всеки.",
   "importWizard.addFilms": "Добавяне на филми",
+  "importWizard.collectorsHint": "За да виждате всеки бокс сет като един елемент с филмите в него, включете Режим за колекционери в Предпочитания > Колекционери.",
   "importWizard.openBoxSetBuilder": "Отваряне на конструктора на бокс сетове",
   "seriesMissing.progress": "{owned} от {total}",
   "seriesMissing.count": "Липсват: {count}",

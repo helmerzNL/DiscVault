@@ -25306,6 +25306,7 @@ def apply_movie_upsert(
     batch_ctx: "SyncBatchContext | None" = None,
     supersede_tombstone: bool = False,
     infer_disc_count: bool = True,
+    actor: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     payload = mutation.get("payload")
     if not isinstance(payload, dict):
@@ -25562,6 +25563,12 @@ def apply_movie_upsert(
     public_id = payload.get("publicId") or payload.get("public_id")
     public_id = public_id or (existing or {}).get("public_id") or f"next-movie-{entity_id}"
 
+    # A new record belongs to whoever adds it (#1002). Without an owner it is
+    # missing from "My library" and nobody limited to their own titles can edit
+    # it. Only the insert sets it: an update never changes who owns a record.
+    requester = actor or (batch_ctx.actor if batch_ctx else None)
+    owner_id = actor_or_instance_owner_id(conn, requester) if created else None
+
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -25593,6 +25600,7 @@ def apply_movie_upsert(
                 location,
                 client_id,
                 metadata,
+                owner_id,
                 created_at,
                 updated_at
             )
@@ -25605,7 +25613,7 @@ def apply_movie_upsert(
                 -- NULL would defeat the DEFAULT and hit the NOT NULL instead.
                 COALESCE(%s, %s),
                 %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                %s, %s, %s, %s,
+                %s, %s, %s, %s, %s,
                 now(), now()
             )
             ON CONFLICT (id) DO UPDATE SET
@@ -25680,6 +25688,7 @@ def apply_movie_upsert(
                 fields["location"],
                 persistent_client_id,
                 Jsonb(fields["metadata"]),
+                owner_id,
                 # The ON CONFLICT clause's own media_type placeholder.
                 fields["media_type"],
             ),
@@ -40687,6 +40696,7 @@ def register_routes(flask_app: Flask) -> None:
                 upsert = apply_movie_upsert(
                     conn,
                     client_id="next-import-center",
+                    actor=actor,
                     idem_key=f"next-import-center:{mutation_id}",
                     mutation={
                         "clientMutationId": mutation_id,
@@ -41538,6 +41548,7 @@ def register_routes(flask_app: Flask) -> None:
                 upsert = apply_movie_upsert(
                     conn,
                     client_id="next-import-center",
+                    actor=actor,
                     idem_key=f"next-import-center:{mutation_id}",
                     infer_disc_count=not photo_review_mode,
                     mutation={

@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Co nowego",
   "importWizard.resultEmptyBoxSets": "Zestawy jeszcze bez filmów: {count}. Dodaj filmy do każdego z nich.",
   "importWizard.addFilms": "Dodaj filmy",
+  "importWizard.collectorsHint": "Aby każdy zestaw był widoczny jako jedna pozycja z filmami w środku, włącz Tryb kolekcjonera w Preferencje > Kolekcjonerzy.",
   "importWizard.openBoxSetBuilder": "Otwórz kreator zestawów",
   "seriesMissing.progress": "{owned} z {total}",
   "seriesMissing.count": "Brakuje: {count}",

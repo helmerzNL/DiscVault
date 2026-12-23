@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Novità",
   "importWizard.resultEmptyBoxSets": "Cofanetti ancora senza film: {count}. Aggiungi i film a ciascuno.",
   "importWizard.addFilms": "Aggiungi film",
+  "importWizard.collectorsHint": "Per vedere ogni cofanetto come un unico elemento con i film al suo interno, attiva Modalita collezionista in Preferenze > Collezionisti.",
   "importWizard.openBoxSetBuilder": "Apri il generatore di cofanetti",
   "seriesMissing.progress": "{owned} di {total}",
   "seriesMissing.count": "Mancanti: {count}",

@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Nyheter",
   "importWizard.resultEmptyBoxSets": "Bokssett uten filmer ennå: {count}. Legg til filmene i hvert av dem.",
   "importWizard.addFilms": "Legg til filmer",
+  "importWizard.collectorsHint": "Vil du se hvert bokssett som ett element med filmene inni, slå på Samlemodus under Innstillinger > Samlere.",
   "importWizard.openBoxSetBuilder": "Åpne bokseteditoren",
   "seriesMissing.progress": "{owned} av {total}",
   "seriesMissing.count": "Mangler: {count}",

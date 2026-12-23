@@ -3733,6 +3733,7 @@
   "whatsNew.button": "What's new",
   "importWizard.resultEmptyBoxSets": "Box sets without films yet: {count}. Add the films to each one.",
   "importWizard.addFilms": "Add films",
+  "importWizard.collectorsHint": "To see each box set as one item with its films inside, turn on Collectors mode under Preferences > Collectors.",
   "importWizard.openBoxSetBuilder": "Open the box-set builder",
   "seriesMissing.progress": "{owned} of {total}",
   "seriesMissing.count": "Missing: {count}",

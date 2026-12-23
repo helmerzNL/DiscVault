@@ -2351,7 +2351,9 @@ def import_release_date(value: Any) -> str | None:
     return None
 
 
-def upsert_import_movie(conn, plugin_id: str, item: dict[str, Any]) -> tuple[UUID, bool]:
+def upsert_import_movie(
+    conn, plugin_id: str, item: dict[str, Any], *, actor: dict[str, Any] | None = None
+) -> tuple[UUID, bool]:
     from next_app import clamp_disc_count
 
     title = clean_text(item.get("title"))
@@ -2394,10 +2396,11 @@ def upsert_import_movie(conn, plugin_id: str, item: dict[str, Any]) -> tuple[UUI
                 rating,
                 disc_count,
                 metadata,
+                owner_id,
                 created_at,
                 updated_at
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
             -- An import FILLS a field, it does not OVERWRITE one: the
             -- assignments below read existing-first, so a value already on the
             -- film survives and only a blank one is filled from the file. The
@@ -2440,6 +2443,8 @@ def upsert_import_movie(conn, plugin_id: str, item: dict[str, Any]) -> tuple[UUI
                 clean_text(item.get("rating")) or None,
                 clamp_disc_count(item.get("discCount") or item.get("disc_count")),
                 Jsonb(json_ready(metadata)),
+                # Set on insert only; a re-import never changes the owner (#1002).
+                actor_or_instance_owner_id(conn, actor),
                 protected_metadata_keys,
             ),
         )
@@ -2555,7 +2560,7 @@ def persist_import_box_set_item(
         member_item = import_box_set_member_item(item, proposal, member, member_index)
         if not clean_text(member_item.get("title")):
             continue
-        movie_id, was_created = upsert_import_movie(conn, plugin_id, member_item)
+        movie_id, was_created = upsert_import_movie(conn, plugin_id, member_item, actor=actor)
         if link_import_movie_to_container(
             conn,
             container_id=container_id,
@@ -2824,7 +2829,7 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
                         )
                         continue
                     with conn.transaction():
-                        movie_id, was_created = upsert_import_movie(conn, plugin_id, item)
+                        movie_id, was_created = upsert_import_movie(conn, plugin_id, item, actor=actor)
                         # Fill-only, and never fatal: see fill_movie_custom_values.
                         # A column mapped to a field that has since been archived,
                         # or a cell the field's type refuses, is counted and

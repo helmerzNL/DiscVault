@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Що нового",
   "importWizard.resultEmptyBoxSets": "Бокссетів без фільмів: {count}. Додайте фільми до кожного.",
   "importWizard.addFilms": "Додати фільми",
+  "importWizard.collectorsHint": "Щоб бачити кожен бокссет як один елемент із фільмами всередині, увімкніть «Режим колекціонера» у Налаштування > Колекціонери.",
   "importWizard.openBoxSetBuilder": "Відкрити конструктор бокс-сетів",
   "seriesMissing.progress": "{owned} із {total}",
   "seriesMissing.count": "Бракує: {count}",

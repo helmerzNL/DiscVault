@@ -753,6 +753,11 @@ jobs:
       - name: Test the statistics work key and media filter
         run: python -m tests.smoke tests.test_next_stats_work_dedup_postgres
 
+      # Who owns a film that was just added, and the one-time repair of the ones
+      # that were saved without an owner (#1002).
+      - name: Test movie ownership on add and import
+        run: python -m tests.smoke tests.test_next_movie_owner_postgres
+
       - name: Test MovieVault v2 PostgreSQL synchronization
         run: python -m tests.smoke tests.test_next_movievault_v2_postgres
 

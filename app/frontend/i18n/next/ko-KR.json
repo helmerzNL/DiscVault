@@ -3733,6 +3733,7 @@
   "whatsNew.button": "새로운 소식",
   "importWizard.resultEmptyBoxSets": "아직 영화가 없는 박스 세트가 {count}개 있습니다. 각각에 영화를 추가하세요.",
   "importWizard.addFilms": "영화 추가",
+  "importWizard.collectorsHint": "각 박스 세트를 안에 영화가 담긴 하나의 항목으로 보려면 환경설정 > 컬렉터에서 컬렉터 모드를 켜세요.",
   "importWizard.openBoxSetBuilder": "박스 세트 빌더 열기",
   "seriesMissing.progress": "{total}편 중 {owned}편",
   "seriesMissing.count": "미보유: {count}편",

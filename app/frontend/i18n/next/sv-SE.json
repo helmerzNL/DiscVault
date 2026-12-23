@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Nyheter",
   "importWizard.resultEmptyBoxSets": "Boxar utan filmer ännu: {count}. Lägg till filmerna i var och en.",
   "importWizard.addFilms": "Lägg till filmer",
+  "importWizard.collectorsHint": "Vill du se varje box som ett objekt med filmerna inuti slår du på Samlarlage under Installningar > Samlare.",
   "importWizard.openBoxSetBuilder": "Öppna boxbyggaren",
   "seriesMissing.progress": "{owned} av {total}",
   "seriesMissing.count": "Saknas: {count}",

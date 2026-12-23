@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Yenilikler",
   "importWizard.resultEmptyBoxSets": "{count} kutu setinde henüz film yok. Her birine filmleri ekleyin.",
   "importWizard.addFilms": "Film ekle",
+  "importWizard.collectorsHint": "Her kutu setini içindeki filmlerle tek bir öğe olarak görmek için Tercihler > Koleksiyoncular altında Koleksiyoncu modu seçeneğini açın.",
   "importWizard.openBoxSetBuilder": "Box set oluşturucuyu aç",
   "seriesMissing.progress": "{owned} / {total}",
   "seriesMissing.count": "Eksik: {count}",

@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Kas naujo",
   "importWizard.resultEmptyBoxSets": "Rinkiniai dar be filmų: {count}. Pridėkite filmus į kiekvieną.",
   "importWizard.addFilms": "Pridėti filmų",
+  "importWizard.collectorsHint": "Kad kiekvienas rinkinys būtų rodomas kaip vienas elementas su filmais viduje, įjunkite „Kolekcininko režimas“: Nuostatos > Kolekcininkai.",
   "importWizard.openBoxSetBuilder": "Atidaryti rinkinių kūrimo įrankį",
   "seriesMissing.progress": "{owned} iš {total}",
   "seriesMissing.count": "Trūksta: {count}",

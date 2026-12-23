@@ -3733,6 +3733,7 @@
   "whatsNew.button": "Kas jauns",
   "importWizard.resultEmptyBoxSets": "Komplekti, kuros vēl nav filmu: {count}. Pievienojiet filmas katram no tiem.",
   "importWizard.addFilms": "Pievienot filmas",
+  "importWizard.collectorsHint": "Lai katrs komplekts būtu redzams kā viens vienums ar filmām tajā, ieslēdziet “Kolekcionāra režīms”: Iestatījumi > Kolekcionāri.",
   "importWizard.openBoxSetBuilder": "Atvērt komplektu veidotāju",
   "seriesMissing.progress": "{owned} no {total}",
   "seriesMissing.count": "Trūkst: {count}",

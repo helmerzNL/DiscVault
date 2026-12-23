@@ -3733,6 +3733,7 @@
   "whatsNew.button": "新功能",
   "importWizard.resultEmptyBoxSets": "{count} 個套裝還沒有影片。請為每個套裝新增影片。",
   "importWizard.addFilms": "新增影片",
+  "importWizard.collectorsHint": "若要將每個套裝顯示為一個包含其影片的項目，請在「偏好設定 > 收藏者」中開啟收藏者模式。",
   "importWizard.openBoxSetBuilder": "開啟套裝建立器",
   "seriesMissing.progress": "{owned} / {total}",
   "seriesMissing.count": "缺少：{count}",
