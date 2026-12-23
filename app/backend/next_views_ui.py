@@ -3961,6 +3961,31 @@ def ui_preview_html(
       font-size: .85rem;
       line-height: 1.4;
     }
+    .cast-edit-list, .cast-edit-form, .cast-edit-suggestions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cast-edit-panel > button {
+      margin-top: 12px;
+    }
+    .cast-edit-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .cast-edit-row > span {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .cast-edit-row small {
+      display: block;
+      color: var(--muted);
+    }
+    .cast-edit-form .hidden {
+      display: none;
+    }
     .contribute-message:empty {
       display: none;
     }
@@ -18645,6 +18670,7 @@ def ui_preview_html(
                 <button type="button" class="active" data-detail-tab="moviePeople" data-detail-panel="moviePeopleCast" data-next-i18n="movieDetail.cast">Cast</button>
                 <button type="button" data-detail-tab="moviePeople" data-detail-panel="moviePeopleCrew" data-next-i18n="movieDetail.crew">Crew</button>
               </div>
+              <button type="button" class="secondary-button hidden" id="movieDetailCastEdit" data-next-i18n="common.edit">Edit</button>
             </div>
             <div class="detail-subpanel" data-detail-panel-group="moviePeople" id="moviePeopleCast">
               <div class="movie-people-grid" id="movieDetailCast"></div>
@@ -19336,6 +19362,7 @@ def ui_preview_html(
               <div class="person-credit-controls">
                 <button type="button" class="secondary-button hidden" id="personMetadataRefreshButton" data-next-i18n="personDetail.refreshMetadata">Refresh person</button>
                 <button type="button" class="secondary-button hidden" id="personFilmographyRefreshButton" data-next-i18n="personDetail.refreshFilmography">Refresh filmography</button>
+                <button type="button" class="secondary-button hidden" id="personAddFilmButton" data-next-i18n="castEdit.addFilm">Add film</button>
                 <div class="detail-submenu" role="tablist" aria-label="Appearances" data-next-i18n-aria="personDetail.appearances">
                   <button type="button" class="active" data-detail-tab="personCreditScope" data-detail-panel="personScopeCollection" data-next-i18n="personDetail.collection">Collection</button>
                   <button type="button" data-detail-tab="personCreditScope" data-detail-panel="personScopeDigital" id="personDigitalScopeTab" data-next-i18n="personDetail.digitalCollection">Digital</button>
@@ -33306,6 +33333,336 @@ def ui_preview_html(
       }
       return age >= 0 && age <= 130 ? age : null;
     }
+    // ---- Editing cast and crew (sync-contract §4g.6) -----------------------
+    // One line at a time: the server keeps the change beside the list, and only
+    // that change can reach MovieVault.
+    const CAST_JOBS = ["actor", "voice", "director", "writer", "composer", "camera", "editing", "producer"];
+    const CAST_CREW_JOBS = {
+      director: ["Director"],
+      writer: ["Writer", "Screenplay", "Story"],
+      composer: ["Original Music Composer", "Composer"],
+      camera: ["Director of Photography"],
+      editing: ["Editor"],
+      producer: ["Producer", "Executive Producer"]
+    };
+    const CAST_JOB_LABELS = {
+      actor: "Actor", voice: "Voice", director: "Director", writer: "Writer",
+      composer: "Composer", camera: "Cinematography", editing: "Editing", producer: "Producer"
+    };
+    const CAST_STATUS_LABELS = {
+      local: "Not sent",
+      pending: "Waiting for review",
+      accepted: "Accepted by MovieVault",
+      rejected: "Declined by MovieVault"
+    };
+    function canEditCast() {
+      return hasPermission("collection.edit_all") || hasPermission("collection.edit_own") || hasPermission("collection.edit_group");
+    }
+    function castNewId() {
+      // randomUUID exists only in a secure context, and a server on a home
+      // network is often plain http.
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      bytes[6] = (bytes[6] & 15) | 64;
+      bytes[8] = (bytes[8] & 63) | 128;
+      const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
+    function castJobLabel(job) {
+      return tNext(`castEdit.job.${job}`, CAST_JOB_LABELS[job] || job);
+    }
+    function castLineFromCredit(credit) {
+      // null for a job MovieVault has no word for; such a line is not edited here.
+      const acting = ["actor", "cast"].includes(String(credit.credit_type || "").toLowerCase());
+      const person = {name: credit.name || "", personId: String(credit.person_id || "")};
+      if (acting) {
+        return Object.assign({person, job: "actor"}, credit.character ? {character: credit.character} : {});
+      }
+      const job = Object.keys(CAST_CREW_JOBS).find((code) => CAST_CREW_JOBS[code].includes(credit.job));
+      return job ? {person, job, jobName: credit.job} : null;
+    }
+    function castLineText(line) {
+      if (!line) return "";
+      const role = line.character || (line.job === "actor" ? "" : castJobLabel(line.job));
+      return role ? `${line.person.name} / ${role}` : line.person.name;
+    }
+    function castEditButton(label, onClick, className) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = className || "secondary-button";
+      button.textContent = label;
+      button.addEventListener("click", onClick);
+      return button;
+    }
+    function castEditField(labelText, control) {
+      const field = document.createElement("label");
+      field.className = "lists-modal-field";
+      const label = document.createElement("span");
+      label.textContent = labelText;
+      field.appendChild(label);
+      field.appendChild(control);
+      return field;
+    }
+    async function castEditSend(movieId, editId, method, body) {
+      return apiJson(`/api/next/movies/${encodeURIComponent(movieId)}/cast-edits/${encodeURIComponent(editId)}`, {
+        method,
+        headers: authHeaders({"Content-Type": "application/json"}),
+        body: body ? JSON.stringify(body) : undefined
+      });
+    }
+    async function castEditRefreshPage(movieId) {
+      if (activeDetailPayload && String(activeDetailMovieId) === String(movieId)) {
+        const payload = await authApiJson(`/api/next/movies/${encodeURIComponent(movieId)}`);
+        if (String(activeDetailMovieId) === String(movieId)) renderMovieDetail(payload.detail || {});
+      }
+    }
+    // The form for one line. `before` is the line being changed, if any, and
+    // `edit` the change it already has.
+    function castLineForm(options) {
+      const before = options.before || null;
+      const current = options.current || before;
+      const form = document.createElement("form");
+      form.className = "cast-edit-form";
+      const name = document.createElement("input");
+      name.required = true;
+      name.maxLength = 300;
+      name.value = current ? current.person.name : "";
+      name.readOnly = !!before || !!options.person;
+      if (options.person) name.value = options.person.name;
+      let picked = current ? current.person : (options.person || null);
+      const suggestions = document.createElement("div");
+      suggestions.className = "cast-edit-suggestions";
+      let timer = null;
+      name.addEventListener("input", () => {
+        picked = null;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(async () => {
+          const query = name.value.trim();
+          suggestions.textContent = "";
+          if (query.length < 2) return;
+          try {
+            const result = await authApiJson(`/api/next/people/search?q=${encodeURIComponent(query)}`);
+            if (query !== name.value.trim()) return;
+            (result.people || []).slice(0, 6).forEach((person) => {
+              const text = [person.name, person.knownFor, (person.birthday || "").slice(0, 4)].filter(Boolean).join(" / ");
+              suggestions.appendChild(castEditButton(text, () => {
+                picked = {name: person.name, personId: person.personId};
+                name.value = person.name;
+                suggestions.textContent = "";
+              }));
+            });
+          } catch (error) {
+            suggestions.textContent = error.message || String(error);
+          }
+        }, 250);
+      });
+      const job = document.createElement("select");
+      CAST_JOBS.forEach((code) => {
+        const option = document.createElement("option");
+        option.value = code;
+        option.textContent = castJobLabel(code);
+        job.appendChild(option);
+      });
+      job.value = current ? current.job : "actor";
+      const character = document.createElement("input");
+      character.maxLength = 500;
+      character.value = current ? current.character || "" : "";
+      const characterField = castEditField(tNext("castEdit.character", "Character"), character);
+      const link = document.createElement("input");
+      link.type = "url";
+      link.placeholder = "https://www.imdb.com/name/nm0000206/";
+      const linkField = castEditField(tNext("castEdit.link", "Wikidata or IMDb link (optional)"), link);
+      const sync = () => {
+        characterField.classList.toggle("hidden", !["actor", "voice"].includes(job.value));
+        linkField.classList.toggle("hidden", !!before || !!options.person);
+      };
+      job.addEventListener("change", sync);
+      form.appendChild(castEditField(tNext("castEdit.name", "Name"), name));
+      form.appendChild(suggestions);
+      form.appendChild(castEditField(tNext("castEdit.job", "Job"), job));
+      form.appendChild(characterField);
+      form.appendChild(linkField);
+      sync();
+      const save = document.createElement("button");
+      save.type = "submit";
+      save.className = "primary-button";
+      save.textContent = tNext("common.save", "Save");
+      form.appendChild(save);
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const person = picked ? Object.assign({}, picked) : {name: name.value.trim()};
+        const number = link.value.match(new RegExp("(nm[0-9]+|Q[0-9]+)"));
+        if (!picked && number) {
+          person.providerIds = number[1].startsWith("nm") ? {imdb: number[1]} : {wikidata: number[1]};
+        }
+        if (!person.name) return;
+        const line = {person, job: job.value};
+        if (["actor", "voice"].includes(job.value) && character.value.trim()) line.character = character.value.trim();
+        if (before && before.jobName && before.job === job.value) line.jobName = before.jobName;
+        save.disabled = true;
+        options.submit(line).catch((error) => {
+          save.disabled = false;
+          options.message(error.message || String(error));
+        });
+      });
+      return form;
+    }
+    function openCastEditor(movieId) {
+      const detail = activeDetailPayload;
+      if (!detail || !canEditCast()) return;
+      const {overlay, panel} = listsCreateOverlay("cast-edit-panel");
+      const head = document.createElement("div");
+      head.className = "lists-modal-head";
+      const title = document.createElement("h3");
+      title.textContent = tNext("castEdit.title", "Edit cast and crew");
+      head.appendChild(title);
+      panel.appendChild(head);
+      const message = document.createElement("p");
+      message.className = "contribute-message";
+      const content = document.createElement("div");
+      content.className = "cast-edit-list";
+      panel.appendChild(message);
+      panel.appendChild(content);
+      panel.appendChild(castEditButton(tNext("common.close", "Close"), () => listsCloseOverlay(overlay)));
+      const say = (text) => { message.textContent = text; };
+      const reload = async () => {
+        const [answer, payload] = await Promise.all([
+          authApiJson(`/api/next/movies/${encodeURIComponent(movieId)}/cast-edits`),
+          authApiJson(`/api/next/movies/${encodeURIComponent(movieId)}`)
+        ]);
+        const edits = (answer.movieCredits && answer.movieCredits.edits) || [];
+        if (String(activeDetailMovieId) === String(movieId)) renderMovieDetail(payload.detail || {});
+        render((payload.detail || {}).credits || [], edits);
+      };
+      const submit = async (editId, before, after) => {
+        say("");
+        await castEditSend(movieId, editId, "PUT", {from: before, to: after});
+        await reload();
+      };
+      const editFor = (line, edits) => edits.find((edit) => edit.to && edit.to.job === line.job
+        && edit.to.person.name.toLowerCase() === line.person.name.toLowerCase()
+        && (edit.to.character || "") === (line.character || ""));
+      const render = (credits, edits) => {
+        content.textContent = "";
+        const add = castEditButton(tNext("castEdit.add", "Add person"), () => {
+          add.replaceWith(castLineForm({message: say, submit: (line) => submit(castNewId(), null, line)}));
+        }, "primary-button");
+        content.appendChild(add);
+        if (edits.length) {
+          const heading = document.createElement("h4");
+          heading.textContent = tNext("castEdit.changes", "Your changes");
+          content.appendChild(heading);
+          edits.forEach((edit) => {
+            const row = document.createElement("div");
+            row.className = "cast-edit-row";
+            const text = document.createElement("span");
+            const change = edit.from && edit.to
+              ? `${castLineText(edit.from)} → ${castLineText(edit.to)}`
+              : edit.to ? `+ ${castLineText(edit.to)}` : `− ${castLineText(edit.from)}`;
+            const status = document.createElement("small");
+            status.textContent = tNext(`castEdit.status.${edit.status}`, CAST_STATUS_LABELS[edit.status] || CAST_STATUS_LABELS.local);
+            text.textContent = change;
+            text.appendChild(status);
+            row.appendChild(text);
+            row.appendChild(castEditButton(tNext("castEdit.restore", "Restore"), () => {
+              castEditSend(movieId, edit.editId, "DELETE").then(reload).catch((error) => say(error.message || String(error)));
+            }));
+            content.appendChild(row);
+          });
+        }
+        const heading = document.createElement("h4");
+        heading.textContent = tNext("movieDetail.castCrew", "Cast & crew");
+        content.appendChild(heading);
+        credits.forEach((credit) => {
+          const line = castLineFromCredit(credit);
+          if (!line) return;
+          const edit = editFor(line, edits);
+          const before = edit ? edit.from : line;
+          const editId = edit ? edit.editId : null;
+          const row = document.createElement("div");
+          row.className = "cast-edit-row";
+          const text = document.createElement("span");
+          text.textContent = castLineText(line);
+          row.appendChild(text);
+          row.appendChild(castEditButton(tNext("common.edit", "Edit"), () => {
+            row.replaceWith(castLineForm({
+              before: line,
+              message: say,
+              submit: (after) => submit(editId || castNewId(), before, after)
+            }));
+          }));
+          row.appendChild(castEditButton(tNext("common.remove", "Remove"), () => {
+            // Removing your own addition is taking the change back.
+            const done = edit && !edit.from
+              ? castEditSend(movieId, editId, "DELETE").then(reload)
+              : submit(editId || castNewId(), before, null);
+            done.catch((error) => say(error.message || String(error)));
+          }));
+          content.appendChild(row);
+        });
+      };
+      reload().catch((error) => say(error.message || String(error)));
+    }
+    // The same change, started from the person: pick a film from the collection.
+    function openPersonAddFilm() {
+      const person = activePersonPayload && activePersonPayload.person;
+      if (!person || !canEditCast()) return;
+      const personId = String(person.id || activePersonId);
+      const {overlay, panel} = listsCreateOverlay("cast-edit-panel");
+      const head = document.createElement("div");
+      head.className = "lists-modal-head";
+      const title = document.createElement("h3");
+      title.textContent = tNext("castEdit.addFilm", "Add film");
+      head.appendChild(title);
+      panel.appendChild(head);
+      const message = document.createElement("p");
+      message.className = "contribute-message";
+      const search = document.createElement("input");
+      search.type = "search";
+      const results = document.createElement("div");
+      results.className = "cast-edit-suggestions";
+      const holder = document.createElement("div");
+      panel.appendChild(message);
+      panel.appendChild(castEditField(tNext("castEdit.searchFilm", "Search your collection"), search));
+      panel.appendChild(results);
+      panel.appendChild(holder);
+      panel.appendChild(castEditButton(tNext("common.close", "Close"), () => listsCloseOverlay(overlay)));
+      const say = (text) => { message.textContent = text; };
+      const choose = (movie) => {
+        results.textContent = "";
+        search.value = [movie.title, movie.year].filter(Boolean).join(" / ");
+        holder.textContent = "";
+        holder.appendChild(castLineForm({
+          person: {name: person.name, personId},
+          message: say,
+          submit: async (line) => {
+            await castEditSend(movie.id, castNewId(), "PUT", {from: null, to: line});
+            listsCloseOverlay(overlay);
+            const payload = await authApiJson(`/api/next/people/${encodeURIComponent(personId)}`);
+            if (String(activePersonId) === personId) renderPersonDetail(payload.detail || {});
+          }
+        }));
+      };
+      let timer = null;
+      search.addEventListener("input", () => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(async () => {
+          const query = search.value.trim();
+          results.textContent = "";
+          holder.textContent = "";
+          if (query.length < 2) return;
+          try {
+            const found = await authApiJson(`/api/next/movies?limit=10&q=${encodeURIComponent(query)}`);
+            if (query !== search.value.trim()) return;
+            (found.items || []).forEach((movie) => {
+              results.appendChild(castEditButton([movie.title, movie.year].filter(Boolean).join(" / "), () => choose(movie)));
+            });
+          } catch (error) {
+            say(error.message || String(error));
+          }
+        }, 250);
+      });
+      search.focus();
+    }
     function personCardHtml(credit, subtitle, movie) {
       const image = personImageUrl(credit);
       const name = credit.name || tNext("common.untitled", "Untitled");
@@ -38056,6 +38413,11 @@ def ui_preview_html(
         movie
       )).join("") || `<div class="preview-empty">${escapeHtml(tNext("movieDetail.noCrew", "No crew imported yet."))}</div>`;
       configureResponsiveGridLimit("movieDetailCast", "movieDetailCastMore", {mobileRows: 4, desktopRows: 4});
+      const castEdit = document.getElementById("movieDetailCastEdit");
+      if (castEdit) {
+        castEdit.classList.toggle("hidden", !canEditCast());
+        castEdit.onclick = () => openCastEditor(String(movie.id || activeDetailMovieId));
+      }
       configureResponsiveGridLimit("movieDetailCrew", "movieDetailCrewMore", {mobileRows: 4, desktopRows: 4});
       configureResponsiveGridLimit("movieDetailPosterArtwork", "movieDetailPosterMore", {mobileRows: 4, desktopRows: 2});
       configureResponsiveGridLimit("movieDetailBackdropArtwork", "movieDetailBackdropMore", {mobileRows: 4, desktopRows: 2});
@@ -40492,6 +40854,11 @@ def ui_preview_html(
       document.getElementById("personFilmographyScopeTab")?.classList.toggle("hidden", !extendedPeople);
       document.getElementById("personMetadataRefreshButton")?.classList.toggle("hidden", !canRefreshMetadata);
       document.getElementById("personFilmographyRefreshButton")?.classList.toggle("hidden", !canRefreshFilmography);
+      const addFilm = document.getElementById("personAddFilmButton");
+      if (addFilm) {
+        addFilm.classList.toggle("hidden", !canEditCast());
+        addFilm.onclick = openPersonAddFilm;
+      }
       renderPersonMetadataStatus(detail, {canRefreshMetadata, canRefreshFilmography});
       activateDetailTab("personCreditScope", "personScopeCollection");
       activateDetailTab("personCollectionCredits", "personCreditsActing");
@@ -51980,7 +52347,7 @@ def ui_preview_html(
     // connection resolves to the record the first attempt created instead of
     // uploading the same photograph twice.
     function newOwnImageClientId() {
-      if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+      if (window.crypto?.randomUUID) return window.castNewId();
       return `own-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     }
     function ownImagesFromDetail(detail) {

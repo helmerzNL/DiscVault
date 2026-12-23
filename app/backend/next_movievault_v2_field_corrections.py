@@ -1997,7 +1997,7 @@ def latest_contribution(conn: Any, *, entity: str, record: dict[str, Any]) -> di
             SELECT status, fields, contribution_id, canonical_target_id,
                    duplicate_of, last_error, created_at, updated_at
             FROM movievault_v2_contributions
-            WHERE {column} = %s
+            WHERE {column} = %s AND entity_type <> 'film_credits'
             ORDER BY created_at DESC
             LIMIT 1
             """,

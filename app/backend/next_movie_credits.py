@@ -24,11 +24,13 @@ from typing import Any
 from uuid import UUID
 
 try:  # pragma: no cover - package import for tests and local tooling
+    from . import next_cast_edits as cast_edits
     from . import next_metadata as metadata
     from . import next_movievault_credits as movievault_credits
     from .next_people import person_credit_type_is_acting
     from .next_plugin_runtime import run_plugin_entrypoint
 except ImportError:  # pragma: no cover - direct module execution
+    import next_cast_edits as cast_edits
     import next_metadata as metadata
     import next_movievault_credits as movievault_credits
     from next_people import person_credit_type_is_acting
@@ -167,11 +169,21 @@ def _credit_lists(conn, movie_ids: list[Any]) -> dict[str, list[dict[str, Any]]]
     return lists
 
 
-def _entity(movie_id: Any, state: str | None, credits: list[dict[str, Any]], *, can_look_up: bool) -> dict[str, Any]:
+def _entity(
+    movie_id: Any,
+    state: str | None,
+    credits: list[dict[str, Any]],
+    *,
+    can_look_up: bool,
+    edits: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     if state is None:
         # The worker has not reached this film.
         state = "ready" if credits else "pending" if can_look_up else "unavailable"
-    return {"movieId": str(movie_id), "state": state, "credits": credits}
+    entity = {"movieId": str(movie_id), "state": state, "credits": credits}
+    if edits:
+        entity["edits"] = edits
+    return entity
 
 
 def movie_credits_entity(conn, movie_id: Any) -> dict[str, Any]:
@@ -184,6 +196,7 @@ def movie_credits_entity(conn, movie_id: Any) -> dict[str, Any]:
         row["state"] if row else None,
         credits,
         can_look_up=bool(row or credits) or tmdb_context(conn) is not None,
+        edits=cast_edits.edits_for(conn, [movie_id]).get(str(movie_id)),
     )
 
 
@@ -207,8 +220,16 @@ def movie_credits_page(conn, *, limit: int, after: UUID | None = None) -> tuple[
     page = rows[:limit]
     lists = _credit_lists(conn, [row["id"] for row in page])
     can_look_up = tmdb_context(conn) is not None
+    edits = cast_edits.edits_for(conn, [row["id"] for row in page])
     entities = [
-        _entity(row["id"], row["state"], lists.get(str(row["id"]), []), can_look_up=can_look_up) for row in page
+        _entity(
+            row["id"],
+            row["state"],
+            lists.get(str(row["id"]), []),
+            can_look_up=can_look_up,
+            edits=edits.get(str(row["id"])),
+        )
+        for row in page
     ]
     return entities, str(page[-1]["id"]) if len(rows) > limit else None
 
@@ -281,6 +302,7 @@ def record_refreshed_credits(conn, movie_id: Any) -> int:
         return 0
     _remember(conn, movie_id, identity, "ready", retry_hours=None, tmdb_cast=True)
     _complete_from_movievault(conn, movie_id)
+    cast_edits.apply_edits(conn, movie_id)
     return emit_movie_credits_change(conn, movie_id, only_if_changed=True)
 
 
@@ -323,6 +345,7 @@ def store_lookup(conn, movie_id: Any, identity: str, result: dict[str, Any] | No
         tmdb_cast=True if credits else False if dropped else None,
     )
     _complete_from_movievault(conn, movie_id)
+    cast_edits.apply_edits(conn, movie_id)
     emit_movie_credits_change(conn, movie_id, only_if_changed=True)
 
 
@@ -375,7 +398,7 @@ def adopt_existing_credits(conn) -> None:
             WHERE NOT EXISTS (SELECT 1 FROM movie_credit_lookups l WHERE l.movie_id = film.id)
               AND EXISTS (
                   SELECT 1 FROM movie_credits mc
-                  WHERE mc.movie_id = film.id AND mc.source IS DISTINCT FROM 'movievault'
+                  WHERE mc.movie_id = film.id AND COALESCE(mc.source, '') NOT IN ('movievault', 'user')
               )
             ON CONFLICT (movie_id) DO NOTHING
             """
@@ -443,6 +466,7 @@ def fill_from_movievault(conn) -> int:
     with conn.transaction():
         films = movievault_credits.fill_films(conn, _FILMS_SQL)
         for movie_id in films:
+            cast_edits.apply_edits(conn, movie_id)
             emit_movie_credits_change(conn, movie_id, only_if_changed=True)
     return len(films)
 
@@ -468,6 +492,9 @@ def run_worker_pass(connect) -> None:
         conn.commit()
         summary = look_up_credits(conn, fetch) if fetch else {"requested": 0, "pause": False}
         filled = fill_from_movievault(conn)
+        with conn.transaction():
+            # Changes that waited: for the film to reach MovieVault, or for consent.
+            cast_edits.send_edits(conn, _application_module())
     if summary["pause"]:
         _next_pass = time.monotonic() + PAUSE_SECONDS
     elif summary["requested"] == LOOKUP_BATCH or filled == movievault_credits.FILL_BATCH:
@@ -478,6 +505,10 @@ def run_worker_pass(connect) -> None:
 
 
 def register_movie_credits_routes(flask_app, *, connect, api) -> None:
+    cast_edits.register_cast_edit_routes(
+        flask_app, connect=connect, api=api, entity=movie_credits_entity, emit=emit_movie_credits_change
+    )
+
     @flask_app.get("/api/next/sync/bootstrap/movie-credits")
     def sync_bootstrap_movie_credits():
         """The cast and crew of every film, a page of whole films at a time."""

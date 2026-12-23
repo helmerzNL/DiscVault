@@ -226,9 +226,15 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
             "character",
             "job",
             "sort_order",
+            "source",
             "created_at",
         ),
         where="source IS DISTINCT FROM 'movievault'",
+    ),
+    TableSpec(
+        "movie_credit_edits",
+        ("id", "movie_id", "from_line", "to_line", "removed", "created_by", "job_id", "queued_at", "created_at"),
+        jsonb_columns=frozenset({"from_line", "to_line", "removed"}),
     ),
     TableSpec(
         "containers",
@@ -443,6 +449,7 @@ CONFLICT_KEYS: dict[str, tuple[str, ...]] = {
     "person_identifiers": ("person_id", "provider_id", "identifier_type", "identifier"),
     "person_localizations": ("person_id", "lang"),
     "movie_credits": ("id",),
+    "movie_credit_edits": ("id",),
     "containers": ("id",),
     "container_custom_field_values": ("container_id", "field_id"),
     "container_identifiers": ("container_id", "provider_id", "identifier_type", "identifier"),
@@ -492,7 +499,7 @@ SCOPE_TABLES: dict[str, tuple[str, ...]] = {
         "collection_items",
         "series_suggestion_answers",
     ),
-    SCOPE_PEOPLE: ("people", "person_identifiers", "person_localizations", "movie_credits"),
+    SCOPE_PEOPLE: ("people", "person_identifiers", "person_localizations", "movie_credits", "movie_credit_edits"),
     SCOPE_MEDIA_GROUPS: ("media_groups", "media_group_movies", "media_group_members"),
     SCOPE_USER_ACCOUNTS: (
         "users",
@@ -572,6 +579,7 @@ RESTORE_DELETE_ORDER = (
     "series_suggestion_answers",
     "container_custom_field_values",
     "containers",
+    "movie_credit_edits",
     "movie_credits",
     "movie_technical_specs",
     "movie_localizations",
@@ -1105,6 +1113,7 @@ def validate_relationships(tables: dict[str, list[dict[str, Any]]]) -> list[str]
     check("person_localizations", "person_id", person_ids, "person")
     check("movie_credits", "movie_id", movie_ids, "movie")
     check("movie_credits", "person_id", person_ids, "person")
+    check("movie_credit_edits", "movie_id", movie_ids, "movie")
     check("container_identifiers", "container_id", container_ids, "container")
     check("container_custom_field_values", "container_id", container_ids, "container")
     check("container_custom_field_values", "field_id", custom_field_ids, "custom field")
@@ -1354,6 +1363,8 @@ def restore_media_files(backup_zip: Path, data_dir: Path, tables: dict[str, list
 def adapt_value(spec: TableSpec, column: str, value: Any) -> Any:
     if spec.name == "custom_field_definitions" and column == "applies_to" and value is None:
         return ["movie"]  # Backups made before container fields were film-only.
+    if value is None and column in {"from_line", "to_line"}:
+        return None  # "No line" is what adds or removes.
     if column in spec.jsonb_columns:
         from psycopg.types.json import Jsonb
 
@@ -1924,6 +1935,7 @@ COLLECTION_UPSERT_ORDER = (
     "person_identifiers",
     "person_localizations",
     "movie_credits",
+    "movie_credit_edits",
     "containers",
     "container_custom_field_values",
     "container_identifiers",
