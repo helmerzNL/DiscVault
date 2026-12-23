@@ -6,6 +6,9 @@ background. It asks TMDB for the film the library already names, by id, and writ
 only the credits: unlike a metadata refresh it can never change a field the user
 filled in on the phone.
 
+A film TMDB gives no cast for, also because there is no key, gets the list of
+MovieVault instead (``next_movievault_credits``).
+
 The list of one film travels as one ``movie_credits`` change, which the app applies
 as a whole. See App-Guidance ``projects/discvault/specs/server-cast-and-crew.md``
 and sync-contract §4g.
@@ -22,10 +25,12 @@ from uuid import UUID
 
 try:  # pragma: no cover - package import for tests and local tooling
     from . import next_metadata as metadata
+    from . import next_movievault_credits as movievault_credits
     from .next_people import person_credit_type_is_acting
     from .next_plugin_runtime import run_plugin_entrypoint
 except ImportError:  # pragma: no cover - direct module execution
     import next_metadata as metadata
+    import next_movievault_credits as movievault_credits
     from next_people import person_credit_type_is_acting
     from next_plugin_runtime import run_plugin_entrypoint
 
@@ -90,7 +95,7 @@ LEFT JOIN LATERAL (
 ) imdb ON TRUE
 """
 _FILMS_SQL = f"""
-SELECT m.id, m.created_at, {_IDENTITY_SQL} AS identity
+SELECT m.id, m.created_at, {_IDENTITY_SQL} AS identity, imdb.identifier AS imdb_id
 FROM movies m
 {_IMDB_JOIN}
 WHERE m.deleted_at IS NULL
@@ -355,7 +360,10 @@ def adopt_existing_credits(conn) -> None:
             SELECT film.id, film.identity, 'ready'
             FROM ({_FILMS_SQL}) film
             WHERE NOT EXISTS (SELECT 1 FROM movie_credit_lookups l WHERE l.movie_id = film.id)
-              AND EXISTS (SELECT 1 FROM movie_credits mc WHERE mc.movie_id = film.id)
+              AND EXISTS (
+                  SELECT 1 FROM movie_credits mc
+                  WHERE mc.movie_id = film.id AND mc.source IS DISTINCT FROM 'movievault'
+              )
             ON CONFLICT (movie_id) DO NOTHING
             """
         )
@@ -417,6 +425,15 @@ def look_up_credits(conn, fetch, *, limit: int = LOOKUP_BATCH) -> dict[str, Any]
     return summary
 
 
+def fill_from_movievault(conn, *, tmdb_first: bool) -> int:
+    """Films without a cast of their own get MovieVault's; one batch."""
+    with conn.transaction():
+        films = movievault_credits.fill_films(conn, _FILMS_SQL, tmdb_first=tmdb_first)
+        for movie_id in films:
+            emit_movie_credits_change(conn, movie_id, only_if_changed=True)
+    return len(films)
+
+
 _next_pass = 0.0
 
 
@@ -431,12 +448,11 @@ def run_worker_pass(connect) -> None:
             return
         fetch = tmdb_fetcher(conn)
         conn.commit()
-        if not fetch:
-            return
-        summary = look_up_credits(conn, fetch)
+        summary = look_up_credits(conn, fetch) if fetch else {"requested": 0, "pause": False}
+        filled = fill_from_movievault(conn, tmdb_first=fetch is not None)
     if summary["pause"]:
         _next_pass = time.monotonic() + PAUSE_SECONDS
-    elif summary["requested"] == LOOKUP_BATCH:
+    elif summary["requested"] == LOOKUP_BATCH or filled == movievault_credits.FILL_BATCH:
         _next_pass = 0.0
 
 

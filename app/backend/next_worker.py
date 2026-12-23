@@ -66,6 +66,7 @@ try:
     from .next_price_alerts import run_price_alert_sweep
     from .next_artwork_trash import ARTWORK_TRASH_PURGE_JOB_TYPE
     from . import next_movie_credits
+    from . import next_movievault_credits
     from . import next_remote_artwork
     from .next_artwork_trash import purge_expired_artwork_trash
     from .next_artwork_trash import purge_interval_hours
@@ -144,6 +145,7 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_price_alerts import run_price_alert_sweep
     from next_artwork_trash import ARTWORK_TRASH_PURGE_JOB_TYPE
     import next_movie_credits
+    import next_movievault_credits
     import next_remote_artwork
     from next_artwork_trash import purge_expired_artwork_trash
     from next_artwork_trash import purge_interval_hours
@@ -1494,6 +1496,7 @@ def process_plugin_execute(payload: dict[str, Any], worker_id: str) -> dict[str,
                 "remotePosterRefresh": queue_movievault_remote_poster_refreshes(conn),
             }
             conn.commit()
+        persist_summary["credits"] = next_movievault_credits.sync_quietly(connect)
     elif entrypoint == "import_source":
         reviewed_result = apply_collection_import_review(
             execution.get("result") or {},
