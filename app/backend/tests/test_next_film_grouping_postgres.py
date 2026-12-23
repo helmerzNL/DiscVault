@@ -333,6 +333,56 @@ class FilmGroupingPostgresTests(unittest.TestCase):
         # Asked once; the rest came from the cache.
         self.assertEqual(calls, [series_id])
 
+    def test_a_box_set_is_shown_as_its_films_in_series_order(self):
+        series_id = self.series()
+        first, second, third, absent = (self.film(series_id) for _ in range(4))
+        with self.db.cursor() as cur:
+            cur.execute("DELETE FROM tmdb_film_series WHERE film_id = %s", (absent,))
+            boxed = [self.disc(third), self.disc(first)]
+            # As a box set import leaves it: no TMDB id and no year.
+            cur.execute(
+                "INSERT INTO movies (public_id, title, metadata) VALUES (%s, %s, '{}') RETURNING id",
+                (f"{self.prefix}-stub", f"{self.prefix} part {second}"),
+            )
+            boxed.append(str(cur.fetchone()["id"]))
+            ids = {}
+            for kind in ("box_set", "collection"):
+                cur.execute(
+                    "INSERT INTO containers (public_id, container_type, title) VALUES (%s, %s, %s) RETURNING id",
+                    (f"{self.prefix}-{kind}", kind, f"{self.prefix} {kind}"),
+                )
+                ids[kind] = str(cur.fetchone()["id"])
+                self.addCleanup(self.db.execute, "DELETE FROM containers WHERE id = %s", (ids[kind],))
+            for n, movie_id in enumerate(boxed):
+                cur.execute(
+                    "INSERT INTO container_movies (container_id, movie_id, sort_order) VALUES (%s, %s, %s)",
+                    (ids["box_set"], movie_id, n),
+                )
+            cur.execute(
+                "INSERT INTO container_identifiers (container_id, provider_id, identifier_type, identifier)"
+                " VALUES (%s, 'tmdb', 'collection_id', %s)",
+                (ids["collection"], series_id),
+            )
+            cur.execute(
+                "INSERT INTO collection_items (collection_id, item_type, item_id, sort_order) VALUES (%s, 'box_set', %s, 1)",
+                (ids["collection"], ids["box_set"]),
+            )
+        self.tmdb(first, second, absent, third)
+
+        found = self.missing(ids["collection"])
+        self.assertEqual((found["ownedCount"], found["totalCount"]), (3, 4))
+        self.assertEqual(
+            [(film["filmId"], film["owned"], [copy["movieId"] for copy in film["copies"]]) for film in found["films"]],
+            [(first, True, [boxed[1]]), (second, True, [boxed[2]]), (absent, False, []), (third, True, [boxed[0]])],
+        )
+        [stub] = found["films"][1]["copies"]
+        self.assertEqual(stub["year"], "1991")
+        self.assertEqual(
+            stub["partOf"],
+            {"id": ids["box_set"], "containerType": "box_set", "title": f"{self.prefix} box_set"},
+        )
+        self.assertEqual((found["others"], found["emptyItemIds"]), ([], []))
+
     def test_a_suggestion_carries_the_missing_films_once_looked_up(self):
         series_id = self.series()
         film_ids = [self.film(series_id), self.film(series_id)]

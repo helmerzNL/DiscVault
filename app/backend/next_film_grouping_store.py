@@ -133,6 +133,7 @@ def load_movies(api, conn, *, enabled_at: str | None = None) -> list[dict[str, A
             SELECT
                 m.id,
                 m.title,
+                m.original_title,
                 m.year,
                 m.format,
                 m.edition,
@@ -169,6 +170,7 @@ def load_movies(api, conn, *, enabled_at: str | None = None) -> list[dict[str, A
         film_id = str(movie.get("film_id") or "")
         is_movie = (normalize_media_type(movie.get("media_type")) or MEDIA_TYPE_MOVIE) == MEDIA_TYPE_MOVIE
         movie["film_id"] = film_id if is_movie and film_id.isdigit() else None
+        movie["is_movie"] = is_movie
         movie["created_at"] = movie["created_at"].astimezone(timezone.utc).isoformat() if movie["created_at"] else ""
         movie["format_key"] = normalize_media_format(movie.get("format"))
         movies.append(movie)
@@ -183,6 +185,14 @@ def eligible_discs(movies: list[dict[str, Any]]) -> list[dict[str, Any]]:
         and rules.is_disc_format(movie.get("format"), movie.get("format_key"))
         and not is_demo_metadata(movie.get("metadata"))
     ]
+
+
+def with_untagged_films(movies: list[dict[str, Any]], series_films: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The same records, those without a TMDB id recognised as a film of this series."""
+    found = rules.match_untagged_films(
+        series_films, [movie for movie in movies if movie["is_movie"] and not movie["film_id"]]
+    )
+    return [{**movie, "film_id": found[movie["id"]]} if movie["id"] in found else movie for movie in movies]
 
 
 def load_containers(conn) -> list[dict[str, Any]]:
@@ -400,11 +410,13 @@ def suggestions(api, conn, actor) -> dict[str, Any]:
     )
     known_films = series_films_cache(conn, [item["seriesId"] for item in planned])
     if known_films:
-        owned = {disc["film_id"] for disc in discs}
+        seen = [movie for movie in movies if movie["id"] in visible]
         wishes = wishlist_films(conn, actor)
         for item in planned:
             if item["seriesId"] in known_films:
-                progress = rules.series_progress(known_films[item["seriesId"]]["films"], owned, _today())
+                films = known_films[item["seriesId"]]["films"]
+                owned = {disc["film_id"] for disc in eligible_discs(with_untagged_films(seen, films))}
+                progress = rules.series_progress(films, owned, _today())
                 item.update(progress, missing=_public_missing(progress["missing"], wishes))
     return {
         "suggestions": planned,
@@ -484,6 +496,60 @@ def _public_missing(films: list[dict[str, Any]], wishes: dict[str, set]) -> list
     return public
 
 
+def _public_films(
+    api, conn, actor, series_films, missing, inside, movies, library, film_by_movie, containers
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The Collection as single films in series order, and what is not of the series."""
+    by_id = {movie["id"]: movie for movie in movies}
+    # A disc in a box set and in a Vault is named after the box set it came in.
+    boxes = sorted(
+        (item for item in containers if item["container_type"] in {"box_set", "vault"}),
+        key=lambda item: (item["container_type"] != "box_set", item["created_at"], item["id"]),
+    )
+    may_see: dict[str, bool] = {}
+    held_in: dict[str, dict[str, Any]] = {}
+    for box in boxes:
+        for movie_id in box["movie_ids"]:
+            if movie_id not in by_id or movie_id in held_in:
+                continue
+            if box["id"] not in may_see:
+                may_see[box["id"]] = api.actor_can_view_container(conn, actor, uuid.UUID(box["id"]))
+            if may_see[box["id"]]:
+                held_in[movie_id] = {"id": box["id"], "containerType": box["container_type"], "title": box["title"] or ""}
+
+    def public(movie, film=None):
+        film = film or {}
+        return {
+            "movieId": movie["id"],
+            "title": movie.get("title") or film.get("title") or "",
+            "year": str(movie.get("year") or "") or str(film.get("releaseDate") or "")[:4],
+            "format": movie.get("format") or "",
+            "posterUrl": movie.get("poster_url") or film.get("posterUrl") or "",
+            "partOf": held_in.get(movie["id"]),
+        }
+
+    arranged, others = rules.arrange_series(
+        series_films,
+        {film["filmId"] for film in missing},
+        [by_id[movie_id] for movie_id in dict.fromkeys(inside) if movie_id in by_id],
+        library,
+        film_by_movie,
+        {movie_id: box["id"] for movie_id, box in held_in.items()},
+    )
+    missing_ids = {film["filmId"] for film in missing}
+    return [
+        {
+            "filmId": entry["film"]["filmId"],
+            "title": entry["film"]["title"],
+            "year": str(entry["film"].get("releaseDate") or "")[:4],
+            "releaseDate": entry["film"].get("releaseDate") or "",
+            "owned": entry["film"]["filmId"] not in missing_ids,
+            "copies": [public(movie, entry["film"]) for movie in entry["copies"]],
+        }
+        for entry in arranged
+    ], [public(movie) for movie in others]
+
+
 def missing_films(api, conn, actor, container_id: str) -> dict[str, Any]:
     """The state of a Collection that belongs to a film series.
 
@@ -518,22 +584,38 @@ def missing_films(api, conn, actor, container_id: str) -> dict[str, Any]:
         return {"state": "unavailable"}
 
     visible = visible_movie_ids(api, conn, actor)
-    owned = {disc["film_id"] for disc in eligible_discs(movies) if disc["id"] in visible}
-    progress = rules.series_progress(known["films"], owned, _today())
+    movies = with_untagged_films([movie for movie in movies if movie["id"] in visible], known["films"])
+    film_by_movie = {movie["id"]: movie["film_id"] for movie in movies}
+    library = eligible_discs(movies)
+    progress = rules.series_progress(known["films"], {disc["film_id"] for disc in library}, _today())
     containers_by_id = {item["id"]: item for item in containers}
     item_films = []
+    inside: list[str] = []
+    empty_items = []
     for item_type, item_id in collection["items"]:
         members = {item_id} if item_type == "movie" else rules.collection_movie_ids(item_id, containers_by_id)
         item_films.append((item_id, {film_by_movie.get(movie_id) for movie_id in members & visible}))
+        if item_type != "movie" and not members & visible:
+            empty_items.append(item_id)
+        # In the order of the box set itself, where the item is one.
+        order = containers_by_id.get(item_id, {}).get("movie_ids") or []
+        inside += [movie_id for movie_id in order if movie_id in members] + sorted(members - set(order))
     anchors = rules.anchor_missing_films(
         known["films"], {film["filmId"] for film in progress["missing"]}, item_films
     )
     missing = _public_missing(progress["missing"], wishlist_films(conn, actor))
+    films, others = _public_films(
+        api, conn, actor, known["films"], progress["missing"], inside, movies, library, film_by_movie, containers
+    )
     return {
         "state": "ok",
         "seriesId": series_id,
         "seriesName": series_name,
         **progress,
+        "films": films,
+        "others": others,
+        # Containers with nothing to take apart, so still shown as they are.
+        "emptyItemIds": empty_items,
         "missing": [{**film, "afterItemId": anchors[film["filmId"]]} for film in missing],
     }
 

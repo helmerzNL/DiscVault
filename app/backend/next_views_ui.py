@@ -10482,11 +10482,20 @@ def ui_preview_html(
       -webkit-touch-callout: none;
       user-select: none;
     }
-    .missing-film-copy {
+    .member-film-copy {
       min-width: 0;
       display: grid;
       gap: 8px;
       justify-items: start;
+    }
+    .container-part-of {
+      color: var(--accent);
+      font-size: .82rem;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+    .mode-detail-row .container-part-of {
+      display: block;
     }
     .missing-film-wish {
       display: inline-flex;
@@ -33608,20 +33617,23 @@ def ui_preview_html(
           <button type="button" class="detail-remove-button" ${removeAttrs}>${escapeHtml(tNext("containerDetail.remove", "Remove"))}</button>
         </div>
       ` : "";
+      const partOf = containerPartOfHtml(options.partOf);
       return `
         <div class="container-member-card ${canEdit ? "editable" : ""}" title="${escapeHtml(title)}">
           <a class="container-member-poster" href="${escapeHtml(href)}" data-open-movie="${escapeHtml(movie.id || "")}" title="${escapeHtml(title)}">
             ${poster ? `<img src="${escapeHtml(poster)}" alt="">` : `<span>${escapeHtml(tNext("collection.noPoster", "No poster"))}</span>`}
-            <span class="container-member-index">${escapeHtml(index + 1)}</span>
+            ${options.numbered === false ? "" : `<span class="container-member-index">${escapeHtml(index + 1)}</span>`}
             ${physicalFormatBadgeHtml(movie.format || movie.edition_type || metadata.format)}
             ${digitalSourceBadgeHtml(movie)}
           </a>
+          ${partOf ? `<div class="member-film-copy">` : ""}
           <a class="container-member-copy" href="${escapeHtml(href)}" data-open-movie="${escapeHtml(movie.id || "")}" title="${escapeHtml(title)}">
             <strong>${escapeHtml(title)}</strong>
             <span class="container-member-kind">${escapeHtml(tNext("containerDetail.type.movie", "Movie"))}</span>
             <span>${escapeHtml(subtitle || tNext("containerDetail.type.movie", "Movie"))}</span>
             ${debugIdHtml(movie.id, "Movie ID")}
           </a>
+          ${partOf ? `${partOf}</div>` : ""}
           ${orderControls}
         </div>
       `;
@@ -38379,7 +38391,7 @@ def ui_preview_html(
       }
       return entries.map((entry) => containerMemberMovieCardHtml(entry.item, entry.index, entry.total, entry.canEdit, entry.options)).join("");
     }
-    function renderContainerCollectionEntries(collectionItems, aggregateMovieById, canEditContainerLinks, missingFilms = []) {
+    function renderContainerCollectionEntries(collectionItems, aggregateMovieById, canEditContainerLinks, series = null) {
       const entries = collectionItems.map((item, index) => {
         const itemId = item.entity_id || item.item_id || item.id || "";
         const itemType = item.item_type || item.container_type || item.entity_type || "movie";
@@ -38401,7 +38413,7 @@ def ui_preview_html(
         }
         return {type: "container", item, index, total: collectionItems.length, canEdit: canEditContainerLinks};
       });
-      insertMissingFilms(entries, missingFilms);
+      if (series) entries.splice(0, entries.length, ...seriesEntries(series, entries, aggregateMovieById));
       if (!entries.length) return "";
       if (containerItemsViewMode === "detail") return containerMemberDetailTableHtml(entries, "items");
       if (containerItemsViewMode === "list") {
@@ -38425,19 +38437,34 @@ def ui_preview_html(
     // member of the Collection, so it stays out of every count and of the edit
     // form. Only the wishlist button stores something.
     let containerSeries = {detail: null, payload: null};
-    function insertMissingFilms(entries, missingFilms) {
-      const keyOf = (entry) => String(entry.type === "movie" ? entry.item.id : (entry.item.entity_id || entry.item.item_id || entry.item.id || ""));
-      const known = new Set(entries.map(keyOf));
-      const after = new Map();
-      missingFilms.forEach((film) => {
-        // An anchor this reader cannot see puts the film at the end.
-        const anchor = !film.afterItemId || known.has(film.afterItemId) ? (film.afterItemId || "") : null;
-        after.set(anchor, [...(after.get(anchor) || []), {type: "missing", item: film}]);
+    // The Collection of a series as single films, in the order the server gives.
+    // The user's own order and the box sets themselves stay in the edit form.
+    function seriesEntries(series, storedEntries, aggregateMovieById) {
+      const missing = new Map(series.missing.map((film) => [film.filmId, film]));
+      const copyEntry = (copy, number) => {
+        const known = Object.assign({}, movieById(copy.movieId), aggregateMovieById.get(copy.movieId));
+        const item = Object.assign({}, known, {
+          id: copy.movieId,
+          title: known.title || copy.title,
+          year: known.year || copy.year,
+          format: known.format || copy.format,
+          poster_url: usableImage(known.poster_url) || copy.posterUrl
+        });
+        return {type: "movie", item, index: number, total: 0, canEdit: false, options: {numbered: number !== null, partOf: copy.partOf}};
+      };
+      const entries = [];
+      series.films.forEach((film, index) => {
+        film.copies.forEach((copy) => entries.push(copyEntry(copy, index)));
+        if (missing.has(film.filmId)) entries.push({type: "missing", item: missing.get(film.filmId)});
       });
-      const owned = entries.splice(0);
-      entries.push(...(after.get("") || []));
-      owned.forEach((entry) => entries.push(entry, ...(after.get(keyOf(entry)) || [])));
-      entries.push(...(after.get(null) || []));
+      series.others.forEach((copy) => entries.push(copyEntry(copy, null)));
+      const empty = new Set(series.emptyItemIds);
+      entries.push(...storedEntries.filter((entry) => entry.type === "container" && empty.has(String(entry.item.entity_id || entry.item.item_id || entry.item.id || ""))));
+      return entries;
+    }
+    function containerPartOfHtml(partOf) {
+      if (!partOf) return "";
+      return `<a class="container-part-of" href="/containers/${encodeURIComponent(partOf.id)}" data-open-container="${escapeHtml(partOf.id)}">${escapeHtml(`${containerTypeLabel(partOf.containerType)}: ${partOf.title || tNext("common.untitled", "Untitled")}`)}</a>`;
     }
     function missingFilmWishButtonHtml(film) {
       if (!hasPermission("watchlist.manage")) return "";
@@ -38455,7 +38482,7 @@ def ui_preview_html(
       return `
         <div class="container-member-card is-missing-film" title="${escapeHtml(film.title)}">
           <div class="container-member-poster" role="button" tabindex="0" data-missing-film="${escapeHtml(film.filmId)}" aria-label="${escapeHtml(`${film.title}, ${missing}`)}">${missingFilmPosterHtml(film)}</div>
-          <div class="missing-film-copy">
+          <div class="member-film-copy">
             <div class="container-member-copy" data-missing-film="${escapeHtml(film.filmId)}">
               <strong>${escapeHtml(film.title)}</strong>
               <span class="container-member-kind">${escapeHtml(missing)}</span>
@@ -38543,7 +38570,7 @@ def ui_preview_html(
       const missing = series ? series.missing : [];
       const aggregateMovieById = new Map((detail.aggregateMovies || []).map((movie) => [String(movie.id), movie]));
       setContainerMemberGridMode(node, containerItemsViewMode);
-      node.innerHTML = renderContainerCollectionEntries(detail.collectionItems || [], aggregateMovieById, hasPermission("containers.edit"), missing) || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noItems", "No collection items linked yet."))}</div>`;
+      node.innerHTML = renderContainerCollectionEntries(detail.collectionItems || [], aggregateMovieById, hasPermission("containers.edit"), series) || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noItems", "No collection items linked yet."))}</div>`;
       document.getElementById("containerDetailSeriesTag")?.remove();
       if (series) {
         document.getElementById("containerDetailTags")?.insertAdjacentHTML("beforeend", `<span class="pill" id="containerDetailSeriesTag">${escapeHtml(seriesProgressText(series))}</span>`);
@@ -40489,6 +40516,7 @@ def ui_preview_html(
             <span class="mode-list-meta">${[movie.year, physicalFormatLabel(movie.format || movie.edition_type || (movie.metadata || {}).format), movie.edition].filter(Boolean).map(escapeHtml).join(" / ")}</span>
             <span class="mode-list-line"><span>${escapeHtml(tNext("movieDetail.director", "Director"))}</span>${personCreditLinksHtml(credits.directors)}</span>
             <span class="mode-list-line"><span>${escapeHtml(tNext("movieDetail.actors", "Actors"))}</span>${personCreditLinksHtml(credits.actors)}</span>
+            ${containerPartOfHtml(options.partOf)}
             ${debugIdHtml(movie.id, "Movie ID")}
             ${containerMemberMovieRowActionsHtml(movie, index, total, canEdit, options)}
           </span>
@@ -40529,7 +40557,7 @@ def ui_preview_html(
         : containerMemberContainerRowActionsHtml(item, entry.index, entry.total, entry.canEdit);
       return `
         <div class="mode-detail-row" role="row" ${targetAttr} tabindex="0" title="${escapeHtml(title)}">
-          <span role="cell"><strong>${escapeHtml(title)}</strong>${debugIdHtml(itemId, isMovie ? "Movie ID" : "Container ID")}${actions}</span>
+          <span role="cell"><strong>${escapeHtml(title)}</strong>${debugIdHtml(itemId, isMovie ? "Movie ID" : "Container ID")}${isMovie ? containerPartOfHtml((entry.options || {}).partOf) : ""}${actions}</span>
           <span role="cell">${escapeHtml(isMovie ? (movie.year || "") : (item.year || ""))}</span>
           <span role="cell">${escapeHtml(isMovie ? physicalFormatLabel(movie.format || movie.edition_type || (movie.metadata || {}).format) : containerTypeLabel(itemType))}</span>
           <span role="cell">${isMovie ? personCreditLinksHtml(credits.directors) : ""}</span>
@@ -59738,7 +59766,7 @@ def ui_preview_html(
           removeCollectionItem(removeItem.dataset.itemType, removeItem.dataset.containerRemoveItem);
           return;
         }
-        if (movieLink) {
+        if (movieLink && !movieLink.contains(containerLink)) {
           event.preventDefault();
           openAppMovieDetail(movieLink.dataset.openMovie);
           return;
