@@ -1,0 +1,11 @@
+{
+  "version": "27.1.15",
+  "date": "2026-12-23",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "A single poster, backdrop, video or photo of your own is now shown at the same size as in a full row, instead of filling the page.",
+      "nl": "Eén losse poster, backdrop, video of eigen foto heeft nu hetzelfde formaat als in een volle rij, in plaats van de hele pagina te vullen."
+    }
+  ]
+}
