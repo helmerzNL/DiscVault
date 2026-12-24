@@ -117,6 +117,34 @@ class CastEditPostgresTests(base.MovieCreditsPostgresTests):
             len(self.rows("SELECT 1 FROM movie_credits WHERE person_id=%s", person_id)), 2
         )
 
+    def test_one_of_two_namesakes_is_changed_by_id(self):
+        keanu = self.person("Keanu")
+        namesake = (base._number(), keanu[1])
+        movie_id, _ = self.film((*keanu, "Neo"), (*namesake, "Neo"))
+        first, second = self.rows(
+            "SELECT person_id FROM movie_credits WHERE movie_id=%s ORDER BY sort_order", movie_id
+        )
+        self.assertNotEqual(first["person_id"], second["person_id"])
+        self.put(movie_id, line(keanu[1], character="Neo", personId=str(first["person_id"])), None)
+        left = self.rows("SELECT person_id FROM movie_credits WHERE movie_id=%s", movie_id)
+        self.assertEqual([row["person_id"] for row in left], [second["person_id"]])
+
+    def test_search_stays_inside_the_films_somebody_may_see(self):
+        keanu = self.person("Keanu")
+        self.film((*keanu, "Neo"))
+
+        def names(role):
+            actor = {"id": str(uuid.uuid4()), "role": role, "permissions": ["collection.view_own"]}
+            with patch.object(base.na, "require_next_authenticated_user", return_value=actor), patch.object(
+                base.na, "require_any_next_permission", return_value=actor
+            ):
+                answer = self.client.get("/api/next/people/search", query_string={"q": keanu[1]})
+            self.assertEqual(answer.status_code, 200, answer.data)
+            return [person["name"] for person in answer.get_json()["people"]]
+
+        self.assertEqual(names("owner"), [keanu[1]])
+        self.assertEqual(names("viewer"), [])
+
     def test_a_refused_line(self):
         movie_id, _ = self.film((*self.person(), "Neo"))
         self.put(movie_id, None, None, status=422)
