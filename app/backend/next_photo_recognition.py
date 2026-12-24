@@ -59,6 +59,10 @@ RESULT_INSTRUCTIONS = (
     'with the printed set title, explicitly printed main-film count, and readable distinct main-film '
     'members as {"title":"…","year":null}. Do not count disc numbers, format copies of the same film, '
     "bonus features or extras as different films. "
+    "If the package holds episodes of one television series, it is one release and never a "
+    'box set: add "mediaType":"series", use the series name alone as "title", put the printed '
+    'volume, season or episode designation in "edition", set "boxSet" to null, and do not count '
+    "episodes as films. "
     'For readable printed disc information, use entries like {"number":null,"format":null,'
     '"kind":null,"label":null,"discTypeOther":null,"contents":[],"specs":{},'
     '"audioTracks":[],"subtitles":[]} in "discs". Create an entry only if a printed disc number, '
@@ -397,9 +401,10 @@ def _release_evidence(result):
         if scanned and len(scanned[1]) in (12, 13):
             barcode = scanned[1]
 
+    series = result.get("mediaType") == "series"
     raw_box = result.get("boxSet")
     box_set = None
-    if isinstance(raw_box, dict):
+    if isinstance(raw_box, dict) and not series:
         members = []
         seen = set()
         for member in _evidence_list(raw_box.get("members")):
@@ -431,10 +436,11 @@ def _release_evidence(result):
     if isinstance(result.get("packageSpecs"), dict):
         if package_audio := _printed_audio(result["packageSpecs"].get("audioTracks")):
             package_specs["audioTracks"] = package_audio
-    if barcode or box_set or discs or edition or subtitles or audio or hdr_formats or package_specs:
+    if barcode or box_set or series or discs or edition or subtitles or audio or hdr_formats or package_specs:
         return {
             "barcode": barcode, "boxSet": box_set, "discs": discs,
             **({"edition": edition} if edition else {}),
+            **({"mediaType": "series"} if series else {}),
             **({"subtitles": subtitles} if subtitles else {}),
             **({"audioTracks": audio} if audio else {}),
             **({"hdrFormats": hdr_formats} if hdr_formats else {}),
@@ -468,7 +474,7 @@ def _parse_result(provider, payload):
     result = json.loads(fenced[1] if fenced else text)
     if not isinstance(result, dict) or not {"title", "year"} <= result.keys() or result.keys() - {
         "title", "year", "barcode", "boxSet", "discs", "edition", "subtitles", "packageSpecs",
-        "audioTracks", "hdrFormats",
+        "audioTracks", "hdrFormats", "mediaType",
     }:
         raise ValueError("Invalid recognition object")
     title, year = result["title"], result["year"]

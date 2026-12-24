@@ -190,6 +190,16 @@ class ProviderTests(unittest.TestCase):
             [(1, "uhd", "main"), (2, "blu-ray", "main"), (3, "dvd", "bonus")],
         )
 
+    def test_episodes_of_a_series_are_one_release_not_a_box_set(self):
+        result = self.parse_evidence(
+            title="Baantjer", mediaType="series", edition="Dossier 3 & 4",
+            boxSet={"members": [{"title": "Dossier 3"}, {"title": "Dossier 4"}]},
+        )
+        self.assertEqual(result["match"], {"title": "Baantjer", "year": None})
+        self.assertEqual(result["evidence"]["mediaType"], "series")
+        self.assertIsNone(result["evidence"]["boxSet"])
+        self.assertNotIn("mediaType", self.parse_evidence(title="Arrival", mediaType="film", edition="4K")["evidence"])
+
     def test_box_set_keeps_distinct_members_and_explicit_disc_contents(self):
         members = [{"title": "Arrival", "year": 2016}, {"title": "Contact", "year": None}]
         disc = {"number": None, "format": "dvd", "kind": "multiple-films", "contents": ["Arrival", "Contact"]}
