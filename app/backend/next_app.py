@@ -58,11 +58,11 @@ try:
     from .next_demo_library import is_demo_movie
     from .next_demo_library import is_demo_payload
     from .next_demo_library import register_demo_library_routes
-    from .next_film_grouping_store import register_film_grouping_routes, without_suggested_collections
+    from .next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
     from .next_movie_credits import register_movie_credits_routes
     from .next_movievault_credits import attributions as movievault_credit_attributions
     from .next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
-    from .next_film_grouping import SUGGESTED_KEY as SERIES_SUGGESTED_KEY
+    from .next_film_grouping import EDITION_VAULT_KEY, SUGGESTED_KEY as SERIES_SUGGESTED_KEY
     from .next_import import CLIENT_SYNC_SETTING_KEYS
     from .next_import import apply_legacy_metadata_plugin_plan
     from .next_import import clean_text
@@ -421,11 +421,11 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_demo_library import is_demo_movie
     from next_demo_library import is_demo_payload
     from next_demo_library import register_demo_library_routes
-    from next_film_grouping_store import register_film_grouping_routes, without_suggested_collections
+    from next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
     from next_movie_credits import register_movie_credits_routes
     from next_movievault_credits import attributions as movievault_credit_attributions
     from next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
-    from next_film_grouping import SUGGESTED_KEY as SERIES_SUGGESTED_KEY
+    from next_film_grouping import EDITION_VAULT_KEY, SUGGESTED_KEY as SERIES_SUGGESTED_KEY
     from next_import import CLIENT_SYNC_SETTING_KEYS
     from next_import import apply_legacy_metadata_plugin_plan
     from next_import import clean_text
@@ -828,6 +828,7 @@ TEST_DATABASE_RESET_TABLES = (
     "tmdb_series_films",
     "series_suggestion_answers",
     "edition_vault_discs",
+    "edition_vault_answers",
     "movievault_credits",
     "movievault_credits_state",
     "movie_credit_lookups",
@@ -7274,6 +7275,9 @@ def container_payload(
     # Nor does an edit change how a Collection came to be.
     if SERIES_SUGGESTED_KEY in (existing.get("metadata") or {}):
         metadata = {**metadata, SERIES_SUGGESTED_KEY: existing["metadata"][SERIES_SUGGESTED_KEY]}
+    # A suggested Vault stays one, whatever a client that predates the mark sends.
+    if (existing.get("metadata") or {}).get(EDITION_VAULT_KEY) is True:
+        metadata = {**metadata, EDITION_VAULT_KEY: True}
     if "locationId" in body or "location_id" in body:
         raw_location = body.get("locationId", body.get("location_id"))
         location_id = parse_uuid(raw_location, "locationId") if raw_location else None
@@ -8400,6 +8404,8 @@ def delete_container_records(
     member_container_ids: list[UUID] = []
     if delete_members and existing.get("container_type") in {"box_set", "vault", "collection"}:
         member_movie_ids, member_container_ids = container_direct_member_ids(conn, container_id, existing.get("container_type"))
+    if not delete_members and existing.get("container_type") == "vault" and table_exists(conn, "collection_items"):
+        release_edition_vault(sys.modules[__name__], conn, container_id)
     with conn.cursor() as cur:
         if table_exists(conn, "collection_items"):
             cur.execute(
@@ -26698,7 +26704,9 @@ def apply_container_delete(
         raise NextApiError("Container delete requires entityId or mapped clientEntityId", 400)
     # Soft delete (tombstone) rather than a hard cascade: the delta feed emits the
     # deletion so clients prune locally, and a re-pushed old copy hits the H4 guard
-    # instead of resurrecting the box set. Membership links are left intact.
+    # instead of resurrecting the box set. Membership links are left intact,
+    # except that a suggested Vault hands its place in a Collection back first.
+    release_edition_vault(sys.modules[__name__], conn, entity_id)
     with conn.cursor() as cur:
         cur.execute(
             """

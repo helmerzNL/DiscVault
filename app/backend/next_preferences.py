@@ -33,6 +33,8 @@ APP_PREFERENCE_DEFAULTS: dict[str, Any] = {
     "show_extended_people_pages": False,
     # Collection suggestions for film series, and the films still missing from one.
     "film_series_enabled": True,
+    # A Vault suggested for a film owned on more than one disc.
+    "suggest_duplicate_vaults": True,
     "collectors_mode": False,
     "merge_editions_as_title": False,
     "show_container_format_badges": True,
@@ -75,6 +77,7 @@ APP_BOOLEAN_PREFERENCES = {
     "show_local_title",
     "show_extended_people_pages",
     "film_series_enabled",
+    "suggest_duplicate_vaults",
     "collectors_mode",
     "merge_editions_as_title",
     "show_container_format_badges",
@@ -105,6 +108,7 @@ APP_PREFERENCE_SECTIONS: dict[str, tuple[str, ...]] = {
         "show_local_title",
         "show_extended_people_pages",
         "film_series_enabled",
+        "suggest_duplicate_vaults",
         "show_digital_badge_on_tiles",
         "show_rating_badge_on_tiles",
         "price_monitoring_enabled",

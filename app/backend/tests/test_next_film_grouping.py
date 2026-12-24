@@ -1,4 +1,4 @@
-"""The rules of series suggestions and edition Vaults, without a database.
+"""The rules of series and Vault suggestions, without a database.
 
 App-Guidance ``containers-box-sets-vaults-collections.md`` §5 and §6.
 """
@@ -217,24 +217,22 @@ class MissingFilmTests(unittest.TestCase):
         self.assertIsNone(found(named, named, marked))
 
 
-class EditionGroupTests(unittest.TestCase):
-    def plan(self, discs, containers=(), **kwargs):
-        return rules.plan_edition_groups(discs, list(containers), films(discs), **kwargs)
+class VaultSuggestionTests(unittest.TestCase):
+    def plan(self, discs, containers=(), handled=()):
+        return rules.plan_vault_suggestions(discs, list(containers), films(discs), set(handled))
 
-    def test_two_discs_of_one_film_become_a_vault_4k_first(self):
+    def test_two_discs_of_one_film_are_suggested_4k_first(self):
         discs = [
             disc("dvd", "348", fmt="DVD", title="Alien", added="2026-01-01"),
             disc("uhd", "348", fmt="4K UHD", title="Alien 4K", added="2026-02-01"),
         ]
-        [group] = self.plan(discs)
-        self.assertEqual(group["action"], "create")
-        self.assertEqual(group["title"], "Alien")
-        self.assertEqual([item["movieId"] for item in group["discs"]], ["uhd", "dvd"])
+        [found] = self.plan(discs)
+        self.assertEqual((found["id"], found["action"], found["certain"]), ("film:348", "create", True))
+        self.assertEqual(found["title"], "Alien")
+        self.assertEqual([item["movieId"] for item in found["discs"]], ["uhd", "dvd"])
 
-    def test_one_disc_is_not_a_group(self):
+    def test_one_disc_or_two_cuts_are_nothing(self):
         self.assertEqual(self.plan([disc("a", "348")]), [])
-
-    def test_two_cuts_with_their_own_tmdb_id_are_two_films(self):
         self.assertEqual(self.plan([disc("iii", "242"), disc("coda", "719534")]), [])
 
     def test_discs_in_a_box_set_or_vault_stay_where_they_are(self):
@@ -242,49 +240,36 @@ class EditionGroupTests(unittest.TestCase):
         for container_type in ("box_set", "vault"):
             with self.subTest(container_type=container_type):
                 mixed = container("other", container_type, movies=["a", "elsewhere"])
-                [group] = self.plan(discs, [mixed])
-                self.assertEqual({item["movieId"] for item in group["discs"]}, {"b", "c"})
+                [found] = self.plan(discs, [mixed])
+                self.assertEqual({item["movieId"] for item in found["discs"]}, {"b", "c"})
 
-    def test_a_collection_member_is_still_loose(self):
-        collection = container("col", "collection", items=[("movie", "a")])
-        [group] = self.plan([disc("a", "348"), disc("b", "348")], [collection])
-        self.assertEqual(len(group["discs"]), 2)
+    def test_a_collection_member_is_offered_and_the_collection_named(self):
+        collection = container("col", "collection", title="Alien", items=[("movie", "a")])
+        [found] = self.plan([disc("a", "348"), disc("b", "348")], [collection])
+        self.assertEqual(found["collections"], [{"id": "col", "title": "Alien"}])
 
     def test_a_loose_disc_joins_the_edition_vault(self):
         discs = [disc("a", "348"), disc("b", "348"), disc("c", "348", fmt="4K UHD")]
         vault = container("vault", "vault", title="Alien", movies=["a", "b"])
-        [group] = self.plan(discs, [vault])
-        self.assertEqual((group["action"], group["vaultId"]), ("add", "vault"))
-        self.assertEqual([item["movieId"] for item in group["discs"]], ["c"])
+        [found] = self.plan(discs, [vault])
+        self.assertEqual((found["action"], found["vaultId"]), ("add", "vault"))
+        self.assertEqual([item["movieId"] for item in found["discs"]], ["c"])
 
-    def test_a_vault_of_mixed_films_is_the_users_own_shelf(self):
-        discs = [disc("a", "348"), disc("c", "348"), disc("x", "11")]
-        shelf = container("shelf", "vault", movies=["a", "x"], identifiers={"edition_film": "348"})
-        self.assertEqual(self.plan(discs, [shelf]), [])
+    def test_a_no_holds_until_another_disc_arrives(self):
+        discs = [disc("a", "348"), disc("b", "348")]
+        self.assertEqual(self.plan(discs, handled={"a", "b"}), [])
+        [found] = self.plan(discs + [disc("c", "348")], handled={"a", "b"})
+        self.assertEqual(len(found["discs"]), 3)
 
+    def test_without_a_tmdb_id_title_and_year_make_an_uncertain_suggestion(self):
+        discs = [disc("a", "348", title="Alien"), disc("b", None, title="alien", fmt="DVD")]
+        [found] = self.plan(discs)
+        self.assertEqual((found["certain"], found["filmId"], found["action"]), (False, "348", "create"))
+        self.assertEqual(self.plan([disc("a", None, title="Alien"), disc("b", None, title="Alien", year="1986")]), [])
 
-class AutomaticGroupingTests(unittest.TestCase):
-    discs = [disc("old1", "348"), disc("old2", "348"), disc("new", "679")]
-
-    def plan(self, discs, containers=(), **kwargs):
-        return rules.plan_edition_groups(discs, list(containers), films(discs), **kwargs)
-
-    def test_existing_duplicates_are_left_alone(self):
-        self.assertEqual(self.plan(self.discs, new_disc_ids={"new"}), [])
-
-    def test_a_new_disc_groups_the_loose_discs_of_that_film(self):
-        discs = self.discs + [disc("new4k", "348", fmt="4K UHD")]
-        [group] = self.plan(discs, new_disc_ids={"new4k"})
-        self.assertEqual({item["movieId"] for item in group["discs"]}, {"old1", "old2", "new4k"})
-
-    def test_a_disc_taken_out_of_the_vault_is_not_put_back(self):
-        discs = [disc("removed", "348"), disc("new", "348")]
-        self.assertEqual(self.plan(discs, new_disc_ids={"new"}, placed={"removed"}), [])
-
-    def test_the_preview_may_offer_a_disc_taken_out_before(self):
-        discs = [disc("removed", "348"), disc("other", "348")]
-        [group] = self.plan(discs, placed={"removed"})
-        self.assertEqual(len(group["discs"]), 2)
+    def test_a_disc_without_an_id_between_two_films_of_one_name_is_left_alone(self):
+        discs = [disc("a", "1", title="Alien"), disc("b", "2", title="Alien"), disc("c", None, title="Alien")]
+        self.assertEqual(self.plan(discs), [])
 
 
 class DiscFormatTests(unittest.TestCase):
