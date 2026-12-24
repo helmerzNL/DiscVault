@@ -200,6 +200,17 @@ class ProviderTests(unittest.TestCase):
         self.assertIsNone(result["evidence"]["boxSet"])
         self.assertNotIn("mediaType", self.parse_evidence(title="Arrival", mediaType="film", edition="4K")["evidence"])
 
+    def test_printed_disc_count_crew_cast_and_rating_are_returned(self):
+        evidence = self.parse_evidence(
+            title="Baantjer", discCount=7, directors=["Berend Boudewijn"],
+            cast=[{"name": "Piet Romer", "role": "De Cock"}, {"name": "piet romer"}],
+            contentRating={"country": "nl", "rating": "12"},
+        )["evidence"]
+        self.assertEqual(evidence["discCount"], 7)
+        self.assertEqual(evidence["directors"], ["Berend Boudewijn"])
+        self.assertEqual(evidence["cast"], [{"name": "Piet Romer", "role": "De Cock"}])
+        self.assertEqual(evidence["contentRating"], {"country": "NL", "rating": "12"})
+
     def test_printed_running_time_is_returned(self):
         self.assertEqual(self.parse_evidence(title="Arrival", runtimeMinutes=116)["evidence"]["runtimeMinutes"], 116)
         self.assertNotIn("evidence", self.parse_evidence(title="Arrival", runtimeMinutes="116"))
