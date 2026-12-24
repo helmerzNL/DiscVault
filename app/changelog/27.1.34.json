@@ -1,0 +1,11 @@
+{
+  "version": "27.1.34",
+  "date": "2026-12-24",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "A backdrop you remove stays removed: it no longer comes back after a refresh and also disappears on your other devices.",
+      "nl": "Een achtergrond die je verwijdert blijft weg: hij komt na vernieuwen niet terug en verdwijnt ook op je andere apparaten."
+    }
+  ]
+}
