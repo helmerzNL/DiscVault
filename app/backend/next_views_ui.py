@@ -18872,7 +18872,7 @@ def ui_preview_html(
                 </div>
               </form>
               <div class="detail-subsection" id="containerEditSectionContent" role="tabpanel" aria-labelledby="containerEditTabContent" data-detail-panel-group="containerEditSections">
-                <div class="detail-card-head">
+                <div class="detail-card-head" id="containerEditMoviesHead">
                   <div>
                     <h3 data-next-i18n="containerDetail.memberMovies">Movies</h3>
                     <p data-next-i18n="containerDetail.memberMoviesHelp">Films linked directly to this container.</p>
@@ -39162,6 +39162,12 @@ def ui_preview_html(
       setContainerMemberGridMode(moviesNode, containerMoviesViewMode);
       moviesNode.innerHTML = renderContainerMovieEntries(memberMovies, aggregateMovieById, canEditContainerLinks) || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noMovies", "No movies linked yet."))}</div>`;
       const collectionItems = detail.collectionItems || [];
+      // A collection keeps its members under "Collection items", so an empty list of directly
+      // linked films beside them only says that something is missing when nothing is.
+      const hideDirectMovies = (detail.container || {}).container_type === "collection" && !memberMovies.length && collectionItems.length > 0;
+      moviesNode.closest(".container-content-card")?.classList.toggle("hidden", hideDirectMovies);
+      document.getElementById("containerEditMoviesHead")?.classList.toggle("hidden", hideDirectMovies);
+      document.getElementById("containerEditMovies")?.classList.toggle("hidden", hideDirectMovies);
       renderContainerItems();
       void refreshContainerSeries(detail);
       const editMoviesNode = document.getElementById("containerEditMovies");
