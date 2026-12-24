@@ -79,6 +79,22 @@ class ScannedBarcodeTests(unittest.TestCase):
         self.db.execute("UPDATE movies SET deleted_at=now() WHERE id=%s", (movie_id,))
         self.assertNotEqual(self._preview(self.ean).get("state"), "existingMovie")
 
+    def test_a_deleted_film_can_be_added_again(self):
+        movie_id = self._store(self.upc)
+        self.db.execute("UPDATE movies SET deleted_at=now() WHERE id=%s", (movie_id,))
+        saved = self.client.post(
+            "/api/next/import/movie",
+            json={"barcode": self.upc, "title": "Barcode test", "importMode": "movie", "detectBoxSets": False},
+        ).get_json()
+        self.addCleanup(
+            self.db.execute, "DELETE FROM background_jobs WHERE payload->>'movieId' IN (SELECT id::text FROM movies WHERE barcode=%s)", (self.upc,)
+        )
+        self.assertNotEqual(saved.get("state"), "already_exists", saved)
+        live = self.db.execute(
+            "SELECT count(*) AS n FROM movies WHERE barcode=%s AND deleted_at IS NULL", (self.upc,)
+        ).fetchone()["n"]
+        self.assertEqual(live, 1, saved)
+
     def test_only_a_leading_zero_is_optional(self):
         self.assertEqual(na.scanned_barcode_forms("5051892000000"), ["5051892000000"])
         self.assertEqual(na.scanned_barcode_forms("0-97361-19894-1"), ["097361198941", "0097361198941"])
