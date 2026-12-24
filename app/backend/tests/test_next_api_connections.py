@@ -19,6 +19,7 @@ if repo_root not in sys.path:
 
 try:
     from app.backend import next_api_token
+    from app.backend import next_audit
     from app.backend import next_app  # noqa: F401 - the payload patches its lazy helpers
 except ModuleNotFoundError as exc:  # Local minimal test environments may omit optional backend deps.
     if exc.name not in {"flask", "psycopg"}:
@@ -273,6 +274,64 @@ class NativeClientIdentityTests(unittest.TestCase):
         context = next_auth.next_native_device_context({"deviceLabel": "x" * 500})
 
         self.assertEqual(len(context["deviceLabel"]), next_auth.NATIVE_DEVICE_FIELD_MAX_LENGTH)
+
+
+@unittest.skipIf(next_api_token is None, "Backend dependencies are not installed")
+class ActivityPerDeviceTests(unittest.TestCase):
+    def connections(self):
+        return next_api_token.label_api_access_connections(
+            next_api_token.group_api_access_tokens(
+                [
+                    token_row(id="a", device_id="phone", device_label="Justin's iPhone"),
+                    token_row(id="b", device_id="pad", device_label="iPad"),
+                    token_row(id="c", device_id="pad2", device_label="iPad"),
+                    token_row(id="d", name="Script", client_kind=None, device_id=None),
+                ]
+            )
+        )
+
+    def test_every_connection_has_a_label_of_its_own(self):
+        self.assertEqual(
+            [entry["label"] for entry in self.connections()],
+            ["Justin's iPhone (DiscVault iOS)", "iPad (DiscVault iOS)", "iPad (DiscVault iOS) #2", "Script"],
+        )
+
+    def test_a_shared_token_name_is_never_used_to_guess_the_device(self):
+        self.assertEqual(list(next_api_token.api_access_unique_names(self.connections())), ["Script"])
+
+    def test_an_event_is_named_after_its_device(self):
+        connections = self.connections()
+        index = next_api_token.api_access_token_index(connections)
+        names = next_api_token.api_access_unique_names(connections)
+
+        def name_of(metadata):
+            row = {"id": 1, "event_type": "api.app_sync", "category": "api", "metadata": metadata, "created_at": NOW}
+            return next_audit.profile_api_audit_event(row, index, names)["connectionName"]
+
+        self.assertEqual(name_of({"apiTokenId": "b", "apiTokenName": "DiscVault iOS"}), "iPad (DiscVault iOS)")
+        self.assertEqual(name_of({"apiTokenName": "Script"}), "Script")
+        self.assertIsNone(name_of({"apiTokenName": "DiscVault iOS"}))
+
+
+@unittest.skipIf(next_api_token is None, "Backend dependencies are not installed")
+class NativeAppActivityTests(unittest.TestCase):
+    ios = {"apiToken": {"id": "a", "clientKind": "ios"}}
+
+    def event(self, actor, method, path, status=200):
+        return next_audit.native_app_activity(actor, method, path, status)
+
+    def test_syncs_and_changes_from_the_apps_count(self):
+        self.assertEqual(self.event(self.ios, "GET", "/api/next/sync/delta"), "api.app_sync")
+        self.assertEqual(self.event(self.ios, "GET", "/api/next/mobile/bootstrap"), "api.app_sync")
+        self.assertEqual(self.event(self.ios, "PATCH", "/api/next/movies/1"), "api.app_change")
+
+    def test_nothing_else_does(self):
+        self.assertIsNone(self.event(self.ios, "GET", "/api/next/media/assets/1"))
+        self.assertIsNone(self.event(self.ios, "GET", "/api/next/api/v1/movies"))
+        self.assertIsNone(self.event(self.ios, "PATCH", "/api/next/movies/1", status=403))
+        self.assertIsNone(self.event({"apiToken": {"id": "h", "clientKind": None}}, "GET", "/api/next/sync/delta"))
+        self.assertIsNone(self.event({"id": "web"}, "POST", "/api/next/movies"))
+        self.assertIsNone(self.event(None, "GET", "/api/next/sync/delta"))
 
 
 if __name__ == "__main__":
