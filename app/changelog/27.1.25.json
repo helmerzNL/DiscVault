@@ -1,0 +1,11 @@
+{
+  "version": "27.1.25",
+  "date": "2026-12-24",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "Claude and other AI apps can connect to your DiscVault again.",
+      "nl": "Claude en andere AI-apps kunnen weer met je DiscVault koppelen."
+    }
+  ]
+}
