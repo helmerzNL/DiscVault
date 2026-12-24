@@ -73,9 +73,9 @@ def main():
         def columns():
             return rail.evaluate("n => getComputedStyle(n).gridTemplateColumns.split(' ').length")
 
-        # Medium is the default: floor(width / 92) clamped to 3..14.
+        # Medium is the default: floor(width / 124) clamped to 3..10.
         width = rail.evaluate("n => n.clientWidth")
-        assert columns() == min(14, max(3, width // 92)), (columns(), width)
+        assert columns() == min(10, max(3, width // 124)), (columns(), width)
         # Edge to edge: no gap, 2:3, no corners.
         geometry = rail.evaluate("""n => {
             const [a, b] = [...n.querySelectorAll('.library-wall-tile')].slice(0, 2).map(t => t.getBoundingClientRect());
@@ -107,24 +107,25 @@ def main():
 
         pick("small")
         width = rail.evaluate("n => n.clientWidth")
-        assert columns() == min(18, max(4, width // 72))
+        assert columns() == min(14, max(4, width // 92))
         small_columns = columns()
         pick("large")
-        assert columns() == min(10, max(2, width // 124))
+        assert columns() == min(7, max(2, width // 180))
         assert columns() < small_columns
         assert page.evaluate("localStorage.getItem('dv_next_library_wall_size')") == "large"
         expect(page.locator('#collectionWallSizePanel [data-wall-size-option="large"]')).to_have_attribute("aria-checked", "true")
 
-        # A phone-width container: the spec's table, 390 pt wide gives 5 / 4 / 3 columns. The
+        # A phone-width container: the lower bounds keep the sizes apart, 4 / 3 / 2 columns. The
         # page has a sidebar-free layout at this width, so the rail is the full viewport minus padding.
         page.set_viewport_size({"width": 390, "height": 800})
         for size in ("small", "medium", "large"):
             pick(size)
             usable = rail.evaluate("n => n.clientWidth")
-            target = {"small": 72, "medium": 92, "large": 124}[size]
+            target = {"small": 92, "medium": 124, "large": 180}[size]
             lower = {"small": 4, "medium": 3, "large": 2}[size]
-            upper = {"small": 18, "medium": 14, "large": 10}[size]
+            upper = {"small": 14, "medium": 10, "large": 7}[size]
             assert columns() == min(upper, max(lower, usable // target)), (size, usable, columns())
+            assert columns() == lower, (size, usable, columns())
         page.set_viewport_size({"width": 1024, "height": 800})
 
         # The preference survives a reload, and medium is what an unknown value becomes.

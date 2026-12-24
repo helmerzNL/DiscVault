@@ -190,7 +190,7 @@ class LibraryCustomFilterBehaviorTests(unittest.TestCase):
             "containerMatchesAdvancedSearch", "containerMatchesOwnCustomSearch",
             "containerPosterValue", "containerBackdropValue", "containerIsCollection",
             "containerMembershipRows", "containerMemberIndex", "containerMemberMovies", "containerIsNestedChild",
-            "libraryDisplayItems", "visibleContainerItems", "visibleSeriesItems", "seriesMatchesSearch", "itemMovieRows",
+            "libraryDisplayItems", "visibleContainerItems", "editionVaultItems", "isEditionVault", "visibleSeriesItems", "seriesMatchesSearch", "itemMovieRows",
         )
         functions = "\n".join(_function_source(source, name) for name in names)
         fixtures = r"""

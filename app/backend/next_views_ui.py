@@ -3069,25 +3069,76 @@ def ui_preview_html(
     .sw-update-banner {
       position: fixed;
       left: 50%;
-      bottom: 18px;
+      bottom: 24px;
       transform: translateX(-50%);
       z-index: 3400;
-      display: flex;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
       align-items: center;
-      gap: 12px;
-      max-width: min(640px, calc(100vw - 32px));
-      padding: 12px 16px;
-      border: 1px solid var(--line);
-      border-radius: 12px;
+      gap: 18px 16px;
+      width: min(480px, calc(100vw - 24px));
+      padding: 20px;
+      border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--line));
+      border-radius: 16px;
       background: var(--bg-solid);
-      box-shadow: 0 12px 40px rgba(0, 0, 0, .35);
-      font-size: 13px;
+      color: var(--text);
+      box-shadow: var(--shadow-strong);
+      animation: sw-update-banner-in .28s cubic-bezier(.2, .8, .2, 1);
+    }
+    @keyframes sw-update-banner-in {
+      from { opacity: 0; transform: translate(-50%, 16px); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .sw-update-banner { animation: none; }
+    }
+    .sw-update-banner-icon {
+      display: grid;
+      place-items: center;
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: color-mix(in srgb, var(--accent) 16%, var(--bg-solid));
+      color: var(--accent-bright);
+    }
+    .sw-update-banner-copy {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .sw-update-banner-copy strong {
+      display: block;
+      font-size: 1.15rem;
+      line-height: 1.3;
+    }
+    .sw-update-banner-copy p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: .95rem;
+      line-height: 1.45;
+    }
+    .sw-update-banner-actions {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .sw-update-banner-actions button {
+      flex: 1 1 140px;
+      min-height: 46px;
+      padding: 8px 16px;
+      font-weight: 700;
+    }
+    .sw-update-banner-actions .primary-button:hover { background: var(--accent-hover); }
+    .sw-update-banner-actions .primary-button:active { background: var(--accent-press); }
+    .sw-update-banner-actions .secondary-button:hover { background: var(--bg-muted); }
+    .sw-update-banner-actions button:focus-visible {
+      outline: 2px solid var(--text);
+      outline-offset: 2px;
     }
     /* The owner's one-time notice that the anonymous installation count is on.
        It sits on the screen rather than in the inbox because nothing outside
        the notifications page shows an unread count. Above the page and the
-       mobile tabbar, below every dialog (120 and up), and moved up when the
-       update banner is there too. */
+       mobile tabbar, below every dialog (120 and up), and hidden while the
+       update card is there. */
     .installation-count-notice {
       position: fixed;
       left: 50%;
@@ -3127,8 +3178,9 @@ def ui_preview_html(
     .installation-count-notice-actions > button {
       min-height: 44px;
     }
+    /* One card at a time: this notice comes back when the update card closes. */
     body:has(#swUpdateBanner) .installation-count-notice {
-      bottom: 96px;
+      display: none;
     }
     /* Its phone layout is with the other phone rules, in the main
        `max-width: 760px` block next to the mobile tabbar it has to clear. */
@@ -3908,6 +3960,31 @@ def ui_preview_html(
       color: var(--muted, #888);
       font-size: .85rem;
       line-height: 1.4;
+    }
+    .cast-edit-list, .cast-edit-form, .cast-edit-suggestions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cast-edit-panel > button {
+      margin-top: 12px;
+    }
+    .cast-edit-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .cast-edit-row > span {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .cast-edit-row small {
+      display: block;
+      color: var(--muted);
+    }
+    .cast-edit-form .hidden {
+      display: none;
     }
     .contribute-message:empty {
       display: none;
@@ -10459,6 +10536,102 @@ def ui_preview_html(
       object-fit: cover;
       display: block;
     }
+    .is-missing-film .container-member-poster,
+    .is-missing-film .mode-list-poster {
+      border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent);
+    }
+    .is-missing-film :is(.container-member-poster, .mode-list-poster) img {
+      opacity: .5;
+      filter: grayscale(.75);
+    }
+    .is-missing-film:hover :is(.container-member-poster, .mode-list-poster) img {
+      opacity: .8;
+    }
+    .container-member-card.is-missing-film {
+      background: transparent;
+      border-style: dashed;
+    }
+    .is-missing-film strong {
+      color: var(--muted);
+    }
+    .is-missing-film [data-missing-film] {
+      cursor: pointer;
+      -webkit-touch-callout: none;
+      user-select: none;
+    }
+    .member-film-copy {
+      min-width: 0;
+      display: grid;
+      gap: 8px;
+      justify-items: start;
+    }
+    .container-part-of {
+      color: var(--accent);
+      font-size: .82rem;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+    .mode-detail-row .container-part-of {
+      display: block;
+    }
+    .missing-film-wish {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: .8rem;
+      line-height: 1.2;
+      text-align: left;
+    }
+    .missing-film-wish svg {
+      width: 14px;
+      height: 14px;
+      flex: 0 0 auto;
+      fill: currentColor;
+    }
+    .missing-film-wish.active {
+      opacity: 1;
+    }
+    .missing-film-wish.active svg {
+      fill: #ef4444;
+    }
+    .series-progress {
+      display: grid;
+      gap: 6px;
+      margin: 0 0 12px;
+    }
+    .series-missing-toggle {
+      justify-self: start;
+      align-self: flex-start;
+    }
+    .series-progress progress {
+      width: 100%;
+      height: 6px;
+      accent-color: var(--accent);
+    }
+    .series-progress-line {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px 12px;
+      align-items: baseline;
+    }
+    .series-progress-line span {
+      color: var(--muted);
+      font-size: .86rem;
+    }
+    .series-missing-list {
+      display: grid;
+      gap: 8px;
+      margin: 8px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .series-missing-list li {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
     .container-member-copy {
       min-width: 0;
       display: grid;
@@ -10871,25 +11044,41 @@ def ui_preview_html(
       gap: 12px;
       min-width: 0;
     }
+    /* A media tile takes its size from the screen and the kind of media, never
+       from how many items there are: one poster is as large as a poster in a
+       full row. So these grids use `auto-fill`, which keeps the empty tracks.
+       `auto-fit` collapses them and stretches a single item across the page. */
     .container-media-group > .art-option-grid {
       width: 100%;
-      grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(132px, 100%), 1fr));
     }
     .container-media-group > .art-option-grid.backdrops {
-      grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
     }
-    .container-video-movie-groups .detail-grid {
+    /* A video is 200 to 300px wide and never as wide as the page. */
+    .movie-media-video-grid,
+    .container-video-movie-groups .detail-grid,
+    .video-type-groups .detail-grid {
+      display: grid;
       width: 100%;
-      grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+      gap: 12px;
     }
-    .container-video-movie-groups .video-card {
+    .movie-media-video-grid .video-card,
+    .container-video-movie-groups .video-card,
+    .video-type-groups .video-card {
       width: 100%;
+      max-width: 300px;
     }
-    #movieDetailVideos,
+    /* These two hold groups of videos, each group with a grid of its own. */
     #containerDetailVideos,
-    .container-video-movie-groups .detail-grid {
+    #seriesDetailVideos {
       width: 100%;
-      grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .art-option-grid > .preview-empty,
+    .movie-media-video-grid > .preview-empty {
+      grid-column: 1 / -1;
     }
     #movieDetailVideos > .container-media-groups {
       grid-column: 1 / -1;
@@ -10899,10 +11088,6 @@ def ui_preview_html(
     #containerDetailBackdropArtwork > .container-media-groups {
       grid-column: 1 / -1;
       width: 100%;
-    }
-    .video-type-groups .detail-grid {
-      width: 100%;
-      grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
     }
     .art-option-grid {
       display: grid;
@@ -11282,16 +11467,6 @@ def ui_preview_html(
       min-width: 0;
       color: inherit;
       text-decoration: none;
-    }
-    .movie-media-video-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 300px));
-      justify-content: start;
-      gap: 12px;
-    }
-    .movie-media-video-grid .video-card {
-      width: 100%;
-      max-width: 300px;
     }
     .video-card strong,
     .video-card span {
@@ -15481,15 +15656,29 @@ def ui_preview_html(
         gap: 7px;
       }
       #movieDetailBackdropArtwork,
-      .movie-media-video-grid {
+      #movieOwnImagesGrid,
+      .own-image-grid,
+      .art-option-grid.backdrops,
+      .container-media-group > .art-option-grid.backdrops,
+      .movie-media-video-grid,
+      .container-video-movie-groups .detail-grid,
+      .video-type-groups .detail-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
       }
-      .movie-media-video-grid .video-card {
+      /* This one holds groups, each with a grid of its own. */
+      #containerDetailBackdropArtwork {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .movie-media-video-grid .video-card,
+      .container-video-movie-groups .video-card,
+      .video-type-groups .video-card {
         max-width: none;
         padding: 8px;
       }
-      .movie-media-video-grid .video-card-copy {
+      .movie-media-video-grid .video-card-copy,
+      .container-video-movie-groups .video-card-copy,
+      .video-type-groups .video-card-copy {
         font-size: .8rem;
       }
       .container-detail-submenu,
@@ -15685,12 +15874,10 @@ def ui_preview_html(
         /* Stick above the floating mobile tabbar (70px tall, 10px inset). */
         bottom: calc(90px + env(safe-area-inset-bottom));
       }
-      /* The installation count notice clears the same tabbar. */
+      /* The update card and the installation count notice clear the same tabbar. */
+      .sw-update-banner,
       .installation-count-notice {
         bottom: calc(92px + env(safe-area-inset-bottom));
-      }
-      body:has(#swUpdateBanner) .installation-count-notice {
-        bottom: calc(170px + env(safe-area-inset-bottom));
       }
       .installation-count-notice-actions > button {
         flex: 1 1 140px;
@@ -17062,6 +17249,10 @@ def ui_preview_html(
             <span data-next-i18n="seriesSuggestions.toggle">Series suggestions</span>
             <span class="metadata-job-badge" id="librarySeriesSuggestionsBadge">0</span>
           </button>
+          <button type="button" class="icon-button metadata-job-toggle has-active hidden" id="libraryVaultSuggestionsToggleButton" aria-controls="libraryVaultSuggestionsPanel" aria-expanded="false">
+            <span data-next-i18n="vaultSuggestions.toggle">Vault suggestions</span>
+            <span class="metadata-job-badge" id="libraryVaultSuggestionsBadge">0</span>
+          </button>
         </div>
         <div class="filter-row">
           <span class="bulk-count" id="librarySummary">""" + h(counts.get("movies", 0)) + """ movies</span>
@@ -17176,6 +17367,17 @@ def ui_preview_html(
         </div>
         <div class="login-message" id="librarySeriesSuggestionsMessage" aria-live="polite"></div>
         <div class="metadata-job-list" id="librarySeriesSuggestionsList"></div>
+      </section>
+      <section class="metadata-job-panel" id="libraryVaultSuggestionsPanel" aria-live="polite">
+        <div class="metadata-job-head">
+          <div>
+            <span class="eyebrow">Vaults</span>
+            <h3 data-next-i18n="vaultSuggestions.title">The same film on more than one disc</h3>
+          </div>
+          <button type="button" class="secondary-button small hidden" id="libraryVaultSuggestionsAllButton" data-next-i18n="vaultSuggestions.createAll">Create all</button>
+        </div>
+        <div class="login-message" id="libraryVaultSuggestionsMessage" aria-live="polite"></div>
+        <div class="metadata-job-list" id="libraryVaultSuggestionsList"></div>
       </section>
       <section class="preview-layout">
         <div class="preview-panel">
@@ -18487,6 +18689,7 @@ def ui_preview_html(
                 <button type="button" class="active" data-detail-tab="moviePeople" data-detail-panel="moviePeopleCast" data-next-i18n="movieDetail.cast">Cast</button>
                 <button type="button" data-detail-tab="moviePeople" data-detail-panel="moviePeopleCrew" data-next-i18n="movieDetail.crew">Crew</button>
               </div>
+              <button type="button" class="secondary-button hidden" id="movieDetailCastEdit" data-next-i18n="common.edit">Edit</button>
             </div>
             <div class="detail-subpanel" data-detail-panel-group="moviePeople" id="moviePeopleCast">
               <div class="movie-people-grid" id="movieDetailCast"></div>
@@ -18688,7 +18891,7 @@ def ui_preview_html(
                 </div>
               </form>
               <div class="detail-subsection" id="containerEditSectionContent" role="tabpanel" aria-labelledby="containerEditTabContent" data-detail-panel-group="containerEditSections">
-                <div class="detail-card-head">
+                <div class="detail-card-head" id="containerEditMoviesHead">
                   <div>
                     <h3 data-next-i18n="containerDetail.memberMovies">Movies</h3>
                     <p data-next-i18n="containerDetail.memberMoviesHelp">Films linked directly to this container.</p>
@@ -18819,6 +19022,7 @@ def ui_preview_html(
                   <button type="button" data-container-view-scope="items" data-container-view-mode="detail" data-next-i18n="collection.viewDetail">Detail</button>
                 </div>
               </div>
+              <div class="series-progress hidden" id="containerDetailSeriesProgress"></div>
               <div class="container-member-grid" id="containerDetailItems"></div>
             </div>
           </div>
@@ -19177,6 +19381,7 @@ def ui_preview_html(
               <div class="person-credit-controls">
                 <button type="button" class="secondary-button hidden" id="personMetadataRefreshButton" data-next-i18n="personDetail.refreshMetadata">Refresh person</button>
                 <button type="button" class="secondary-button hidden" id="personFilmographyRefreshButton" data-next-i18n="personDetail.refreshFilmography">Refresh filmography</button>
+                <button type="button" class="secondary-button hidden" id="personAddFilmButton" data-next-i18n="castEdit.addFilm">Add film</button>
                 <div class="detail-submenu" role="tablist" aria-label="Appearances" data-next-i18n-aria="personDetail.appearances">
                   <button type="button" class="active" data-detail-tab="personCreditScope" data-detail-panel="personScopeCollection" data-next-i18n="personDetail.collection">Collection</button>
                   <button type="button" data-detail-tab="personCreditScope" data-detail-panel="personScopeDigital" id="personDigitalScopeTab" data-next-i18n="personDetail.digitalCollection">Digital</button>
@@ -20643,26 +20848,6 @@ def ui_preview_html(
                   <div class="operations-row-list" id="appAdminDuplicateCenter"></div>
                   <div id="appAdminDedupWizardArea"></div>
                 </section>
-                <section class="profile-dashboard-card full hidden" id="appAdminEditionVaultsCard">
-                  <div class="profile-dashboard-card-title">
-                    <span class="profile-dashboard-card-icon">""" + nav_icon("library_preferences") + """</span>
-                    <div>
-                      <h4 data-next-i18n="editionVaults.title">Edition Vaults</h4>
-                      <p data-next-i18n="editionVaults.help">Group the discs of one film (4K, Blu-ray, DVD) in a Vault. Films already in a box set or Vault stay where they are.</p>
-                    </div>
-                  </div>
-                  <div class="preference-row">
-                    <span>
-                      <strong data-next-i18n="editionVaults.switch">Group new discs automatically</strong>
-                      <span id="appAdminEditionVaultsStatus"></span>
-                    </span>
-                    <button type="button" class="switch" id="appAdminEditionVaultsToggle" data-next-i18n-aria="editionVaults.switch" aria-label="Group new discs automatically" aria-pressed="false" disabled></button>
-                  </div>
-                  <button type="button" class="secondary-button" id="appAdminEditionVaultsPreviewButton" data-next-i18n="editionVaults.preview">Preview existing duplicates</button>
-                  <div class="operations-row-list" id="appAdminEditionVaultsPreview"></div>
-                  <button type="button" class="primary-button hidden" id="appAdminEditionVaultsGroupAllButton" data-next-i18n="editionVaults.groupAll">Group all</button>
-                  <div class="login-message" id="appAdminEditionVaultsMessage" aria-live="polite"></div>
-                </section>
               </div>
             </div>
             <div class="app-admin-operations-panel" id="appAdminOperationsPanelReadiness" role="tabpanel" aria-labelledby="appAdminOperationsTabReadiness" aria-hidden="true" data-app-admin-operations-panel="readiness">
@@ -21732,21 +21917,31 @@ def ui_preview_html(
       banner.id = "swUpdateBanner";
       banner.className = "sw-update-banner";
       banner.setAttribute("role", "status");
-      const message = document.createElement("span");
+      const icon = document.createElement("span");
+      icon.className = "sw-update-banner-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>';
+      const copy = document.createElement("div");
+      copy.className = "sw-update-banner-copy";
+      const title = document.createElement("strong");
+      title.textContent = tNext("profile.updateAvailable", "Update available");
+      const message = document.createElement("p");
       message.textContent = tNext("app.updateAvailable", "A new version of DiscVault is available.");
+      copy.append(title, message);
+      const actions = document.createElement("div");
+      actions.className = "sw-update-banner-actions";
       const reload = document.createElement("button");
       reload.type = "button";
-      reload.className = "button primary";
+      reload.className = "primary-button";
       reload.textContent = tNext("app.updateReload", "Reload");
       reload.addEventListener("click", () => window.location.reload());
       const dismiss = document.createElement("button");
       dismiss.type = "button";
-      dismiss.className = "button";
+      dismiss.className = "secondary-button";
       dismiss.textContent = tNext("common.close", "Close");
       dismiss.addEventListener("click", () => banner.remove());
-      banner.appendChild(message);
-      banner.appendChild(reload);
-      banner.appendChild(dismiss);
+      actions.append(dismiss, reload);
+      banner.append(icon, copy, actions);
       document.body.appendChild(banner);
     }
     function registerAppServiceWorker() {
@@ -21787,7 +21982,7 @@ def ui_preview_html(
       window.addEventListener("focus", checkForAppUpdate);
     }
     registerAppUpdateChecks();
-    let importCenter = {report: null, jobs: [], selectedSourceId: "", sourcePath: "", preview: null, upload: null, uploadCandidates: [], columnMapping: {}, reviewDecisions: {}, reviewMatches: {}, reviewManual: {}, reviewSearch: {}, barcodeLookup: null, selectedMovieCandidateKey: "", selectedBoxSetProposalKey: "", selectedBoxSetProposalSnapshot: null, boxSetMemberEdits: {}, addResult: null, lookupPreviewMessage: "", lookupPreviewTone: "", lookupActionMessage: "", lookupActionTone: "", batchBarcodes: [], batchResults: [], batchRunning: false, activeBatchBarcode: "", activeTab: "add", activeMethod: "camera", boxSetBuilder: {target: null, members: [], captureToCamera: false, busy: false}, releaseFallback: null};
+    let importCenter = {report: null, jobs: [], selectedSourceId: "", sourcePath: "", preview: null, upload: null, uploadCandidates: [], columnMapping: {}, reviewDecisions: {}, reviewMatches: {}, reviewManual: {}, reviewSearch: {}, barcodeLookup: null, selectedMovieCandidateKey: "", selectedBoxSetProposalKey: "", selectedBoxSetProposalSnapshot: null, boxSetMemberEdits: {}, addResult: null, ownedMatch: null, lookupPreviewMessage: "", lookupPreviewTone: "", lookupActionMessage: "", lookupActionTone: "", batchBarcodes: [], batchResults: [], batchRunning: false, activeBatchBarcode: "", activeTab: "add", activeMethod: "camera", boxSetBuilder: {target: null, members: [], captureToCamera: false, busy: false}, releaseFallback: null};
     let bulkLastResult = null;
     let longPressSuppressUntil = 0;
     let importScanner = {
@@ -25604,7 +25799,6 @@ def ui_preview_html(
     }
     function renderAppAdminOperations() {
       renderAppAdminDemoLibrary();
-      renderAppAdminEditionVaults();
       const operations = appAdmin.operations || {};
       const dashboard = document.getElementById("appAdminOperationsDashboard");
       const featuresNode = document.getElementById("appAdminOperationsFeatures");
@@ -30618,8 +30812,9 @@ def ui_preview_html(
       const selected = effectiveCollectionGroupFilter();
       return Boolean(selected && !String(selected).startsWith("__"));
     }
+    let editionVaultMatching = false;
     function containerGroupingEnabled() {
-      return memberGroupLibrarySelected() || collectorsModeEnabled();
+      return editionVaultMatching || memberGroupLibrarySelected() || collectorsModeEnabled();
     }
     function mergeEditionsAsTitleEnabled() {
       return memberGroupLibrarySelected() || (collectorsModeEnabled() && preferences.merge_editions_as_title === true);
@@ -31050,8 +31245,13 @@ def ui_preview_html(
       const selected = effectiveCollectionGroupFilter();
       if (!selected) return true;
       const memberMovies = containerMemberMovies(container.id);
-      if (!memberMovies.length) return selected === "__ungrouped";
+      if (!memberMovies.length) return selected === "__ungrouped" || (selected === "__mine" && containerOwnedByViewer(container));
       return memberMovies.some((movie) => movieMatchesGroup(movie));
+    }
+    function containerOwnedByViewer(container) {
+      const ownerId = container?.owner_id || container?.ownerId || "";
+      const userId = currentUserId();
+      return !!ownerId && !!userId && String(ownerId) === String(userId);
     }
     function containerMatchesSearch(container) {
       if (!containerGroupingEnabled()) return false;
@@ -31194,7 +31394,8 @@ def ui_preview_html(
           !containerMatchesAdvancedArtwork(container, filters)) return false;
       const members = containerMemberMovies(container.id);
       const group = effectiveCollectionGroupFilter();
-      const ownGroup = !group || (group === "__ungrouped" && !members.length);
+      const ownGroup = !group || (group === "__ungrouped" && !members.length)
+        || (group === "__mine" && !members.length && containerOwnedByViewer(container));
       const ownSearch = containerOwnSearchText(container).includes(activeSearchQuery());
       const ownLocation = filters.location === "any" || locationSubtreeIds(filters.location).has(entityLocationId(container));
       if (ownGroup && ownSearch && ownLocation && !advancedSearchNeedsMemberMovie(filters) &&
@@ -31348,6 +31549,30 @@ def ui_preview_html(
       const visibleContainerIds = new Set(populatedItems.map((item) => String(item.container?.id || "")).filter(Boolean));
       return populatedItems.filter((item) => !containerIsNestedChild(item.container?.id, visibleContainerIds));
     }
+    function isEditionVault(container) {
+      return String(container?.container_type || "") === "vault"
+        && (container.metadata?.edition_vault === true || container.metadata?.identifier_type === "edition_film");
+    }
+    function editionVaultItems(eligibleMovieIds, visibleMovieIds, filters, movieCustomKeys, containerCustomKeys) {
+      if (containerCustomKeys.size) return [];
+      // The group, search and filter checks still apply, but not the Collectors
+      // setting they are otherwise behind.
+      let matching = [];
+      editionVaultMatching = true;
+      try {
+        matching = (containers || []).filter((container) => isEditionVault(container) && containerMatchesGroup(container) && containerMatchesSearch(container) && containerMatchesFormat(container) && containerMatchesType(container) && containerMatchesAdvancedSearch(container, filters, movieCustomKeys));
+      } finally {
+        editionVaultMatching = false;
+      }
+      return matching
+        .map((container) => ({
+          kind: "container",
+          container,
+          visibleMovies: containerMemberMovies(container.id).filter((movie) => eligibleMovieIds.has(String(movie.id || ""))),
+          title: container.title || "",
+        }))
+        .filter((item) => item.visibleMovies.length > 0);
+    }
     function visibleSeriesItems(eligibleMovieIds, visibleMovieIds) {
       if (!seriesList.length) return [];
       return (seriesList || [])
@@ -31383,7 +31608,18 @@ def ui_preview_html(
         ? visibleContainerItems(eligibleMovieIds, visibleMovieIds, filters, movieCustomKeys, containerCustomKeys) : [];
       if (collectionItemFilter === "containers") return sortLibraryItems(containerItems);
       if (!mergeEditions) {
-        return sortLibraryItems([...containerItems, ...visibleMovies.map((movie) => ({kind: "movie", movie, title: movie.title || ""}))]);
+        // A Vault made from a suggestion is one tile for everybody, whatever
+        // the Collectors settings say: "Create Vault" has to show something.
+        const editionItems = editionVaultItems(eligibleMovieIds, visibleMovieIds, filters, movieCustomKeys, containerCustomKeys);
+        const inVault = new Set(editionItems.flatMap((item) => item.visibleMovies.map((movie) => String(movie.id || ""))));
+        return sortLibraryItems([
+          // A custom field filter on containers already found the Vaults itself.
+          ...containerItems.filter((item) => containerCustomKeys.size || !isEditionVault(item.container)),
+          ...editionItems,
+          ...visibleMovies
+            .filter((movie) => !inVault.has(String(movie.id || "")))
+            .map((movie) => ({kind: "movie", movie, title: movie.title || ""})),
+        ]);
       }
       const representedMovieIds = new Set();
       // A collection claims its discs first. It is the outermost grouping there
@@ -33137,6 +33373,336 @@ def ui_preview_html(
       }
       return age >= 0 && age <= 130 ? age : null;
     }
+    // ---- Editing cast and crew (sync-contract §4g.6) -----------------------
+    // One line at a time: the server keeps the change beside the list, and only
+    // that change can reach MovieVault.
+    const CAST_JOBS = ["actor", "voice", "director", "writer", "composer", "camera", "editing", "producer"];
+    const CAST_CREW_JOBS = {
+      director: ["Director"],
+      writer: ["Writer", "Screenplay", "Story"],
+      composer: ["Original Music Composer", "Composer"],
+      camera: ["Director of Photography"],
+      editing: ["Editor"],
+      producer: ["Producer", "Executive Producer"]
+    };
+    const CAST_JOB_LABELS = {
+      actor: "Actor", voice: "Voice", director: "Director", writer: "Writer",
+      composer: "Composer", camera: "Cinematography", editing: "Editing", producer: "Producer"
+    };
+    const CAST_STATUS_LABELS = {
+      local: "Not sent",
+      pending: "Waiting for review",
+      accepted: "Accepted by MovieVault",
+      rejected: "Declined by MovieVault"
+    };
+    function canEditCast() {
+      return hasPermission("collection.edit_all") || hasPermission("collection.edit_own") || hasPermission("collection.edit_group");
+    }
+    function castNewId() {
+      // randomUUID exists only in a secure context, and a server on a home
+      // network is often plain http.
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      bytes[6] = (bytes[6] & 15) | 64;
+      bytes[8] = (bytes[8] & 63) | 128;
+      const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
+    function castJobLabel(job) {
+      return tNext(`castEdit.job.${job}`, CAST_JOB_LABELS[job] || job);
+    }
+    function castLineFromCredit(credit) {
+      // null for a job MovieVault has no word for; such a line is not edited here.
+      const acting = ["actor", "cast"].includes(String(credit.credit_type || "").toLowerCase());
+      const person = {name: credit.name || "", personId: String(credit.person_id || "")};
+      if (acting) {
+        return Object.assign({person, job: "actor"}, credit.character ? {character: credit.character} : {});
+      }
+      const job = Object.keys(CAST_CREW_JOBS).find((code) => CAST_CREW_JOBS[code].includes(credit.job));
+      return job ? {person, job, jobName: credit.job} : null;
+    }
+    function castLineText(line) {
+      if (!line) return "";
+      const role = line.character || (line.job === "actor" ? "" : castJobLabel(line.job));
+      return role ? `${line.person.name} / ${role}` : line.person.name;
+    }
+    function castEditButton(label, onClick, className) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = className || "secondary-button";
+      button.textContent = label;
+      button.addEventListener("click", onClick);
+      return button;
+    }
+    function castEditField(labelText, control) {
+      const field = document.createElement("label");
+      field.className = "lists-modal-field";
+      const label = document.createElement("span");
+      label.textContent = labelText;
+      field.appendChild(label);
+      field.appendChild(control);
+      return field;
+    }
+    async function castEditSend(movieId, editId, method, body) {
+      return apiJson(`/api/next/movies/${encodeURIComponent(movieId)}/cast-edits/${encodeURIComponent(editId)}`, {
+        method,
+        headers: authHeaders({"Content-Type": "application/json"}),
+        body: body ? JSON.stringify(body) : undefined
+      });
+    }
+    async function castEditRefreshPage(movieId) {
+      if (activeDetailPayload && String(activeDetailMovieId) === String(movieId)) {
+        const payload = await authApiJson(`/api/next/movies/${encodeURIComponent(movieId)}`);
+        if (String(activeDetailMovieId) === String(movieId)) renderMovieDetail(payload.detail || {});
+      }
+    }
+    // The form for one line. `before` is the line being changed, if any, and
+    // `edit` the change it already has.
+    function castLineForm(options) {
+      const before = options.before || null;
+      const current = options.current || before;
+      const form = document.createElement("form");
+      form.className = "cast-edit-form";
+      const name = document.createElement("input");
+      name.required = true;
+      name.maxLength = 300;
+      name.value = current ? current.person.name : "";
+      name.readOnly = !!before || !!options.person;
+      if (options.person) name.value = options.person.name;
+      let picked = current ? current.person : (options.person || null);
+      const suggestions = document.createElement("div");
+      suggestions.className = "cast-edit-suggestions";
+      let timer = null;
+      name.addEventListener("input", () => {
+        picked = null;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(async () => {
+          const query = name.value.trim();
+          suggestions.textContent = "";
+          if (query.length < 2) return;
+          try {
+            const result = await authApiJson(`/api/next/people/search?q=${encodeURIComponent(query)}`);
+            if (query !== name.value.trim()) return;
+            (result.people || []).slice(0, 6).forEach((person) => {
+              const text = [person.name, person.knownFor, (person.birthday || "").slice(0, 4)].filter(Boolean).join(" / ");
+              suggestions.appendChild(castEditButton(text, () => {
+                picked = {name: person.name, personId: person.personId};
+                name.value = person.name;
+                suggestions.textContent = "";
+              }));
+            });
+          } catch (error) {
+            suggestions.textContent = error.message || String(error);
+          }
+        }, 250);
+      });
+      const job = document.createElement("select");
+      CAST_JOBS.forEach((code) => {
+        const option = document.createElement("option");
+        option.value = code;
+        option.textContent = castJobLabel(code);
+        job.appendChild(option);
+      });
+      job.value = current ? current.job : "actor";
+      const character = document.createElement("input");
+      character.maxLength = 500;
+      character.value = current ? current.character || "" : "";
+      const characterField = castEditField(tNext("castEdit.character", "Character"), character);
+      const link = document.createElement("input");
+      link.type = "url";
+      link.placeholder = "https://www.imdb.com/name/nm0000206/";
+      const linkField = castEditField(tNext("castEdit.link", "Wikidata or IMDb link (optional)"), link);
+      const sync = () => {
+        characterField.classList.toggle("hidden", !["actor", "voice"].includes(job.value));
+        linkField.classList.toggle("hidden", !!before || !!options.person);
+      };
+      job.addEventListener("change", sync);
+      form.appendChild(castEditField(tNext("castEdit.name", "Name"), name));
+      form.appendChild(suggestions);
+      form.appendChild(castEditField(tNext("castEdit.job", "Job"), job));
+      form.appendChild(characterField);
+      form.appendChild(linkField);
+      sync();
+      const save = document.createElement("button");
+      save.type = "submit";
+      save.className = "primary-button";
+      save.textContent = tNext("common.save", "Save");
+      form.appendChild(save);
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const person = picked ? Object.assign({}, picked) : {name: name.value.trim()};
+        const number = link.value.match(new RegExp("(nm[0-9]+|Q[0-9]+)"));
+        if (!picked && number) {
+          person.providerIds = number[1].startsWith("nm") ? {imdb: number[1]} : {wikidata: number[1]};
+        }
+        if (!person.name) return;
+        const line = {person, job: job.value};
+        if (["actor", "voice"].includes(job.value) && character.value.trim()) line.character = character.value.trim();
+        if (before && before.jobName && before.job === job.value) line.jobName = before.jobName;
+        save.disabled = true;
+        options.submit(line).catch((error) => {
+          save.disabled = false;
+          options.message(error.message || String(error));
+        });
+      });
+      return form;
+    }
+    function openCastEditor(movieId) {
+      const detail = activeDetailPayload;
+      if (!detail || !canEditCast()) return;
+      const {overlay, panel} = listsCreateOverlay("cast-edit-panel");
+      const head = document.createElement("div");
+      head.className = "lists-modal-head";
+      const title = document.createElement("h3");
+      title.textContent = tNext("castEdit.title", "Edit cast and crew");
+      head.appendChild(title);
+      panel.appendChild(head);
+      const message = document.createElement("p");
+      message.className = "contribute-message";
+      const content = document.createElement("div");
+      content.className = "cast-edit-list";
+      panel.appendChild(message);
+      panel.appendChild(content);
+      panel.appendChild(castEditButton(tNext("common.close", "Close"), () => listsCloseOverlay(overlay)));
+      const say = (text) => { message.textContent = text; };
+      const reload = async () => {
+        const [answer, payload] = await Promise.all([
+          authApiJson(`/api/next/movies/${encodeURIComponent(movieId)}/cast-edits`),
+          authApiJson(`/api/next/movies/${encodeURIComponent(movieId)}`)
+        ]);
+        const edits = (answer.movieCredits && answer.movieCredits.edits) || [];
+        if (String(activeDetailMovieId) === String(movieId)) renderMovieDetail(payload.detail || {});
+        render((payload.detail || {}).credits || [], edits);
+      };
+      const submit = async (editId, before, after) => {
+        say("");
+        await castEditSend(movieId, editId, "PUT", {from: before, to: after});
+        await reload();
+      };
+      const editFor = (line, edits) => edits.find((edit) => edit.to && edit.to.job === line.job
+        && edit.to.person.name.toLowerCase() === line.person.name.toLowerCase()
+        && (edit.to.character || "") === (line.character || ""));
+      const render = (credits, edits) => {
+        content.textContent = "";
+        const add = castEditButton(tNext("castEdit.add", "Add person"), () => {
+          add.replaceWith(castLineForm({message: say, submit: (line) => submit(castNewId(), null, line)}));
+        }, "primary-button");
+        content.appendChild(add);
+        if (edits.length) {
+          const heading = document.createElement("h4");
+          heading.textContent = tNext("castEdit.changes", "Your changes");
+          content.appendChild(heading);
+          edits.forEach((edit) => {
+            const row = document.createElement("div");
+            row.className = "cast-edit-row";
+            const text = document.createElement("span");
+            const change = edit.from && edit.to
+              ? `${castLineText(edit.from)} → ${castLineText(edit.to)}`
+              : edit.to ? `+ ${castLineText(edit.to)}` : `− ${castLineText(edit.from)}`;
+            const status = document.createElement("small");
+            status.textContent = tNext(`castEdit.status.${edit.status}`, CAST_STATUS_LABELS[edit.status] || CAST_STATUS_LABELS.local);
+            text.textContent = change;
+            text.appendChild(status);
+            row.appendChild(text);
+            row.appendChild(castEditButton(tNext("castEdit.restore", "Restore"), () => {
+              castEditSend(movieId, edit.editId, "DELETE").then(reload).catch((error) => say(error.message || String(error)));
+            }));
+            content.appendChild(row);
+          });
+        }
+        const heading = document.createElement("h4");
+        heading.textContent = tNext("movieDetail.castCrew", "Cast & crew");
+        content.appendChild(heading);
+        credits.forEach((credit) => {
+          const line = castLineFromCredit(credit);
+          if (!line) return;
+          const edit = editFor(line, edits);
+          const before = edit ? edit.from : line;
+          const editId = edit ? edit.editId : null;
+          const row = document.createElement("div");
+          row.className = "cast-edit-row";
+          const text = document.createElement("span");
+          text.textContent = castLineText(line);
+          row.appendChild(text);
+          row.appendChild(castEditButton(tNext("common.edit", "Edit"), () => {
+            row.replaceWith(castLineForm({
+              before: line,
+              message: say,
+              submit: (after) => submit(editId || castNewId(), before, after)
+            }));
+          }));
+          row.appendChild(castEditButton(tNext("common.remove", "Remove"), () => {
+            // Removing your own addition is taking the change back.
+            const done = edit && !edit.from
+              ? castEditSend(movieId, editId, "DELETE").then(reload)
+              : submit(editId || castNewId(), before, null);
+            done.catch((error) => say(error.message || String(error)));
+          }));
+          content.appendChild(row);
+        });
+      };
+      reload().catch((error) => say(error.message || String(error)));
+    }
+    // The same change, started from the person: pick a film from the collection.
+    function openPersonAddFilm() {
+      const person = activePersonPayload && activePersonPayload.person;
+      if (!person || !canEditCast()) return;
+      const personId = String(person.id || activePersonId);
+      const {overlay, panel} = listsCreateOverlay("cast-edit-panel");
+      const head = document.createElement("div");
+      head.className = "lists-modal-head";
+      const title = document.createElement("h3");
+      title.textContent = tNext("castEdit.addFilm", "Add film");
+      head.appendChild(title);
+      panel.appendChild(head);
+      const message = document.createElement("p");
+      message.className = "contribute-message";
+      const search = document.createElement("input");
+      search.type = "search";
+      const results = document.createElement("div");
+      results.className = "cast-edit-suggestions";
+      const holder = document.createElement("div");
+      panel.appendChild(message);
+      panel.appendChild(castEditField(tNext("castEdit.searchFilm", "Search your collection"), search));
+      panel.appendChild(results);
+      panel.appendChild(holder);
+      panel.appendChild(castEditButton(tNext("common.close", "Close"), () => listsCloseOverlay(overlay)));
+      const say = (text) => { message.textContent = text; };
+      const choose = (movie) => {
+        results.textContent = "";
+        search.value = [movie.title, movie.year].filter(Boolean).join(" / ");
+        holder.textContent = "";
+        holder.appendChild(castLineForm({
+          person: {name: person.name, personId},
+          message: say,
+          submit: async (line) => {
+            await castEditSend(movie.id, castNewId(), "PUT", {from: null, to: line});
+            listsCloseOverlay(overlay);
+            const payload = await authApiJson(`/api/next/people/${encodeURIComponent(personId)}`);
+            if (String(activePersonId) === personId) renderPersonDetail(payload.detail || {});
+          }
+        }));
+      };
+      let timer = null;
+      search.addEventListener("input", () => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(async () => {
+          const query = search.value.trim();
+          results.textContent = "";
+          holder.textContent = "";
+          if (query.length < 2) return;
+          try {
+            const found = await authApiJson(`/api/next/movies?limit=10&q=${encodeURIComponent(query)}`);
+            if (query !== search.value.trim()) return;
+            (found.items || []).forEach((movie) => {
+              results.appendChild(castEditButton([movie.title, movie.year].filter(Boolean).join(" / "), () => choose(movie)));
+            });
+          } catch (error) {
+            say(error.message || String(error));
+          }
+        }, 250);
+      });
+      search.focus();
+    }
     function personCardHtml(credit, subtitle, movie) {
       const image = personImageUrl(credit);
       const name = credit.name || tNext("common.untitled", "Untitled");
@@ -33524,20 +34090,23 @@ def ui_preview_html(
           <button type="button" class="detail-remove-button" ${removeAttrs}>${escapeHtml(tNext("containerDetail.remove", "Remove"))}</button>
         </div>
       ` : "";
+      const partOf = containerPartOfHtml(options.partOf);
       return `
         <div class="container-member-card ${canEdit ? "editable" : ""}" title="${escapeHtml(title)}">
           <a class="container-member-poster" href="${escapeHtml(href)}" data-open-movie="${escapeHtml(movie.id || "")}" title="${escapeHtml(title)}">
             ${poster ? `<img src="${escapeHtml(poster)}" alt="">` : `<span>${escapeHtml(tNext("collection.noPoster", "No poster"))}</span>`}
-            <span class="container-member-index">${escapeHtml(index + 1)}</span>
+            ${options.numbered === false ? "" : `<span class="container-member-index">${escapeHtml(index + 1)}</span>`}
             ${physicalFormatBadgeHtml(movie.format || movie.edition_type || metadata.format)}
             ${digitalSourceBadgeHtml(movie)}
           </a>
+          ${partOf ? `<div class="member-film-copy">` : ""}
           <a class="container-member-copy" href="${escapeHtml(href)}" data-open-movie="${escapeHtml(movie.id || "")}" title="${escapeHtml(title)}">
             <strong>${escapeHtml(title)}</strong>
             <span class="container-member-kind">${escapeHtml(tNext("containerDetail.type.movie", "Movie"))}</span>
             <span>${escapeHtml(subtitle || tNext("containerDetail.type.movie", "Movie"))}</span>
             ${debugIdHtml(movie.id, "Movie ID")}
           </a>
+          ${partOf ? `${partOf}</div>` : ""}
           ${orderControls}
         </div>
       `;
@@ -37635,7 +38204,7 @@ def ui_preview_html(
       fillMovieEditForm(detail);
       renderMovieListState(detail);
       const mvIds = movieVaultExternalIds(movie, metadata, detail.identifiers);
-      const releaseContainers = (detail.containers || []).filter((container) => container && container.title);
+      const releaseContainers = shownContainers(detail.containers).filter((container) => container.title);
       const releaseContainerText = releaseContainers.map((container) => container.title).join(", ");
       const releaseContainerHtml = containerLinksHtml(releaseContainers);
       // Prefer the axes; fall back to the flat list, then to the free-text
@@ -37835,7 +38404,7 @@ def ui_preview_html(
         collectorsLinksNode.innerHTML = digital.join("");
         collectorsLinksNode.classList.toggle("hidden", !digital.length);
       }
-      const containerCards = collectorsModeEnabled() ? (detail.containers || []).map((container) => relationCardHtml({
+      const containerCards = collectorsModeEnabled() ? shownContainers(detail.containers).map((container) => relationCardHtml({
         title: container.title,
         subtitle: [String(container.container_type || "").replace(/_/g, " "), container.relationship, container.year].filter(Boolean).join(" / "),
         poster: relationEntityPoster(container),
@@ -37884,6 +38453,11 @@ def ui_preview_html(
         movie
       )).join("") || `<div class="preview-empty">${escapeHtml(tNext("movieDetail.noCrew", "No crew imported yet."))}</div>`;
       configureResponsiveGridLimit("movieDetailCast", "movieDetailCastMore", {mobileRows: 4, desktopRows: 4});
+      const castEdit = document.getElementById("movieDetailCastEdit");
+      if (castEdit) {
+        castEdit.classList.toggle("hidden", !canEditCast());
+        castEdit.onclick = () => openCastEditor(String(movie.id || activeDetailMovieId));
+      }
       configureResponsiveGridLimit("movieDetailCrew", "movieDetailCrewMore", {mobileRows: 4, desktopRows: 4});
       configureResponsiveGridLimit("movieDetailPosterArtwork", "movieDetailPosterMore", {mobileRows: 4, desktopRows: 2});
       configureResponsiveGridLimit("movieDetailBackdropArtwork", "movieDetailBackdropMore", {mobileRows: 4, desktopRows: 2});
@@ -38295,7 +38869,7 @@ def ui_preview_html(
       }
       return entries.map((entry) => containerMemberMovieCardHtml(entry.item, entry.index, entry.total, entry.canEdit, entry.options)).join("");
     }
-    function renderContainerCollectionEntries(collectionItems, aggregateMovieById, canEditContainerLinks) {
+    function renderContainerCollectionEntries(collectionItems, aggregateMovieById, canEditContainerLinks, series = null) {
       const entries = collectionItems.map((item, index) => {
         const itemId = item.entity_id || item.item_id || item.id || "";
         const itemType = item.item_type || item.container_type || item.entity_type || "movie";
@@ -38317,18 +38891,237 @@ def ui_preview_html(
         }
         return {type: "container", item, index, total: collectionItems.length, canEdit: canEditContainerLinks};
       });
+      if (series) entries.splice(0, entries.length, ...seriesEntries(series, entries, aggregateMovieById));
       if (!entries.length) return "";
       if (containerItemsViewMode === "detail") return containerMemberDetailTableHtml(entries, "items");
       if (containerItemsViewMode === "list") {
-        return entries.map((entry) => entry.type === "movie"
+        return entries.map((entry) => entry.type === "missing"
+          ? missingFilmListHtml(entry.item)
+          : entry.type === "movie"
           ? containerMemberMovieListHtml(entry.item, entry.index, entry.total, entry.canEdit, entry.options)
           : containerMemberContainerListHtml(entry.item, entry.index, entry.total, entry.canEdit)
         ).join("");
       }
-      return entries.map((entry) => entry.type === "movie"
+      return entries.map((entry) => entry.type === "missing"
+        ? missingFilmCardHtml(entry.item)
+        : entry.type === "movie"
         ? containerMemberMovieCardHtml(entry.item, entry.index, entry.total, entry.canEdit, entry.options)
         : containerMemberContainerCardHtml(entry.item, entry.index, entry.total, entry.canEdit)
       ).join("");
+    }
+    // ---- Films missing from a film series -----------------------------------
+    //
+    // A missing film is TMDB data on the screen and nothing else: it is never a
+    // member of the Collection, so it stays out of every count and of the edit
+    // form. Only the wishlist button stores something.
+    let containerSeries = {detail: null, payload: null};
+    // Whether a series lists its missing films by itself. A choice of this
+    // browser only, as it is a choice of the device in the apps.
+    const SERIES_SHOW_MISSING_STORAGE_KEY = "dv_next_series_show_missing";
+    let showSeriesMissingFilms = localStorage.getItem(SERIES_SHOW_MISSING_STORAGE_KEY) !== "false";
+    function setShowSeriesMissingFilms(show) {
+      showSeriesMissingFilms = !!show;
+      localStorage.setItem(SERIES_SHOW_MISSING_STORAGE_KEY, showSeriesMissingFilms ? "true" : "false");
+      renderPreferences();
+      if (containerSeries.payload) {
+        containerSeries.revealed = false;
+        renderContainerItems();
+      }
+    }
+    function seriesMissingToggleHtml(series) {
+      if (showSeriesMissingFilms || !series.missing.length) return "";
+      const label = containerSeries.revealed
+        ? tNext("seriesMissing.hide", "Hide missing films")
+        : tNext("seriesMissing.show", "Show missing films");
+      return `<button type="button" class="secondary-button small series-missing-toggle" data-series-missing-toggle aria-pressed="${containerSeries.revealed ? "true" : "false"}">${escapeHtml(label)}</button>`;
+    }
+    // The Collection of a series as single films, in the order the server gives.
+    // The user's own order and the box sets themselves stay in the edit form.
+    function seriesEntries(series, storedEntries, aggregateMovieById) {
+      const missing = new Map(series.missing.map((film) => [film.filmId, film]));
+      const copyEntry = (copy, number) => {
+        const known = Object.assign({}, movieById(copy.movieId), aggregateMovieById.get(copy.movieId));
+        const item = Object.assign({}, known, {
+          id: copy.movieId,
+          title: known.title || copy.title,
+          year: known.year || copy.year,
+          format: known.format || copy.format,
+          poster_url: usableImage(known.poster_url) || copy.posterUrl
+        });
+        return {type: "movie", item, index: number, total: 0, canEdit: false, options: {numbered: number !== null, partOf: copy.partOf}};
+      };
+      const entries = [];
+      series.films.forEach((film, index) => {
+        film.copies.forEach((copy) => entries.push(copyEntry(copy, index)));
+        if (missing.has(film.filmId)) entries.push({type: "missing", item: missing.get(film.filmId)});
+      });
+      series.others.forEach((copy) => entries.push(copyEntry(copy, null)));
+      const empty = new Set(series.emptyItemIds);
+      entries.push(...storedEntries.filter((entry) => entry.type === "container" && empty.has(String(entry.item.entity_id || entry.item.item_id || entry.item.id || ""))));
+      return entries;
+    }
+    function containerPartOfHtml(partOf) {
+      if (!partOf) return "";
+      return `<a class="container-part-of" href="/containers/${encodeURIComponent(partOf.id)}" data-open-container="${escapeHtml(partOf.id)}">${escapeHtml(`${containerTypeLabel(partOf.containerType)}: ${partOf.title || tNext("common.untitled", "Untitled")}`)}</a>`;
+    }
+    function missingFilmWishButtonHtml(film) {
+      if (!hasPermission("watchlist.manage")) return "";
+      const label = film.onWishlist
+        ? tNext("lists.wishlistSectionPending", "On wishlist")
+        : tNext("discover.addWishlist", "Add to wishlist");
+      return `<button type="button" class="secondary-button small missing-film-wish${film.onWishlist ? " active" : ""}" data-missing-wish="${escapeHtml(film.filmId)}" aria-label="${escapeHtml(`${label}: ${film.title}`)}" ${film.onWishlist ? "disabled" : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12,21.35L10.55,20.03C5.4,15.36 2,12.27 2,8.5C2,5.41 4.42,3 7.5,3C9.24,3 10.91,3.81 12,5.08C13.09,3.81 14.76,3 16.5,3C19.58,3 22,5.41 22,8.5C22,12.27 18.6,15.36 13.45,20.03L12,21.35Z"/></svg><span>${escapeHtml(label)}</span></button>`;
+    }
+    function missingFilmPosterHtml(film) {
+      const poster = usableImage(film.posterUrl || "");
+      return poster ? `<img src="${escapeHtml(poster)}" alt="" loading="lazy" draggable="false">` : `<span>${escapeHtml(tNext("collection.noPoster", "No poster"))}</span>`;
+    }
+    function missingFilmCardHtml(film) {
+      const missing = tNext("seriesMissing.label", "Missing");
+      return `
+        <div class="container-member-card is-missing-film" title="${escapeHtml(film.title)}">
+          <div class="container-member-poster" role="button" tabindex="0" data-missing-film="${escapeHtml(film.filmId)}" aria-label="${escapeHtml(`${film.title}, ${missing}`)}">${missingFilmPosterHtml(film)}</div>
+          <div class="member-film-copy">
+            <div class="container-member-copy" data-missing-film="${escapeHtml(film.filmId)}">
+              <strong>${escapeHtml(film.title)}</strong>
+              <span class="container-member-kind">${escapeHtml(missing)}</span>
+              <span>${escapeHtml(film.year || "")}</span>
+            </div>
+            ${missingFilmWishButtonHtml(film)}
+          </div>
+        </div>
+      `;
+    }
+    function missingFilmListHtml(film) {
+      const missing = tNext("seriesMissing.label", "Missing");
+      return `
+        <article class="mode-list-card is-missing-film" title="${escapeHtml(film.title)}">
+          <span class="mode-list-poster" role="button" tabindex="0" data-missing-film="${escapeHtml(film.filmId)}" aria-label="${escapeHtml(`${film.title}, ${missing}`)}">${missingFilmPosterHtml(film)}</span>
+          <span class="mode-list-body">
+            <span data-missing-film="${escapeHtml(film.filmId)}"><strong>${escapeHtml(film.title)}</strong></span>
+            <span class="mode-list-meta">${[missing, film.year].filter(Boolean).map(escapeHtml).join(" / ")}</span>
+            <span>${missingFilmWishButtonHtml(film)}</span>
+          </span>
+        </article>
+      `;
+    }
+    function missingFilmDetailRowHtml(film) {
+      return `
+        <div class="mode-detail-row is-missing-film" role="row" title="${escapeHtml(film.title)}">
+          <span role="cell"><strong role="button" tabindex="0" data-missing-film="${escapeHtml(film.filmId)}">${escapeHtml(film.title)}</strong></span>
+          <span role="cell">${escapeHtml(film.year || "")}</span>
+          <span role="cell">${escapeHtml(tNext("seriesMissing.label", "Missing"))}</span>
+          <span role="cell">${missingFilmWishButtonHtml(film)}</span>
+          <span role="cell"></span>
+        </div>
+      `;
+    }
+    function seriesProgressText(series) {
+      return tNext("seriesMissing.progress", "{owned} of {total}")
+        .replace("{owned}", formatNumber(series.ownedCount))
+        .replace("{total}", formatNumber(series.totalCount));
+    }
+    function seriesMissingCountText(series) {
+      return tNext("seriesMissing.count", "Missing: {count}").replace("{count}", formatNumber(series.missing.length));
+    }
+    async function addMissingFilmToWishlist(film) {
+      if (film.onWishlist || film.saving || !hasPermission("watchlist.manage")) return false;
+      film.saving = true;
+      try {
+        const payload = await authApiJson("/api/next/lists/wishlist", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            title: film.title,
+            year: film.year ? Number(film.year) || null : null,
+            posterUrl: film.posterUrl || null,
+            tmdbId: film.filmId,
+            tmdbMediaType: "movie",
+            source: "film_series"
+          })
+        });
+        film.onWishlist = true;
+        mergeWishlistEntryIntoState(payload && payload.entry);
+        return true;
+      } finally {
+        film.saving = false;
+      }
+    }
+    async function addContainerMissingFilm(film) {
+      try {
+        if (!await addMissingFilmToWishlist(film)) return;
+        renderContainerItems();
+        setContainerDetailMessage(`${tNext("lists.wishlistAdded", "Added to wishlist.")} ${film.title}`, "good");
+      } catch (error) {
+        setContainerDetailMessage(error.message || String(error), "bad");
+      }
+    }
+    function openMissingFilm(film) {
+      ensureDiscoverWishlistLoaded();
+      openDiscoverDetail({id: film.filmId, mediaType: "movie", title: film.title, year: film.year, posterUrl: film.posterUrl});
+    }
+    function renderContainerItems() {
+      const detail = activeContainerPayload || {};
+      const node = document.getElementById("containerDetailItems");
+      const progressNode = document.getElementById("containerDetailSeriesProgress");
+      if (!node || !progressNode) return;
+      const series = containerSeries.detail === detail && preferences.film_series_enabled !== false ? containerSeries.payload : null;
+      // Left out of the list, the missing films still count in the line above it.
+      const listed = series && !showSeriesMissingFilms && !containerSeries.revealed
+        ? Object.assign({}, series, {missing: []})
+        : series;
+      const missing = listed ? listed.missing : [];
+      const aggregateMovieById = new Map((detail.aggregateMovies || []).map((movie) => [String(movie.id), movie]));
+      setContainerMemberGridMode(node, containerItemsViewMode);
+      node.innerHTML = renderContainerCollectionEntries(detail.collectionItems || [], aggregateMovieById, hasPermission("containers.edit"), listed) || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noItems", "No collection items linked yet."))}</div>`;
+      document.getElementById("containerDetailSeriesTag")?.remove();
+      if (series) {
+        document.getElementById("containerDetailTags")?.insertAdjacentHTML("beforeend", `<span class="pill" id="containerDetailSeriesTag">${escapeHtml(seriesProgressText(series))}</span>`);
+      }
+      progressNode.classList.toggle("hidden", !series);
+      progressNode.innerHTML = series ? `
+        <div class="series-progress-line">
+          <strong>${escapeHtml(series.seriesName)}: ${escapeHtml(seriesProgressText(series))}</strong>
+          ${series.missing.length ? `<span>${escapeHtml(seriesMissingCountText(series))}</span>` : ""}
+        </div>
+        <progress max="${escapeHtml(series.totalCount || 1)}" value="${escapeHtml(series.ownedCount)}" aria-label="${escapeHtml(seriesProgressText(series))}"></progress>
+        ${seriesMissingToggleHtml(series)}` : "";
+      const toggle = progressNode.querySelector("[data-series-missing-toggle]");
+      if (toggle) toggle.onclick = () => {
+        containerSeries.revealed = !containerSeries.revealed;
+        renderContainerItems();
+        progressNode.querySelector("[data-series-missing-toggle]")?.focus();
+      };
+      const byId = new Map(missing.map((film) => [film.filmId, film]));
+      node.querySelectorAll("[data-missing-film]").forEach((element) => {
+        const film = byId.get(element.dataset.missingFilm);
+        bindLongPress(element, {
+          onClick: () => openMissingFilm(film),
+          onLongPress: () => addContainerMissingFilm(film)
+        });
+        element.addEventListener("contextmenu", (event) => event.preventDefault());
+      });
+      node.querySelectorAll("[data-missing-wish]").forEach((button) => {
+        button.onclick = () => {
+          button.disabled = true;
+          addContainerMissingFilm(byId.get(button.dataset.missingWish)).finally(() => { button.disabled = !!byId.get(button.dataset.missingWish).onWishlist; });
+        };
+      });
+    }
+    async function refreshContainerSeries(detail) {
+      const container = detail.container || {};
+      if (containerSeries.detail === detail) return;
+      if (container.container_type !== "collection" || !container.id || preferences.film_series_enabled === false) {
+        containerSeries = {detail, payload: null};
+        return;
+      }
+      try {
+        const payload = await authApiJson(`/api/next/containers/${encodeURIComponent(container.id)}/missing-films`);
+        if (activeContainerPayload !== detail) return;
+        containerSeries = {detail, payload: payload.state === "ok" ? payload : null};
+        if (containerSeries.payload) renderContainerItems();
+      } catch (error) {
+        /* the Collection itself is complete without this */
+      }
     }
     function renderContainerDetail(detail) {
       const activePanelId = activeDetailPanel("containerDetail", "containerDetailFilmsPanel");
@@ -38434,9 +39227,14 @@ def ui_preview_html(
       setContainerMemberGridMode(moviesNode, containerMoviesViewMode);
       moviesNode.innerHTML = renderContainerMovieEntries(memberMovies, aggregateMovieById, canEditContainerLinks) || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noMovies", "No movies linked yet."))}</div>`;
       const collectionItems = detail.collectionItems || [];
-      const itemsNode = document.getElementById("containerDetailItems");
-      setContainerMemberGridMode(itemsNode, containerItemsViewMode);
-      itemsNode.innerHTML = renderContainerCollectionEntries(collectionItems, aggregateMovieById, canEditContainerLinks) || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noItems", "No collection items linked yet."))}</div>`;
+      // A collection keeps its members under "Collection items", so an empty list of directly
+      // linked films beside them only says that something is missing when nothing is.
+      const hideDirectMovies = (detail.container || {}).container_type === "collection" && !memberMovies.length && collectionItems.length > 0;
+      moviesNode.closest(".container-content-card")?.classList.toggle("hidden", hideDirectMovies);
+      document.getElementById("containerEditMoviesHead")?.classList.toggle("hidden", hideDirectMovies);
+      document.getElementById("containerEditMovies")?.classList.toggle("hidden", hideDirectMovies);
+      renderContainerItems();
+      void refreshContainerSeries(detail);
       const editMoviesNode = document.getElementById("containerEditMovies");
       if (editMoviesNode) {
         setContainerMemberGridMode(editMoviesNode, "list");
@@ -38445,7 +39243,7 @@ def ui_preview_html(
       const editItemsNode = document.getElementById("containerEditItems");
       if (editItemsNode) {
         setContainerMemberGridMode(editItemsNode, "list");
-        editItemsNode.innerHTML = itemsNode.innerHTML;
+        editItemsNode.innerHTML = renderContainerCollectionEntries(collectionItems, aggregateMovieById, canEditContainerLinks);
         const hasItems = collectionItems.length > 0;
         editItemsNode.classList.toggle("hidden", !hasItems);
         document.getElementById("containerEditItemsHead")?.classList.toggle("hidden", !hasItems);
@@ -39834,6 +40632,7 @@ def ui_preview_html(
       const editItemsReset = document.getElementById("containerEditItems");
       if (editItemsReset) editItemsReset.innerHTML = "";
       document.getElementById("containerDetailItems").innerHTML = "";
+      document.getElementById("containerDetailSeriesProgress").classList.add("hidden");
       document.getElementById("containerDetailIdentifiers").innerHTML = "";
       document.getElementById("containerDetailCollectorsFields").innerHTML = "";
       document.getElementById("containerDetailTechnicalFields").innerHTML = "";
@@ -40132,6 +40931,11 @@ def ui_preview_html(
       document.getElementById("personFilmographyScopeTab")?.classList.toggle("hidden", !extendedPeople);
       document.getElementById("personMetadataRefreshButton")?.classList.toggle("hidden", !canRefreshMetadata);
       document.getElementById("personFilmographyRefreshButton")?.classList.toggle("hidden", !canRefreshFilmography);
+      const addFilm = document.getElementById("personAddFilmButton");
+      if (addFilm) {
+        addFilm.classList.toggle("hidden", !canEditCast());
+        addFilm.onclick = openPersonAddFilm;
+      }
       renderPersonMetadataStatus(detail, {canRefreshMetadata, canRefreshFilmography});
       activateDetailTab("personCreditScope", "personScopeCollection");
       activateDetailTab("personCollectionCredits", "personCreditsActing");
@@ -40232,6 +41036,7 @@ def ui_preview_html(
             <span class="mode-list-meta">${[movie.year, physicalFormatLabel(movie.format || movie.edition_type || (movie.metadata || {}).format), movie.edition].filter(Boolean).map(escapeHtml).join(" / ")}</span>
             <span class="mode-list-line"><span>${escapeHtml(tNext("movieDetail.director", "Director"))}</span>${personCreditLinksHtml(credits.directors)}</span>
             <span class="mode-list-line"><span>${escapeHtml(tNext("movieDetail.actors", "Actors"))}</span>${personCreditLinksHtml(credits.actors)}</span>
+            ${containerPartOfHtml(options.partOf)}
             ${debugIdHtml(movie.id, "Movie ID")}
             ${containerMemberMovieRowActionsHtml(movie, index, total, canEdit, options)}
           </span>
@@ -40256,6 +41061,7 @@ def ui_preview_html(
       `;
     }
     function containerMemberDetailRowHtml(entry, scope) {
+      if (entry.type === "missing") return missingFilmDetailRowHtml(entry.item);
       const isMovie = entry.type === "movie";
       const item = entry.item || {};
       const movie = isMovie ? item : null;
@@ -40271,7 +41077,7 @@ def ui_preview_html(
         : containerMemberContainerRowActionsHtml(item, entry.index, entry.total, entry.canEdit);
       return `
         <div class="mode-detail-row" role="row" ${targetAttr} tabindex="0" title="${escapeHtml(title)}">
-          <span role="cell"><strong>${escapeHtml(title)}</strong>${debugIdHtml(itemId, isMovie ? "Movie ID" : "Container ID")}${actions}</span>
+          <span role="cell"><strong>${escapeHtml(title)}</strong>${debugIdHtml(itemId, isMovie ? "Movie ID" : "Container ID")}${isMovie ? containerPartOfHtml((entry.options || {}).partOf) : ""}${actions}</span>
           <span role="cell">${escapeHtml(isMovie ? (movie.year || "") : (item.year || ""))}</span>
           <span role="cell">${escapeHtml(isMovie ? physicalFormatLabel(movie.format || movie.edition_type || (movie.metadata || {}).format) : containerTypeLabel(itemType))}</span>
           <span role="cell">${isMovie ? personCreditLinksHtml(credits.directors) : ""}</span>
@@ -41266,6 +42072,7 @@ def ui_preview_html(
       };
       state.members = Array.isArray(members) ? members : [];
       state.captureToCamera = false;
+      state.fromImportResult = false;
       renderBoxSetBuilder();
     }
     async function identifyBoxSetBuilderTarget(event) {
@@ -41318,6 +42125,23 @@ def ui_preview_html(
       } finally {
         state.busy = false;
       }
+    }
+    function showBoxSetBuilder() {
+      setImportCenterTab("add");
+      setImportMethodTab("boxset");
+      document.getElementById("importMethodPanelBoxset")?.scrollIntoView({block: "start"});
+    }
+    // By id: a set read off a title often has no barcode, and typing its title
+    // into the builder would create a second set next to it.
+    async function fillImportedBoxSet(containerId) {
+      const boxSet = (importJobPersistence(importWizardState().job || {}).emptyBoxSets || [])
+        .find((entry) => String(entry.id) === String(containerId));
+      if (!boxSet) return;
+      pinBoxSetBuilderTarget(boxSet, []);
+      boxSetBuilderState().fromImportResult = true;
+      setBoxSetBuilderMessage("boxSetBuilderMemberMessage", "", "");
+      showBoxSetBuilder();
+      await refreshBoxSetBuilderMembers();
     }
     async function refreshBoxSetBuilderMembers() {
       const state = boxSetBuilderState();
@@ -41624,7 +42448,14 @@ def ui_preview_html(
     function finishBoxSetBuilder() {
       const state = boxSetBuilderState();
       const targetId = state.target?.id || "";
+      const fromImportResult = state.fromImportResult === true && Boolean(importWizardState().jobId);
       resetBoxSetBuilder();
+      // Several sets are usually waiting after an import, so go back to the list.
+      if (fromImportResult) {
+        setImportCenterTab("sources");
+        document.querySelector('[data-import-wizard-step="result"]')?.scrollIntoView({block: "start"});
+        return;
+      }
       if (targetId) openAppContainerDetail(targetId);
     }
     function resetBoxSetBuilder() {
@@ -42041,7 +42872,7 @@ def ui_preview_html(
       // Drawn again only when what it shows changed. A redraw replaces the
       // heading that holds the focus, and the page refreshes its other panels
       // (the history, the library) more often than this result moves.
-      const resultKey = [wizard.jobId, status, importJobRollback(job).status || "", wizard.pollError, localeState.locale].join("|");
+      const resultKey = [wizard.jobId, status, importJobRollback(job).status || "", wizard.pollError, localeState.locale, collectorsModeEnabled()].join("|");
       if (node.dataset.resultKey === resultKey) return;
       node.dataset.resultKey = resultKey;
       if (!wizard.jobId) {
@@ -42082,7 +42913,12 @@ def ui_preview_html(
       ].filter(([count]) => Number(count || 0) > 0)
         .map(([count, key, fallback]) => importWizardText(key, fallback, {count: formatNumber(count)}));
       const rolledBack = importJobRollback(job).status === "completed";
-      const emptyBoxSets = Number(persistence.emptyBoxSetsCreated || 0);
+      const emptyBoxSetList = Array.isArray(persistence.emptyBoxSets) ? persistence.emptyBoxSets : [];
+      const emptyBoxSets = Number(persistence.emptyBoxSetCount ?? persistence.emptyBoxSetsCreated ?? 0);
+      // Box sets only show as one item with Collectors mode on; say so where
+      // someone has just imported some.
+      const collectorsHint = !rolledBack && !collectorsModeEnabled()
+        && (emptyBoxSets > 0 || Number(persistence.boxSetsImported || 0) > 0);
       const tile = (value, label, tone) => `
         <div class="import-wizard-tile ${tone || ""}">
           <strong>${escapeHtml(formatNumber(value))}</strong>
@@ -42105,7 +42941,9 @@ def ui_preview_html(
             <ul class="import-wizard-notes">${errors.slice(0, 50).map((error) => `<li><strong>${escapeHtml(error.title || tNext("common.untitled", "Untitled"))}</strong> <span class="import-source-meta">${escapeHtml(error.error || "")}</span></li>`).join("")}</ul>
           </details>
         ` : ""}
-        ${emptyBoxSets > 0 && !rolledBack ? `<p class="import-wizard-outcome" role="status" data-import-wizard-empty-box-sets>${escapeHtml(importWizardText("importWizard.resultEmptyBoxSets", "{count} empty box sets were created. They have no films yet: open the box-set builder to add the films to each one.", {count: formatNumber(emptyBoxSets)}))}</p>` : ""}
+        ${emptyBoxSets > 0 && !rolledBack ? `<p class="import-wizard-outcome" role="status" data-import-wizard-empty-box-sets>${escapeHtml(importWizardText("importWizard.resultEmptyBoxSets", "Box sets without films yet: {count}. Add the films to each one.", {count: formatNumber(emptyBoxSets)}))}</p>` : ""}
+        ${collectorsHint ? `<p class="import-source-meta" data-import-wizard-collectors-hint>${escapeHtml(tNext("importWizard.collectorsHint", "To see each box set as one item with its films inside, turn on Collectors mode under Preferences > Collectors."))}</p>` : ""}
+        ${emptyBoxSetList.length && !rolledBack ? `<ul class="import-wizard-notes" data-import-wizard-empty-box-set-list>${emptyBoxSetList.map((boxSet) => `<li><span>${escapeHtml(boxSet.title || tNext("importCenter.boxSetUntitled", "Untitled box-set"))}</span> <button type="button" class="secondary-button" data-import-wizard-fill-box-set="${escapeHtml(boxSet.id)}">${escapeHtml(tNext("importWizard.addFilms", "Add films"))}</button></li>`).join("")}</ul>` : ""}
         ${Number(persistence.metadataRefreshQueued || 0) > 0 && !rolledBack ? `<p class="import-source-meta">${escapeHtml(tNext("importWizard.metadataNote", "Covers and film details are being looked up in the background. They appear in your library as they arrive."))}</p>` : ""}
         <div class="button-row compact">
           <button type="button" class="${emptyBoxSets > 0 && !rolledBack ? "secondary-button" : "primary-button"}" data-import-wizard-library>${escapeHtml(tNext("importWizard.openLibrary", "Go to my library"))}</button>
@@ -43575,6 +44413,7 @@ def ui_preview_html(
       importCenter.barcodeLookup = null;
       importCenter.addResult = null;
       importCenter.selectedMovieCandidateKey = "";
+      importCenter.ownedMatch = null;
       importCenter.selectedBoxSetProposalKey = "";
       importCenter.selectedBoxSetProposalSnapshot = null;
       importCenter.boxSetMemberEdits = {};
@@ -44412,10 +45251,40 @@ def ui_preview_html(
         </article>
       `;
     }
+    async function showImportOwnedMatch(barcode, generation) {
+      let payload = null;
+      try {
+        payload = await resolveImportMemberBarcode(barcode);
+      } catch (error) {
+        return;  // Saving checks again, so a failed early look costs nothing.
+      }
+      // An answer for a code that is no longer in the field is out of date.
+      const current = normalizeImportBarcode(document.getElementById("importBarcodeInput")?.value || "");
+      if (generation !== importLookupPreviewGeneration || current !== barcode) return;
+      if (payload?.state !== "existingMovie" || !payload.movie) return;
+      importCenter.ownedMatch = payload.movie;
+      renderBarcodeLookup();
+    }
+    function checkTypedImportBarcode(value) {
+      const barcode = normalizeImportBarcode(value);
+      if (importCenter.ownedMatch) {
+        importCenter.ownedMatch = null;
+        renderBarcodeLookup();
+      }
+      if (validateImportBarcode(barcode) && hasAnyPermission(APP_PERMISSION_GROUPS.mediaAdd)) {
+        showImportOwnedMatch(barcode, importLookupPreviewGeneration);
+      }
+    }
+    function renderImportOwnedMatch() {
+      const movie = importCenter.ownedMatch;
+      if (!movie) return "";
+      const year = movie.year ? ` (${movie.year})` : "";
+      return `<div class="preview-empty warn" role="status" data-import-owned-match>${escapeHtml(tNext("importCenter.scanPreviewExisting", "Already in your vault:"))} <strong>${escapeHtml(movie.title || "")}</strong>${escapeHtml(year)}</div>`;
+    }
     function renderBarcodeLookup() {
       const list = document.getElementById("importBarcodeResults");
       if (!list) return;
-      const directResultCard = renderImportDirectResult();
+      const directResultCard = renderImportOwnedMatch() + renderImportDirectResult();
       const payload = importCenter.barcodeLookup;
       renderPhotoReviewResume(photoLookupEvidence.get(payload));
       if (!payload) {
@@ -45500,6 +46369,10 @@ def ui_preview_html(
       importCenter.boxSetMemberEdits = {};
       setImportLookupActionMessage("", "");
       setImportLookupPreviewMessage(tNext("importCenter.previewingLookup", "Searching metadata..."));
+      importCenter.ownedMatch = null;
+      // Say straight away that this disc is already here, without waiting for
+      // the metadata search, which takes far longer.
+      if (barcode) showImportOwnedMatch(barcode, generation);
       try {
         const payload = hasSearchTerms ? await authApiJson("/api/next/metadata/lookup", {
           method: "POST",
@@ -46461,6 +47334,7 @@ def ui_preview_html(
         setImportCenterMessage(tNext(messageKey, messageFallback), "good");
         // The save completed, so the list it came from is done with.
         resetReleaseFallback();
+        importCenter.ownedMatch = null;
         renderBarcodeLookup();
         const activeBatchBarcode = importCenter.activeBatchBarcode || "";
         const batchRow = activeBatchBarcode && normalizeImportBarcode(activeBatchBarcode) === barcode
@@ -47790,10 +48664,14 @@ def ui_preview_html(
       const onLongPress = (opts && opts.onLongPress) || (function () {});
       let timer = null;
       let longFired = false;
+      // A long press can redraw the list under the finger. The release then
+      // lands on a new element that was never pressed, which is not a tap.
+      let pressed = false;
       let startX = 0;
       let startY = 0;
       const clear = () => { if (timer) { clearTimeout(timer); timer = null; } };
       const start = (x, y) => {
+        pressed = true;
         longFired = false;
         startX = x;
         startY = y;
@@ -47810,9 +48688,11 @@ def ui_preview_html(
       });
       el.addEventListener("pointerup", (event) => {
         const wasLong = longFired;
+        const wasPressed = pressed;
+        pressed = false;
         clear();
         if (wasLong) { event.preventDefault(); return; }
-        onClick();
+        if (wasPressed) onClick();
       });
       el.addEventListener("pointerleave", clear);
       el.addEventListener("pointercancel", clear);
@@ -51594,7 +52474,7 @@ def ui_preview_html(
     // connection resolves to the record the first attempt created instead of
     // uploading the same photograph twice.
     function newOwnImageClientId() {
-      if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+      if (window.crypto?.randomUUID) return window.castNewId();
       return `own-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     }
     function ownImagesFromDetail(detail) {
@@ -53927,6 +54807,19 @@ def ui_preview_html(
         ]
       },
       {
+        // Its own card, as it is its own section in the iOS Library settings.
+        key: "filmSeries",
+        titleKey: "preferences.filmSeries",
+        title: "Film series",
+        helpKey: "preferences.filmSeriesOff",
+        help: "Turned off, Collections made from a suggestion leave your library, and their films and box sets are shown there again. Nothing is deleted.",
+        items: [
+          ["film_series_enabled", "preferences.filmSeries", "preferences.filmSeriesHelp"],
+          ["series_show_missing_films", "preferences.seriesShowMissing", "preferences.seriesShowMissingHelp", "film_series_enabled"],
+          ["suggest_duplicate_vaults", "preferences.suggestDuplicateVaults", "preferences.suggestDuplicateVaultsHelp"]
+        ]
+      },
+      {
         key: "pricing",
         titleKey: "preferences.cardPricing",
         title: "Badges and pricing",
@@ -54079,7 +54972,8 @@ def ui_preview_html(
             </div>
           `;
         }
-        const active = disabled ? false : !!preferences[key];
+        const value = key === "series_show_missing_films" ? showSeriesMissingFilms : preferences[key];
+        const active = disabled ? false : !!value;
         return `
           <div class="preference-row ${requiresKey ? "dependent" : ""} ${disabled ? "disabled" : ""}">
             <span>
@@ -54112,6 +55006,10 @@ def ui_preview_html(
       list.querySelectorAll("[data-preference-toggle]").forEach((button) => {
         button.addEventListener("click", () => {
           if (button.disabled) return;
+          if (button.dataset.preferenceToggle === "series_show_missing_films") {
+            setShowSeriesMissingFilms(!showSeriesMissingFilms);
+            return;
+          }
           updatePreference(button.dataset.preferenceToggle, !preferences[button.dataset.preferenceToggle]);
         });
       });
@@ -55110,7 +56008,7 @@ def ui_preview_html(
           body: JSON.stringify({preferences: patch})
         });
         preferences = Object.assign({}, preferences, payload.preferences || {});
-        const refreshSnapshot = key === "price_monitoring_enabled" || key === "preferred_price_currency";
+        const refreshSnapshot = key === "film_series_enabled" || key === "price_monitoring_enabled" || key === "preferred_price_currency";
         if (refreshSnapshot) {
           await loadAppSnapshot();
         }
@@ -55118,6 +56016,15 @@ def ui_preview_html(
         renderCollectionSurface();
         if (listsState.loaded) renderListsView();
         if (activeDetailPayload) renderMovieDetail(activeDetailPayload);
+        if (key === "suggest_duplicate_vaults") refreshVaultSuggestions();
+        if (key === "film_series_enabled") {
+          refreshSeriesSuggestions();
+          containerSeries = {detail: null, payload: null};
+          if (activeContainerPayload) {
+            renderContainerItems();
+            void refreshContainerSeries(activeContainerPayload);
+          }
+        }
         if (message) message.textContent = tNext("preferences.saved", "Saved.");
       } catch (error) {
         if (message) message.textContent = error.message || String(error);
@@ -55892,11 +56799,18 @@ def ui_preview_html(
       }
     }
     let seriesSuggestions = {items: [], pending: 0, visible: false};
+    let vaultSuggestions = {items: [], visible: false};
     function setInlineMessage(id, message, tone) {
       const node = document.getElementById(id);
       if (!node) return;
       node.textContent = message || "";
       node.className = `login-message ${tone || ""}`.trim();
+    }
+    // With film series off, a Collection made from a suggestion is not in the
+    // library either; the server leaves it out of the snapshot the same way.
+    function shownContainers(items) {
+      return (items || []).filter((container) => container
+        && !(preferences.film_series_enabled === false && container.metadata?.series_suggested === true));
     }
     async function refreshSeriesSuggestions() {
       if (!hasPermission("containers.edit")) {
@@ -55940,6 +56854,7 @@ def ui_preview_html(
             <strong>${escapeHtml(item.seriesName || "")}</strong>
             <span>${escapeHtml(help)}</span>
             <ul>${films}</ul>
+            ${seriesSuggestionMissingHtml(item, index)}
             <div class="metadata-job-row">
               <button type="button" class="primary-button small" data-series-accept="${index}">${escapeHtml(create ? tNext("seriesSuggestions.create", "Create Collection") : tNext("seriesSuggestions.add", "Add to Collection"))}</button>
               <button type="button" class="secondary-button small" data-series-dismiss="${index}">${escapeHtml(tNext("seriesSuggestions.dismiss", "Dismiss"))}</button>
@@ -55949,9 +56864,38 @@ def ui_preview_html(
       list.querySelectorAll("[data-series-accept]").forEach((button) => {
         button.onclick = () => answerSeriesSuggestion(items[Number(button.dataset.seriesAccept)], "accept", button);
       });
+      list.querySelectorAll("[data-series-missing] [data-missing-wish]").forEach((button) => {
+        const item = items[Number(button.closest("[data-series-missing]").dataset.seriesMissing)];
+        const film = item.missing.find((entry) => entry.filmId === button.dataset.missingWish);
+        button.onclick = async () => {
+          button.disabled = true;
+          setInlineMessage("librarySeriesSuggestionsMessage", "", "");
+          try {
+            await addMissingFilmToWishlist(film);
+            button.outerHTML = missingFilmWishButtonHtml(film);
+          } catch (error) {
+            button.disabled = false;
+            setInlineMessage("librarySeriesSuggestionsMessage", error?.message || String(error), "bad");
+          }
+        };
+      });
       list.querySelectorAll("[data-series-dismiss]").forEach((button) => {
         button.onclick = () => answerSeriesSuggestion(items[Number(button.dataset.seriesDismiss)], "dismiss", button);
       });
+    }
+    function seriesSuggestionMissingHtml(item, index) {
+      // Absent until the server has looked the series up.
+      if (!Array.isArray(item.missing)) return "";
+      const progress = `<strong>${escapeHtml(seriesProgressText(item))}</strong>`;
+      if (!item.missing.length) return progress;
+      return `
+        ${progress}
+        <details data-series-missing="${index}">
+          <summary>${escapeHtml(seriesMissingCountText(item))}</summary>
+          <ul class="series-missing-list">
+            ${item.missing.map((film) => `<li><span>${escapeHtml(film.title)}${film.year ? ` (${escapeHtml(film.year)})` : ""}</span>${missingFilmWishButtonHtml(film)}</li>`).join("")}
+          </ul>
+        </details>`;
     }
     async function answerSeriesSuggestion(item, answer, button) {
       if (!item) return;
@@ -55975,102 +56919,87 @@ def ui_preview_html(
         await refreshSeriesSuggestions();
       }
     }
-    async function renderAppAdminEditionVaults() {
-      const card = document.getElementById("appAdminEditionVaultsCard");
-      if (!card) return;
-      if (!hasPermission("containers.edit")) {
-        card.classList.add("hidden");
+    async function refreshVaultSuggestions() {
+      if (!hasPermission("containers.edit") || preferences.suggest_duplicate_vaults === false) {
+        vaultSuggestions = {items: [], visible: false};
+        renderVaultSuggestions();
         return;
       }
       try {
-        applyEditionVaultStatus(await authApiJson("/api/next/edition-vaults"));
-        card.classList.remove("hidden");
+        const payload = await authApiJson("/api/next/vault-suggestions");
+        vaultSuggestions.items = payload.suggestions || [];
       } catch (error) {
-        card.classList.add("hidden");
+        vaultSuggestions.items = [];
       }
+      renderVaultSuggestions();
     }
-    function applyEditionVaultStatus(status) {
-      const toggle = document.getElementById("appAdminEditionVaultsToggle");
-      const statusNode = document.getElementById("appAdminEditionVaultsStatus");
-      if (!toggle || !statusNode) return;
-      const enabled = status.enabled === true;
-      statusNode.textContent = enabled
-        ? tNext("editionVaults.on", "New discs of the same film are grouped automatically.")
-        : tNext("editionVaults.off", "Off. Nothing is grouped automatically.");
-      toggle.classList.toggle("on", enabled);
-      toggle.setAttribute("aria-pressed", enabled ? "true" : "false");
-      toggle.disabled = status.canChange !== true;
-      toggle.onclick = () => changeEditionVaults(!enabled);
-    }
-    async function changeEditionVaults(enabled) {
-      const toggle = document.getElementById("appAdminEditionVaultsToggle");
-      if (toggle) toggle.disabled = true;
-      setInlineMessage("appAdminEditionVaultsMessage", "", "");
-      try {
-        applyEditionVaultStatus(await authApiJson("/api/next/edition-vaults", {
-          method: "PUT",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({enabled: !!enabled})
-        }));
-      } catch (error) {
-        setInlineMessage("appAdminEditionVaultsMessage", error?.message || String(error), "bad");
-        await renderAppAdminEditionVaults();
-      }
-    }
-    async function previewEditionVaults() {
-      const list = document.getElementById("appAdminEditionVaultsPreview");
-      const all = document.getElementById("appAdminEditionVaultsGroupAllButton");
-      if (!list || !all) return;
-      let groups = [];
-      try {
-        groups = (await authApiJson("/api/next/edition-vaults/preview")).groups || [];
-      } catch (error) {
-        setInlineMessage("appAdminEditionVaultsMessage", error?.message || String(error), "bad");
-        return;
-      }
-      list.innerHTML = groups.length ? groups.map((group, index) => {
-        const target = group.action === "add"
-          ? tNext("editionVaults.addTo", "Add to {vault}").replace("{vault}", group.vaultTitle || group.title || "")
-          : tNext("editionVaults.newVault", "New Vault");
-        const discs = (group.discs || []).map((disc) => [disc.title, disc.format, disc.edition, disc.barcode].filter(Boolean).join(" · "));
+    function renderVaultSuggestions() {
+      const toggle = document.getElementById("libraryVaultSuggestionsToggleButton");
+      const panel = document.getElementById("libraryVaultSuggestionsPanel");
+      const list = document.getElementById("libraryVaultSuggestionsList");
+      const badge = document.getElementById("libraryVaultSuggestionsBadge");
+      const all = document.getElementById("libraryVaultSuggestionsAllButton");
+      if (!toggle || !panel || !list || !all) return;
+      const items = vaultSuggestions.items || [];
+      if (!items.length) vaultSuggestions.visible = false;
+      setElementVisible(toggle, items.length > 0);
+      toggle.classList.toggle("active", vaultSuggestions.visible);
+      toggle.setAttribute("aria-expanded", vaultSuggestions.visible ? "true" : "false");
+      panel.classList.toggle("visible", vaultSuggestions.visible);
+      if (badge) badge.textContent = formatNumber(items.length);
+      list.innerHTML = items.map((item, index) => {
+        const create = item.action === "create";
+        const help = create
+          ? tNext("vaultSuggestions.createHelp", "Put these discs together in a Vault:")
+          : tNext("vaultSuggestions.addHelp", "Add to {vault}:").replace("{vault}", item.vaultTitle || item.title);
+        const discs = (item.discs || []).map((disc) => `<li>${escapeHtml([disc.title, disc.format, disc.edition, disc.barcode].filter(Boolean).join(" · "))}</li>`).join("");
+        const notes = [];
+        if (!item.certain) notes.push(tNext("vaultSuggestions.uncertain", "Probably the same film: same title and year."));
+        (item.collections || []).forEach((collection) => notes.push(
+          tNext("vaultSuggestions.inCollection", "In {collection}, the Vault takes the place of these discs.").replace("{collection}", collection.title)
+        ));
         return `
-          <div class="operations-row">
-            <div>
-              <strong>${escapeHtml(group.title || group.vaultTitle || "")}</strong>
-              <span>${escapeHtml(target)}</span>
-              ${discs.map((line) => `<span class="operations-row-line">${escapeHtml(line)}</span>`).join("")}
+          <article class="metadata-job-card">
+            <strong>${escapeHtml(item.title || "")}${item.year ? ` (${escapeHtml(item.year)})` : ""}</strong>
+            <span>${escapeHtml(help)}</span>
+            <ul>${discs}</ul>
+            ${notes.map((note) => `<span>${escapeHtml(note)}</span>`).join("")}
+            <div class="metadata-job-row">
+              <button type="button" class="primary-button small" data-vault-accept="${index}">${escapeHtml(create ? tNext("vaultSuggestions.create", "Create Vault") : tNext("vaultSuggestions.add", "Add to Vault"))}</button>
+              <button type="button" class="secondary-button small" data-vault-dismiss="${index}">${escapeHtml(tNext("vaultSuggestions.dismiss", "No"))}</button>
             </div>
-            <button type="button" class="secondary-button small" data-edition-group="${index}">${escapeHtml(tNext("editionVaults.group", "Group"))}</button>
-          </div>`;
-      }).join("") : `<div class="preview-empty">${escapeHtml(tNext("editionVaults.none", "Nothing to group."))}</div>`;
-      list.querySelectorAll("[data-edition-group]").forEach((button) => {
-        button.onclick = () => applyEditionVaultGroups([groups[Number(button.dataset.editionGroup)]], button);
+          </article>`;
+      }).join("");
+      list.querySelectorAll("[data-vault-accept]").forEach((button) => {
+        button.onclick = () => answerVaultSuggestions([items[Number(button.dataset.vaultAccept)]], "accept", button);
       });
-      all.classList.toggle("hidden", groups.length < 2);
+      list.querySelectorAll("[data-vault-dismiss]").forEach((button) => {
+        button.onclick = () => answerVaultSuggestions([items[Number(button.dataset.vaultDismiss)]], "dismiss", button);
+      });
+      // A match on title and year alone is never part of "all".
+      const certain = items.filter((item) => item.certain);
+      setElementVisible(all, certain.length > 1);
       all.disabled = false;
       all.onclick = () => {
-        if (window.confirm(tNext("editionVaults.groupAllConfirm", "Group these discs into Vaults?"))) applyEditionVaultGroups(groups, all);
+        const question = tNext("vaultSuggestions.createAllConfirm", "Put the discs of {count} films in Vaults?");
+        if (window.confirm(question.replace("{count}", formatNumber(certain.length)))) answerVaultSuggestions(certain, "accept", all);
       };
     }
-    async function applyEditionVaultGroups(groups, button) {
+    async function answerVaultSuggestions(items, answer, button) {
       button.disabled = true;
-      setInlineMessage("appAdminEditionVaultsMessage", "", "");
+      setInlineMessage("libraryVaultSuggestionsMessage", "", "");
       try {
-        const result = await authApiJson("/api/next/edition-vaults/apply", {
+        await authApiJson(`/api/next/vault-suggestions/${answer}`, {
           method: "POST",
           headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({filmIds: groups.map((group) => group.filmId)})
+          body: JSON.stringify({ids: items.map((item) => item.id)})
         });
-        setInlineMessage(
-          "appAdminEditionVaultsMessage",
-          tNext("editionVaults.grouped", "Vaults updated: {count}.").replace("{count}", formatNumber((result.vaultIds || []).length)),
-          "good"
-        );
-        await loadAppSnapshot();
+        if (answer === "accept") await loadAppSnapshot();
+        else await refreshVaultSuggestions();
       } catch (error) {
-        setInlineMessage("appAdminEditionVaultsMessage", error?.message || String(error), "bad");
+        setInlineMessage("libraryVaultSuggestionsMessage", error?.message || String(error), "bad");
+        await refreshVaultSuggestions();
       }
-      await previewEditionVaults();
     }
     async function loadAppSnapshot() {
       const payload = await apiJson("/api/next/app/snapshot", {headers: authHeaders()});
@@ -56101,6 +57030,7 @@ def ui_preview_html(
         refreshLibraryMetadataJobs();
       }
       refreshSeriesSuggestions();
+      refreshVaultSuggestions();
       updateListsCounts((state.counts || {}).personalLists || {});
       updateNotificationCounts((state.counts || {}).notifications || {});
       renderInstallationCountNotice();
@@ -56836,7 +57766,7 @@ def ui_preview_html(
       const tokens = profileApiAccess?.tokens || [];
       select.innerHTML = `
         <option value="all">${escapeHtml(tNext("profile.apiActivityAllTokens", "All keys"))}</option>
-        ${tokens.map((token) => `<option value="${escapeHtml(token.id)}">${escapeHtml(token.name || "API token")}</option>`).join("")}
+        ${tokens.map((token) => `<option value="${escapeHtml(token.id)}">${escapeHtml(token.label || token.name || "API token")}</option>`).join("")}
       `;
       select.value = tokens.some((token) => String(token.id) === String(current)) ? current : "all";
       profileApiAudit.tokenId = select.value;
@@ -56942,7 +57872,7 @@ def ui_preview_html(
         const metadataSummary = apiAuditMetadataSummary(metadata);
         const endpoint = [metadata.method, metadata.endpoint].filter(Boolean).join(" ") || event.summary || "-";
         const agent = metadata.agent || metadata.aiAgent || metadata.toolAgent || event.userAgent || "-";
-        const tokenName = metadata.apiTokenName || tNext("profile.apiActivityUnknownToken", "Unknown key");
+        const tokenName = event.connectionName || metadata.apiTokenName || tNext("profile.apiActivityUnknownToken", "Unknown key");
         return `
           <article class="profile-api-log-row">
             <div class="profile-api-log-row-head">
@@ -58003,7 +58933,10 @@ def ui_preview_html(
         seriesSuggestions.visible = !seriesSuggestions.visible;
         renderSeriesSuggestions();
       });
-      document.getElementById("appAdminEditionVaultsPreviewButton")?.addEventListener("click", () => previewEditionVaults());
+      document.getElementById("libraryVaultSuggestionsToggleButton")?.addEventListener("click", () => {
+        vaultSuggestions.visible = !vaultSuggestions.visible;
+        renderVaultSuggestions();
+      });
       window.addEventListener("resize", syncLibraryAdaptiveGroups);
       syncLibraryAdaptiveGroups();
       document.getElementById("sidebarCollapseToggle")?.addEventListener("click", () => {
@@ -58613,9 +59546,10 @@ def ui_preview_html(
         if (rollbackButton) rollbackImportJob(rollbackButton.dataset.importRollback);
         else if (event.target.closest("[data-import-wizard-library]")) showLibraryPage(true);
         else if (event.target.closest("[data-import-wizard-box-set-builder]")) {
-          setImportCenterTab("add");
-          setImportMethodTab("boxset");
-          document.getElementById("importMethodPanelBoxset")?.scrollIntoView({block: "start"});
+          showBoxSetBuilder();
+        }
+        else if (event.target.closest("[data-import-wizard-fill-box-set]")) {
+          fillImportedBoxSet(event.target.closest("[data-import-wizard-fill-box-set]").dataset.importWizardFillBoxSet);
         }
         else if (event.target.closest("[data-import-wizard-again]")) resetImportWizard();
         else if (event.target.closest("[data-import-wizard-retry]")) {
@@ -58724,6 +59658,7 @@ def ui_preview_html(
         if (metadataButton) queueImportMovieMetadataRefresh(metadataButton.dataset.importMetadataRefresh);
         if (metadataJobButton) queueImportJobMetadataRefresh(metadataJobButton.dataset.importMetadataRefreshJob);
       });
+      document.getElementById("importBarcodeInput")?.addEventListener("input", (event) => checkTypedImportBarcode(event.target.value));
       document.getElementById("importBarcodeForm")?.addEventListener("submit", (event) => {
         importCenter.activeBatchBarcode = "";
         renderImportBatchList();
@@ -59423,7 +60358,7 @@ def ui_preview_html(
           removeCollectionItem(removeItem.dataset.itemType, removeItem.dataset.containerRemoveItem);
           return;
         }
-        if (movieLink) {
+        if (movieLink && !movieLink.contains(containerLink)) {
           event.preventDefault();
           openAppMovieDetail(movieLink.dataset.openMovie);
           return;

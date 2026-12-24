@@ -1,0 +1,11 @@
+{
+  "version": "27.1.10",
+  "date": "2026-12-22",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "After an import you now see which box sets are still empty, also ones that already existed, with a button on each to add its films.",
+      "nl": "Na een import zie je nu welke boxsets nog leeg zijn, ook als ze al bestonden, met per boxset een knop om films toe te voegen."
+    }
+  ]
+}

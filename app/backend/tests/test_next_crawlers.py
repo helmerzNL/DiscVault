@@ -20,6 +20,7 @@ regress silently:
 import os
 import sys
 import unittest
+from unittest import mock
 
 
 BACKEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -154,6 +155,42 @@ class ExemptPathTests(unittest.TestCase):
         # Container health checks and uptime monitors are not crawler surfaces,
         # and some of them send a user agent containing a crawler token.
         self.assertIn("/api/next/health", next_crawlers.CRAWLER_BLOCK_EXEMPT_PATHS)
+
+
+class ConnectorPathTests(unittest.TestCase):
+    def test_the_ai_app_connection_is_not_refused_by_name(self):
+        for path in (
+            "/mcp",
+            "/mcp/",
+            "/oauth/register",
+            "/oauth/authorize",
+            "/oauth/token",
+            "/oauth/revoke",
+            "/.well-known/oauth-protected-resource",
+            "/.well-known/oauth-protected-resource/mcp",
+            "/.well-known/oauth-authorization-server",
+        ):
+            self.assertTrue(next_crawlers.is_crawler_block_exempt(path), path)
+
+    def test_the_rest_of_the_instance_stays_closed(self):
+        for path in ("/", "/collection", "/api/next/movies", "/mcp-health", "/mcpx", "/oauth", "/.well-known/security.txt"):
+            self.assertFalse(next_crawlers.is_crawler_block_exempt(path), path)
+
+
+@unittest.skipIf(next_push is None, "Flask is not installed in this test environment")
+class RefusalHookTests(unittest.TestCase):
+    def test_claude_reaches_the_connector_and_nothing_else(self):
+        from flask import Flask
+
+        app = Flask(__name__)
+        next_crawlers.register_next_crawler_routes(app)
+        app.add_url_rule("/mcp", "mcp", lambda: "ok", methods=["POST"])
+        app.add_url_rule("/", "root", lambda: "ok")
+        client = app.test_client()
+        headers = {"User-Agent": "Claude-User"}
+        with mock.patch.dict(os.environ, {"DISCVAULT_BLOCK_CRAWLERS": "true"}):
+            self.assertEqual(client.post("/mcp", headers=headers).status_code, 200)
+            self.assertEqual(client.get("/", headers=headers).status_code, 403)
 
 
 class RobotsHeaderTests(unittest.TestCase):

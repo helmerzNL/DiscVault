@@ -65,6 +65,8 @@ try:
     from .next_price_alerts import PRICE_ALERT_JOB_TYPE
     from .next_price_alerts import run_price_alert_sweep
     from .next_artwork_trash import ARTWORK_TRASH_PURGE_JOB_TYPE
+    from . import next_movie_credits
+    from . import next_movievault_credits
     from . import next_remote_artwork
     from .next_artwork_trash import purge_expired_artwork_trash
     from .next_artwork_trash import purge_interval_hours
@@ -142,6 +144,8 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_price_alerts import PRICE_ALERT_JOB_TYPE
     from next_price_alerts import run_price_alert_sweep
     from next_artwork_trash import ARTWORK_TRASH_PURGE_JOB_TYPE
+    import next_movie_credits
+    import next_movievault_credits
     import next_remote_artwork
     from next_artwork_trash import purge_expired_artwork_trash
     from next_artwork_trash import purge_interval_hours
@@ -1325,7 +1329,9 @@ def notify_contribution_settled(conn, settled: dict[str, Any]) -> None:
     title = CONTRIBUTION_VERDICT_TITLES.get(settled.get("status") or "")
     if not title:
         return
-    fields = ", ".join(settled.get("fields") or [])
+    names = settled.get("fields") or []
+    cast = names and all(str(name).startswith("credit:") for name in names)
+    fields = "cast and crew" if cast else ", ".join(names)
     detail = f" ({fields})" if fields else ""
     try:
         create_user_notification(
@@ -1492,6 +1498,7 @@ def process_plugin_execute(payload: dict[str, Any], worker_id: str) -> dict[str,
                 "remotePosterRefresh": queue_movievault_remote_poster_refreshes(conn),
             }
             conn.commit()
+        persist_summary["credits"] = next_movievault_credits.sync_quietly(connect)
     elif entrypoint == "import_source":
         reviewed_result = apply_collection_import_review(
             execution.get("result") or {},
@@ -2152,6 +2159,19 @@ def import_container_public_id(
     return f"{slug}-{container_id.hex[:8]}"
 
 
+def import_box_sets_without_films(conn, box_sets: dict[UUID, dict[str, str]]) -> list[dict[str, str]]:
+    """The given box sets that have no film in them, in the order they were seen."""
+    if not box_sets or not table_exists(conn, "container_movies"):
+        return []
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT DISTINCT container_id FROM container_movies WHERE container_id = ANY(%s)",
+            (list(box_sets),),
+        )
+        filled = {str(row["container_id"]) for row in cur.fetchall()}
+    return [entry for container_id, entry in box_sets.items() if str(container_id) not in filled]
+
+
 def upsert_import_container(
     conn,
     *,
@@ -2331,7 +2351,9 @@ def import_release_date(value: Any) -> str | None:
     return None
 
 
-def upsert_import_movie(conn, plugin_id: str, item: dict[str, Any]) -> tuple[UUID, bool]:
+def upsert_import_movie(
+    conn, plugin_id: str, item: dict[str, Any], *, actor: dict[str, Any] | None = None
+) -> tuple[UUID, bool]:
     from next_app import clamp_disc_count
 
     title = clean_text(item.get("title"))
@@ -2374,10 +2396,11 @@ def upsert_import_movie(conn, plugin_id: str, item: dict[str, Any]) -> tuple[UUI
                 rating,
                 disc_count,
                 metadata,
+                owner_id,
                 created_at,
                 updated_at
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
             -- An import FILLS a field, it does not OVERWRITE one: the
             -- assignments below read existing-first, so a value already on the
             -- film survives and only a blank one is filled from the file. The
@@ -2420,6 +2443,8 @@ def upsert_import_movie(conn, plugin_id: str, item: dict[str, Any]) -> tuple[UUI
                 clean_text(item.get("rating")) or None,
                 clamp_disc_count(item.get("discCount") or item.get("disc_count")),
                 Jsonb(json_ready(metadata)),
+                # Set on insert only; a re-import never changes the owner (#1002).
+                actor_or_instance_owner_id(conn, actor),
                 protected_metadata_keys,
             ),
         )
@@ -2535,7 +2560,7 @@ def persist_import_box_set_item(
         member_item = import_box_set_member_item(item, proposal, member, member_index)
         if not clean_text(member_item.get("title")):
             continue
-        movie_id, was_created = upsert_import_movie(conn, plugin_id, member_item)
+        movie_id, was_created = upsert_import_movie(conn, plugin_id, member_item, actor=actor)
         if link_import_movie_to_container(
             conn,
             container_id=container_id,
@@ -2639,6 +2664,8 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
             box_sets_imported = 0
             box_sets_created = 0
             empty_box_sets_created = 0
+            # Box sets this file asked for without listing their films.
+            memberless_box_sets: dict[UUID, dict[str, str]] = {}
             box_sets_updated = 0
             imported = 0
             created = 0
@@ -2769,6 +2796,12 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
                                         local_container_cache[key] = spec_container_id
                                         if was_container_created:
                                             local_container_created.add(spec_container_id)
+                                    if not item.get("boxSetMembers"):
+                                        memberless_box_sets[spec_container_id] = {
+                                            "id": str(spec_container_id),
+                                            "title": spec["title"],
+                                            "barcode": clean_text(spec.get("barcode") or item.get("barcode")) or "",
+                                        }
                         imported += 1
                         box_sets_imported += 1
                         if local_container_created:
@@ -2796,7 +2829,7 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
                         )
                         continue
                     with conn.transaction():
-                        movie_id, was_created = upsert_import_movie(conn, plugin_id, item)
+                        movie_id, was_created = upsert_import_movie(conn, plugin_id, item, actor=actor)
                         # Fill-only, and never fatal: see fill_movie_custom_values.
                         # A column mapped to a field that has since been archived,
                         # or a cell the field's type refuses, is counted and
@@ -2878,6 +2911,9 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
                 plugin_id=plugin_id,
                 source_kind=source_kind,
             )
+            # Asked after every row is in, so a set that another row or an
+            # earlier import already filled is not reported as empty.
+            empty_box_sets = import_box_sets_without_films(conn, memberless_box_sets)
 
     review = result.get("review") if isinstance(result.get("review"), dict) else {}
     warnings = result.get("warnings") if isinstance(result.get("warnings"), list) else []
@@ -2902,6 +2938,8 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
         "boxSetsImported": box_sets_imported,
         "boxSetsCreated": box_sets_created,
         "emptyBoxSetsCreated": empty_box_sets_created,
+        "emptyBoxSetCount": len(empty_box_sets),
+        "emptyBoxSets": empty_box_sets[:100],
         "boxSetsUpdated": box_sets_updated,
         "containersCreated": len(container_created),
         "containersTouched": len(container_cache),
@@ -3848,6 +3886,10 @@ def work_loop(worker_id: str, poll_interval: float) -> int:
             print(json.dumps({"status": "error", "source": "movievault_v2_sync_scheduler", "error": str(exc)}))
         _maybe_report_installation_count()
         _maybe_run_film_grouping()
+        try:
+            next_movie_credits.run_worker_pass(connect)
+        except Exception as exc:  # noqa: BLE001 - never crash the poll loop
+            print(json.dumps({"status": "error", "source": "movie_credits", "error": str(exc)}))
         try:
             run_once(worker_id, quiet_idle=True)
         except Exception as exc:  # noqa: BLE001 - a single bad iteration (e.g. the

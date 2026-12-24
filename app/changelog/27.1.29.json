@@ -1,0 +1,21 @@
+{
+  "version": "27.1.29",
+  "date": "2026-12-24",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "Searching for a person now only finds people from films you are allowed to see.",
+      "nl": "Personen zoeken vindt nu alleen mensen uit films die je mag zien."
+    },
+    {
+      "type": "fix",
+      "en": "Changing the cast no longer touches a second person with the same name.",
+      "nl": "Cast wijzigen raakt niet meer een tweede persoon met dezelfde naam."
+    },
+    {
+      "type": "fix",
+      "en": "A suggested Vault now shows as one tile with Collectors mode off too, and stays visible when filtering on a custom field.",
+      "nl": "Een voorgestelde Vault is nu ook zonder Verzamelaarsmodus één tegel, en blijft zichtbaar bij filteren op een eigen veld."
+    }
+  ]
+}

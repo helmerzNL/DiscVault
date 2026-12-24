@@ -1,0 +1,11 @@
+{
+  "version": "27.1.16",
+  "date": "2026-12-23",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "Film series and a person's filmography show the posters DiscVault has downloaded instead of loading them from TMDB. A download that failed is tried again, and the posters you see come first.",
+      "nl": "Filmreeksen en de filmografie van een persoon tonen de posters die DiscVault heeft gedownload, in plaats van ze bij TMDB op te halen. Een mislukte download wordt opnieuw geprobeerd, en de posters die je ziet gaan voor."
+    }
+  ]
+}

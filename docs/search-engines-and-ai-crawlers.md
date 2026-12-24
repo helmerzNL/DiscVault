@@ -15,6 +15,10 @@ search results and out of AI training corpora without any configuration:
 - Known crawler user agents are refused with `403`. `/robots.txt` and
   `/api/next/health` always answer, so container health checks and uptime
   monitors are unaffected.
+- The AI-app connection is not refused by name: `/mcp`, `/oauth/…` and the
+  `/.well-known/oauth-…` documents answer any user agent, because an assistant
+  such as Claude calls them for its own user as `Claude-User`. Signing in and
+  tokens protect them as before.
 
 Set `DISCVAULT_BLOCK_CRAWLERS=false` only if you deliberately want an instance to
 be findable. Nothing has to be misconfigured for the opposite to happen: a

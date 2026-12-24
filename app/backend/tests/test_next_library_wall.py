@@ -1,6 +1,7 @@
-"""The poster wall must size itself exactly like the iOS app.
+"""The poster wall must size itself as the shared spec says.
 
-The rule is App-Guidance ``projects/discvault/specs/library-poster-wall.md`` section 3:
+The rule is App-Guidance ``projects/discvault/specs/library-poster-wall.md`` section 3, with
+the PWA's own target widths from section 6:
 ``columns = clamp(floor(width / target), min, max)``. ``library-wall.js`` is run for real
 (node) so these check what it computes, not what it says.
 """
@@ -35,7 +36,7 @@ WALL_KEYS = (
 NODE_SCRIPT = r"""
 const wall = require(process.argv[1]);
 const out = {};
-const widths = [390, 430, 844, 1024];
+const widths = [358, 430, 844, 1024, 1900];
 for (const size of ["small", "medium", "large"]) {
   out[size] = widths.map((w) => wall.wallColumnCount(w, size));
 }
@@ -59,16 +60,16 @@ console.log(JSON.stringify(out));
 
 class NextLibraryWallTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "node is required")
-    def test_column_rule_matches_the_ios_table(self):
+    def test_column_rule_matches_the_spec_table(self):
         result = subprocess.run(["node", "-e", NODE_SCRIPT, WALL_JS], capture_output=True, text=True, check=True)
         out = json.loads(result.stdout)
-        # Spec section 3.1: iPhone portrait (390-430), landscape (844), iPad full width (1024).
-        self.assertEqual(out["small"], [5, 5, 11, 14])
-        self.assertEqual(out["medium"], [4, 4, 9, 11])
-        self.assertEqual(out["large"], [3, 3, 6, 8])
+        # Spec section 6: phone portrait (358-430), landscape (844), tablet (1024), desktop (1900).
+        self.assertEqual(out["small"], [4, 4, 9, 11, 14])
+        self.assertEqual(out["medium"], [3, 3, 6, 8, 10])
+        self.assertEqual(out["large"], [2, 2, 4, 5, 7])
         # A width of 0, negative or infinite gives the lower bound; huge widths hit the upper.
         self.assertEqual(out["degenerate"], [3] * 6)
-        self.assertEqual(out["clamped"], [18, 14, 10])
+        self.assertEqual(out["clamped"], [14, 10, 7])
         # Unknown stored values are medium.
         self.assertEqual(out["normalize"], ["small", "medium", "large", "medium", "medium", "medium", "medium"])
         # Spread = one size larger, pinch = one smaller, ends stay, under 15 % nothing.

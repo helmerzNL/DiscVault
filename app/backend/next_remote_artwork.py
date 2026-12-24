@@ -79,6 +79,11 @@ EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 #: Minutes before each retry of a transient failure.
 RETRY_BACKOFF_MINUTES = (2, 10, 30, 120, 360, 720)
 
+#: How long a refused download is left alone before the sweep asks again. A refusal can
+#: be the CDN's bad day rather than a picture that is gone, and never asking again would
+#: load that picture from TMDb for good.
+ERROR_RETRY_DAYS = 7
+
 SWEEP_BATCH = 200
 SWEEP_CONTINUE_SECONDS = 60
 
@@ -208,7 +213,9 @@ def _fetch(kind: str, source_url: str, get: Callable[[str], tuple[int, bytes, di
     if not url:
         raise RemoteArtworkError("not_cacheable")
     status, content, headers = get(url)
-    if status == 429 or status >= 500:
+    # 403 is how a CDN answers a client it finds too busy, which a first run over a large
+    # library is. A picture that is gone answers 404.
+    if status in (403, 408, 429) or status >= 500:
         raise RemoteArtworkError(f"http_status_{status}", transient=True)
     if status != 200:
         raise RemoteArtworkError(f"http_status_{status}")
@@ -233,7 +240,7 @@ def cache_remote_media_asset(
     Failures never leave the row half-converted: the file is written first and the
     row updated last, in one statement, so a reader sees either the old reference or
     the finished local asset. A permanent failure is recorded in `metadata.cacheError`
-    so the sweep stops asking; a transient one raises `RemoteArtworkError` for the
+    so the sweep leaves it alone for `ERROR_RETRY_DAYS`; a transient one raises `RemoteArtworkError` for the
     worker to retry."""
     now = now or datetime.now(timezone.utc)
     with conn.transaction():
@@ -358,7 +365,8 @@ _PENDING_SQL = """
       AND (
             (ma.storage_key LIKE 'remote/%%'
              AND ma.source_url LIKE 'https://image.tmdb.org/%%'
-             AND coalesce(ma.metadata ->> 'cacheError', '') = '')
+             AND (coalesce(ma.metadata ->> 'cacheError', '') = ''
+                  OR coalesce((ma.metadata ->> 'cacheErrorAt')::timestamptz, '-infinity') < %(retry_before)s))
          OR (ma.metadata ->> 'source' = 'remote_cache'
              AND (ma.metadata ->> 'expiresAt')::timestamptz < %(now)s)
       )
@@ -367,7 +375,13 @@ _PENDING_SQL = """
             WHERE j.job_type = %(job)s AND j.status IN ('pending', 'running')
               AND j.payload ->> 'mediaId' = ma.id::text
       )
-    ORDER BY ma.created_at
+    -- What the library shows comes before the alternatives nobody has picked, so a large
+    -- backlog reaches every cover first.
+    ORDER BY ma.id IN (
+                SELECT em.media_id FROM entity_media em
+                WHERE em.is_primary AND em.deleted_at IS NULL AND em.hidden_at IS NULL
+             ) DESC,
+             ma.created_at
     LIMIT %(limit)s
 """
 
@@ -378,7 +392,15 @@ def run_remote_cache_sweep(conn: Any, *, limit: int = SWEEP_BATCH, now: datetime
     not in one burst; `more` says whether to come back."""
     now = now or datetime.now(timezone.utc)
     with conn.cursor() as cur:
-        cur.execute(_PENDING_SQL, {"now": now, "job": REMOTE_CACHE_JOB_TYPE, "limit": int(limit) + 1})
+        cur.execute(
+            _PENDING_SQL,
+            {
+                "now": now,
+                "retry_before": now - timedelta(days=ERROR_RETRY_DAYS),
+                "job": REMOTE_CACHE_JOB_TYPE,
+                "limit": int(limit) + 1,
+            },
+        )
         rows = cur.fetchall()
     ids = [_row_value(row, "id", 0) for row in rows]
     more = len(ids) > limit

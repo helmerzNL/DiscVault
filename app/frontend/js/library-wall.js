@@ -3,13 +3,13 @@
  *
  * The wall is the library's third view (next to Posters and List): posters edge to
  * edge, no titles, no gaps, so the shelf reads as one wall of artwork. This module
- * owns the part that must behave identically to the iOS app - how many columns a
- * given width gets for a given poster size - and the pinch gesture that steps
+ * owns how many columns a given width gets for a given poster size - the same rule as
+ * the iOS and Android apps, with the PWA's own target widths - and the pinch gesture that steps
  * between the three sizes. The markup and the persisted preference live in the
  * inline SPA, which reaches this file through `window.DiscVaultLibraryWall`.
  *
  * The rule is specified in App-Guidance, projects/discvault/specs/library-poster-wall.md
- * (section 3). Keep the table below and that document in step.
+ * (sections 3 and 6). Keep the table below and that document in step.
  *
  *   columns = clamp(floor(width / targetWidth), minColumns, maxColumns)
  *
@@ -26,12 +26,15 @@
 
   // Ordered from the smallest poster to the largest; pinching steps along this order.
   const WALL_SIZES = ["small", "medium", "large"];
-  // Medium is what the wall was before it had sizes, and the default of a new install.
+  // The default of a new install, and what an unknown stored value becomes.
   const DEFAULT_WALL_SIZE = "medium";
+  // Larger than the apps' small and medium: a browser window is wider and further from the
+  // eye. The lower bounds keep the three sizes apart on a phone (4 / 3 / 2 columns); large's
+  // upper bound keeps its posters nearly 1.5 times as wide as medium's on a wide screen.
   const WALL_SIZE_SPECS = Object.freeze({
-    small: Object.freeze({target: 72, minColumns: 4, maxColumns: 18}),
-    medium: Object.freeze({target: 92, minColumns: 3, maxColumns: 14}),
-    large: Object.freeze({target: 124, minColumns: 2, maxColumns: 10})
+    small: Object.freeze({target: 92, minColumns: 4, maxColumns: 14}),
+    medium: Object.freeze({target: 124, minColumns: 3, maxColumns: 10}),
+    large: Object.freeze({target: 180, minColumns: 2, maxColumns: 7})
   });
   // A pinch only counts once the fingers have moved this far apart (or together).
   const PINCH_THRESHOLD = 0.15;

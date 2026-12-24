@@ -84,6 +84,7 @@ ENTITY_ORDER = (
     "container_membership",
     "movie_custom_values",
     "container_custom_values",
+    "movie_credits",
 )
 
 #: How to enumerate the live rows of each kind. `movie_identifier` and
@@ -147,6 +148,16 @@ SOURCE_QUERIES = {
         JOIN container_custom_field_values v ON v.container_id = c.id
         WHERE c.deleted_at IS NULL
         ORDER BY c.id
+        """,
+    ),
+    "movie_credits": (
+        "movie_credit_lookups",
+        """
+        SELECT m.id
+        FROM movies m
+        JOIN movie_credit_lookups l ON l.movie_id = m.id
+        WHERE m.deleted_at IS NULL
+        ORDER BY m.id
         """,
     ),
 }
@@ -221,6 +232,7 @@ def emitters():
                 emit_movie_identifiers_change,
                 emit_series_change,
             )
+            from .next_movie_credits import emit_movie_credits_change
         except ImportError:
             from next_app import (  # type: ignore[no-redef]
                 emit_container_change,
@@ -233,6 +245,7 @@ def emitters():
                 emit_movie_identifiers_change,
                 emit_series_change,
             )
+            from next_movie_credits import emit_movie_credits_change  # type: ignore[no-redef]
     except Exception as exc:  # pragma: no cover - missing secrets, or no Flask
         return None, f"{type(exc).__name__}: {exc}"
 
@@ -261,6 +274,7 @@ def emitters():
             "container_custom_values": lambda conn, entity_id: emit_container_custom_values_change(
                 conn, entity_id
             )[0],
+            "movie_credits": lambda conn, entity_id: emit_movie_credits_change(conn, entity_id),
         },
         None,
     )

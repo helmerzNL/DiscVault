@@ -220,6 +220,40 @@ def group_api_access_tokens(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return list(grouped.values())
 
 
+def label_api_access_connections(connections: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Give every connection a ``label`` that tells it apart from the others.
+
+    Every iPhone and iPad signs in under the same token name ("DiscVault iOS"),
+    so the name the user gave the device leads and the token name follows.
+    """
+
+    seen: dict[str, int] = {}
+    for entry in connections:
+        label = str(entry.get("displayName") or entry.get("name") or "API token")
+        name = str(entry.get("name") or "")
+        if name and name != label:
+            label = f"{label} ({name})"
+        seen[label] = seen.get(label, 0) + 1
+        entry["label"] = label if seen[label] == 1 else f"{label} #{seen[label]}"
+    return connections
+
+
+def api_access_token_index(connections: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Every token id behind a connection, mapped to that connection."""
+
+    return {str(token_id): entry for entry in connections for token_id in entry.get("tokenIds") or []}
+
+
+def api_access_unique_names(connections: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Token names only one connection uses, so an event without a token id can
+    still be attributed by name without guessing between two devices."""
+
+    owners: dict[str, list[dict[str, Any]]] = {}
+    for entry in connections:
+        owners.setdefault(str(entry.get("name") or ""), []).append(entry)
+    return {name: entries[0] for name, entries in owners.items() if name and len(entries) == 1}
+
+
 def api_token_permission_is_grantable(permission_key: str) -> bool:
     return (
         permission_key in API_TOKEN_GRANTABLE_PERMISSION_KEYS
@@ -253,7 +287,7 @@ def profile_api_access_payload(
                 """,
                 (actor["id"],),
             )
-            connections = group_api_access_tokens(cur.fetchall())
+            connections = label_api_access_connections(group_api_access_tokens(cur.fetchall()))
             revoked_count = sum(1 for entry in connections if entry.get("revokedAt") is not None)
             tokens = (
                 connections

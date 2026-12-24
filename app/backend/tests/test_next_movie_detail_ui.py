@@ -883,6 +883,32 @@ console.log(JSON.stringify([
         self.assertIn('credits.get("cast") or [])[:20]', self.tmdb_plugin_source)
         self.assertIn("CREW_LIMIT = 75", self.tmdb_plugin_source)
 
+    def test_a_media_tile_is_not_scaled_by_the_number_of_items(self):
+        """`auto-fit` collapses empty tracks, so one poster filled the page.
+        Every rule for a media grid has to keep its tracks (`auto-fill`) or
+        name a fixed number of them.
+        """
+        backend = os.path.dirname(NEXT_VIEWS_UI_PATH)
+        media_grid = re.compile(
+            r"art-option-grid|own-?image-?s?-?grid|OwnImagesGrid|DetailVideos"
+            r"|DetailPosterArtwork|DetailBackdropArtwork|movie-media-video-grid"
+            r"|video-type-groups|container-video-movie-groups"
+            r"|container-art-grid|collection-video-grid"
+        )
+        checked = 0
+        for name in ("next_views_ui.py", "next_views_detail.py", "next_views_collection.py"):
+            with open(os.path.join(backend, name), encoding="utf-8") as handle:
+                source = handle.read()
+            for rule in re.finditer(r"\{([^{}]*grid-template-columns:[^{}]*)\}", source):
+                start = rule.start()
+                body = rule.group(1)
+                selector = source[max(source.rfind("{", 0, start), source.rfind("}", 0, start)) + 1:start]
+                if media_grid.search(selector):
+                    checked += 1
+                    with self.subTest(file=name, selector=selector.strip()[-80:]):
+                        self.assertNotIn("auto-fit", body)
+        self.assertGreater(checked, 10)
+
     def test_media_grids_are_responsive_and_row_limited(self):
         self.assertIn(
             'grid-template-columns: repeat(4, minmax(0, 1fr));',
@@ -893,7 +919,7 @@ console.log(JSON.stringify([
             self.source,
         )
         self.assertIn(
-            "grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 300px));",
+            "grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));",
             self.source,
         )
         for grid_id, button_id in (

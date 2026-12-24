@@ -58,8 +58,11 @@ try:
     from .next_demo_library import is_demo_movie
     from .next_demo_library import is_demo_payload
     from .next_demo_library import register_demo_library_routes
-    from .next_film_grouping_store import register_film_grouping_routes
+    from .next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
+    from .next_movie_credits import register_movie_credits_routes
+    from .next_movievault_credits import attributions as movievault_credit_attributions
     from .next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
+    from .next_film_grouping import EDITION_VAULT_KEY, SUGGESTED_KEY as SERIES_SUGGESTED_KEY
     from .next_import import CLIENT_SYNC_SETTING_KEYS
     from .next_import import apply_legacy_metadata_plugin_plan
     from .next_import import clean_text
@@ -189,6 +192,7 @@ try:
     from .next_backup import validate_backup_zip
     from .next_artwork_trash import delete_local_media_asset_file
     from .next_artwork_trash import purge_expired_artwork_trash
+    from .next_auth import _remembered_request_actor
     from .next_auth import next_auth_current_user
     from .next_auth import next_auth_current_api_token_user
     from .next_auth import next_auth_effective_enabled
@@ -270,6 +274,7 @@ try:
     from .next_mcp_oauth_http import register_mcp_oauth_routes
     from .next_audit import audit_api_interaction
     from .next_audit import audit_event
+    from .next_audit import register_next_app_activity
     from .next_audit import audit_event_counts
     from .next_audit import audit_event_row
     from .next_audit import api_audit_metadata
@@ -416,8 +421,11 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_demo_library import is_demo_movie
     from next_demo_library import is_demo_payload
     from next_demo_library import register_demo_library_routes
-    from next_film_grouping_store import register_film_grouping_routes
+    from next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
+    from next_movie_credits import register_movie_credits_routes
+    from next_movievault_credits import attributions as movievault_credit_attributions
     from next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
+    from next_film_grouping import EDITION_VAULT_KEY, SUGGESTED_KEY as SERIES_SUGGESTED_KEY
     from next_import import CLIENT_SYNC_SETTING_KEYS
     from next_import import apply_legacy_metadata_plugin_plan
     from next_import import clean_text
@@ -547,6 +555,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_backup import validate_backup_zip
     from next_artwork_trash import delete_local_media_asset_file
     from next_artwork_trash import purge_expired_artwork_trash
+    from next_auth import _remembered_request_actor
     from next_auth import next_auth_current_user
     from next_auth import next_auth_current_api_token_user
     from next_auth import next_auth_effective_enabled
@@ -628,6 +637,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_mcp_oauth_http import register_mcp_oauth_routes
     from next_audit import audit_api_interaction
     from next_audit import audit_event
+    from next_audit import register_next_app_activity
     from next_audit import audit_event_counts
     from next_audit import audit_event_row
     from next_audit import api_audit_metadata
@@ -815,8 +825,13 @@ TEST_DATABASE_RESET_TABLES = (
     "container_movies",
     "container_identifiers",
     "tmdb_film_series",
+    "tmdb_series_films",
     "series_suggestion_answers",
     "edition_vault_discs",
+    "edition_vault_answers",
+    "movievault_credits",
+    "movievault_credits_state",
+    "movie_credit_lookups",
     "movie_credits",
     "movie_technical_specs",
     "movie_localizations",
@@ -6483,6 +6498,23 @@ def collection_attribution_entities(conn) -> list[dict[str, Any]]:
                 ),
             }
         )
+    # The sources behind MovieVault's cast and crew, in the words it passes on.
+    # Not twice: with the TMDB plugin on, TMDB already has its card.
+    shown = {str(entity["pluginId"]).lower() for entity in entities}
+    entities.extend(
+        {
+            "pluginId": "",
+            "name": credit["name"],
+            "statement": credit["text"],
+            "statementKey": "",
+            "disclaimer": "",
+            "disclaimerKey": "",
+            "url": credit["url"] if credit["url"].startswith("https://") else "",
+            "logoUrl": "",
+        }
+        for credit in movievault_credit_attributions(conn)
+        if credit["name"].lower() not in shown
+    )
     return entities
 
 
@@ -6552,6 +6584,11 @@ def collection_dashboard_snapshot(conn, user: dict[str, Any] | None = None) -> d
     movies = attach_library_movie_enrichments(conn, movies, user)
     movies_total = collection_movie_total_count(conn, actor=user)
     containers = collection_container_preview_entities(conn, actor=user)
+    membership = collection_container_membership_entities(conn, actor=user)
+    if preferences.get("film_series_enabled") is False:
+        listed = len(containers)
+        containers, membership = without_suggested_collections(containers, membership)
+        counts["containers"] = max(counts["containers"] - (listed - len(containers)), 0)
     if actor_effective_has_any_permission(user, CONTAINER_VALUE_VIEW_PERMISSIONS):
         attach_custom_values(conn, containers, target="container", actor=user)
     return {
@@ -6561,7 +6598,7 @@ def collection_dashboard_snapshot(conn, user: dict[str, Any] | None = None) -> d
         "moviesPageSize": COLLECTION_MOVIE_PAGE_SIZE,
         "moviesHasMore": len(movies) < movies_total,
         "containers": containers,
-        "containerMembership": collection_container_membership_entities(conn, actor=user),
+        "containerMembership": membership,
         "series": collection_series_preview_entities(conn, actor=user),
         "seriesSeasonCoverage": collection_series_membership_entities(conn, actor=user),
         "locations": location_list_entities(conn),
@@ -7235,6 +7272,12 @@ def container_payload(
     # be open to lookups again.
     if is_demo_metadata(existing.get("metadata")):
         metadata = {**metadata, "demo_library": True}
+    # Nor does an edit change how a Collection came to be.
+    if SERIES_SUGGESTED_KEY in (existing.get("metadata") or {}):
+        metadata = {**metadata, SERIES_SUGGESTED_KEY: existing["metadata"][SERIES_SUGGESTED_KEY]}
+    # A suggested Vault stays one, whatever a client that predates the mark sends.
+    if (existing.get("metadata") or {}).get(EDITION_VAULT_KEY) is True:
+        metadata = {**metadata, EDITION_VAULT_KEY: True}
     if "locationId" in body or "location_id" in body:
         raw_location = body.get("locationId", body.get("location_id"))
         location_id = parse_uuid(raw_location, "locationId") if raw_location else None
@@ -8361,6 +8404,8 @@ def delete_container_records(
     member_container_ids: list[UUID] = []
     if delete_members and existing.get("container_type") in {"box_set", "vault", "collection"}:
         member_movie_ids, member_container_ids = container_direct_member_ids(conn, container_id, existing.get("container_type"))
+    if not delete_members and existing.get("container_type") == "vault" and table_exists(conn, "collection_items"):
+        release_edition_vault(sys.modules[__name__], conn, container_id)
     with conn.cursor() as cur:
         if table_exists(conn, "collection_items"):
             cur.execute(
@@ -24702,6 +24747,24 @@ def clamp_disc_count(value: Any) -> int | None:
     return count if 1 <= count <= 999 else None
 
 
+def scanned_barcode_forms(barcode: str | None) -> list[str]:
+    """The digit strings that name the same disc as a scanned or typed barcode.
+
+    A UPC-A and the EAN-13 with a leading zero are one code, and which of the two
+    gets stored depends on the scanner or the import file. For the add screen's
+    "is this already here?" question only: the sync identity ladder keeps leading
+    zeros (sync-contract §2) and does not use this.
+    """
+    digits = re.sub(r"\D", "", str(barcode or ""))
+    if not digits:
+        return []
+    if len(digits) == 12:
+        return [digits, "0" + digits]
+    if len(digits) == 13 and digits.startswith("0"):
+        return [digits, digits[1:]]
+    return [digits]
+
+
 def normalize_barcode(barcode: str | None) -> str | None:
     """Digits-only comparison key for a barcode/EAN (leading zeros preserved).
 
@@ -25271,6 +25334,7 @@ def apply_movie_upsert(
     batch_ctx: "SyncBatchContext | None" = None,
     supersede_tombstone: bool = False,
     infer_disc_count: bool = True,
+    actor: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     payload = mutation.get("payload")
     if not isinstance(payload, dict):
@@ -25527,6 +25591,12 @@ def apply_movie_upsert(
     public_id = payload.get("publicId") or payload.get("public_id")
     public_id = public_id or (existing or {}).get("public_id") or f"next-movie-{entity_id}"
 
+    # A new record belongs to whoever adds it (#1002). Without an owner it is
+    # missing from "My library" and nobody limited to their own titles can edit
+    # it. Only the insert sets it: an update never changes who owns a record.
+    requester = actor or (batch_ctx.actor if batch_ctx else None)
+    owner_id = actor_or_instance_owner_id(conn, requester) if created else None
+
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -25558,6 +25628,7 @@ def apply_movie_upsert(
                 location,
                 client_id,
                 metadata,
+                owner_id,
                 created_at,
                 updated_at
             )
@@ -25570,7 +25641,7 @@ def apply_movie_upsert(
                 -- NULL would defeat the DEFAULT and hit the NOT NULL instead.
                 COALESCE(%s, %s),
                 %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                %s, %s, %s, %s,
+                %s, %s, %s, %s, %s,
                 now(), now()
             )
             ON CONFLICT (id) DO UPDATE SET
@@ -25645,6 +25716,7 @@ def apply_movie_upsert(
                 fields["location"],
                 persistent_client_id,
                 Jsonb(fields["metadata"]),
+                owner_id,
                 # The ON CONFLICT clause's own media_type placeholder.
                 fields["media_type"],
             ),
@@ -26493,6 +26565,12 @@ def apply_container_upsert(
         container_type = normalize_container_type(None)
 
     fields = container_payload(payload, existing=existing, container_type=container_type)
+    if not created:
+        # Says how a Collection came to be, so only its creation can say it: an
+        # app's suggestion that lands on the user's own Collection leaves it theirs.
+        fields["metadata"] = {
+            key: value for key, value in fields["metadata"].items() if key != SERIES_SUGGESTED_KEY
+        }
     public_id = clean_text(payload.get("publicId") or payload.get("public_id"))
     public_id = public_id or (existing or {}).get("public_id") or f"next-container-{entity_id.hex[:12]}"
     if len(public_id) > 160:
@@ -26626,7 +26704,9 @@ def apply_container_delete(
         raise NextApiError("Container delete requires entityId or mapped clientEntityId", 400)
     # Soft delete (tombstone) rather than a hard cascade: the delta feed emits the
     # deletion so clients prune locally, and a re-pushed old copy hits the H4 guard
-    # instead of resurrecting the box set. Membership links are left intact.
+    # instead of resurrecting the box set. Membership links are left intact,
+    # except that a suggested Vault hands its place in a Collection back first.
+    release_edition_vault(sys.modules[__name__], conn, entity_id)
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -29374,6 +29454,7 @@ def register_routes(flask_app: Flask) -> None:
     # opens a database connection for it. Flask runs before_request hooks in
     # registration order, and a refused crawler must cost nothing.
     register_next_crawler_routes(flask_app, connect=connect)
+    register_next_app_activity(flask_app, connect=connect, request_actor=_remembered_request_actor)
     # Before the auth gate, so even a 401 carries an X-Request-Id the browser can
     # quote in a problem report.
     register_next_diagnostics_routes(
@@ -29427,6 +29508,7 @@ def register_routes(flask_app: Flask) -> None:
     register_next_export_routes(flask_app, connect=connect)
     register_demo_library_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_film_grouping_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_movie_credits_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_photo_recognition_routes(
         flask_app,
         connect=connect,
@@ -30543,12 +30625,12 @@ def register_routes(flask_app: Flask) -> None:
                             m.year,
                             m.metadata->>'poster_url' AS poster_url
                         FROM movies m
-                        WHERE m.barcode=%s
+                        WHERE (m.barcode=%s OR regexp_replace(m.barcode, '\\D', '', 'g') = ANY(%s))
                           AND {visibility_where}
                         ORDER BY m.created_at ASC
                         LIMIT 1
                         """,
-                        (barcode, *visibility_params),
+                        (barcode, scanned_barcode_forms(barcode), *visibility_params),
                     )
                     existing = cur.fetchone()
                 if existing:
@@ -40645,6 +40727,7 @@ def register_routes(flask_app: Flask) -> None:
                 upsert = apply_movie_upsert(
                     conn,
                     client_id="next-import-center",
+                    actor=actor,
                     idem_key=f"next-import-center:{mutation_id}",
                     mutation={
                         "clientMutationId": mutation_id,
@@ -41051,10 +41134,10 @@ def register_routes(flask_app: Flask) -> None:
                         FROM containers
                         WHERE container_type='box_set'
                           AND barcode IS NOT NULL
-                          AND regexp_replace(barcode, '\\D', '', 'g') = %s
+                          AND regexp_replace(barcode, '\\D', '', 'g') = ANY(%s)
                         LIMIT 1
                         """,
-                        (normalize_barcode(barcode),),
+                        (scanned_barcode_forms(barcode),),
                     )
                     existing_box_set = cur.fetchone()
                 if existing_box_set:
@@ -41088,10 +41171,11 @@ def register_routes(flask_app: Flask) -> None:
                         SELECT id
                         FROM movies
                         WHERE barcode IS NOT NULL
-                          AND regexp_replace(barcode, '\\D', '', 'g') = %s
+                          AND deleted_at IS NULL
+                          AND regexp_replace(barcode, '\\D', '', 'g') = ANY(%s)
                         LIMIT 1
                         """,
-                        (normalize_barcode(barcode),),
+                        (scanned_barcode_forms(barcode),),
                     )
                     existing = cur.fetchone()
                 if existing:
@@ -41496,6 +41580,7 @@ def register_routes(flask_app: Flask) -> None:
                 upsert = apply_movie_upsert(
                     conn,
                     client_id="next-import-center",
+                    actor=actor,
                     idem_key=f"next-import-center:{mutation_id}",
                     infer_disc_count=not photo_review_mode,
                     mutation={
@@ -43977,6 +44062,7 @@ def register_routes(flask_app: Flask) -> None:
                     "custom_field",
                     "movie_custom_values",
                     "container_custom_values",
+                    "movie_credits",
                 ],
                 "supportedMutations": [
                     "movie.upsert",
