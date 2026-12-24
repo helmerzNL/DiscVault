@@ -30812,8 +30812,9 @@ def ui_preview_html(
       const selected = effectiveCollectionGroupFilter();
       return Boolean(selected && !String(selected).startsWith("__"));
     }
+    let editionVaultMatching = false;
     function containerGroupingEnabled() {
-      return memberGroupLibrarySelected() || collectorsModeEnabled();
+      return editionVaultMatching || memberGroupLibrarySelected() || collectorsModeEnabled();
     }
     function mergeEditionsAsTitleEnabled() {
       return memberGroupLibrarySelected() || (collectorsModeEnabled() && preferences.merge_editions_as_title === true);
@@ -31554,8 +31555,16 @@ def ui_preview_html(
     }
     function editionVaultItems(eligibleMovieIds, visibleMovieIds, filters, movieCustomKeys, containerCustomKeys) {
       if (containerCustomKeys.size) return [];
-      return (containers || [])
-        .filter((container) => isEditionVault(container) && containerMatchesGroup(container) && containerMatchesSearch(container) && containerMatchesFormat(container) && containerMatchesType(container) && containerMatchesAdvancedSearch(container, filters, movieCustomKeys))
+      // The group, search and filter checks still apply, but not the Collectors
+      // setting they are otherwise behind.
+      let matching = [];
+      editionVaultMatching = true;
+      try {
+        matching = (containers || []).filter((container) => isEditionVault(container) && containerMatchesGroup(container) && containerMatchesSearch(container) && containerMatchesFormat(container) && containerMatchesType(container) && containerMatchesAdvancedSearch(container, filters, movieCustomKeys));
+      } finally {
+        editionVaultMatching = false;
+      }
+      return matching
         .map((container) => ({
           kind: "container",
           container,
@@ -31604,7 +31613,8 @@ def ui_preview_html(
         const editionItems = editionVaultItems(eligibleMovieIds, visibleMovieIds, filters, movieCustomKeys, containerCustomKeys);
         const inVault = new Set(editionItems.flatMap((item) => item.visibleMovies.map((movie) => String(movie.id || ""))));
         return sortLibraryItems([
-          ...containerItems.filter((item) => !isEditionVault(item.container)),
+          // A custom field filter on containers already found the Vaults itself.
+          ...containerItems.filter((item) => containerCustomKeys.size || !isEditionVault(item.container)),
           ...editionItems,
           ...visibleMovies
             .filter((movie) => !inVault.has(String(movie.id || "")))

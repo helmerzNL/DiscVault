@@ -115,18 +115,31 @@ def _rows(conn, movie_id: Any) -> list[dict[str, Any]]:
         return cur.fetchall()
 
 
-def _same_person(row: dict[str, Any], person: dict[str, Any]) -> bool:
+def _local_person_ids(conn, lines: list[Any]) -> set[str]:
+    """The person ids in these lines that name somebody in our own people table."""
+    wanted = [line["person"]["personId"] for line in lines if line and line["person"].get("personId")]
+    if not wanted:
+        return set()
+    with conn.cursor() as cur:
+        cur.execute("SELECT id FROM people WHERE id = ANY(%s::uuid[])", (wanted,))
+        return {str(row["id"]) for row in cur.fetchall()}
+
+
+def _same_person(row: dict[str, Any], person: dict[str, Any], local_ids: set[str]) -> bool:
     if person.get("personId") == str(row["person_id"]):
         return True
     number = (person.get("providerIds") or {}).get("tmdb")
     if number and row["tmdb"]:
         return number == row["tmdb"]
+    # One of our own ids points at that person only, not at a namesake.
+    if person.get("personId") in local_ids:
+        return False
     # Within one film the name is enough to find the line somebody pointed at.
     return person["name"].lower() == row["name"]
 
 
-def _matches(row: dict[str, Any], line: dict[str, Any]) -> bool:
-    if not _same_person(row, line["person"]):
+def _matches(row: dict[str, Any], line: dict[str, Any], local_ids: set[str]) -> bool:
+    if not _same_person(row, line["person"], local_ids):
         return False
     acting = person_credit_type_is_acting(row)
     if line["job"] in CREW_JOBS:
@@ -258,10 +271,11 @@ def apply_edits(conn, movie_id: Any) -> None:
     for edit in edits:
         before, after = edit["from_line"], edit["to_line"]
         rows = _rows(conn, movie_id)
+        local_ids = _local_person_ids(conn, [before, after])
         removed = list(edit["removed"] or [])
         place = max((row["sort_order"] for row in rows), default=-1) + 1
         if before:
-            replaced = [row for row in rows if row["source"] != SOURCE and _matches(row, before)]
+            replaced = [row for row in rows if row["source"] != SOURCE and _matches(row, before, local_ids)]
             if replaced:
                 removed = [
                     {key: row[key] if key != "person_id" else str(row[key])
@@ -280,7 +294,7 @@ def apply_edits(conn, movie_id: Any) -> None:
                 place = removed[0]["sort_order"]
         if not after:
             continue
-        if any(row["source"] != SOURCE and _matches(row, after) for row in rows):
+        if any(row["source"] != SOURCE and _matches(row, after, local_ids) for row in rows):
             # The source says the same now: an accepted change has done its work.
             if _status(edit["job_id"], edit["status"]) == "accepted":
                 with conn.cursor() as cur:
@@ -626,20 +640,28 @@ def register_cast_edit_routes(flask_app, *, connect, api, entity, emit) -> None:
 
         query = _text(request.args.get("q"), 100)
         with connect() as conn:
-            api.require_any_next_permission(
+            actor = api.require_any_next_permission(
                 conn, ("collection.view", "collection.view_own", "collection.view_group", "collection.view_all")
             )
             if len(query) < 2:
                 return api.response({"status": "ok", "people": []})
             pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            # Somebody who may not see every film only finds the people in the films they can see.
+            visible, params = "", []
+            if not api.actor_collection_visibility_scope(actor)["all"]:
+                movie_where, params = api.visible_movie_where_sql(conn, actor, "m")
+                visible = (
+                    "AND EXISTS (SELECT 1 FROM movie_credits mc JOIN movies m ON m.id = mc.movie_id"
+                    f" WHERE mc.person_id = p.id AND {movie_where})"
+                )
             with conn.cursor() as cur:
                 cur.execute(
-                    """
+                    f"""
                     SELECT p.id, p.name, p.known_for, p.birth_date FROM people p
-                    WHERE p.name ILIKE %s
+                    WHERE p.name ILIKE %s {visible}
                     ORDER BY lower(p.name) <> lower(%s), p.name, p.id LIMIT 20
                     """,
-                    (pattern, query),
+                    (pattern, *params, query),
                 )
                 rows = cur.fetchall()
             return api.response(
