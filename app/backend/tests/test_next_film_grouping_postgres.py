@@ -1,4 +1,4 @@
-"""Series suggestions and edition Vaults against PostgreSQL.
+"""Series and Vault suggestions against PostgreSQL.
 
 The rules themselves are in test_next_film_grouping. These tests cover what only
 the database can show: what gets written, what reaches the apps through sync,
@@ -42,7 +42,7 @@ except ModuleNotFoundError as exc:  # pragma: no cover - minimal environments
 DATABASE_URL = os.environ.get("DATABASE_URL")
 HAVE_DATABASE = bool(DATABASE_URL and psycopg is not None and na is not None)
 SUGGESTIONS = "/api/next/collection-suggestions"
-VAULTS = "/api/next/edition-vaults"
+VAULTS = "/api/next/vault-suggestions"
 
 
 def _tmdb_id():
@@ -76,7 +76,7 @@ class FilmGroupingPostgresTests(unittest.TestCase):
             cur.execute("DELETE FROM tmdb_film_series WHERE film_id = ANY(%s)", (self.film_ids,))
             cur.execute("DELETE FROM tmdb_series_films WHERE series_id = ANY(%s)", (self.series_ids,))
             cur.execute("DELETE FROM series_suggestion_answers WHERE user_id = %s", (self.owner_id,))
-            cur.execute("DELETE FROM app_settings WHERE key = %s", (store.SETTING_KEY,))
+            cur.execute("DELETE FROM edition_vault_answers WHERE user_id = %s", (self.owner_id,))
             cur.execute("DELETE FROM users WHERE id = %s", (self.owner_id,))
 
     @contextlib.contextmanager
@@ -146,65 +146,89 @@ class FilmGroupingPostgresTests(unittest.TestCase):
             )
             return {row["entity_type"] for row in cur.fetchall()}
 
-    def run_automatic(self):
-        with patch.object(store, "QUIET_SECONDS", 0), self.db.transaction():
-            return store.run_automatic_grouping(na, self.db)
-
     def suggestion(self, series_id):
         with self.actor():
             payload = self.client.get(SUGGESTIONS).get_json()
         return next((item for item in payload["suggestions"] if item["seriesId"] == series_id), None)
 
-    # -- edition Vaults --------------------------------------------------------
+    # -- Vault suggestions -----------------------------------------------------
 
-    def test_the_setting_is_off_by_default_and_only_an_admin_changes_it(self):
-        with self.actor("collection_manager", ("containers.edit",)):
-            status = self.client.get(VAULTS).get_json()
-            self.assertFalse(status["enabled"])
-            self.assertFalse(status["canChange"])
-            self.assertEqual(self.client.put(VAULTS, json={"enabled": True}).status_code, 403)
+    def vault_suggestion(self, film_id):
+        with self.actor():
+            payload = self.client.get(VAULTS).get_json()
+        return next((item for item in payload["suggestions"] if item["filmId"] == film_id), None)
 
-    def test_preview_then_apply_makes_one_vault_that_reaches_the_apps(self):
+    def answer(self, what, film_id):
+        with self.actor():
+            return self.client.post(f"{VAULTS}/{what}", json={"ids": [f"film:{film_id}"]})
+
+    def item_rows(self, collection_id):
+        with self.db.cursor() as cur:
+            cur.execute(
+                "SELECT item_type, item_id, sort_order FROM collection_items WHERE collection_id = %s"
+                " ORDER BY sort_order, created_at",
+                (collection_id,),
+            )
+            return [(row["item_type"], str(row["item_id"]), row["sort_order"]) for row in cur.fetchall()]
+
+    def test_accepting_makes_one_vault_that_reaches_the_apps(self):
         film_id = self.film()
         discs = {self.disc(film_id, "4K UHD"), self.disc(film_id)}
-        with self.actor():
-            groups = self.client.get(f"{VAULTS}/preview").get_json()["groups"]
-            self.assertEqual([g["action"] for g in groups if g["filmId"] == film_id], ["create"])
-            applied = self.client.post(f"{VAULTS}/apply", json={"filmIds": [film_id]})
-            self.assertEqual(applied.status_code, 200, applied.get_json())
-            again = self.client.post(f"{VAULTS}/apply", json={"filmIds": [film_id]})
-        self.assertEqual(again.status_code, 409, again.get_json())
+        self.assertEqual(self.vault_suggestion(film_id)["action"], "create")
+        applied = self.answer("accept", film_id)
+        self.assertEqual(applied.status_code, 200, applied.get_json())
+        self.assertEqual(self.answer("accept", film_id).status_code, 409)
         [vault] = self.containers_of(film_id)
         self.assertEqual(vault["container_type"], "vault")
-        self.assertEqual(vault["metadata"]["identifier_type"], "edition_film")
+        self.assertIs(vault["metadata"]["edition_vault"], True)
         self.assertEqual(self.members(vault["id"]), discs)
         self.assertEqual(self.announced(vault["id"]), {"container", "container_membership"})
 
-    def test_switching_on_groups_only_new_discs_and_respects_a_removal(self):
-        old_film = self.film()
-        self.disc(old_film)
-        self.disc(old_film)
-        with self.actor():
-            self.assertEqual(self.client.put(VAULTS, json={"enabled": True}).status_code, 200)
-        new_film = self.film()
-        first, second = self.disc(new_film), self.disc(new_film, "DVD")
-        self.run_automatic()
-        self.assertEqual(self.containers_of(old_film), [])
-        [vault] = self.containers_of(new_film)
-        self.assertEqual(self.members(vault["id"]), {first, second})
-
+    def test_the_vault_takes_the_discs_place_and_gives_it_back(self):
+        film_id = self.film()
+        discs = [self.disc(film_id), self.disc(film_id, "DVD")]
+        other = self.disc(self.film())
+        collection = self.container("collection")
         with self.db.cursor() as cur:
-            cur.execute("DELETE FROM container_movies WHERE container_id = %s AND movie_id = %s", (vault["id"], second))
-        self.run_automatic()
-        self.assertEqual(self.members(vault["id"]), {first})
-        self.assertEqual(len(self.containers_of(new_film)), 1)
+            for order, movie_id in ((1, discs[0]), (2, other), (3, discs[1])):
+                cur.execute(
+                    "INSERT INTO collection_items (collection_id, item_type, item_id, sort_order)"
+                    " VALUES (%s, 'movie', %s, %s)",
+                    (collection, movie_id, order),
+                )
+        self.assertEqual(self.answer("accept", film_id).status_code, 200)
+        [vault] = self.containers_of(film_id)
+        self.assertEqual(self.item_rows(collection), [("vault", str(vault["id"]), 1), ("movie", other, 2)])
+
+        with self.actor():
+            removed = self.client.delete(f"/api/next/containers/{vault['id']}")
+        self.assertEqual(removed.status_code, 200, removed.get_json())
+        self.assertEqual({item for _, item, _ in self.item_rows(collection)}, {*discs, other})
+        # Taken apart by hand: not asked again, until another disc arrives.
+        self.assertIsNone(self.vault_suggestion(film_id))
+        self.disc(film_id, "4K UHD")
+        self.assertEqual(len(self.vault_suggestion(film_id)["discs"]), 3)
+
+    def test_no_is_remembered_and_the_switch_hides_everything(self):
+        film_id = self.film()
+        self.disc(film_id)
+        self.disc(film_id)
+        self.assertEqual(self.answer("dismiss", film_id).status_code, 200)
+        self.assertIsNone(self.vault_suggestion(film_id))
+        self.disc(film_id)
+        self.assertIsNotNone(self.vault_suggestion(film_id))
+        with self.db.transaction():
+            na.set_app_user_preferences(self.db, self.owner_id, {"suggest_duplicate_vaults": False})
+        self.assertIsNone(self.vault_suggestion(film_id))
+        with self.actor():
+            self.assertFalse(self.client.get(VAULTS).get_json()["enabled"])
+            self.assertTrue(self.client.get(f"{VAULTS}?vaults=1").get_json()["enabled"])
 
     def server_vault(self):
         film_id = self.film()
         self.disc(film_id)
         self.disc(film_id)
-        with self.actor():
-            self.client.post(f"{VAULTS}/apply", json={"filmIds": [film_id]})
+        self.answer("accept", film_id)
         [vault] = self.containers_of(film_id)
         return film_id, vault
 

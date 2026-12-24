@@ -17249,6 +17249,10 @@ def ui_preview_html(
             <span data-next-i18n="seriesSuggestions.toggle">Series suggestions</span>
             <span class="metadata-job-badge" id="librarySeriesSuggestionsBadge">0</span>
           </button>
+          <button type="button" class="icon-button metadata-job-toggle has-active hidden" id="libraryVaultSuggestionsToggleButton" aria-controls="libraryVaultSuggestionsPanel" aria-expanded="false">
+            <span data-next-i18n="vaultSuggestions.toggle">Vault suggestions</span>
+            <span class="metadata-job-badge" id="libraryVaultSuggestionsBadge">0</span>
+          </button>
         </div>
         <div class="filter-row">
           <span class="bulk-count" id="librarySummary">""" + h(counts.get("movies", 0)) + """ movies</span>
@@ -17363,6 +17367,17 @@ def ui_preview_html(
         </div>
         <div class="login-message" id="librarySeriesSuggestionsMessage" aria-live="polite"></div>
         <div class="metadata-job-list" id="librarySeriesSuggestionsList"></div>
+      </section>
+      <section class="metadata-job-panel" id="libraryVaultSuggestionsPanel" aria-live="polite">
+        <div class="metadata-job-head">
+          <div>
+            <span class="eyebrow">Vaults</span>
+            <h3 data-next-i18n="vaultSuggestions.title">The same film on more than one disc</h3>
+          </div>
+          <button type="button" class="secondary-button small hidden" id="libraryVaultSuggestionsAllButton" data-next-i18n="vaultSuggestions.createAll">Create all</button>
+        </div>
+        <div class="login-message" id="libraryVaultSuggestionsMessage" aria-live="polite"></div>
+        <div class="metadata-job-list" id="libraryVaultSuggestionsList"></div>
       </section>
       <section class="preview-layout">
         <div class="preview-panel">
@@ -20832,26 +20847,6 @@ def ui_preview_html(
                   </div>
                   <div class="operations-row-list" id="appAdminDuplicateCenter"></div>
                   <div id="appAdminDedupWizardArea"></div>
-                </section>
-                <section class="profile-dashboard-card full hidden" id="appAdminEditionVaultsCard">
-                  <div class="profile-dashboard-card-title">
-                    <span class="profile-dashboard-card-icon">""" + nav_icon("library_preferences") + """</span>
-                    <div>
-                      <h4 data-next-i18n="editionVaults.title">Edition Vaults</h4>
-                      <p data-next-i18n="editionVaults.help">Group the discs of one film (4K, Blu-ray, DVD) in a Vault. Films already in a box set or Vault stay where they are.</p>
-                    </div>
-                  </div>
-                  <div class="preference-row">
-                    <span>
-                      <strong data-next-i18n="editionVaults.switch">Group new discs automatically</strong>
-                      <span id="appAdminEditionVaultsStatus"></span>
-                    </span>
-                    <button type="button" class="switch" id="appAdminEditionVaultsToggle" data-next-i18n-aria="editionVaults.switch" aria-label="Group new discs automatically" aria-pressed="false" disabled></button>
-                  </div>
-                  <button type="button" class="secondary-button" id="appAdminEditionVaultsPreviewButton" data-next-i18n="editionVaults.preview">Preview existing duplicates</button>
-                  <div class="operations-row-list" id="appAdminEditionVaultsPreview"></div>
-                  <button type="button" class="primary-button hidden" id="appAdminEditionVaultsGroupAllButton" data-next-i18n="editionVaults.groupAll">Group all</button>
-                  <div class="login-message" id="appAdminEditionVaultsMessage" aria-live="polite"></div>
                 </section>
               </div>
             </div>
@@ -25804,7 +25799,6 @@ def ui_preview_html(
     }
     function renderAppAdminOperations() {
       renderAppAdminDemoLibrary();
-      renderAppAdminEditionVaults();
       const operations = appAdmin.operations || {};
       const dashboard = document.getElementById("appAdminOperationsDashboard");
       const featuresNode = document.getElementById("appAdminOperationsFeatures");
@@ -31554,6 +31548,22 @@ def ui_preview_html(
       const visibleContainerIds = new Set(populatedItems.map((item) => String(item.container?.id || "")).filter(Boolean));
       return populatedItems.filter((item) => !containerIsNestedChild(item.container?.id, visibleContainerIds));
     }
+    function isEditionVault(container) {
+      return String(container?.container_type || "") === "vault"
+        && (container.metadata?.edition_vault === true || container.metadata?.identifier_type === "edition_film");
+    }
+    function editionVaultItems(eligibleMovieIds, visibleMovieIds, filters, movieCustomKeys, containerCustomKeys) {
+      if (containerCustomKeys.size) return [];
+      return (containers || [])
+        .filter((container) => isEditionVault(container) && containerMatchesGroup(container) && containerMatchesSearch(container) && containerMatchesFormat(container) && containerMatchesType(container) && containerMatchesAdvancedSearch(container, filters, movieCustomKeys))
+        .map((container) => ({
+          kind: "container",
+          container,
+          visibleMovies: containerMemberMovies(container.id).filter((movie) => eligibleMovieIds.has(String(movie.id || ""))),
+          title: container.title || "",
+        }))
+        .filter((item) => item.visibleMovies.length > 0);
+    }
     function visibleSeriesItems(eligibleMovieIds, visibleMovieIds) {
       if (!seriesList.length) return [];
       return (seriesList || [])
@@ -31589,7 +31599,17 @@ def ui_preview_html(
         ? visibleContainerItems(eligibleMovieIds, visibleMovieIds, filters, movieCustomKeys, containerCustomKeys) : [];
       if (collectionItemFilter === "containers") return sortLibraryItems(containerItems);
       if (!mergeEditions) {
-        return sortLibraryItems([...containerItems, ...visibleMovies.map((movie) => ({kind: "movie", movie, title: movie.title || ""}))]);
+        // A Vault made from a suggestion is one tile for everybody, whatever
+        // the Collectors settings say: "Create Vault" has to show something.
+        const editionItems = editionVaultItems(eligibleMovieIds, visibleMovieIds, filters, movieCustomKeys, containerCustomKeys);
+        const inVault = new Set(editionItems.flatMap((item) => item.visibleMovies.map((movie) => String(movie.id || ""))));
+        return sortLibraryItems([
+          ...containerItems.filter((item) => !isEditionVault(item.container)),
+          ...editionItems,
+          ...visibleMovies
+            .filter((movie) => !inVault.has(String(movie.id || "")))
+            .map((movie) => ({kind: "movie", movie, title: movie.title || ""})),
+        ]);
       }
       const representedMovieIds = new Set();
       // A collection claims its discs first. It is the outermost grouping there
@@ -54785,7 +54805,8 @@ def ui_preview_html(
         help: "Turned off, Collections made from a suggestion leave your library, and their films and box sets are shown there again. Nothing is deleted.",
         items: [
           ["film_series_enabled", "preferences.filmSeries", "preferences.filmSeriesHelp"],
-          ["series_show_missing_films", "preferences.seriesShowMissing", "preferences.seriesShowMissingHelp", "film_series_enabled"]
+          ["series_show_missing_films", "preferences.seriesShowMissing", "preferences.seriesShowMissingHelp", "film_series_enabled"],
+          ["suggest_duplicate_vaults", "preferences.suggestDuplicateVaults", "preferences.suggestDuplicateVaultsHelp"]
         ]
       },
       {
@@ -55985,6 +56006,7 @@ def ui_preview_html(
         renderCollectionSurface();
         if (listsState.loaded) renderListsView();
         if (activeDetailPayload) renderMovieDetail(activeDetailPayload);
+        if (key === "suggest_duplicate_vaults") refreshVaultSuggestions();
         if (key === "film_series_enabled") {
           refreshSeriesSuggestions();
           containerSeries = {detail: null, payload: null};
@@ -56767,6 +56789,7 @@ def ui_preview_html(
       }
     }
     let seriesSuggestions = {items: [], pending: 0, visible: false};
+    let vaultSuggestions = {items: [], visible: false};
     function setInlineMessage(id, message, tone) {
       const node = document.getElementById(id);
       if (!node) return;
@@ -56886,102 +56909,87 @@ def ui_preview_html(
         await refreshSeriesSuggestions();
       }
     }
-    async function renderAppAdminEditionVaults() {
-      const card = document.getElementById("appAdminEditionVaultsCard");
-      if (!card) return;
-      if (!hasPermission("containers.edit")) {
-        card.classList.add("hidden");
+    async function refreshVaultSuggestions() {
+      if (!hasPermission("containers.edit") || preferences.suggest_duplicate_vaults === false) {
+        vaultSuggestions = {items: [], visible: false};
+        renderVaultSuggestions();
         return;
       }
       try {
-        applyEditionVaultStatus(await authApiJson("/api/next/edition-vaults"));
-        card.classList.remove("hidden");
+        const payload = await authApiJson("/api/next/vault-suggestions");
+        vaultSuggestions.items = payload.suggestions || [];
       } catch (error) {
-        card.classList.add("hidden");
+        vaultSuggestions.items = [];
       }
+      renderVaultSuggestions();
     }
-    function applyEditionVaultStatus(status) {
-      const toggle = document.getElementById("appAdminEditionVaultsToggle");
-      const statusNode = document.getElementById("appAdminEditionVaultsStatus");
-      if (!toggle || !statusNode) return;
-      const enabled = status.enabled === true;
-      statusNode.textContent = enabled
-        ? tNext("editionVaults.on", "New discs of the same film are grouped automatically.")
-        : tNext("editionVaults.off", "Off. Nothing is grouped automatically.");
-      toggle.classList.toggle("on", enabled);
-      toggle.setAttribute("aria-pressed", enabled ? "true" : "false");
-      toggle.disabled = status.canChange !== true;
-      toggle.onclick = () => changeEditionVaults(!enabled);
-    }
-    async function changeEditionVaults(enabled) {
-      const toggle = document.getElementById("appAdminEditionVaultsToggle");
-      if (toggle) toggle.disabled = true;
-      setInlineMessage("appAdminEditionVaultsMessage", "", "");
-      try {
-        applyEditionVaultStatus(await authApiJson("/api/next/edition-vaults", {
-          method: "PUT",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({enabled: !!enabled})
-        }));
-      } catch (error) {
-        setInlineMessage("appAdminEditionVaultsMessage", error?.message || String(error), "bad");
-        await renderAppAdminEditionVaults();
-      }
-    }
-    async function previewEditionVaults() {
-      const list = document.getElementById("appAdminEditionVaultsPreview");
-      const all = document.getElementById("appAdminEditionVaultsGroupAllButton");
-      if (!list || !all) return;
-      let groups = [];
-      try {
-        groups = (await authApiJson("/api/next/edition-vaults/preview")).groups || [];
-      } catch (error) {
-        setInlineMessage("appAdminEditionVaultsMessage", error?.message || String(error), "bad");
-        return;
-      }
-      list.innerHTML = groups.length ? groups.map((group, index) => {
-        const target = group.action === "add"
-          ? tNext("editionVaults.addTo", "Add to {vault}").replace("{vault}", group.vaultTitle || group.title || "")
-          : tNext("editionVaults.newVault", "New Vault");
-        const discs = (group.discs || []).map((disc) => [disc.title, disc.format, disc.edition, disc.barcode].filter(Boolean).join(" · "));
+    function renderVaultSuggestions() {
+      const toggle = document.getElementById("libraryVaultSuggestionsToggleButton");
+      const panel = document.getElementById("libraryVaultSuggestionsPanel");
+      const list = document.getElementById("libraryVaultSuggestionsList");
+      const badge = document.getElementById("libraryVaultSuggestionsBadge");
+      const all = document.getElementById("libraryVaultSuggestionsAllButton");
+      if (!toggle || !panel || !list || !all) return;
+      const items = vaultSuggestions.items || [];
+      if (!items.length) vaultSuggestions.visible = false;
+      setElementVisible(toggle, items.length > 0);
+      toggle.classList.toggle("active", vaultSuggestions.visible);
+      toggle.setAttribute("aria-expanded", vaultSuggestions.visible ? "true" : "false");
+      panel.classList.toggle("visible", vaultSuggestions.visible);
+      if (badge) badge.textContent = formatNumber(items.length);
+      list.innerHTML = items.map((item, index) => {
+        const create = item.action === "create";
+        const help = create
+          ? tNext("vaultSuggestions.createHelp", "Put these discs together in a Vault:")
+          : tNext("vaultSuggestions.addHelp", "Add to {vault}:").replace("{vault}", item.vaultTitle || item.title);
+        const discs = (item.discs || []).map((disc) => `<li>${escapeHtml([disc.title, disc.format, disc.edition, disc.barcode].filter(Boolean).join(" · "))}</li>`).join("");
+        const notes = [];
+        if (!item.certain) notes.push(tNext("vaultSuggestions.uncertain", "Probably the same film: same title and year."));
+        (item.collections || []).forEach((collection) => notes.push(
+          tNext("vaultSuggestions.inCollection", "In {collection}, the Vault takes the place of these discs.").replace("{collection}", collection.title)
+        ));
         return `
-          <div class="operations-row">
-            <div>
-              <strong>${escapeHtml(group.title || group.vaultTitle || "")}</strong>
-              <span>${escapeHtml(target)}</span>
-              ${discs.map((line) => `<span class="operations-row-line">${escapeHtml(line)}</span>`).join("")}
+          <article class="metadata-job-card">
+            <strong>${escapeHtml(item.title || "")}${item.year ? ` (${escapeHtml(item.year)})` : ""}</strong>
+            <span>${escapeHtml(help)}</span>
+            <ul>${discs}</ul>
+            ${notes.map((note) => `<span>${escapeHtml(note)}</span>`).join("")}
+            <div class="metadata-job-row">
+              <button type="button" class="primary-button small" data-vault-accept="${index}">${escapeHtml(create ? tNext("vaultSuggestions.create", "Create Vault") : tNext("vaultSuggestions.add", "Add to Vault"))}</button>
+              <button type="button" class="secondary-button small" data-vault-dismiss="${index}">${escapeHtml(tNext("vaultSuggestions.dismiss", "No"))}</button>
             </div>
-            <button type="button" class="secondary-button small" data-edition-group="${index}">${escapeHtml(tNext("editionVaults.group", "Group"))}</button>
-          </div>`;
-      }).join("") : `<div class="preview-empty">${escapeHtml(tNext("editionVaults.none", "Nothing to group."))}</div>`;
-      list.querySelectorAll("[data-edition-group]").forEach((button) => {
-        button.onclick = () => applyEditionVaultGroups([groups[Number(button.dataset.editionGroup)]], button);
+          </article>`;
+      }).join("");
+      list.querySelectorAll("[data-vault-accept]").forEach((button) => {
+        button.onclick = () => answerVaultSuggestions([items[Number(button.dataset.vaultAccept)]], "accept", button);
       });
-      all.classList.toggle("hidden", groups.length < 2);
+      list.querySelectorAll("[data-vault-dismiss]").forEach((button) => {
+        button.onclick = () => answerVaultSuggestions([items[Number(button.dataset.vaultDismiss)]], "dismiss", button);
+      });
+      // A match on title and year alone is never part of "all".
+      const certain = items.filter((item) => item.certain);
+      setElementVisible(all, certain.length > 1);
       all.disabled = false;
       all.onclick = () => {
-        if (window.confirm(tNext("editionVaults.groupAllConfirm", "Group these discs into Vaults?"))) applyEditionVaultGroups(groups, all);
+        const question = tNext("vaultSuggestions.createAllConfirm", "Put the discs of {count} films in Vaults?");
+        if (window.confirm(question.replace("{count}", formatNumber(certain.length)))) answerVaultSuggestions(certain, "accept", all);
       };
     }
-    async function applyEditionVaultGroups(groups, button) {
+    async function answerVaultSuggestions(items, answer, button) {
       button.disabled = true;
-      setInlineMessage("appAdminEditionVaultsMessage", "", "");
+      setInlineMessage("libraryVaultSuggestionsMessage", "", "");
       try {
-        const result = await authApiJson("/api/next/edition-vaults/apply", {
+        await authApiJson(`/api/next/vault-suggestions/${answer}`, {
           method: "POST",
           headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({filmIds: groups.map((group) => group.filmId)})
+          body: JSON.stringify({ids: items.map((item) => item.id)})
         });
-        setInlineMessage(
-          "appAdminEditionVaultsMessage",
-          tNext("editionVaults.grouped", "Vaults updated: {count}.").replace("{count}", formatNumber((result.vaultIds || []).length)),
-          "good"
-        );
-        await loadAppSnapshot();
+        if (answer === "accept") await loadAppSnapshot();
+        else await refreshVaultSuggestions();
       } catch (error) {
-        setInlineMessage("appAdminEditionVaultsMessage", error?.message || String(error), "bad");
+        setInlineMessage("libraryVaultSuggestionsMessage", error?.message || String(error), "bad");
+        await refreshVaultSuggestions();
       }
-      await previewEditionVaults();
     }
     async function loadAppSnapshot() {
       const payload = await apiJson("/api/next/app/snapshot", {headers: authHeaders()});
@@ -57012,6 +57020,7 @@ def ui_preview_html(
         refreshLibraryMetadataJobs();
       }
       refreshSeriesSuggestions();
+      refreshVaultSuggestions();
       updateListsCounts((state.counts || {}).personalLists || {});
       updateNotificationCounts((state.counts || {}).notifications || {});
       renderInstallationCountNotice();
@@ -58914,7 +58923,10 @@ def ui_preview_html(
         seriesSuggestions.visible = !seriesSuggestions.visible;
         renderSeriesSuggestions();
       });
-      document.getElementById("appAdminEditionVaultsPreviewButton")?.addEventListener("click", () => previewEditionVaults());
+      document.getElementById("libraryVaultSuggestionsToggleButton")?.addEventListener("click", () => {
+        vaultSuggestions.visible = !vaultSuggestions.visible;
+        renderVaultSuggestions();
+      });
       window.addEventListener("resize", syncLibraryAdaptiveGroups);
       syncLibraryAdaptiveGroups();
       document.getElementById("sidebarCollapseToggle")?.addEventListener("click", () => {

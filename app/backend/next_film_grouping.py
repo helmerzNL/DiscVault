@@ -5,9 +5,10 @@ Two rules, both about the records one library holds for a film:
 * **Series suggestions.** TMDB files films into series. A film missing from its
   series' Collection is suggested for it, and a Collection is suggested once two
   films of a series are owned.
-* **Edition Vaults.** The discs of one film can be put into a Vault.
+* **Vault suggestions.** The discs of one film can be put into a Vault.
 
-Both only ever add membership. No record is merged, moved, changed or deleted.
+Only membership changes: a Vault takes the place of its discs in a Collection.
+No record is merged, changed or deleted.
 
 This module decides; it reads and writes nothing, so it runs without Flask or a
 database. ``next_film_grouping_store`` does the rest. The rules are written down
@@ -30,6 +31,10 @@ PROVIDER_ID = "tmdb"
 SERIES_IDENTIFIER_TYPE = "collection_id"
 #: ``container_identifiers.identifier_type`` of an edition Vault.
 EDITION_IDENTIFIER_TYPE = "edition_film"
+#: ``containers.metadata`` key of a Vault made from a duplicate-film suggestion.
+#: Such a Vault is one tile in every library, and removing it puts its discs back
+#: in the Collections it stood in.
+EDITION_VAULT_KEY = "edition_vault"
 #: ``containers.metadata`` key of a Collection a series suggestion made, as opposed
 #: to one of the user's own that a suggestion only added films to. Switching film
 #: series off takes the first kind out of the library view and leaves the second.
@@ -435,63 +440,120 @@ def plan_series_suggestions(
     return suggestions
 
 
-def plan_edition_groups(
+def plan_vault_suggestions(
     discs: Iterable[Mapping[str, Any]],
     containers: list[Mapping[str, Any]],
     film_by_movie: Mapping[str, str | None],
-    *,
-    placed: set[str] | None = None,
-    new_disc_ids: set[str] | None = None,
+    handled: set[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """The Vaults to create or extend.
+    """The Vaults to suggest for films owned on more than one disc.
 
-    Without ``new_disc_ids`` this is the preview of every existing duplicate.
-    With it, this is the automatic pass: only a film with a new disc is touched,
-    and discs in ``placed`` (grouped once, then loose again) stay loose.
+    ``discs`` may hold records without a TMDB id (``film_id`` empty). Those are
+    only matched on title *and* year, and such a suggestion is not certain.
+    ``handled`` holds the discs this user said no to and the discs that were
+    once put in a Vault: a suggestion needs at least one disc outside it.
     """
+    discs = list(discs)
     held = {
         movie_id
         for item in containers
         if item.get("container_type") in {"box_set", "vault"}
         for movie_id in item.get("movie_ids") or []
     }
+    loose = [disc for disc in discs if str(disc["id"]) not in held]
     by_film: dict[str, list[Mapping[str, Any]]] = {}
-    for disc in discs:
-        movie_id = str(disc["id"])
-        if movie_id in held:
-            continue
-        if new_disc_ids is not None and movie_id in (placed or set()):
-            continue
-        by_film.setdefault(str(disc["film_id"]), []).append(disc)
+    for disc in loose:
+        if disc.get("film_id"):
+            by_film.setdefault(str(disc["film_id"]), []).append(disc)
 
-    groups = []
-    for film_id, loose in by_film.items():
-        if new_disc_ids is not None and not any(str(disc["id"]) in new_disc_ids for disc in loose):
-            continue
+    found: list[dict[str, Any]] = []
+    proposed: set[str] = set()
+    for film_id, members in by_film.items():
         vaults = edition_vaults(film_id, containers, film_by_movie)
         vault = vaults[0] if vaults else None
-        if vault is None and len(loose) < 2:
+        if vault is None and len(members) < 2:
             continue
-        earliest = min(loose, key=_age_key)
-        ordered = sorted(loose, key=lambda disc: (format_rank(disc.get("format_key") or ""), _age_key(disc)))
-        group = {
-            "filmId": film_id,
-            "title": earliest.get("title") or "",
-            "action": "create" if vault is None else "add",
-            "discs": [
-                {
-                    "movieId": str(disc["id"]),
-                    "title": disc.get("title") or "",
-                    "format": disc.get("format") or "",
-                    "edition": disc.get("edition") or "",
-                    "barcode": disc.get("barcode") or "",
-                }
-                for disc in ordered
-            ],
-        }
-        if vault is not None:
-            group["vaultId"] = str(vault["id"])
-            group["vaultTitle"] = vault.get("title") or ""
-        groups.append(group)
-    groups.sort(key=lambda item: (title_key(item["title"]), item["filmId"]))
-    return groups
+        found.append(_vault_suggestion(f"film:{film_id}", film_id, members, vault, containers, True))
+        proposed.update(str(disc["id"]) for disc in members)
+
+    # Discs without a TMDB id, on title and year together.
+    by_title: dict[tuple[str, str], list[Mapping[str, Any]]] = {}
+    for disc in discs:
+        key = _title_year(disc)
+        if key:
+            by_title.setdefault(key, []).append(disc)
+    for (title, year), same in by_title.items():
+        members = [d for d in same if str(d["id"]) not in held and str(d["id"]) not in proposed]
+        if not any(not d.get("film_id") for d in members):
+            continue
+        film_ids = {str(d["film_id"]) for d in same if d.get("film_id")}
+        if len(film_ids) > 1:
+            continue  # two films of one name and year: the disc without an id could be either
+        film_id = next(iter(film_ids), "")
+        ids = {str(d["id"]) for d in same}
+        vaults = sorted(
+            (
+                item
+                for item in containers
+                if item.get("container_type") == "vault"
+                and _members_all(item, lambda movie_id: movie_id in ids)
+            ),
+            key=_age_key,
+        )
+        vault = vaults[0] if vaults else None
+        if vault is None and len(members) < 2:
+            continue
+        found.append(_vault_suggestion(f"title:{title}:{year}", film_id, members, vault, containers, False))
+
+    handled = handled or set()
+    found = [item for item in found if any(disc["movieId"] not in handled for disc in item["discs"])]
+    found.sort(key=lambda item: (not item["certain"], title_key(item["title"]), item["id"]))
+    return found
+
+
+def _title_year(disc: Mapping[str, Any]) -> tuple[str, str] | None:
+    title = title_key(disc.get("title"))
+    year = str(disc.get("year") or "").strip()[:4]
+    return (title, year) if title and year.isdigit() else None
+
+
+def _vault_suggestion(
+    suggestion_id: str,
+    film_id: str,
+    members: list[Mapping[str, Any]],
+    vault: Mapping[str, Any] | None,
+    containers: list[Mapping[str, Any]],
+    certain: bool,
+) -> dict[str, Any]:
+    earliest = min(members, key=_age_key)
+    ordered = sorted(members, key=lambda disc: (format_rank(disc.get("format_key") or ""), _age_key(disc)))
+    ids = {str(disc["id"]) for disc in ordered}
+    suggestion = {
+        "id": suggestion_id,
+        "filmId": film_id,
+        "title": earliest.get("title") or "",
+        "year": str(earliest.get("year") or ""),
+        "action": "create" if vault is None else "add",
+        "certain": certain,
+        "discs": [
+            {
+                "movieId": str(disc["id"]),
+                "title": disc.get("title") or "",
+                "format": disc.get("format") or "",
+                "edition": disc.get("edition") or "",
+                "barcode": disc.get("barcode") or "",
+                "posterUrl": disc.get("poster_url") or "",
+            }
+            for disc in ordered
+        ],
+        "collections": [
+            {"id": str(item["id"]), "title": item.get("title") or ""}
+            for item in sorted(containers, key=_age_key)
+            if item.get("container_type") == "collection"
+            and any(kind == "movie" and movie_id in ids for kind, movie_id in item.get("items") or [])
+        ],
+    }
+    if vault is not None:
+        suggestion["vaultId"] = str(vault["id"])
+        suggestion["vaultTitle"] = vault.get("title") or ""
+    return suggestion

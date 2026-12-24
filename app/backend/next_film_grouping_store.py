@@ -1,10 +1,10 @@
-"""Series suggestions and edition Vaults against the database.
+"""Series and Vault suggestions against the database.
 
 The rules live in ``next_film_grouping``. Functions that need the application
 take it as ``api`` (the ``next_app`` module), so this module imports nothing from
 it; the worker hands it over after importing it late, as it does elsewhere.
 
-Every write adds membership only, and reaches the apps as the ``container``,
+Only membership is written, and it reaches the apps as the ``container``,
 ``container_membership`` deltas they already apply.
 
 See App-Guidance
@@ -40,11 +40,10 @@ except ModuleNotFoundError:  # pragma: no cover - minimal environments
 
 logger = logging.getLogger(__name__)
 
-SETTING_KEY = "library.editionVaults"
-#: A new disc is left alone this long, and so is the whole library while a
-#: device is still pushing changes: a phone uploading its films sends their
-#: Vaults afterwards.
-QUIET_SECONDS = 120
+#: The switch of one user for the Vault suggestions.
+VAULTS_PREFERENCE = "suggest_duplicate_vaults"
+#: A device that keeps its own preferences says so on a read: ``?vaults=1``.
+DEVICE_VAULTS_ARG = "vaults"
 #: The answers of an instance without authentication.
 ANONYMOUS_USER_ID = uuid.UUID(int=0)
 TMDB_PLUGIN_ID = "tmdb"
@@ -93,35 +92,6 @@ class GroupingError(Exception):
         self.code = code
 
 
-# --- The setting -----------------------------------------------------------
-
-
-def read_setting(api, conn) -> dict[str, Any]:
-    value = api.app_setting_value(conn, SETTING_KEY, {})
-    value = value if isinstance(value, dict) else {}
-    return {"enabled": bool(value.get("enabled")), "enabledAt": value.get("enabledAt") or None}
-
-
-def write_setting(api, conn, enabled: bool, actor_id=None) -> dict[str, Any]:
-    """Switch automatic grouping on or off.
-
-    ``enabledAt`` is what keeps switching it on from touching anything: only
-    discs added from that moment are grouped by themselves. Saving the same
-    value again keeps it.
-    """
-    current = read_setting(api, conn)
-    enabled_at = current["enabledAt"] if current["enabled"] and enabled else None
-    if enabled and not enabled_at:
-        with conn.cursor() as cur:
-            cur.execute("SELECT now() AS now")
-            enabled_at = cur.fetchone()["now"].isoformat()
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM edition_vault_discs WHERE placed = false")
-    value = {"enabled": bool(enabled), "enabledAt": enabled_at}
-    api.set_app_setting_value(conn, SETTING_KEY, value, actor_id=actor_id)
-    return value
-
-
 # --- Reading the library ----------------------------------------------------
 
 
@@ -141,7 +111,7 @@ def _own_poster_url(api, movie: dict[str, Any]) -> str:
     )
 
 
-def load_movies(api, conn, *, enabled_at: str | None = None) -> list[dict[str, Any]]:
+def load_movies(api, conn) -> list[dict[str, Any]]:
     """Every live movie record with the facts the rules ask about."""
     with conn.cursor() as cur:
         cur.execute(
@@ -157,8 +127,6 @@ def load_movies(api, conn, *, enabled_at: str | None = None) -> list[dict[str, A
                 m.media_type,
                 m.metadata,
                 m.created_at,
-                m.created_at <= now() - make_interval(secs => %s) AS settled,
-                COALESCE(m.created_at >= %s::timestamptz, false) AS added_since_enabled,
                 {_FILM_ID_SQL} AS film_id,
                 poster_asset.id AS poster_asset_id,
                 poster_asset.storage_backend AS poster_asset_storage_backend,
@@ -177,8 +145,7 @@ def load_movies(api, conn, *, enabled_at: str | None = None) -> list[dict[str, A
                 LIMIT 1
             ) poster_asset ON true
             WHERE m.deleted_at IS NULL
-            """,
-            (QUIET_SECONDS, enabled_at),
+            """
         )
         rows = cur.fetchall()
     movies = []
@@ -408,7 +375,14 @@ def _create_container(
                 api.actor_or_instance_owner_id(conn, actor),
             ),
         )
-    _set_identifier(conn, str(container_id), identifier_type, identifier)
+    if identifier:
+        _set_identifier(conn, str(container_id), identifier_type, identifier)
+    else:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE containers SET metadata = metadata || %s WHERE id=%s",
+                (Jsonb({"identifier_type": identifier_type}), str(container_id)),
+            )
     api.audit_event(
         conn,
         event_type="container.created",
@@ -768,120 +742,181 @@ def dismiss_suggestion(api, conn, actor, series_id: str, kind: str, film_ids: li
     record_answers(conn, actor, series_id, kind, film_ids, "dismissed")
 
 
-# --- Edition Vaults ----------------------------------------------------------
+# --- Vault suggestions -------------------------------------------------------
 
 
-def edition_preview(api, conn, actor) -> list[dict[str, Any]]:
+def _handled_discs(conn, actor) -> set[str]:
+    """Discs that do not on their own bring a suggestion back."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT movie_id FROM edition_vault_answers WHERE user_id=%s
+            UNION
+            SELECT movie_id FROM edition_vault_discs WHERE placed
+            """,
+            (_answer_user_id(actor),),
+        )
+        return {str(row["movie_id"]) for row in cur.fetchall()}
+
+
+def vault_suggestions(api, conn, actor) -> list[dict[str, Any]]:
     movies = load_movies(api, conn)
     visible = visible_movie_ids(api, conn, actor)
-    return rules.plan_edition_groups(
-        [disc for disc in eligible_discs(movies) if disc["id"] in visible],
+    return rules.plan_vault_suggestions(
+        [
+            movie
+            for movie in movies
+            if movie["id"] in visible
+            and movie["is_movie"]
+            and rules.is_disc_format(movie.get("format"), movie.get("format_key"))
+            and not is_demo_metadata(movie.get("metadata"))
+        ],
         load_containers(conn),
         {movie["id"]: movie["film_id"] for movie in movies},
+        _handled_discs(conn, actor),
     )
 
 
-def _apply_group(api, conn, actor, group: dict[str, Any], years: dict[str, Any]) -> str:
-    movie_ids = [disc["movieId"] for disc in group["discs"]]
-    if group["action"] == "create":
-        vault_id = _create_container(
-            api,
-            conn,
-            actor,
-            container_type="vault",
-            title=group["title"],
-            year=next((years[movie_id] for movie_id in movie_ids if years.get(movie_id)), None),
-            identifier_type=rules.EDITION_IDENTIFIER_TYPE,
-            identifier=group["filmId"],
+def _chosen_suggestions(api, conn, actor, suggestion_ids: list[str]) -> list[dict[str, Any]]:
+    wanted = set(suggestion_ids)
+    chosen = [item for item in vault_suggestions(api, conn, actor) if item["id"] in wanted]
+    if not chosen:
+        raise GroupingError("These films are no longer suggested")
+    return chosen
+
+
+def _replace_in_collections(api, conn, vault_id: str, movie_ids: list[str]) -> None:
+    """A Collection that held one of the discs holds the Vault in its place."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT ci.collection_id, MIN(ci.sort_order)::int AS sort_order
+            FROM collection_items ci
+            JOIN containers c ON c.id = ci.collection_id AND c.deleted_at IS NULL
+            WHERE ci.item_type='movie' AND ci.item_id::text = ANY(%s)
+            GROUP BY ci.collection_id
+            """,
+            (movie_ids,),
         )
-    else:
-        vault_id = group["vaultId"]
-        _set_identifier(conn, vault_id, rules.EDITION_IDENTIFIER_TYPE, group["filmId"])
-    _add_vault_members(conn, vault_id, movie_ids)
-    _announce(api, conn, vault_id)
-    for movie_id in movie_ids:
-        _remember_disc(conn, movie_id, placed=True)
-    return vault_id
+        rows = cur.fetchall()
+    for row in rows:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM collection_items WHERE collection_id=%s AND item_type='movie' AND item_id::text = ANY(%s)",
+                (row["collection_id"], movie_ids),
+            )
+            cur.execute(
+                """
+                INSERT INTO collection_items (collection_id, item_type, item_id, sort_order, created_at)
+                VALUES (%s, 'vault', %s, %s, now())
+                ON CONFLICT (collection_id, item_type, item_id) DO NOTHING
+                """,
+                (row["collection_id"], vault_id, row["sort_order"]),
+            )
+            cur.execute("UPDATE containers SET updated_at=now() WHERE id=%s", (row["collection_id"],))
+        _announce(api, conn, str(row["collection_id"]))
 
 
-def _remember_disc(conn, movie_id: str, *, placed: bool) -> None:
+def release_edition_vault(api, conn, vault_id) -> None:
+    """Before a suggested Vault is removed: its discs take its place again."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT ci.collection_id, ci.sort_order
+            FROM collection_items ci
+            JOIN containers v ON v.id = ci.item_id
+            WHERE v.id=%s AND v.container_type='vault' AND v.deleted_at IS NULL
+              AND (COALESCE(v.metadata, '{}'::jsonb) ->> %s = 'true'
+                   OR COALESCE(v.metadata, '{}'::jsonb) ->> 'identifier_type' = %s)
+            """,
+            (vault_id, rules.EDITION_VAULT_KEY, rules.EDITION_IDENTIFIER_TYPE),
+        )
+        rows = cur.fetchall()
+    for row in rows:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO collection_items (collection_id, item_type, item_id, sort_order, created_at)
+                SELECT %s, 'movie', cm.movie_id, %s, now()
+                FROM container_movies cm
+                JOIN movies m ON m.id = cm.movie_id AND m.deleted_at IS NULL
+                WHERE cm.container_id=%s
+                ON CONFLICT (collection_id, item_type, item_id) DO NOTHING
+                """,
+                (row["collection_id"], row["sort_order"], vault_id),
+            )
+            cur.execute(
+                "DELETE FROM collection_items WHERE collection_id=%s AND item_id=%s",
+                (row["collection_id"], vault_id),
+            )
+            cur.execute("UPDATE containers SET updated_at=now() WHERE id=%s", (row["collection_id"],))
+        _announce(api, conn, str(row["collection_id"]))
+
+
+def accept_vault_suggestions(api, conn, actor, suggestion_ids: list[str]) -> dict[str, Any]:
+    """Make or extend the Vaults the user confirmed. The caller owns the transaction."""
+    _lock(conn)
+    chosen = _chosen_suggestions(api, conn, actor, suggestion_ids)
+    vault_ids = []
+    for item in chosen:
+        movie_ids = [disc["movieId"] for disc in item["discs"]]
+        if item["action"] == "create":
+            vault_id = _create_container(
+                api,
+                conn,
+                actor,
+                container_type="vault",
+                title=item["title"],
+                year=item["year"] or None,
+                identifier_type=rules.EDITION_IDENTIFIER_TYPE,
+                identifier=item["filmId"],
+            )
+        else:
+            vault_id = item["vaultId"]
+            if item["filmId"]:
+                _set_identifier(conn, vault_id, rules.EDITION_IDENTIFIER_TYPE, item["filmId"])
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE containers SET metadata = COALESCE(metadata, '{}'::jsonb) || %s WHERE id=%s",
+                (Jsonb({rules.EDITION_VAULT_KEY: True}), vault_id),
+            )
+        _add_vault_members(conn, vault_id, movie_ids)
+        _announce(api, conn, vault_id)
+        _replace_in_collections(api, conn, vault_id, movie_ids)
+        for movie_id in movie_ids:
+            _remember_placed(conn, movie_id)
+        vault_ids.append(vault_id)
+    return {
+        "vaultIds": vault_ids,
+        "created": sum(1 for item in chosen if item["action"] == "create"),
+        "extended": sum(1 for item in chosen if item["action"] == "add"),
+    }
+
+
+def _remember_placed(conn, movie_id: str) -> None:
     with conn.cursor() as cur:
         cur.execute(
             """
             INSERT INTO edition_vault_discs (movie_id, placed, seen_at)
-            VALUES (%s, %s, now())
-            ON CONFLICT (movie_id)
-            DO UPDATE SET placed = edition_vault_discs.placed OR EXCLUDED.placed, seen_at=now()
+            VALUES (%s, true, now())
+            ON CONFLICT (movie_id) DO UPDATE SET placed=true, seen_at=now()
             """,
-            (movie_id, placed),
+            (movie_id,),
         )
 
 
-def apply_edition_groups(api, conn, actor, film_ids: list[str]) -> dict[str, Any]:
-    """Group the previewed films the user confirmed. The caller owns the transaction."""
-    _lock(conn)
-    wanted = set(film_ids)
-    groups = [group for group in edition_preview(api, conn, actor) if group["filmId"] in wanted]
-    if not groups:
-        raise GroupingError("There is nothing left to group for these films")
-    years = {movie["id"]: movie.get("year") for movie in load_movies(api, conn)}
-    vault_ids = [_apply_group(api, conn, actor, group, years) for group in groups]
-    return {
-        "vaultIds": vault_ids,
-        "created": sum(1 for group in groups if group["action"] == "create"),
-        "extended": sum(1 for group in groups if group["action"] == "add"),
-    }
-
-
-def _library_is_quiet(conn) -> bool:
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT 1 FROM idempotency_records
-            WHERE key LIKE 'sync:%%' AND created_at > now() - make_interval(secs => %s)
-            LIMIT 1
-            """,
-            (QUIET_SECONDS,),
-        )
-        return cur.fetchone() is None
-
-
-def run_automatic_grouping(api, conn) -> dict[str, Any]:
-    """Group discs added since the setting was switched on.
-
-    Each disc is considered once. The caller owns the transaction.
-    """
-    setting = read_setting(api, conn)
-    if not setting["enabled"] or not setting["enabledAt"] or not _library_is_quiet(conn):
-        return {"created": 0, "extended": 0}
-    _lock(conn)
-    movies = load_movies(api, conn, enabled_at=setting["enabledAt"])
-    discs = eligible_discs(movies)
-    with conn.cursor() as cur:
-        cur.execute("SELECT movie_id, placed FROM edition_vault_discs")
-        ledger = {str(row["movie_id"]): bool(row["placed"]) for row in cur.fetchall()}
-    new = [disc for disc in discs if disc["added_since_enabled"] and disc["id"] not in ledger]
-    # A film with a disc that is only just in waits as a whole.
-    unsettled = {disc["film_id"] for disc in new if not disc["settled"]}
-    new_ids = {disc["id"] for disc in new if disc["film_id"] not in unsettled}
-    if not new_ids:
-        return {"created": 0, "extended": 0}
-    groups = rules.plan_edition_groups(
-        [disc for disc in discs if disc["film_id"] not in unsettled],
-        load_containers(conn),
-        {movie["id"]: movie["film_id"] for movie in movies},
-        placed={movie_id for movie_id, placed in ledger.items() if placed},
-        new_disc_ids=new_ids,
-    )
-    years = {movie["id"]: movie.get("year") for movie in movies}
-    for group in groups:
-        _apply_group(api, conn, None, group, years)
-    for movie_id in new_ids:
-        _remember_disc(conn, movie_id, placed=False)
-    return {
-        "created": sum(1 for group in groups if group["action"] == "create"),
-        "extended": sum(1 for group in groups if group["action"] == "add"),
-    }
+def dismiss_vault_suggestions(api, conn, actor, suggestion_ids: list[str]) -> None:
+    for item in _chosen_suggestions(api, conn, actor, suggestion_ids):
+        for disc in item["discs"]:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO edition_vault_answers (user_id, movie_id, answered_at)
+                    VALUES (%s, %s, now())
+                    ON CONFLICT (user_id, movie_id) DO UPDATE SET answered_at=now()
+                    """,
+                    (_answer_user_id(actor), disc["movieId"]),
+                )
 
 
 # --- The series of a film ----------------------------------------------------
@@ -1081,20 +1116,11 @@ def tmdb_series_films_fetcher(conn):
 
 
 def run_worker_pass(conn, load_api) -> dict[str, Any]:
-    """One round of the periodic work: group new discs, then look up series.
+    """One round of the periodic work: mark old Collections, then look up series.
 
-    ``load_api`` imports the application only when there is grouping to do.
+    ``load_api`` imports the application only when there is something to mark.
     """
     summary: dict[str, Any] = {}
-    with conn.cursor() as cur:
-        cur.execute("SELECT value FROM app_settings WHERE key=%s", (SETTING_KEY,))
-        row = cur.fetchone()
-    conn.commit()
-    if row and isinstance(row["value"], dict) and row["value"].get("enabled"):
-        api = load_api()
-        with conn.transaction():
-            summary["vaults"] = run_automatic_grouping(api, conn)
-        conn.commit()
     with conn.transaction():
         summary["suggestedCollections"] = mark_suggested_collections(conn, load_api)
     conn.commit()
@@ -1186,58 +1212,42 @@ def register_film_grouping_routes(flask_app, *, connect, api) -> None:
                 raise refused(exc)
         return api.response({"status": "ok"})
 
-    def edition_status(conn, actor) -> dict[str, Any]:
-        return {
-            "status": "ok",
-            **read_setting(api, conn),
-            "canChange": api.actor_effective_has_permission(actor, "admin.edit_settings"),
-        }
+    def suggestion_ids() -> list[str]:
+        values = body_object().get("ids")
+        if not isinstance(values, list) or not values or len(values) > 500:
+            raise api.NextApiError("ids must be a list of 1 to 500 suggestion ids", 400)
+        return [str(value) for value in values]
 
-    @flask_app.get("/api/next/edition-vaults")
-    def edition_vault_status():
+    @flask_app.get("/api/next/vault-suggestions")
+    def get_vault_suggestions():
         with connect() as conn:
             actor = api.require_next_permission(conn, "containers.edit")
-            payload = edition_status(conn, actor)
-        return api.response(payload)
+            preferences = api.app_effective_preferences(conn, actor.get("id") if actor else None)
+            enabled = request.args.get(DEVICE_VAULTS_ARG) == "1" or preferences.get(VAULTS_PREFERENCE) is not False
+            found = vault_suggestions(api, conn, actor) if enabled else []
+        return api.response({"status": "ok", "enabled": enabled, "suggestions": found})
 
-    @flask_app.put("/api/next/edition-vaults")
-    def set_edition_vaults():
-        enabled = body_object().get("enabled")
-        if not isinstance(enabled, bool):
-            raise api.NextApiError("enabled must be true or false", 400)
-        with connect() as conn:
-            actor = api.require_next_permission(conn, "admin.edit_settings")
-            with conn.transaction():
-                write_setting(api, conn, enabled, actor_id=actor.get("id"))
-                api.audit_event(
-                    conn,
-                    event_type="library.edition_vaults_changed",
-                    category="admin",
-                    actor=actor,
-                    target_type="setting",
-                    target_id=SETTING_KEY,
-                    summary="Switched automatic edition Vaults " + ("on" if enabled else "off"),
-                    metadata={"enabled": enabled},
-                )
-            payload = edition_status(conn, actor)
-        return api.response(payload)
-
-    @flask_app.get("/api/next/edition-vaults/preview")
-    def preview_edition_vaults():
-        with connect() as conn:
-            actor = api.require_next_permission(conn, "containers.edit")
-            groups = edition_preview(api, conn, actor)
-        return api.response({"status": "ok", "groups": groups})
-
-    @flask_app.post("/api/next/edition-vaults/apply")
-    def apply_edition_vaults():
-        film_ids = _film_ids(body_object(), api)
+    @flask_app.post("/api/next/vault-suggestions/accept")
+    def accept_vault():
+        ids = suggestion_ids()
         with connect() as conn:
             actor = api.require_next_permission(conn, "containers.edit")
             try:
                 with conn.transaction():
-                    result = apply_edition_groups(api, conn, actor, film_ids)
+                    result = accept_vault_suggestions(api, conn, actor, ids)
             except GroupingError as exc:
                 raise refused(exc)
             api.capture_collection_value_snapshot(conn, actor)
         return api.response({"status": "ok", **result})
+
+    @flask_app.post("/api/next/vault-suggestions/dismiss")
+    def dismiss_vault():
+        ids = suggestion_ids()
+        with connect() as conn:
+            actor = api.require_next_permission(conn, "containers.edit")
+            try:
+                with conn.transaction():
+                    dismiss_vault_suggestions(api, conn, actor, ids)
+            except GroupingError as exc:
+                raise refused(exc)
+        return api.response({"status": "ok"})

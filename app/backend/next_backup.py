@@ -268,6 +268,10 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
         ("user_id", "series_id", "film_id", "answer", "answered_at"),
     ),
     TableSpec(
+        "edition_vault_answers",
+        ("user_id", "movie_id", "answered_at"),
+    ),
+    TableSpec(
         "container_identifiers",
         ("container_id", "provider_id", "identifier_type", "identifier", "created_at"),
     ),
@@ -454,6 +458,7 @@ CONFLICT_KEYS: dict[str, tuple[str, ...]] = {
     "container_custom_field_values": ("container_id", "field_id"),
     "container_identifiers": ("container_id", "provider_id", "identifier_type", "identifier"),
     "series_suggestion_answers": ("user_id", "series_id", "film_id"),
+    "edition_vault_answers": ("user_id", "movie_id"),
     "container_movies": ("container_id", "movie_id"),
     "collection_items": ("collection_id", "item_type", "item_id"),
     "entity_media": ("entity_type", "entity_id", "media_id", "role"),
@@ -498,6 +503,7 @@ SCOPE_TABLES: dict[str, tuple[str, ...]] = {
         "container_movies",
         "collection_items",
         "series_suggestion_answers",
+        "edition_vault_answers",
     ),
     SCOPE_PEOPLE: ("people", "person_identifiers", "person_localizations", "movie_credits", "movie_credit_edits"),
     SCOPE_MEDIA_GROUPS: ("media_groups", "media_group_movies", "media_group_members"),
@@ -554,6 +560,7 @@ COLLECTION_TABLES_ADDED_AFTER_V2: tuple[str, ...] = (
     "movie_custom_field_values",
     "container_custom_field_values",
     "series_suggestion_answers",
+    "edition_vault_answers",
 )
 
 # Tables that older (v1) backups always omitted, plus the new scope-gated tables, are
@@ -577,6 +584,7 @@ RESTORE_DELETE_ORDER = (
     "container_movies",
     "container_identifiers",
     "series_suggestion_answers",
+    "edition_vault_answers",
     "container_custom_field_values",
     "containers",
     "movie_credit_edits",
@@ -1942,6 +1950,7 @@ COLLECTION_UPSERT_ORDER = (
     "container_movies",
     "collection_items",
     "series_suggestion_answers",
+    "edition_vault_answers",
     "entity_media",
 )
 
