@@ -1,0 +1,4 @@
+{"entries": [
+  {"type": "fix", "en": "You can offer a release that MovieVault does not have yet again: DiscVault no longer says there is not enough filled in when the release is complete.", "nl": "Je kunt een uitgave die MovieVault nog niet heeft weer aanbieden: DiscVault zegt niet meer dat er te weinig is ingevuld terwijl alles er staat."},
+  {"type": "improved", "en": "When something is missing to offer a release, DiscVault now names exactly what to add. What you record per disc counts too.", "nl": "Ontbreekt er iets om een uitgave aan te bieden, dan noemt DiscVault nu precies wat je moet invullen. Wat je per schijf invult telt ook mee."}
+]}

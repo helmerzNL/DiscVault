@@ -5095,18 +5095,52 @@ def release_technical_contribution_payload(
     `subtitleLanguages` is never emitted: MovieVault derives it from the tracks,
     and sending both spellings of one fact is how two views drift apart.
 
-    Returns {} when there is nothing worth a moderator's time.
+    Returns {} when something required is missing;
+    :func:`release_technical_contribution_gaps` says what.
     """
+    payload, gaps = _release_technical_draft(
+        candidate, scanned_barcode=scanned_barcode, film=film, provenance=provenance
+    )
+    return {} if gaps else payload
+
+
+def release_technical_contribution_gaps(
+    candidate: Any,
+    *,
+    scanned_barcode: str,
+    film: Any,
+    provenance: str,
+) -> list[str]:
+    """What a contribution still lacks, as stable codes a client can translate.
+
+    `barcode`, `title`, `format`, `year` and `details` (nothing about the disc
+    beyond its format). Empty means it can be sent.
+    """
+    return _release_technical_draft(
+        candidate, scanned_barcode=scanned_barcode, film=film, provenance=provenance
+    )[1]
+
+
+def _release_technical_draft(
+    candidate: Any,
+    *,
+    scanned_barcode: str,
+    film: Any,
+    provenance: str,
+) -> tuple[dict[str, Any], list[str]]:
     source = candidate if isinstance(candidate, dict) else {}
     film_source = film if isinstance(film, dict) else {}
     barcode = contribution_barcode(scanned_barcode)
-    if not barcode or provenance not in {"candidate_selection", "manual_entry"}:
-        return {}
+    if provenance not in {"candidate_selection", "manual_entry"}:
+        return {}, ["details"]
+    gaps: list[str] = []
+    if not barcode:
+        gaps.append("barcode")
 
     film_title = _contribution_text(film_source.get("title"), 500)
     release_title = _contribution_text(source.get("title"), 500) or film_title
     if not film_title or not release_title:
-        return {}
+        gaps.append("title")
 
     release: dict[str, Any] = {"title": release_title}
     for key, limit in (("edition", 255), ("format", 80)):
@@ -5126,6 +5160,9 @@ def release_technical_contribution_payload(
     )
     if packaging:
         release["packaging"] = packaging
+    finishes = _contribution_enum_list(source.get("finishes"), FINISH_VALUES, MAX_FINISHES)
+    if finishes:
+        release["finishes"] = finishes
     video = _contribution_video(source.get("video"))
     if video:
         release["video"] = video
@@ -5137,6 +5174,10 @@ def release_technical_contribution_payload(
     subtitles = _contribution_subtitles(source.get("subtitles"))
     if subtitles:
         release["subtitles"] = subtitles
+    # Only the local record states a disc breakdown, already in the wire shape.
+    discs = source.get("discs")
+    if provenance == "manual_entry" and isinstance(discs, list) and any(discs):
+        release["discs"] = discs
 
     barcodes: list[str] = []
     for item in source.get("barcodes") if isinstance(source.get("barcodes"), list) else []:
@@ -5153,9 +5194,12 @@ def release_technical_contribution_payload(
     # moderator a review and tells them nothing they could act on.
     if not any(
         release.get(key)
-        for key in ("edition", "discCount", "regions", "packaging", "video", "audioTracks", "subtitles")
+        for key in (
+            "edition", "discCount", "regions", "packaging", "finishes",
+            "video", "audioTracks", "subtitles", "discs",
+        )
     ):
-        return {}
+        gaps.append("details")
 
     payload_film: dict[str, Any] = {"title": film_title}
     # MOVIE/SHOW is DiscVault's vocabulary; MovieVault's is movie/tv. Mapped
@@ -5177,6 +5221,9 @@ def release_technical_contribution_payload(
     elif media_type == MEDIA_TYPE_MOVIE:
         payload_film["workType"] = "movie"
     year = film_source.get("year")
+    # `movies.year` is a text column, so a local record states it as "1999".
+    if isinstance(year, str) and year.strip().isdigit():
+        year = int(year.strip())
     if isinstance(year, int) and not isinstance(year, bool) and 1870 <= year <= 2200:
         payload_film["year"] = year
     # Digit strings, the spelling MovieVault itself emits and stores. An
@@ -5197,19 +5244,12 @@ def release_technical_contribution_payload(
         payload_film["imdbId"] = imdb_id
 
     if provenance == "manual_entry":
-        # MovieVault holds a hand-typed record to more, having no provider
-        # behind it. Fail here rather than send something it will refuse.
-        if not release.get("format") or payload_film.get("year") is None:
-            return {}
-        stated = sum(
-            1
-            for key in ("edition", "discCount", "regions", "packaging")
-            if release.get(key)
-        )
-        if release.get("video", {}).get("resolution"):
-            stated += 1
-        if stated < 2:
-            return {}
+        # A hand-typed record has no provider behind it, so it also has to say
+        # which format it is and which year's film.
+        if not release.get("format"):
+            gaps.append("format")
+        if payload_film.get("year") is None:
+            gaps.append("year")
         # Only the person holding the package can attest to a barcode, and
         # nothing in the flow asks them, so a manual entry never states one.
         release.pop("barcodes", None)
@@ -5225,4 +5265,4 @@ def release_technical_contribution_payload(
         # Underscored: consumed by the submitter to build the opaque source
         # reference and stripped before signing. MovieVault forbids it.
         payload["_releaseRef"] = release_ref
-    return payload
+    return payload, gaps
