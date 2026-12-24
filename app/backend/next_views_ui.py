@@ -57700,7 +57700,7 @@ def ui_preview_html(
       const tokens = profileApiAccess?.tokens || [];
       select.innerHTML = `
         <option value="all">${escapeHtml(tNext("profile.apiActivityAllTokens", "All keys"))}</option>
-        ${tokens.map((token) => `<option value="${escapeHtml(token.id)}">${escapeHtml(token.name || "API token")}</option>`).join("")}
+        ${tokens.map((token) => `<option value="${escapeHtml(token.id)}">${escapeHtml(token.label || token.name || "API token")}</option>`).join("")}
       `;
       select.value = tokens.some((token) => String(token.id) === String(current)) ? current : "all";
       profileApiAudit.tokenId = select.value;
@@ -57806,7 +57806,7 @@ def ui_preview_html(
         const metadataSummary = apiAuditMetadataSummary(metadata);
         const endpoint = [metadata.method, metadata.endpoint].filter(Boolean).join(" ") || event.summary || "-";
         const agent = metadata.agent || metadata.aiAgent || metadata.toolAgent || event.userAgent || "-";
-        const tokenName = metadata.apiTokenName || tNext("profile.apiActivityUnknownToken", "Unknown key");
+        const tokenName = event.connectionName || metadata.apiTokenName || tNext("profile.apiActivityUnknownToken", "Unknown key");
         return `
           <article class="profile-api-log-row">
             <div class="profile-api-log-row-head">

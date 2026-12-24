@@ -360,6 +360,102 @@ def audit_event_row(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def profile_api_audit_event(
+    row: dict[str, Any],
+    connections_by_token_id: dict[str, dict[str, Any]],
+    unique_names: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    """An audit row for the Activity tab, naming the connection it came from.
+
+    The name is looked up when reading, so renaming a device also renames its
+    history.
+    """
+
+    event = audit_event_row(row)
+    metadata = event.get("metadata") or {}
+    token_id = str(metadata.get("apiTokenId") or "")
+    if not token_id and event.get("targetType") == "api_access_token":
+        token_id = str(event.get("targetId") or "")
+    connection = connections_by_token_id.get(token_id) or (
+        None if token_id else unique_names.get(str(metadata.get("apiTokenName") or ""))
+    )
+    event["connectionName"] = connection.get("label") if connection else None
+    return event
+
+
+# The iPhone and Android apps sync over the same routes as the web app, not over
+# ``/api/v1``, so without this their use of a token never shows as activity.
+NATIVE_APP_CLIENT_KINDS = frozenset({"ios", "android"})
+NATIVE_APP_SYNC_PREFIXES = ("/api/next/sync/", "/api/next/mobile/bootstrap")
+NATIVE_APP_WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+def native_app_activity(actor: dict[str, Any] | None, method: str, path: str, status: int) -> str | None:
+    """Which activity event a request from the iOS or Android app is, if any."""
+
+    token = (actor or {}).get("apiToken") or {}
+    if token.get("clientKind") not in NATIVE_APP_CLIENT_KINDS or status >= 400:
+        return None
+    # ``/api/v1`` routes record their own, more detailed events.
+    if not path.startswith("/api/next/") or path.startswith("/api/next/api/v1/"):
+        return None
+    if method in NATIVE_APP_WRITE_METHODS:
+        return "api.app_change"
+    if method == "GET" and path.startswith(NATIVE_APP_SYNC_PREFIXES):
+        return "api.app_sync"
+    return None
+
+
+def record_native_app_activity(conn, actor: dict[str, Any], event_type: str, status: int) -> None:
+    token = actor.get("apiToken") or {}
+    if event_type == "api.app_sync" and table_exists(conn, "audit_events"):
+        # A sync is many requests, repeated all day: one line per device per hour.
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT 1 FROM audit_events
+                WHERE created_at > now() - interval '1 hour'
+                  AND event_type = 'api.app_sync'
+                  AND metadata->>'apiTokenId' = %s
+                LIMIT 1
+                """,
+                (str(token.get("id")),),
+            )
+            if cur.fetchone():
+                return
+    command = event_type.removeprefix("api.")
+    audit_event(
+        conn,
+        event_type=event_type,
+        category="api",
+        actor=actor,
+        summary=f"{token.get('name')}: {request.method} {request.path}"[:300],
+        metadata={
+            "command": command,
+            "method": request.method,
+            "endpoint": request.path,
+            "status": status,
+            "apiTokenId": token.get("id"),
+            "apiTokenName": token.get("name"),
+            "clientKind": token.get("clientKind"),
+        },
+    )
+
+
+def register_next_app_activity(flask_app: Flask, *, connect, request_actor) -> None:  # pragma: no cover - Flask integration
+    @flask_app.after_request
+    def record_app_activity(result):
+        try:
+            actor = request_actor()
+            event_type = native_app_activity(actor, request.method, request.path, result.status_code)
+            if event_type:
+                with connect() as conn:
+                    record_native_app_activity(conn, actor, event_type, result.status_code)
+        except Exception:  # the log must never break the request it describes
+            flask_app.logger.warning("Could not record app activity", exc_info=True)
+        return result
+
+
 def api_request_query_payload() -> dict[str, Any]:
     payload: dict[str, Any] = {}
     for key in request.args.keys():

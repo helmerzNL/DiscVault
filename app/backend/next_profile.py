@@ -23,7 +23,9 @@ from psycopg.types.json import Jsonb
 
 try:  # pragma: no cover - exercised indirectly by both layouts
     from .next_api_token import (
+        api_access_token_index,
         api_access_token_row,
+        api_access_unique_names,
         api_token_scopes_for_permissions,
         normalize_api_token_permissions,
         profile_api_access_payload,
@@ -31,6 +33,7 @@ try:  # pragma: no cover - exercised indirectly by both layouts
     from .next_audit import (
         audit_event,
         audit_event_row,
+        profile_api_audit_event,
         normalize_profile_api_audit_category,
         profile_api_audit_category_condition,
         profile_api_audit_search_term,
@@ -50,7 +53,9 @@ try:  # pragma: no cover - exercised indirectly by both layouts
     from .next_oidc import oidc_config_from_env, oidc_identity_payloads
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_api_token import (
+        api_access_token_index,
         api_access_token_row,
+        api_access_unique_names,
         api_token_scopes_for_permissions,
         normalize_api_token_permissions,
         profile_api_access_payload,
@@ -58,6 +63,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_audit import (
         audit_event,
         audit_event_row,
+        profile_api_audit_event,
         normalize_profile_api_audit_category,
         profile_api_audit_category_condition,
         profile_api_audit_search_term,
@@ -512,11 +518,26 @@ def register_next_profile_routes(flask_app: Flask, *, connect) -> None:  # pragm
             diagnostics["access"]["ownedTokenCount"] = len(owned_tokens)
             owned_tokens_by_id = {token["id"]: token for token in owned_tokens}
             owned_token_ids = list(owned_tokens_by_id)
+            # One connection (a phone, an iPad, a hand-made key) can sit behind
+            # several tokens, and several connections can share a token name.
+            connections = access.get("tokens") or []
+            connections_by_token_id = api_access_token_index(connections)
+            unique_names = api_access_unique_names(connections)
+            selected_ids: list[str] = []
+            selected_names: list[str] = []
+            selected_is_device = False
             if token_uuid:
                 requested_token_id = str(token_uuid)
                 requested_token = owned_tokens_by_id.get(requested_token_id)
-                visible_token_ids = [requested_token_id]
-                visible_token_names = [requested_token.get("name") or ""] if requested_token else []
+                connection = connections_by_token_id.get(requested_token_id) or {}
+                selected_ids = [str(item) for item in connection.get("tokenIds") or []] or [requested_token_id]
+                selected_names = [name for name, entry in unique_names.items() if entry is connection]
+                selected_is_device = bool(connection.get("deviceId")) or connection.get("clientKind") in (
+                    "ios",
+                    "android",
+                )
+                visible_token_ids = selected_ids
+                visible_token_names = selected_names
                 if not requested_token:
                     diagnostics["reason"] = "selected_token_not_in_current_token_list"
             else:
@@ -547,10 +568,12 @@ def register_next_profile_routes(flask_app: Flask, *, connect) -> None:  # pragm
             ]
             if token_uuid:
                 selected_token_condition, selected_token_params = profile_api_audit_token_match_condition(
-                    [str(token_uuid)],
-                    [requested_token.get("name") or ""] if requested_token else [],
+                    selected_ids,
+                    selected_names,
                 )
-                if category_filter == "mcp":
+                # MCP events of an AI app carry no token, so a hand-made key keeps
+                # showing them. A device filter means that device only.
+                if category_filter == "mcp" and not selected_is_device:
                     visibility_condition = f"({actor_activity_condition} OR {selected_token_condition})"
                 else:
                     visibility_condition = f"({actor_activity_condition} AND {selected_token_condition})"
@@ -592,6 +615,16 @@ def register_next_profile_routes(flask_app: Flask, *, connect) -> None:  # pragm
                     """
                 )
                 params.extend([search_like] * 15)
+                # A device name is not stored on the event, so find it by token id.
+                matching_ids = [
+                    token_id
+                    for token_id, entry in connections_by_token_id.items()
+                    if search_term.lower() in str(entry.get("label") or "").lower()
+                ]
+                if matching_ids:
+                    placeholders = ", ".join(["%s"] * len(matching_ids))
+                    conditions[-1] = f"({conditions[-1]} OR metadata->>'apiTokenId' IN ({placeholders}))"
+                    params.extend(matching_ids)
             with conn.cursor() as cur:
                 cur.execute(
                     f"""
@@ -657,7 +690,9 @@ def register_next_profile_routes(flask_app: Flask, *, connect) -> None:  # pragm
         return response(
             {
                 "status": "ok",
-                "events": [audit_event_row(row) for row in rows],
+                "events": [
+                    profile_api_audit_event(row, connections_by_token_id, unique_names) for row in rows
+                ],
                 "tokenId": str(token_uuid) if token_uuid else "all",
                 "category": category_filter,
                 "query": search_term,

@@ -192,6 +192,7 @@ try:
     from .next_backup import validate_backup_zip
     from .next_artwork_trash import delete_local_media_asset_file
     from .next_artwork_trash import purge_expired_artwork_trash
+    from .next_auth import _remembered_request_actor
     from .next_auth import next_auth_current_user
     from .next_auth import next_auth_current_api_token_user
     from .next_auth import next_auth_effective_enabled
@@ -273,6 +274,7 @@ try:
     from .next_mcp_oauth_http import register_mcp_oauth_routes
     from .next_audit import audit_api_interaction
     from .next_audit import audit_event
+    from .next_audit import register_next_app_activity
     from .next_audit import audit_event_counts
     from .next_audit import audit_event_row
     from .next_audit import api_audit_metadata
@@ -553,6 +555,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_backup import validate_backup_zip
     from next_artwork_trash import delete_local_media_asset_file
     from next_artwork_trash import purge_expired_artwork_trash
+    from next_auth import _remembered_request_actor
     from next_auth import next_auth_current_user
     from next_auth import next_auth_current_api_token_user
     from next_auth import next_auth_effective_enabled
@@ -634,6 +637,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_mcp_oauth_http import register_mcp_oauth_routes
     from next_audit import audit_api_interaction
     from next_audit import audit_event
+    from next_audit import register_next_app_activity
     from next_audit import audit_event_counts
     from next_audit import audit_event_row
     from next_audit import api_audit_metadata
@@ -29442,6 +29446,7 @@ def register_routes(flask_app: Flask) -> None:
     # opens a database connection for it. Flask runs before_request hooks in
     # registration order, and a refused crawler must cost nothing.
     register_next_crawler_routes(flask_app, connect=connect)
+    register_next_app_activity(flask_app, connect=connect, request_actor=_remembered_request_actor)
     # Before the auth gate, so even a 401 carries an X-Request-Id the browser can
     # quote in a problem report.
     register_next_diagnostics_routes(
