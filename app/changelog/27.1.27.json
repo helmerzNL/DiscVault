@@ -1,0 +1,16 @@
+{
+  "version": "27.1.27",
+  "date": "2026-12-24",
+  "entries": [
+    {
+      "type": "new",
+      "en": "Turn off 'Show missing films directly' and a film series lists only your own films, with a button to see the rest.",
+      "nl": "Zet 'Ontbrekende films direct tonen' uit en een filmreeks toont alleen je eigen films, met een knop om de rest te zien."
+    },
+    {
+      "type": "fix",
+      "en": "A collection that holds box sets or vaults no longer says that no films are linked.",
+      "nl": "Een collectie met boxsets of Vaults meldt niet meer dat er geen films gekoppeld zijn."
+    }
+  ]
+}
