@@ -758,6 +758,11 @@ jobs:
       - name: Test movie ownership on add and import
         run: python -m tests.smoke tests.test_next_movie_owner_postgres
 
+      # A backdrop somebody removed stays removed. The rule is in migration 114's
+      # triggers, so only a migrated database can show it holds.
+      - name: Test removed backdrops
+        run: python -m tests.smoke tests.test_next_removed_backdrop_postgres
+
       # The add screen's "you already have this disc", in UPC and EAN notation.
       - name: Test scanned barcode detection
         run: python -m tests.smoke tests.test_next_scanned_barcode_postgres

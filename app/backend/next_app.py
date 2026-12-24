@@ -13317,6 +13317,64 @@ def stated_pin_markers(payload: dict[str, Any]) -> dict[str, bool]:
     return stated
 
 
+REMOVED_BACKDROPS_KEY = "removed_backdrop_urls"
+_REMOVED_BACKDROPS_LIMIT = 50
+
+
+def artwork_url_key(url: Any) -> str:
+    """A server path is the same image whatever origin a client put in front of it.
+
+    Mirrors the SQL `discvault_artwork_key` of migration 114.
+    """
+    return re.sub(r"^https?://[^/]+(?=/api/next/)", "", str(url or "").strip())
+
+
+def take_backdrop_statements(payload: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """Pop what a push says about removed backdrops (§4.8c): (removed, chosen again).
+
+    Both are events, not values, so neither may reach the metadata column as-is, and a client may
+    never write the stored list itself -- a stale copy would undo somebody else's removal.
+    """
+    metadata = payload.get("metadata")
+    if not isinstance(metadata, dict):
+        return [], []
+    metadata = payload["metadata"] = dict(metadata)
+    metadata.pop(REMOVED_BACKDROPS_KEY, None)
+    stated = []
+    for key in ("removedBackdropUrls", "restoredBackdropUrls"):
+        value = metadata.pop(key, None)
+        values = value if isinstance(value, list) else []
+        stated.append([artwork_url_key(url) for url in values if isinstance(url, str) and url.strip()])
+    return stated[0], stated[1]
+
+
+def update_removed_backdrops(cur, movie_uuid: UUID, *, add: list[str] = (), remove: list[str] = ()) -> None:
+    """Change a film's list of removed backdrops. Migration 114's triggers act on the result."""
+    added = [key for key in dict.fromkeys(artwork_url_key(url) for url in add) if key]
+    removed = {artwork_url_key(url) for url in remove} - {""}
+    if not added and not removed:
+        return
+    cur.execute("SELECT metadata -> %s AS removed FROM movies WHERE id=%s FOR UPDATE", (REMOVED_BACKDROPS_KEY, movie_uuid))
+    row = cur.fetchone()
+    if not row:
+        return
+    stored = row["removed"] if isinstance(row, dict) else row[0]
+    stored = stored if isinstance(stored, list) else []
+    wanted = [url for url in stored if url not in removed and url not in added] + added
+    wanted = wanted[-_REMOVED_BACKDROPS_LIMIT:]
+    if wanted == stored:
+        return
+    cur.execute(
+        "UPDATE movies SET metadata = COALESCE(metadata, '{}'::jsonb) || %s, updated_at=now() WHERE id=%s",
+        (Jsonb({REMOVED_BACKDROPS_KEY: wanted}), movie_uuid),
+    )
+
+
+def media_asset_backdrop_urls(asset: dict[str, Any]) -> list[str]:
+    """Every address a removal may have recorded this asset under."""
+    return [url for url in (media_asset_public_url(asset), asset.get("source_url")) if url]
+
+
 def movie_payload_fields(payload: dict[str, Any]) -> dict[str, Any]:
     metadata = payload.get("metadata")
     if not isinstance(metadata, dict):
@@ -20979,6 +21037,12 @@ def set_primary_entity_media_asset(
         media = cur.fetchone()
         if not media:
             raise NextApiError("Media asset not found", 404)
+        if entity_type == "movie" and kind == "backdrop":
+            update_removed_backdrops(cur, entity_id, remove=media_asset_backdrop_urls(media))
+            cur.execute(
+                "UPDATE entity_media SET hidden_at=NULL WHERE entity_type='movie' AND entity_id=%s AND media_id=%s AND role=%s",
+                (entity_id, media_id, kind),
+            )
         cur.execute(
             """
             UPDATE entity_media em
@@ -21149,6 +21213,13 @@ def create_uploaded_entity_media_asset(
             ),
         )
         media = cur.fetchone()
+        if entity_type == "movie" and kind == "backdrop":
+            # Uploading a removed image again is choosing it again.
+            update_removed_backdrops(cur, entity_id, remove=media_asset_backdrop_urls(media))
+            cur.execute(
+                "UPDATE entity_media SET hidden_at=NULL WHERE entity_type='movie' AND entity_id=%s AND media_id=%s AND role=%s",
+                (entity_id, media["id"], kind),
+            )
         if primary:
             cur.execute(
                 """
@@ -22579,6 +22650,9 @@ def delete_entity_artwork_media_asset(
         if not trash_row:
             raise NextApiError("Media asset is not linked to this item", 404)
         deleted_links = 1
+        if entity_type == "movie" and kind == "backdrop":
+            # So other devices drop it too, and no refresh brings it back (§4.8c).
+            update_removed_backdrops(cur, entity_id, add=media_asset_backdrop_urls(deleted_media))
 
         replacement = None
         if was_primary:
@@ -22721,6 +22795,8 @@ def restore_entity_artwork_media_asset(
         if not media:
             raise NextApiError("Deleted artwork was not found", 404)
         kind = media["kind"]
+        if entity_type == "movie" and kind == "backdrop":
+            update_removed_backdrops(cur, entity_id, remove=media_asset_backdrop_urls(media))
         restore_metadata = media.get("restore_metadata") if isinstance(media.get("restore_metadata"), dict) else {}
         cur.execute(
             """
@@ -25349,7 +25425,10 @@ def apply_movie_upsert(
     # Before `movie_payload_fields`, which folds the markers onto `{kind}_locked`
     # and pops the wire keys off the payload on its way through.
     pin_markers = stated_pin_markers(payload)
+    removed_backdrops, restored_backdrops = take_backdrop_statements(payload)
     fields = movie_payload_fields(payload)
+    if pin_markers.get("backdrop") and fields["metadata"].get("backdrop_url"):
+        restored_backdrops.append(fields["metadata"]["backdrop_url"])
 
     # Persistent per-record identity fields (contract Deel 1). These are distinct
     # from the throwaway clientEntityId/clientMutationId: client_id is a stable
@@ -25598,6 +25677,7 @@ def apply_movie_upsert(
     owner_id = actor_or_instance_owner_id(conn, requester) if created else None
 
     with conn.cursor() as cur:
+        update_removed_backdrops(cur, entity_id, remove=restored_backdrops)
         cur.execute(
             """
             INSERT INTO movies (
@@ -25734,6 +25814,7 @@ def apply_movie_upsert(
         # Before the rest: the pin's other two stores, so a mobile unlock lands
         # exactly where a web unlock does.
         apply_movie_pin_marker_stores(cur, entity_id, pin_markers)
+        update_removed_backdrops(cur, entity_id, add=removed_backdrops)
         upsert_movie_technical_edits(
             cur,
             entity_id,
