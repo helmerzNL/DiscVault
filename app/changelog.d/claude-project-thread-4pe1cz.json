@@ -1,0 +1,4 @@
+{"entries": [
+  {"type": "improved", "en": "Scanning or searching a barcode you already have says so straight away.", "nl": "Scan of zoek je een barcode die je al hebt, dan zie je dat meteen."},
+  {"type": "fix", "en": "A disc is no longer added twice when its barcode was saved with or without the leading zero.", "nl": "Een schijf wordt niet meer dubbel toegevoegd als de barcode met of zonder voorloopnul was opgeslagen."}
+]}

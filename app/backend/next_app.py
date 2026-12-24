@@ -24737,6 +24737,24 @@ def clamp_disc_count(value: Any) -> int | None:
     return count if 1 <= count <= 999 else None
 
 
+def scanned_barcode_forms(barcode: str | None) -> list[str]:
+    """The digit strings that name the same disc as a scanned or typed barcode.
+
+    A UPC-A and the EAN-13 with a leading zero are one code, and which of the two
+    gets stored depends on the scanner or the import file. For the add screen's
+    "is this already here?" question only: the sync identity ladder keeps leading
+    zeros (sync-contract §2) and does not use this.
+    """
+    digits = re.sub(r"\D", "", str(barcode or ""))
+    if not digits:
+        return []
+    if len(digits) == 12:
+        return [digits, "0" + digits]
+    if len(digits) == 13 and digits.startswith("0"):
+        return [digits, digits[1:]]
+    return [digits]
+
+
 def normalize_barcode(barcode: str | None) -> str | None:
     """Digits-only comparison key for a barcode/EAN (leading zeros preserved).
 
@@ -30594,12 +30612,12 @@ def register_routes(flask_app: Flask) -> None:
                             m.year,
                             m.metadata->>'poster_url' AS poster_url
                         FROM movies m
-                        WHERE m.barcode=%s
+                        WHERE (m.barcode=%s OR regexp_replace(m.barcode, '\\D', '', 'g') = ANY(%s))
                           AND {visibility_where}
                         ORDER BY m.created_at ASC
                         LIMIT 1
                         """,
-                        (barcode, *visibility_params),
+                        (barcode, scanned_barcode_forms(barcode), *visibility_params),
                     )
                     existing = cur.fetchone()
                 if existing:
@@ -41103,10 +41121,10 @@ def register_routes(flask_app: Flask) -> None:
                         FROM containers
                         WHERE container_type='box_set'
                           AND barcode IS NOT NULL
-                          AND regexp_replace(barcode, '\\D', '', 'g') = %s
+                          AND regexp_replace(barcode, '\\D', '', 'g') = ANY(%s)
                         LIMIT 1
                         """,
-                        (normalize_barcode(barcode),),
+                        (scanned_barcode_forms(barcode),),
                     )
                     existing_box_set = cur.fetchone()
                 if existing_box_set:
@@ -41140,10 +41158,11 @@ def register_routes(flask_app: Flask) -> None:
                         SELECT id
                         FROM movies
                         WHERE barcode IS NOT NULL
-                          AND regexp_replace(barcode, '\\D', '', 'g') = %s
+                          AND deleted_at IS NULL
+                          AND regexp_replace(barcode, '\\D', '', 'g') = ANY(%s)
                         LIMIT 1
                         """,
-                        (normalize_barcode(barcode),),
+                        (scanned_barcode_forms(barcode),),
                     )
                     existing = cur.fetchone()
                 if existing:
