@@ -222,6 +222,19 @@ CRAWLER_BLOCK_EXEMPT_PATHS = frozenset(
     }
 )
 
+# The AI-app connection (``/mcp`` and its OAuth sign-in). An assistant calls these
+# because its user asked it to, and announces itself with a user agent from the
+# list above (claude.ai sends ``Claude-User``), so refusing by name makes the
+# connector fail for everyone. These paths hold no crawlable content: they are
+# discovery metadata, or need a token or a signed-in user.
+CONNECTOR_PATHS = frozenset({"/mcp"})
+CONNECTOR_PATH_PREFIXES = (
+    "/mcp/",
+    "/oauth/",
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-authorization-server",
+)
+
 _BLOCKED_BODY = "DiscVault is a private collection manager and is not open to crawlers.\n"
 
 
@@ -243,6 +256,15 @@ def is_blocked_user_agent(user_agent: str | None) -> bool:
     if not user_agent:
         return False
     return _BLOCKED_USER_AGENT_PATTERN.search(user_agent) is not None
+
+
+def is_crawler_block_exempt(path: str) -> bool:
+    """Whether this path answers whatever the user agent claims to be."""
+    return (
+        path in CRAWLER_BLOCK_EXEMPT_PATHS
+        or path in CONNECTOR_PATHS
+        or path.startswith(CONNECTOR_PATH_PREFIXES)
+    )
 
 
 def robots_txt() -> str:
@@ -290,7 +312,7 @@ def register_next_crawler_routes(flask_app: Flask, *, connect=None) -> None:  # 
     def refuse_crawler_user_agents():
         if not crawler_blocking_enabled():
             return None
-        if request.path in CRAWLER_BLOCK_EXEMPT_PATHS:
+        if is_crawler_block_exempt(request.path):
             return None
         if not is_blocked_user_agent(request.headers.get("User-Agent")):
             return None
