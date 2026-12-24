@@ -21983,7 +21983,7 @@ def ui_preview_html(
       window.addEventListener("focus", checkForAppUpdate);
     }
     registerAppUpdateChecks();
-    let importCenter = {report: null, jobs: [], selectedSourceId: "", sourcePath: "", preview: null, upload: null, uploadCandidates: [], columnMapping: {}, reviewDecisions: {}, reviewMatches: {}, reviewManual: {}, reviewSearch: {}, barcodeLookup: null, selectedMovieCandidateKey: "", selectedBoxSetProposalKey: "", selectedBoxSetProposalSnapshot: null, boxSetMemberEdits: {}, addResult: null, lookupPreviewMessage: "", lookupPreviewTone: "", lookupActionMessage: "", lookupActionTone: "", batchBarcodes: [], batchResults: [], batchRunning: false, activeBatchBarcode: "", activeTab: "add", activeMethod: "camera", boxSetBuilder: {target: null, members: [], captureToCamera: false, busy: false}, releaseFallback: null};
+    let importCenter = {report: null, jobs: [], selectedSourceId: "", sourcePath: "", preview: null, upload: null, uploadCandidates: [], columnMapping: {}, reviewDecisions: {}, reviewMatches: {}, reviewManual: {}, reviewSearch: {}, barcodeLookup: null, selectedMovieCandidateKey: "", selectedBoxSetProposalKey: "", selectedBoxSetProposalSnapshot: null, boxSetMemberEdits: {}, addResult: null, ownedMatch: null, lookupPreviewMessage: "", lookupPreviewTone: "", lookupActionMessage: "", lookupActionTone: "", batchBarcodes: [], batchResults: [], batchRunning: false, activeBatchBarcode: "", activeTab: "add", activeMethod: "camera", boxSetBuilder: {target: null, members: [], captureToCamera: false, busy: false}, releaseFallback: null};
     let bulkLastResult = null;
     let longPressSuppressUntil = 0;
     let importScanner = {
@@ -44342,6 +44342,7 @@ def ui_preview_html(
       importCenter.barcodeLookup = null;
       importCenter.addResult = null;
       importCenter.selectedMovieCandidateKey = "";
+      importCenter.ownedMatch = null;
       importCenter.selectedBoxSetProposalKey = "";
       importCenter.selectedBoxSetProposalSnapshot = null;
       importCenter.boxSetMemberEdits = {};
@@ -45179,10 +45180,40 @@ def ui_preview_html(
         </article>
       `;
     }
+    async function showImportOwnedMatch(barcode, generation) {
+      let payload = null;
+      try {
+        payload = await resolveImportMemberBarcode(barcode);
+      } catch (error) {
+        return;  // Saving checks again, so a failed early look costs nothing.
+      }
+      // An answer for a code that is no longer in the field is out of date.
+      const current = normalizeImportBarcode(document.getElementById("importBarcodeInput")?.value || "");
+      if (generation !== importLookupPreviewGeneration || current !== barcode) return;
+      if (payload?.state !== "existingMovie" || !payload.movie) return;
+      importCenter.ownedMatch = payload.movie;
+      renderBarcodeLookup();
+    }
+    function checkTypedImportBarcode(value) {
+      const barcode = normalizeImportBarcode(value);
+      if (importCenter.ownedMatch) {
+        importCenter.ownedMatch = null;
+        renderBarcodeLookup();
+      }
+      if (validateImportBarcode(barcode) && hasAnyPermission(APP_PERMISSION_GROUPS.mediaAdd)) {
+        showImportOwnedMatch(barcode, importLookupPreviewGeneration);
+      }
+    }
+    function renderImportOwnedMatch() {
+      const movie = importCenter.ownedMatch;
+      if (!movie) return "";
+      const year = movie.year ? ` (${movie.year})` : "";
+      return `<div class="preview-empty warn" role="status" data-import-owned-match>${escapeHtml(tNext("importCenter.scanPreviewExisting", "Already in your vault:"))} <strong>${escapeHtml(movie.title || "")}</strong>${escapeHtml(year)}</div>`;
+    }
     function renderBarcodeLookup() {
       const list = document.getElementById("importBarcodeResults");
       if (!list) return;
-      const directResultCard = renderImportDirectResult();
+      const directResultCard = renderImportOwnedMatch() + renderImportDirectResult();
       const payload = importCenter.barcodeLookup;
       renderPhotoReviewResume(photoLookupEvidence.get(payload));
       if (!payload) {
@@ -46267,6 +46298,10 @@ def ui_preview_html(
       importCenter.boxSetMemberEdits = {};
       setImportLookupActionMessage("", "");
       setImportLookupPreviewMessage(tNext("importCenter.previewingLookup", "Searching metadata..."));
+      importCenter.ownedMatch = null;
+      // Say straight away that this disc is already here, without waiting for
+      // the metadata search, which takes far longer.
+      if (barcode) showImportOwnedMatch(barcode, generation);
       try {
         const payload = hasSearchTerms ? await authApiJson("/api/next/metadata/lookup", {
           method: "POST",
@@ -47228,6 +47263,7 @@ def ui_preview_html(
         setImportCenterMessage(tNext(messageKey, messageFallback), "good");
         // The save completed, so the list it came from is done with.
         resetReleaseFallback();
+        importCenter.ownedMatch = null;
         renderBarcodeLookup();
         const activeBatchBarcode = importCenter.activeBatchBarcode || "";
         const batchRow = activeBatchBarcode && normalizeImportBarcode(activeBatchBarcode) === barcode
@@ -59553,6 +59589,7 @@ def ui_preview_html(
         if (metadataButton) queueImportMovieMetadataRefresh(metadataButton.dataset.importMetadataRefresh);
         if (metadataJobButton) queueImportJobMetadataRefresh(metadataJobButton.dataset.importMetadataRefreshJob);
       });
+      document.getElementById("importBarcodeInput")?.addEventListener("input", (event) => checkTypedImportBarcode(event.target.value));
       document.getElementById("importBarcodeForm")?.addEventListener("submit", (event) => {
         importCenter.activeBatchBarcode = "";
         renderImportBatchList();

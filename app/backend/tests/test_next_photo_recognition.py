@@ -649,7 +649,7 @@ const setImportMethodTab = (name) => {
 const noop = () => {};
 const setImportCenterMessage = noop, resetReleaseFallback = () => { importCenter.releaseFallback = null; },
   setImportLookupActionMessage = noop, setImportLookupPreviewMessage = (message) => { importCenter.lookupPreviewMessage = message; },
-  renderBarcodeLookup = noop;
+  renderBarcodeLookup = noop, showImportOwnedMatch = noop;
 const hasAnyPermission = () => true, APP_PERMISSION_GROUPS = {mediaAdd: []}, barcodeLookupHasMatch = () => true;
 const photoCatalogueHasPressing = (barcode) => !!barcode && !releases.length;
 const releaseFallbackCandidates = () => importCenter.releaseFallback?.releases || [];
