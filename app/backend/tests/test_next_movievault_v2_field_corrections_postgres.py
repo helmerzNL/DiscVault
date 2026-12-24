@@ -152,30 +152,69 @@ class FieldCorrectionResolutionPostgresTests(unittest.TestCase):
                 (movie_id, provider, str(value)),
             )
 
-    def test_the_stored_identifier_is_preferred_over_the_barcode(self):
-        """The id says "this is that release"; a barcode says "something with
-        this barcode". When a record carries both, the id is the better claim --
-        and it is the only one that survives a barcode a moderator declined."""
-        other_release = uuid.uuid4()
+    def _other_release(self, format_="DVD"):
+        release_id = uuid.uuid4()
         with self.conn.cursor() as cur:
             cur.execute(
                 """
                 INSERT INTO movievault_v2_releases (
-                    generation, release_id, film_id, canonical_title, release_title, revision
+                    generation, release_id, film_id, canonical_title, release_title, format, revision
                 )
-                VALUES (%s, %s, %s, 'Other', 'Other', 9)
+                VALUES (%s, %s, %s, 'Other', 'Other', %s, 9)
                 """,
-                (self.generation, other_release, uuid.uuid4()),
+                (self.generation, release_id, uuid.uuid4(), format_),
             )
+        return release_id
+
+    def test_the_stored_identifier_holds_when_the_barcode_also_names_it(self):
         movie = self._movie(barcode=BARCODE)
         self._identifier(movie["id"], self.release_id)
-        self._lookup(corrections.barcode_lookup_hash(BARCODE), "release", other_release)
+        lookup_hash = corrections.barcode_lookup_hash(BARCODE)
+        self._lookup(lookup_hash, "release", self.release_id)
+        self._lookup(lookup_hash, "release", self._other_release())
 
         target = corrections.resolve_target(self.conn, entity="movie", record=movie)
 
         self.assertEqual(target["entityId"], str(self.release_id))
         self.assertEqual(target["matchedBy"], "identifier")
         self.assertEqual(target["baseRevision"], 43)
+
+    def test_a_barcode_naming_another_release_beats_the_stored_identifier(self):
+        """A scanned 4K whose record still carries the DVD's id must not offer
+        the 4K's facts as a correction to the DVD."""
+        other_release = self._other_release()
+        movie = self._movie(barcode=BARCODE)
+        self._identifier(movie["id"], self.release_id)
+        self._lookup(corrections.barcode_lookup_hash(BARCODE), "release", other_release)
+
+        target = corrections.resolve_target(self.conn, entity="movie", record=movie)
+
+        self.assertEqual(target["entityId"], str(other_release))
+        self.assertEqual(target["matchedBy"], "barcode")
+
+    def test_a_upc_typed_without_its_leading_zero_still_names_its_release(self):
+        other_release = self._other_release()
+        movie = self._movie(barcode=UPC)
+        self._identifier(movie["id"], self.release_id)
+        self._lookup(corrections.barcode_lookup_hash("0" + UPC), "release", other_release)
+
+        target = corrections.resolve_target(self.conn, entity="movie", record=movie)
+
+        self.assertEqual(target["entityId"], str(other_release))
+
+    def test_an_unknown_barcode_never_reaches_across_dvd_and_not_dvd(self):
+        movie = self._movie(barcode=BARCODE, format="DVD")
+        self._identifier(movie["id"], self.release_id)
+
+        self.assertIsNone(corrections.resolve_target(self.conn, entity="movie", record=movie))
+
+    def test_an_unknown_barcode_of_the_same_disc_type_keeps_the_identifier(self):
+        movie = self._movie(barcode=BARCODE)
+        self._identifier(movie["id"], self.release_id)
+
+        target = corrections.resolve_target(self.conn, entity="movie", record=movie)
+
+        self.assertEqual(target["matchedBy"], "identifier")
 
     def test_the_barcode_resolves_when_no_identifier_is_stored(self):
         movie = self._movie(barcode=BARCODE)

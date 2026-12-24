@@ -313,35 +313,64 @@ def _entity_revision(conn: Any, generation: Any, entity_type: str, entity_id: An
     return int(dict(row)["revision"]) if row else None
 
 
-def _lookup_entity(conn: Any, generation: Any, lookup_hash: str) -> tuple[str, Any] | None:
-    """One barcode may name several records; only an unambiguous hit is a target.
+def _barcode_lookup_hashes(barcode: Any) -> list[str]:
+    """The hashes one printed barcode can be indexed under.
 
-    A barcode that resolves to two entities is exactly the ambiguity the
-    fallback picker exists for, and guessing one here would attach a correction
-    to a record nobody chose.
+    A UPC-A is twelve digits on the case and thirteen, with a leading zero, as a
+    camera reads it, and the catalogue holds whichever spelling it was given.
     """
+    digits = re.sub(r"[^0-9]", "", str(barcode or ""))
+    spellings = [digits]
+    if len(digits) == 12:
+        spellings.append("0" + digits)
+    elif len(digits) == 13 and digits.startswith("0"):
+        spellings.append(digits[1:])
+    return [value for value in (barcode_lookup_hash(item) for item in spellings) if value]
+
+
+def _barcode_claimants(conn: Any, generation: Any, lookup_hashes: list[str]) -> set[tuple[str, str]]:
+    if not lookup_hashes:
+        return set()
     with conn.cursor() as cur:
         cur.execute(
             """
             SELECT DISTINCT entity_type, entity_id
             FROM movievault_v2_lookup_hashes
-            WHERE generation = %s AND lookup_hash = %s
+            WHERE generation = %s AND lookup_hash = ANY(%s)
             """,
-            (generation, lookup_hash),
+            (generation, lookup_hashes),
         )
         rows = [dict(row) for row in cur.fetchall()]
-    if len(rows) != 1:
-        return None
-    return str(rows[0]["entity_type"]), rows[0]["entity_id"]
+    return {(str(row["entity_type"]), str(row["entity_id"])) for row in rows}
+
+
+def _is_other_disc_type(conn: Any, generation: Any, release_id: str, local_format: Any) -> bool:
+    """A DVD on one side and not on the other. Unknown on either side says nothing."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT format FROM movievault_v2_releases WHERE generation = %s AND release_id = %s",
+            (generation, release_id),
+        )
+        row = cur.fetchone()
+    theirs = str((dict(row).get("format") if row else None) or "").casefold()
+    ours = str(local_format or "").casefold()
+    return bool(theirs and ours) and ("dvd" in theirs) != ("dvd" in ours)
 
 
 def resolve_target(conn: Any, *, entity: str, record: dict[str, Any]) -> dict[str, Any] | None:
     """Which MovieVault record this local one is, and which version was seen.
 
-    Order matters: the stored identifier first, the barcode second. A record
-    that has both should be named by the id, because the id says "this is that
-    release" while a barcode says "something with this barcode" -- and the
-    second is only as good as the mirror's current contents.
+    A correction must concern the disc in hand (App-Guidance
+    `changes/2026-12-24-technical-profile-own-release.md`), and the barcode is
+    printed on that disc while a stored id is only what something once matched.
+    So the stored identifier is used unless the barcode says otherwise:
+
+    * the barcode names the stored release, alone or among others: that release;
+    * the barcode names exactly one other release: that one;
+    * the catalogue does not know the barcode, and the stored release is a DVD
+      where the record is not, or the reverse: no target;
+    * otherwise the stored release, which is also what a record without a
+      barcode, or with one a moderator declined, still has to go by.
 
     Returns None when nothing resolves. That is not an error; for a movie it
     means the record is a proposal rather than a correction, and for a box set
@@ -351,36 +380,41 @@ def resolve_target(conn: Any, *, entity: str, record: dict[str, Any]) -> dict[st
     if not generation:
         return None
 
+    claimants = _barcode_claimants(conn, generation, _barcode_lookup_hashes(record.get("barcode")))
+    # A movie may not correct a box set and a container may not correct a
+    # release. The barcode index holds both, and a box-set barcode on a movie
+    # row is a real shape -- it means the disc is part of a set.
+    wanted = "release" if entity == "movie" else "box_set"
+    # One barcode may name several records; only an unambiguous hit is a target.
+    named = next(iter(claimants)) if len(claimants) == 1 else None
+    named_id = named[1] if named and named[0] == wanted else None
+
     if entity == "movie":
         release_id = _stored_release_id(conn, record.get("id"))
         if release_id:
             revision = _entity_revision(conn, generation, "release", release_id)
             if revision is not None:
-                return {
-                    "entityType": "release",
-                    "entityId": str(release_id),
-                    "baseRevision": revision,
-                    "matchedBy": "identifier",
-                }
+                confirmed = ("release", str(release_id).lower()) in claimants
+                if confirmed or not named_id:
+                    if not claimants and _barcode_lookup_hashes(record.get("barcode")) and _is_other_disc_type(
+                        conn, generation, release_id, record.get("format")
+                    ):
+                        return None
+                    return {
+                        "entityType": "release",
+                        "entityId": str(release_id),
+                        "baseRevision": revision,
+                        "matchedBy": "identifier",
+                    }
 
-    lookup_hash = barcode_lookup_hash(record.get("barcode"))
-    if not lookup_hash:
+    if not named_id:
         return None
-    match = _lookup_entity(conn, generation, lookup_hash)
-    if not match:
-        return None
-    entity_type, entity_id = match
-    # A movie may not correct a box set and a container may not correct a
-    # release. The barcode index holds both, and a box-set barcode on a movie
-    # row is a real shape -- it means the disc is part of a set.
-    if (entity == "movie") != (entity_type == "release"):
-        return None
-    revision = _entity_revision(conn, generation, entity_type, entity_id)
+    revision = _entity_revision(conn, generation, wanted, named_id)
     if revision is None:
         return None
     return {
-        "entityType": entity_type,
-        "entityId": str(entity_id),
+        "entityType": wanted,
+        "entityId": named_id,
         "baseRevision": revision,
         "matchedBy": "barcode",
     }
