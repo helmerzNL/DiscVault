@@ -1,4 +1,4 @@
-"""A removed backdrop stays removed (sync-contract §4.8c), against a real database.
+"""A removed backdrop stays removed (sync-contract §4.8d), against a real database.
 
 The rule lives in migration 114's triggers because many paths write artwork, so only a real
 database can show it holds.

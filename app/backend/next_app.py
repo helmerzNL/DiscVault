@@ -13330,7 +13330,7 @@ def artwork_url_key(url: Any) -> str:
 
 
 def take_backdrop_statements(payload: dict[str, Any]) -> tuple[list[str], list[str]]:
-    """Pop what a push says about removed backdrops (§4.8c): (removed, chosen again).
+    """Pop what a push says about removed backdrops (§4.8d): (removed, chosen again).
 
     Both are events, not values, so neither may reach the metadata column as-is, and a client may
     never write the stored list itself -- a stale copy would undo somebody else's removal.
@@ -22651,7 +22651,7 @@ def delete_entity_artwork_media_asset(
             raise NextApiError("Media asset is not linked to this item", 404)
         deleted_links = 1
         if entity_type == "movie" and kind == "backdrop":
-            # So other devices drop it too, and no refresh brings it back (§4.8c).
+            # So other devices drop it too, and no refresh brings it back (§4.8d).
             update_removed_backdrops(cur, entity_id, add=media_asset_backdrop_urls(deleted_media))
 
         replacement = None

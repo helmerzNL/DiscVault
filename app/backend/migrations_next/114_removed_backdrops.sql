@@ -1,4 +1,4 @@
--- A backdrop somebody removed stays removed (sync-contract §4.8c).
+-- A backdrop somebody removed stays removed (sync-contract §4.8d).
 --
 -- `movies.metadata.removed_backdrop_urls` is the stored truth and travels on the sync wire with the
 -- rest of the metadata. Many code paths write artwork (sync, refresh, import, plugins, the gallery),
