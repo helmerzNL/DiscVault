@@ -10599,6 +10599,10 @@ def ui_preview_html(
       gap: 6px;
       margin: 0 0 12px;
     }
+    .series-missing-toggle {
+      justify-self: start;
+      align-self: flex-start;
+    }
     .series-progress progress {
       width: 100%;
       height: 6px;
@@ -38881,6 +38885,26 @@ def ui_preview_html(
     // member of the Collection, so it stays out of every count and of the edit
     // form. Only the wishlist button stores something.
     let containerSeries = {detail: null, payload: null};
+    // Whether a series lists its missing films by itself. A choice of this
+    // browser only, as it is a choice of the device in the apps.
+    const SERIES_SHOW_MISSING_STORAGE_KEY = "dv_next_series_show_missing";
+    let showSeriesMissingFilms = localStorage.getItem(SERIES_SHOW_MISSING_STORAGE_KEY) !== "false";
+    function setShowSeriesMissingFilms(show) {
+      showSeriesMissingFilms = !!show;
+      localStorage.setItem(SERIES_SHOW_MISSING_STORAGE_KEY, showSeriesMissingFilms ? "true" : "false");
+      renderPreferences();
+      if (containerSeries.payload) {
+        containerSeries.revealed = false;
+        renderContainerItems();
+      }
+    }
+    function seriesMissingToggleHtml(series) {
+      if (showSeriesMissingFilms || !series.missing.length) return "";
+      const label = containerSeries.revealed
+        ? tNext("seriesMissing.hide", "Hide missing films")
+        : tNext("seriesMissing.show", "Show missing films");
+      return `<button type="button" class="secondary-button small series-missing-toggle" data-series-missing-toggle aria-pressed="${containerSeries.revealed ? "true" : "false"}">${escapeHtml(label)}</button>`;
+    }
     // The Collection of a series as single films, in the order the server gives.
     // The user's own order and the box sets themselves stay in the edit form.
     function seriesEntries(series, storedEntries, aggregateMovieById) {
@@ -39011,10 +39035,14 @@ def ui_preview_html(
       const progressNode = document.getElementById("containerDetailSeriesProgress");
       if (!node || !progressNode) return;
       const series = containerSeries.detail === detail && preferences.film_series_enabled !== false ? containerSeries.payload : null;
-      const missing = series ? series.missing : [];
+      // Left out of the list, the missing films still count in the line above it.
+      const listed = series && !showSeriesMissingFilms && !containerSeries.revealed
+        ? Object.assign({}, series, {missing: []})
+        : series;
+      const missing = listed ? listed.missing : [];
       const aggregateMovieById = new Map((detail.aggregateMovies || []).map((movie) => [String(movie.id), movie]));
       setContainerMemberGridMode(node, containerItemsViewMode);
-      node.innerHTML = renderContainerCollectionEntries(detail.collectionItems || [], aggregateMovieById, hasPermission("containers.edit"), series) || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noItems", "No collection items linked yet."))}</div>`;
+      node.innerHTML = renderContainerCollectionEntries(detail.collectionItems || [], aggregateMovieById, hasPermission("containers.edit"), listed) || `<div class="preview-empty">${escapeHtml(tNext("containerDetail.noItems", "No collection items linked yet."))}</div>`;
       document.getElementById("containerDetailSeriesTag")?.remove();
       if (series) {
         document.getElementById("containerDetailTags")?.insertAdjacentHTML("beforeend", `<span class="pill" id="containerDetailSeriesTag">${escapeHtml(seriesProgressText(series))}</span>`);
@@ -39023,9 +39051,16 @@ def ui_preview_html(
       progressNode.innerHTML = series ? `
         <div class="series-progress-line">
           <strong>${escapeHtml(series.seriesName)}: ${escapeHtml(seriesProgressText(series))}</strong>
-          ${missing.length ? `<span>${escapeHtml(seriesMissingCountText(series))}</span>` : ""}
+          ${series.missing.length ? `<span>${escapeHtml(seriesMissingCountText(series))}</span>` : ""}
         </div>
-        <progress max="${escapeHtml(series.totalCount || 1)}" value="${escapeHtml(series.ownedCount)}" aria-label="${escapeHtml(seriesProgressText(series))}"></progress>` : "";
+        <progress max="${escapeHtml(series.totalCount || 1)}" value="${escapeHtml(series.ownedCount)}" aria-label="${escapeHtml(seriesProgressText(series))}"></progress>
+        ${seriesMissingToggleHtml(series)}` : "";
+      const toggle = progressNode.querySelector("[data-series-missing-toggle]");
+      if (toggle) toggle.onclick = () => {
+        containerSeries.revealed = !containerSeries.revealed;
+        renderContainerItems();
+        progressNode.querySelector("[data-series-missing-toggle]")?.focus();
+      };
       const byId = new Map(missing.map((film) => [film.filmId, film]));
       node.querySelectorAll("[data-missing-film]").forEach((element) => {
         const film = byId.get(element.dataset.missingFilm);
@@ -54743,7 +54778,8 @@ def ui_preview_html(
         helpKey: "preferences.filmSeriesOff",
         help: "Turned off, Collections made from a suggestion leave your library, and their films and box sets are shown there again. Nothing is deleted.",
         items: [
-          ["film_series_enabled", "preferences.filmSeries", "preferences.filmSeriesHelp"]
+          ["film_series_enabled", "preferences.filmSeries", "preferences.filmSeriesHelp"],
+          ["series_show_missing_films", "preferences.seriesShowMissing", "preferences.seriesShowMissingHelp", "film_series_enabled"]
         ]
       },
       {
@@ -54899,7 +54935,8 @@ def ui_preview_html(
             </div>
           `;
         }
-        const active = disabled ? false : !!preferences[key];
+        const value = key === "series_show_missing_films" ? showSeriesMissingFilms : preferences[key];
+        const active = disabled ? false : !!value;
         return `
           <div class="preference-row ${requiresKey ? "dependent" : ""} ${disabled ? "disabled" : ""}">
             <span>
@@ -54932,6 +54969,10 @@ def ui_preview_html(
       list.querySelectorAll("[data-preference-toggle]").forEach((button) => {
         button.addEventListener("click", () => {
           if (button.disabled) return;
+          if (button.dataset.preferenceToggle === "series_show_missing_films") {
+            setShowSeriesMissingFilms(!showSeriesMissingFilms);
+            return;
+          }
           updatePreference(button.dataset.preferenceToggle, !preferences[button.dataset.preferenceToggle]);
         });
       });
