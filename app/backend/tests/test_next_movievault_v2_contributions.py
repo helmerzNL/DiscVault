@@ -18,6 +18,7 @@ if repo_root not in sys.path:
     sys.path.insert(0, repo_root)
 
 from app.backend import next_movievault_v2
+from app.backend import next_movievault_v2_field_corrections as corrections
 from app.backend import next_movievault_v2_contributions as contributions
 
 _ORIGIN_PATCH = patch.dict(os.environ, {"MOVIEVAULT_V2_ORIGIN": "https://movievault.example"})
@@ -162,8 +163,29 @@ class ContributionPayloadTests(unittest.TestCase):
             mapped(film={"title": "Example Film"}, provenance="manual_entry"),
             {},
         )
+        bare = {"title": "Example Film", "format": "Blu-ray"}
+        self.assertEqual(mapped(bare, provenance="manual_entry"), {})
+
+    def test_a_manual_entry_needs_only_one_detail_beside_format_and_year(self):
         thin = {"title": "Example Film", "format": "Blu-ray", "discRegions": ["B"]}
-        self.assertEqual(mapped(thin, provenance="manual_entry"), {})
+        self.assertEqual(mapped(thin, provenance="manual_entry")["release"]["regions"], ["B"])
+
+    def test_a_year_stored_as_text_counts(self):
+        """`movies.year` is a text column; reading only integers refused every
+        release DiscVault offered from its own record."""
+        payload = mapped(film={"title": "Example Film", "year": "1999"}, provenance="manual_entry")
+        self.assertEqual(payload["film"]["year"], 1999)
+
+    def test_the_gaps_name_what_is_missing(self):
+        self.assertEqual(
+            next_movievault_v2.release_technical_contribution_gaps(
+                {"title": "Example Film"},
+                scanned_barcode="",
+                film={"title": "Example Film"},
+                provenance="manual_entry",
+            ),
+            ["barcode", "details", "format", "year"],
+        )
 
     def test_a_manual_entry_never_states_a_barcode(self):
         """Only the person holding the package can attest to one, and nothing
@@ -286,6 +308,28 @@ class FailureClassificationTests(unittest.TestCase):
 
     def test_rate_limiting_is_retryable(self):
         self.assertIn("rate_limited", contributions.RETRYABLE_ERROR_CODES)
+
+
+class LocalProposalTests(unittest.TestCase):
+    def test_what_is_only_recorded_per_disc_travels(self):
+        record = {"title": "Example Film", "year": "1999", "barcode": "4006381333931", "format": "DVD"}
+        disc = {
+            "videoResolution": "576p",
+            "regions": ["2"],
+            "screenRatios": ["1.85:1"],
+            "audioTracks": [{"languageCode": "en", "codec": "dolby_digital"}],
+        }
+        release = corrections.local_release_proposal(record, {}, {}, [disc])["release"]
+        self.assertEqual(release["regions"], ["2"])
+        self.assertEqual(release["video"], {"resolution": "576p", "aspectRatios": ["1.85:1"]})
+        self.assertEqual(release["audioTracks"][0]["languageCode"], "en")
+        self.assertEqual(release["discs"][0]["videoResolution"], "576p")
+
+    def test_an_empty_record_says_what_to_add(self):
+        self.assertEqual(
+            corrections.local_release_gaps({"title": "Example Film"}, {}, {}, []),
+            ["barcode", "details", "format", "year"],
+        )
 
 
 if __name__ == "__main__":

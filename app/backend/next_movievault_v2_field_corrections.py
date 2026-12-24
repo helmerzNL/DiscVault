@@ -1584,26 +1584,53 @@ def _mirror_film_id(conn: Any, target: dict[str, Any]) -> str | None:
 # `candidate_selection` -- nobody picked this from a list.
 
 
-def local_release_proposal(
+def _disc_rollup(discs: list[dict[str, Any]]) -> dict[str, Any]:
+    """What the discs together say about the release: the union of their facts.
+
+    A person who breaks a release down per disc records regions, picture and
+    sound there, and often nowhere else. Raw wire values; the payload builder
+    narrows them to MovieVault's vocabulary.
+    """
+
+    def union(key: str) -> list[Any]:
+        found: list[Any] = []
+        for disc in discs:
+            values = disc.get(key)
+            for value in values if isinstance(values, list) else []:
+                if value not in found:
+                    found.append(value)
+        return found
+
+    resolutions = [_clean(disc.get("videoResolution")) for disc in discs]
+    ranked = sorted(
+        (value for value in resolutions if value in _MV_RESOLUTIONS),
+        key=lambda value: int(value[:-1]),
+    )
+    return {
+        "discRegions": union("regions"),
+        "resolution": ranked[-1] if ranked else None,
+        "codecs": union("videoCodecs"),
+        "hdrFormats": union("hdr"),
+        "aspectRatios": union("screenRatios"),
+        "audioTracks": union("audioTracks"),
+        "subtitles": union("subtitles"),
+    }
+
+
+def _local_proposal_input(
     record: dict[str, Any],
     metadata: dict[str, Any] | None,
     technical: dict[str, Any] | None,
-) -> dict[str, Any]:
-    """What a release with no catalogue match would offer, or `{}`.
+    discs: list[dict[str, Any]] | None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The candidate and film the payload builder reads, from the local record.
 
-    Empty for three ordinary reasons, and the builder decides all three: no
-    barcode (MovieVault keys a new release on one), no title, or nothing
-    substantive beyond those two -- "a title plus a barcode is a lookup, not a
-    contribution", as the builder puts it, and it refuses to spend a
-    moderator's attention on one.
+    A release-level value wins; the discs only fill what it leaves empty.
     """
-    try:  # pragma: no cover - import shape depends on runtime layout
-        from .next_movievault_v2 import release_technical_contribution_payload
-    except ImportError:  # pragma: no cover - supports direct module execution
-        from next_movievault_v2 import release_technical_contribution_payload
-
     specs = technical or {}
     meta = metadata or {}
+    rows = [disc for disc in discs or [] if isinstance(disc, dict)]
+    from_discs = _disc_rollup(rows)
     candidate = {
         # The pressing's own title, falling back to the film title -- the same
         # precedence `title` follows as a correction, and for the same reason:
@@ -1612,23 +1639,66 @@ def local_release_proposal(
         "edition": _clean(record.get("edition")),
         "format": _format_display(record.get("format")),
         "discCount": record.get("disc_count"),
-        "discRegions": _disc_regions(specs, meta),
+        "discRegions": _disc_regions(specs, meta) or from_discs["discRegions"],
         "packaging": _packaging(specs),
+        "finishes": specs.get("finishes"),
         "video": {
-            "resolution": _clean(specs.get("video_resolution")),
-            "codecs": specs.get("video_codecs"),
-            "hdrFormats": specs.get("hdr"),
-            "aspectRatios": specs.get("screen_ratios"),
+            "resolution": _clean(specs.get("video_resolution")) or from_discs["resolution"],
+            "codecs": specs.get("video_codecs") or from_discs["codecs"],
+            "hdrFormats": specs.get("hdr") or from_discs["hdrFormats"],
+            "aspectRatios": specs.get("screen_ratios") or from_discs["aspectRatios"],
         },
-        "audioTracks": _audio_tracks(specs.get("audio_tracks")),
-        "subtitles": _subtitles(specs.get("subtitles")),
+        "audioTracks": _audio_tracks(specs.get("audio_tracks")) or from_discs["audioTracks"],
+        "subtitles": _subtitles(specs.get("subtitles")) or from_discs["subtitles"],
+        "discs": _movie_discs(rows),
     }
     film = {
         "title": _clean(record.get("title")),
         "year": record.get("year"),
         "mediaType": record.get("media_type"),
     }
+    return candidate, film
+
+
+def local_release_proposal(
+    record: dict[str, Any],
+    metadata: dict[str, Any] | None,
+    technical: dict[str, Any] | None,
+    discs: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """What a release with no catalogue match would offer, or `{}`.
+
+    `{}` when a barcode, title, format or year is missing, or when nothing else
+    about the disc is recorded; :func:`local_release_gaps` says which.
+    """
+    try:  # pragma: no cover - import shape depends on runtime layout
+        from .next_movievault_v2 import release_technical_contribution_payload
+    except ImportError:  # pragma: no cover - supports direct module execution
+        from next_movievault_v2 import release_technical_contribution_payload
+
+    candidate, film = _local_proposal_input(record, metadata, technical, discs)
     return release_technical_contribution_payload(
+        candidate,
+        scanned_barcode=str(record.get("barcode") or ""),
+        film=film,
+        provenance="manual_entry",
+    )
+
+
+def local_release_gaps(
+    record: dict[str, Any],
+    metadata: dict[str, Any] | None,
+    technical: dict[str, Any] | None,
+    discs: list[dict[str, Any]] | None = None,
+) -> list[str]:
+    """Which codes keep this record from being offered as a new release."""
+    try:  # pragma: no cover - import shape depends on runtime layout
+        from .next_movievault_v2 import release_technical_contribution_gaps
+    except ImportError:  # pragma: no cover - supports direct module execution
+        from next_movievault_v2 import release_technical_contribution_gaps
+
+    candidate, film = _local_proposal_input(record, metadata, technical, discs)
+    return release_technical_contribution_gaps(
         candidate,
         scanned_barcode=str(record.get("barcode") or ""),
         film=film,
@@ -1665,15 +1735,18 @@ def correction_preview(
     """
     target = resolve_target(conn, entity=entity, record=record)
     if not target:
-        proposal = (
-            local_release_proposal(
+        proposal: dict[str, Any] = {}
+        missing: list[str] = []
+        if entity == "movie":
+            inputs = (
                 record,
                 metadata,
                 movie_technical_specs(conn, record.get("id")) if record.get("id") else {},
+                _local_discs(conn, record.get("id")),
             )
-            if entity == "movie"
-            else {}
-        )
+            proposal = local_release_proposal(*inputs)
+            if not proposal:
+                missing = local_release_gaps(*inputs)
         return {
             "mode": "proposal" if entity == "movie" else "unavailable",
             "target": None,
@@ -1682,9 +1755,9 @@ def correction_preview(
             "withheldDetail": {},
             "catalogueSyncedAt": catalogue_synced_at(conn),
             # What could be offered instead of a correction. Empty is the
-            # ordinary answer -- no barcode, or nothing substantive to say --
-            # and the sheet reads it as "explain, do not offer".
+            # ordinary answer -- and `proposalMissing` names what to add.
             "proposal": proposal,
+            "proposalMissing": missing,
         }
     mirror = mirror_values(conn, target)
     if mirror is None:

@@ -37566,6 +37566,14 @@ def ui_preview_html(
       panel.appendChild(actions);
       close.focus();
     }
+    const CONTRIBUTE_MISSING_LABELS = {
+      barcode: ["contribute.missing.barcode", "barcode"],
+      title: ["contribute.missing.title", "title"],
+      format: ["contribute.missing.format", "format"],
+      year: ["contribute.missing.year", "film year"],
+      details: ["contribute.missing.details", "at least one detail about the disc (edition, number of discs, region, packaging, picture, audio or subtitles)"]
+    };
+
     // Why the diff is empty, in the order a reader needs it: not in the
     // catalogue beats withheld beats agreement, because the first makes the
     // other two moot.
@@ -37724,6 +37732,20 @@ def ui_preview_html(
       if (nothingToSend && preview.mode === "proposal" && preview.proposal
           && Object.keys(preview.proposal).length) {
         await openProposeReleaseDialog(entity, state, preview.proposal);
+        return;
+      }
+      const missing = preview.proposalMissing || [];
+      if (nothingToSend && preview.mode === "proposal" && missing.length) {
+        // Name what to add, not just that there is nothing to send.
+        const items = missing.map((code) => {
+          const entry = CONTRIBUTE_MISSING_LABELS[code];
+          return entry ? tNext(entry[0], entry[1]) : code;
+        }).join(", ");
+        contributeSetMessage(entity, tNext(
+          "contribute.proposeMissing",
+          "To offer this release to MovieVault, add: {items}."
+        ).replace("{items}", items), "");
+        await refreshContributeButton(entity, state.id);
         return;
       }
       if (nothingToSend) {
