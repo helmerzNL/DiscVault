@@ -200,6 +200,10 @@ class ProviderTests(unittest.TestCase):
         self.assertIsNone(result["evidence"]["boxSet"])
         self.assertNotIn("mediaType", self.parse_evidence(title="Arrival", mediaType="film", edition="4K")["evidence"])
 
+    def test_printed_running_time_is_returned(self):
+        self.assertEqual(self.parse_evidence(title="Arrival", runtimeMinutes=116)["evidence"]["runtimeMinutes"], 116)
+        self.assertNotIn("evidence", self.parse_evidence(title="Arrival", runtimeMinutes="116"))
+
     def test_box_set_keeps_distinct_members_and_explicit_disc_contents(self):
         members = [{"title": "Arrival", "year": 2016}, {"title": "Contact", "year": None}]
         disc = {"number": None, "format": "dvd", "kind": "multiple-films", "contents": ["Arrival", "Contact"]}
