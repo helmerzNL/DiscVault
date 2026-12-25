@@ -11,11 +11,17 @@ back. It is skipped without ``DATABASE_URL``, like the other ``*_postgres`` suit
 from __future__ import annotations
 
 import os
+import sys
 import tempfile
 import unittest
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+
+repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+if repo_root not in sys.path:
+    sys.path.insert(0, repo_root)
 
 from app.backend.next_plugins._collection_import_base import CollectionImportPlugin
 from app.backend.next_plugins.import_bluray_com.plugin import SOURCE as BLURAY
