@@ -763,6 +763,11 @@ jobs:
       - name: Test removed backdrops
         run: python -m tests.smoke tests.test_next_removed_backdrop_postgres
 
+      # A series column must not become box sets, and removing an import's box
+      # sets keeps the films. The removal needs the migrated database.
+      - name: Test import series columns and box-set removal
+        run: python -m tests.smoke tests.test_next_import_series_columns
+
       # The add screen's "you already have this disc", in UPC and EAN notation.
       - name: Test scanned barcode detection
         run: python -m tests.smoke tests.test_next_scanned_barcode_postgres

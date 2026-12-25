@@ -50,7 +50,10 @@ COMMON_ALIASES: dict[str, tuple[str, ...]] = {
     "sourceUrl": ("URL", "Link", "Source URL", "Bron URL"),
     "tags": ("Tags", "Labels", "Status"),
     "collection": ("Collection", "Collectie", "List", "Lijst", "Folder", "Map", "Group", "Groep"),
-    "boxSet": ("Box Set", "BoxSet", "Boxset", "Set", "Series", "Serie", "Franchise"),
+    # `Series`, `Serie` and `Franchise` are deliberately absent: they name the film
+    # series a title belongs to, or the owner's own shelf label, never a box on the
+    # shelf (collection-import-normalization.md section 13).
+    "boxSet": ("Box Set", "BoxSet", "Boxset", "Set"),
     "isBoxSet": ("IsBoxSet", "Is Box Set", "Box Set?", "Boxset?", "Is Boxset", "Container Type"),
     "boxSetMembers": ("BoxSetMembers", "Box Set Members", "Boxset Members", "Members", "Member Titles", "Box Set Titles"),
     "discCount": (
