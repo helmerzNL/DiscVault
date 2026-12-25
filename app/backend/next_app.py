@@ -3969,6 +3969,17 @@ def import_source_action_preview(
         specs = import_source_item_container_specs(item)
         counts["linkCollection"] += sum(1 for spec in specs if spec.get("containerType") == "collection")
         counts["linkContainers"] += len(specs)
+        # The box sets this row ends up in, so the wizard can say how many a file
+        # makes once the person's choices have left rows out.
+        box_set_keys = [
+            "|".join(import_container_preview_key(
+                spec["containerType"], spec["title"], barcode=spec.get("barcode"), media_format=spec.get("format")
+            ))
+            for spec in specs
+            if spec["containerType"] == "box_set"
+        ]
+        if box_set_keys:
+            row_states[-1]["boxSetKeys"] = box_set_keys
         for spec in specs:
             key = import_container_preview_key(
                 spec["containerType"],
@@ -8529,6 +8540,108 @@ def import_container_has_members(conn, container_id: UUID, container_type: str) 
             cur.execute("SELECT 1 FROM container_movies WHERE container_id=%s LIMIT 1", (container_id,))
             return bool(cur.fetchone())
     return False
+
+
+def remove_import_box_sets(
+    conn,
+    *,
+    job_id: UUID,
+    actor: dict[str, Any],
+) -> dict[str, Any]:
+    """Delete the box sets one import made and keep every film.
+
+    The job's own container list is capped, so the sets are found by what the
+    importer stamped on them: its source, and a creation time between this run
+    starting and the next run of the same source starting. Not the time a run
+    was queued: two imports can be queued before the first one has written
+    anything. `finished_at` cannot close that window: it can be stamped with the time its transaction began, which is
+    before the rows the run wrote. A set somebody put a film in after the run is
+    theirs now and stays.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, job_type, status, payload, result, created_at, started_at, finished_at
+            FROM background_jobs
+            WHERE id=%s
+            FOR UPDATE
+            """,
+            (job_id,),
+        )
+        job = cur.fetchone()
+    if not job or not import_job_is_collection_import(job):
+        raise NextApiError("Import job not found", 404)
+    if job["status"] != "completed":
+        raise NextApiError("Only completed import jobs can have their box sets removed", 409)
+    result = job["result"] if isinstance(job.get("result"), dict) else {}
+    payload = job["payload"] if isinstance(job.get("payload"), dict) else {}
+    plugin_id = clean_text(payload.get("pluginId") or result.get("pluginId"))
+    if not plugin_id:
+        raise NextApiError("Import job does not name its source", 409)
+    movie_ids = import_rollback_movie_ids(import_job_persistence_from_result(result))
+    started = job["started_at"] or job["created_at"]
+    with conn.cursor() as cur:
+        # A run that is still waiting has made nothing, so it closes nothing.
+        cur.execute(
+            """
+            SELECT min(COALESCE(started_at, CASE WHEN status = 'completed' THEN created_at END)) AS next_run
+            FROM background_jobs
+            WHERE job_type = %s AND id <> %s
+              AND COALESCE(started_at, CASE WHEN status = 'completed' THEN created_at END) > %s
+              AND payload->>'pluginId' = %s AND payload->>'entrypoint' = 'import_source'
+            """,
+            (job["job_type"], job_id, started, plugin_id),
+        )
+        next_run = cur.fetchone()["next_run"]
+        cur.execute(
+            """
+            SELECT id, created_at
+            FROM containers
+            WHERE container_type = 'box_set'
+              AND metadata->>'import_source' = %s
+              AND created_at >= %s
+              AND (%s::timestamptz IS NULL OR created_at < %s::timestamptz)
+            ORDER BY created_at, id
+            """,
+            (plugin_id, started, next_run, next_run),
+        )
+        found = cur.fetchall()
+        # The last moment the run is known to have written something. A film
+        # linked after it was linked by somebody else.
+        run_end = max((row["created_at"] for row in found), default=started)
+        if movie_ids:
+            cur.execute("SELECT max(created_at) AS latest FROM movies WHERE id = ANY(%s)", (movie_ids,))
+            latest = cur.fetchone()["latest"]
+            run_end = max(run_end, latest or run_end)
+        cur.execute(
+            "SELECT DISTINCT container_id FROM container_movies WHERE container_id = ANY(%s) AND created_at > %s",
+            ([row["id"] for row in found], run_end),
+        )
+        filled_later = {row["container_id"] for row in cur.fetchall()}
+    removed = 0
+    kept = 0
+    for row in found:
+        if row["id"] in filled_later:
+            kept += 1
+            continue
+        delete_container_records(conn, row["id"], delete_members=False)
+        emit_container_change(conn, row["id"], operation="delete")
+        removed += 1
+    outcome = {"removed": removed, "kept": kept, "removedAt": datetime.now().isoformat()}
+    result["boxSetRemoval"] = outcome
+    with conn.cursor() as cur:
+        cur.execute("UPDATE background_jobs SET result=%s WHERE id=%s", (Jsonb(json_ready(result)), job_id))
+    audit_event(
+        conn,
+        event_type="import.box_sets_removed",
+        category="admin",
+        actor=actor,
+        target_type="background_job",
+        target_id=job_id,
+        summary=f"Removed {removed} box sets made by an import",
+        metadata={"pluginId": plugin_id, "removed": removed, "kept": kept},
+    )
+    return outcome
 
 
 def rollback_import_job_records(
@@ -13315,6 +13428,64 @@ def stated_pin_markers(payload: dict[str, Any]) -> dict[str, bool]:
             stated[locked_key.removesuffix("_locked")] = parse_bool_value(source[present])
             break
     return stated
+
+
+REMOVED_BACKDROPS_KEY = "removed_backdrop_urls"
+_REMOVED_BACKDROPS_LIMIT = 50
+
+
+def artwork_url_key(url: Any) -> str:
+    """A server path is the same image whatever origin a client put in front of it.
+
+    Mirrors the SQL `discvault_artwork_key` of migration 114.
+    """
+    return re.sub(r"^https?://[^/]+(?=/api/next/)", "", str(url or "").strip())
+
+
+def take_backdrop_statements(payload: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """Pop what a push says about removed backdrops (§4.8d): (removed, chosen again).
+
+    Both are events, not values, so neither may reach the metadata column as-is, and a client may
+    never write the stored list itself -- a stale copy would undo somebody else's removal.
+    """
+    metadata = payload.get("metadata")
+    if not isinstance(metadata, dict):
+        return [], []
+    metadata = payload["metadata"] = dict(metadata)
+    metadata.pop(REMOVED_BACKDROPS_KEY, None)
+    stated = []
+    for key in ("removedBackdropUrls", "restoredBackdropUrls"):
+        value = metadata.pop(key, None)
+        values = value if isinstance(value, list) else []
+        stated.append([artwork_url_key(url) for url in values if isinstance(url, str) and url.strip()])
+    return stated[0], stated[1]
+
+
+def update_removed_backdrops(cur, movie_uuid: UUID, *, add: list[str] = (), remove: list[str] = ()) -> None:
+    """Change a film's list of removed backdrops. Migration 114's triggers act on the result."""
+    added = [key for key in dict.fromkeys(artwork_url_key(url) for url in add) if key]
+    removed = {artwork_url_key(url) for url in remove} - {""}
+    if not added and not removed:
+        return
+    cur.execute("SELECT metadata -> %s AS removed FROM movies WHERE id=%s FOR UPDATE", (REMOVED_BACKDROPS_KEY, movie_uuid))
+    row = cur.fetchone()
+    if not row:
+        return
+    stored = row["removed"] if isinstance(row, dict) else row[0]
+    stored = stored if isinstance(stored, list) else []
+    wanted = [url for url in stored if url not in removed and url not in added] + added
+    wanted = wanted[-_REMOVED_BACKDROPS_LIMIT:]
+    if wanted == stored:
+        return
+    cur.execute(
+        "UPDATE movies SET metadata = COALESCE(metadata, '{}'::jsonb) || %s, updated_at=now() WHERE id=%s",
+        (Jsonb({REMOVED_BACKDROPS_KEY: wanted}), movie_uuid),
+    )
+
+
+def media_asset_backdrop_urls(asset: dict[str, Any]) -> list[str]:
+    """Every address a removal may have recorded this asset under."""
+    return [url for url in (media_asset_public_url(asset), asset.get("source_url")) if url]
 
 
 def movie_payload_fields(payload: dict[str, Any]) -> dict[str, Any]:
@@ -20979,6 +21150,12 @@ def set_primary_entity_media_asset(
         media = cur.fetchone()
         if not media:
             raise NextApiError("Media asset not found", 404)
+        if entity_type == "movie" and kind == "backdrop":
+            update_removed_backdrops(cur, entity_id, remove=media_asset_backdrop_urls(media))
+            cur.execute(
+                "UPDATE entity_media SET hidden_at=NULL WHERE entity_type='movie' AND entity_id=%s AND media_id=%s AND role=%s",
+                (entity_id, media_id, kind),
+            )
         cur.execute(
             """
             UPDATE entity_media em
@@ -21149,6 +21326,13 @@ def create_uploaded_entity_media_asset(
             ),
         )
         media = cur.fetchone()
+        if entity_type == "movie" and kind == "backdrop":
+            # Uploading a removed image again is choosing it again.
+            update_removed_backdrops(cur, entity_id, remove=media_asset_backdrop_urls(media))
+            cur.execute(
+                "UPDATE entity_media SET hidden_at=NULL WHERE entity_type='movie' AND entity_id=%s AND media_id=%s AND role=%s",
+                (entity_id, media["id"], kind),
+            )
         if primary:
             cur.execute(
                 """
@@ -22579,6 +22763,9 @@ def delete_entity_artwork_media_asset(
         if not trash_row:
             raise NextApiError("Media asset is not linked to this item", 404)
         deleted_links = 1
+        if entity_type == "movie" and kind == "backdrop":
+            # So other devices drop it too, and no refresh brings it back (§4.8d).
+            update_removed_backdrops(cur, entity_id, add=media_asset_backdrop_urls(deleted_media))
 
         replacement = None
         if was_primary:
@@ -22721,6 +22908,8 @@ def restore_entity_artwork_media_asset(
         if not media:
             raise NextApiError("Deleted artwork was not found", 404)
         kind = media["kind"]
+        if entity_type == "movie" and kind == "backdrop":
+            update_removed_backdrops(cur, entity_id, remove=media_asset_backdrop_urls(media))
         restore_metadata = media.get("restore_metadata") if isinstance(media.get("restore_metadata"), dict) else {}
         cur.execute(
             """
@@ -25349,7 +25538,10 @@ def apply_movie_upsert(
     # Before `movie_payload_fields`, which folds the markers onto `{kind}_locked`
     # and pops the wire keys off the payload on its way through.
     pin_markers = stated_pin_markers(payload)
+    removed_backdrops, restored_backdrops = take_backdrop_statements(payload)
     fields = movie_payload_fields(payload)
+    if pin_markers.get("backdrop") and fields["metadata"].get("backdrop_url"):
+        restored_backdrops.append(fields["metadata"]["backdrop_url"])
 
     # Persistent per-record identity fields (contract Deel 1). These are distinct
     # from the throwaway clientEntityId/clientMutationId: client_id is a stable
@@ -25598,6 +25790,7 @@ def apply_movie_upsert(
     owner_id = actor_or_instance_owner_id(conn, requester) if created else None
 
     with conn.cursor() as cur:
+        update_removed_backdrops(cur, entity_id, remove=restored_backdrops)
         cur.execute(
             """
             INSERT INTO movies (
@@ -25734,6 +25927,7 @@ def apply_movie_upsert(
         # Before the rest: the pin's other two stores, so a mobile unlock lands
         # exactly where a web unlock does.
         apply_movie_pin_marker_stores(cur, entity_id, pin_markers)
+        update_removed_backdrops(cur, entity_id, add=removed_backdrops)
         upsert_movie_technical_edits(
             cur,
             entity_id,
@@ -42935,6 +43129,7 @@ def register_routes(flask_app: Flask) -> None:
         status = (request.args.get("status") or "").strip()
         job_type = (request.args.get("jobType") or request.args.get("job_type") or "").strip()
         plugin_id = (request.args.get("pluginId") or request.args.get("plugin_id") or "").strip()
+        entrypoint = (request.args.get("entrypoint") or "").strip()
         with connect() as conn:
             actor = require_any_next_permission(
                 conn,
@@ -42986,6 +43181,9 @@ def register_routes(flask_app: Flask) -> None:
             if plugin_id:
                 clauses.append("payload->>'pluginId' = %s")
                 params.append(plugin_id)
+            if entrypoint:
+                clauses.append("payload->>'entrypoint' = %s")
+                params.append(entrypoint)
             where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
             with conn.cursor() as cur:
                 cur.execute(
@@ -43495,6 +43693,22 @@ def register_routes(flask_app: Flask) -> None:
             with conn.transaction():
                 job, rollback = rollback_import_job_records(conn, job_id=job_uuid, actor=actor)
         return response({"status": "ok", "job": job, "rollback": rollback})
+
+    @flask_app.post("/api/next/import/jobs/<job_id>/remove-box-sets")
+    def remove_import_job_box_sets(job_id: str):
+        job_uuid = parse_uuid(job_id, "jobId")
+        if not job_uuid:
+            raise NextApiError("jobId is required", 400)
+        body = request.get_json(silent=True) or {}
+        if not isinstance(body, dict) or clean_text(body.get("confirm")) != "remove-import-box-sets":
+            raise NextApiError("Removing box sets requires confirm=remove-import-box-sets", 400)
+        with connect() as conn:
+            require_next_permission(conn, "collection.import")
+            actor = require_next_permission(conn, "containers.delete")
+            with conn.transaction():
+                outcome = remove_import_box_sets(conn, job_id=job_uuid, actor=actor)
+            capture_collection_value_snapshot(conn, actor)
+        return response({"status": "ok", **outcome})
 
     @flask_app.get("/api/next/backup/status")
     def backup_status():

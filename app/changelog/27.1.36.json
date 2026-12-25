@@ -1,0 +1,11 @@
+{
+  "version": "27.1.36",
+  "date": "2026-12-25",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "Import history now keeps your imports, even after many background tasks have run.",
+      "nl": "De importgeschiedenis houdt je imports nu vast, ook nadat er veel achtergrondtaken zijn gedraaid."
+    }
+  ]
+}

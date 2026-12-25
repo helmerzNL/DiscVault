@@ -59,6 +59,19 @@ RESULT_INSTRUCTIONS = (
     'with the printed set title, explicitly printed main-film count, and readable distinct main-film '
     'members as {"title":"…","year":null}. Do not count disc numbers, format copies of the same film, '
     "bonus features or extras as different films. "
+    "If the package holds episodes of one television series, it is one release and never a "
+    'box set: add "mediaType":"series", use the series name alone as "title", put the printed '
+    'volume, season or episode designation in "edition", set "boxSet" to null, and do not count '
+    "episodes as films. Report the other printed specifications of a series release as you would "
+    "for a film: audio, subtitles, disc regions, screen ratios and running time; \"runtimeMinutes\" "
+    "is then the printed running time of the whole release. "
+    'Optionally include "runtimeMinutes" as the printed running time in whole minutes. '
+    'Also include, only when printed: "discCount" as the number of discs (such as "7 DVD"), '
+    '"directors" as a list of names, "cast" as a list of {"name":"…","role":null} with the '
+    'character as "role", and "contentRating" as {"country":"NL","rating":"12"} with the ISO '
+    '3166-1 country of the printed rating system (a Dutch mark AL, 6, 9, 12, 14, 16 or 18 is "NL"). '
+    'Report mono sound as channels "1.0" and stereo as "2.0"; a spoken-language line such as '
+    '"Nederlands gesproken" is an audio track in that language. '
     'For readable printed disc information, use entries like {"number":null,"format":null,'
     '"kind":null,"label":null,"discTypeOther":null,"contents":[],"specs":{},'
     '"audioTracks":[],"subtitles":[]} in "discs". Create an entry only if a printed disc number, '
@@ -389,6 +402,26 @@ def _printed_discs(value):
     return discs
 
 
+def _printed_cast(value):
+    cast, seen = [], set()
+    for raw in _evidence_list(value, 20):
+        name = _printed_text(raw.get("name")) if isinstance(raw, dict) else None
+        if name and name.casefold() not in seen:
+            seen.add(name.casefold())
+            cast.append({"name": name, "role": _printed_text(raw.get("role"))})
+    return cast
+
+
+def _printed_rating(value):
+    rating = _printed_text(value.get("rating")) if isinstance(value, dict) else None
+    if not rating or len(rating) > 16:
+        return None
+    country = value.get("country")
+    if not (isinstance(country, str) and re.fullmatch(r"[a-zA-Z]{2}", country)):
+        country = None
+    return {"country": country.upper() if country else None, "rating": rating}
+
+
 def _release_evidence(result):
     barcode_raw = result.get("barcode")
     barcode = None
@@ -397,9 +430,10 @@ def _release_evidence(result):
         if scanned and len(scanned[1]) in (12, 13):
             barcode = scanned[1]
 
+    series = result.get("mediaType") == "series"
     raw_box = result.get("boxSet")
     box_set = None
-    if isinstance(raw_box, dict):
+    if isinstance(raw_box, dict) and not series:
         members = []
         seen = set()
         for member in _evidence_list(raw_box.get("members")):
@@ -427,18 +461,31 @@ def _release_evidence(result):
     subtitles = _printed_subtitles(result.get("subtitles"))
     audio = _printed_audio(result.get("audioTracks"))
     hdr_formats = _printed_hdr_formats(result.get("hdrFormats"))
+    runtime = result.get("runtimeMinutes")
+    runtime = runtime if type(runtime) is int and 1 <= runtime <= 1000 else None
+    disc_count = result.get("discCount")
+    disc_count = disc_count if type(disc_count) is int and 1 <= disc_count <= 99 else None
+    directors = list(dict.fromkeys(filter(None, map(_printed_text, _evidence_list(result.get("directors"), 4)))))
+    cast = _printed_cast(result.get("cast"))
+    rating = _printed_rating(result.get("contentRating"))
     package_specs = _printed_disc_specs(result.get("packageSpecs"))
     if isinstance(result.get("packageSpecs"), dict):
         if package_audio := _printed_audio(result["packageSpecs"].get("audioTracks")):
             package_specs["audioTracks"] = package_audio
-    if barcode or box_set or discs or edition or subtitles or audio or hdr_formats or package_specs:
+    if barcode or box_set or series or discs or edition or subtitles or audio or hdr_formats or package_specs or runtime or disc_count or directors or cast or rating:
         return {
             "barcode": barcode, "boxSet": box_set, "discs": discs,
             **({"edition": edition} if edition else {}),
+            **({"mediaType": "series"} if series else {}),
             **({"subtitles": subtitles} if subtitles else {}),
             **({"audioTracks": audio} if audio else {}),
             **({"hdrFormats": hdr_formats} if hdr_formats else {}),
             **({"packageSpecs": package_specs} if package_specs else {}),
+            **({"runtimeMinutes": runtime} if runtime else {}),
+            **({"discCount": disc_count} if disc_count else {}),
+            **({"directors": directors} if directors else {}),
+            **({"cast": cast} if cast else {}),
+            **({"contentRating": rating} if rating else {}),
         }
     return None
 
@@ -468,7 +515,8 @@ def _parse_result(provider, payload):
     result = json.loads(fenced[1] if fenced else text)
     if not isinstance(result, dict) or not {"title", "year"} <= result.keys() or result.keys() - {
         "title", "year", "barcode", "boxSet", "discs", "edition", "subtitles", "packageSpecs",
-        "audioTracks", "hdrFormats",
+        "runtimeMinutes", "discCount", "directors", "cast", "contentRating",
+        "audioTracks", "hdrFormats", "mediaType",
     }:
         raise ValueError("Invalid recognition object")
     title, year = result["title"], result["year"]
