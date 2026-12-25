@@ -43125,6 +43125,7 @@ def register_routes(flask_app: Flask) -> None:
         status = (request.args.get("status") or "").strip()
         job_type = (request.args.get("jobType") or request.args.get("job_type") or "").strip()
         plugin_id = (request.args.get("pluginId") or request.args.get("plugin_id") or "").strip()
+        entrypoint = (request.args.get("entrypoint") or "").strip()
         with connect() as conn:
             actor = require_any_next_permission(
                 conn,
@@ -43176,6 +43177,9 @@ def register_routes(flask_app: Flask) -> None:
             if plugin_id:
                 clauses.append("payload->>'pluginId' = %s")
                 params.append(plugin_id)
+            if entrypoint:
+                clauses.append("payload->>'entrypoint' = %s")
+                params.append(entrypoint)
             where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
             with conn.cursor() as cur:
                 cur.execute(

@@ -15,8 +15,10 @@ import sys
 import tempfile
 import unittest
 import uuid
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 
 repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -149,6 +151,23 @@ class RemoveImportBoxSetsPostgresTests(unittest.TestCase):
         self.assertTrue(self.exists("movies", film))
         for kept in (filled_later, older, other, later_run):
             self.assertTrue(self.exists("containers", kept))
+
+    def test_an_import_stays_in_the_history_behind_newer_plugin_jobs(self):
+        with self.conn.cursor() as cur:
+            for _ in range(25):
+                cur.execute(
+                    "INSERT INTO background_jobs (id, job_type, payload) VALUES (%s, 'plugin.execute', %s)",
+                    (uuid.uuid4(), Jsonb({"pluginId": self.source, "entrypoint": "sync_index"})),
+                )
+
+        with patch.object(next_app, "connect", return_value=nullcontext(self.conn)), patch.object(
+            next_app, "require_any_next_permission", return_value={"role": "owner"}
+        ):
+            jobs = next_app.app.test_client().get(
+                f"/api/next/jobs?jobType=plugin.execute&entrypoint=import_source&pluginId={self.source}&limit=20"
+            ).get_json()["jobs"]
+
+        self.assertEqual([job["id"] for job in jobs], [str(self.job)])
 
 
 if __name__ == "__main__":
