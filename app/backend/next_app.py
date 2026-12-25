@@ -8552,15 +8552,16 @@ def remove_import_box_sets(
 
     The job's own container list is capped, so the sets are found by what the
     importer stamped on them: its source, and a creation time between this run
-    being queued and the next run of the same source. `finished_at` cannot close
-    that window: it can be stamped with the time its transaction began, which is
+    starting and the next run of the same source starting. Not the time a run
+    was queued: two imports can be queued before the first one has written
+    anything. `finished_at` cannot close that window: it can be stamped with the time its transaction began, which is
     before the rows the run wrote. A set somebody put a film in after the run is
     theirs now and stays.
     """
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT id, job_type, status, payload, result, created_at, finished_at
+            SELECT id, job_type, status, payload, result, created_at, started_at, finished_at
             FROM background_jobs
             WHERE id=%s
             FOR UPDATE
@@ -8578,15 +8579,18 @@ def remove_import_box_sets(
     if not plugin_id:
         raise NextApiError("Import job does not name its source", 409)
     movie_ids = import_rollback_movie_ids(import_job_persistence_from_result(result))
+    started = job["started_at"] or job["created_at"]
     with conn.cursor() as cur:
+        # A run that is still waiting has made nothing, so it closes nothing.
         cur.execute(
             """
-            SELECT min(created_at) AS next_run
+            SELECT min(COALESCE(started_at, CASE WHEN status = 'completed' THEN created_at END)) AS next_run
             FROM background_jobs
-            WHERE job_type = %s AND created_at > %s
+            WHERE job_type = %s AND id <> %s
+              AND COALESCE(started_at, CASE WHEN status = 'completed' THEN created_at END) > %s
               AND payload->>'pluginId' = %s AND payload->>'entrypoint' = 'import_source'
             """,
-            (job["job_type"], job["created_at"], plugin_id),
+            (job["job_type"], job_id, started, plugin_id),
         )
         next_run = cur.fetchone()["next_run"]
         cur.execute(
@@ -8599,12 +8603,12 @@ def remove_import_box_sets(
               AND (%s::timestamptz IS NULL OR created_at < %s::timestamptz)
             ORDER BY created_at, id
             """,
-            (plugin_id, job["created_at"], next_run, next_run),
+            (plugin_id, started, next_run, next_run),
         )
         found = cur.fetchall()
         # The last moment the run is known to have written something. A film
         # linked after it was linked by somebody else.
-        run_end = max((row["created_at"] for row in found), default=job["created_at"])
+        run_end = max((row["created_at"] for row in found), default=started)
         if movie_ids:
             cur.execute("SELECT max(created_at) AS latest FROM movies WHERE id = ANY(%s)", (movie_ids,))
             latest = cur.fetchone()["latest"]
