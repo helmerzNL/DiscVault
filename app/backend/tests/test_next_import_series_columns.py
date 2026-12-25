@@ -152,6 +152,35 @@ class RemoveImportBoxSetsPostgresTests(unittest.TestCase):
         for kept in (filled_later, older, other, later_run):
             self.assertTrue(self.exists("containers", kept))
 
+    def test_two_imports_queued_together_keep_their_own_box_sets(self):
+        first_started = self.queued + timedelta(seconds=5)
+        second_started = self.queued + timedelta(minutes=10)
+        second = uuid.uuid4()
+        with self.conn.cursor() as cur:
+            cur.execute("UPDATE background_jobs SET started_at=%s WHERE id=%s", (first_started, self.job))
+            cur.execute(
+                """
+                INSERT INTO background_jobs (id, job_type, status, payload, result, created_at, started_at)
+                VALUES (%s, 'plugin.execute', 'completed', %s, %s, %s, %s)
+                """,
+                (
+                    second,
+                    Jsonb({"pluginId": self.source, "entrypoint": "import_source"}),
+                    Jsonb({"entrypoint": "import_source"}),
+                    self.queued + timedelta(seconds=2),
+                    second_started,
+                ),
+            )
+        firsts, _ = self.box_set()
+        later = second_started + timedelta(minutes=1)
+        seconds, _ = self.box_set(created=later, linked=later)
+
+        outcome = next_app.remove_import_box_sets(self.conn, job_id=self.job, actor={})
+
+        self.assertEqual(outcome["removed"], 1)
+        self.assertFalse(self.exists("containers", firsts))
+        self.assertTrue(self.exists("containers", seconds))
+
     def test_an_import_stays_in_the_history_behind_newer_plugin_jobs(self):
         with self.conn.cursor() as cur:
             for _ in range(25):
