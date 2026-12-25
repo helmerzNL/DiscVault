@@ -40,7 +40,7 @@ SOURCE = {
         "sourceUrl": ("URL", "Link", "CLZ URL", "Movie URL", "Details URL"),
         "tags": ("Tags", "Labels", "Collection Status", "Status", "Storage Device", "Location"),
         "collection": ("Collection", "List", "Folder", "Group"),
-        "boxSet": ("Box Set", "BoxSet", "Boxset", "Set", "Series", "Franchise"),
+        "boxSet": ("Box Set", "BoxSet", "Boxset", "Set"),
         "vault": ("Vault", "Vault Title", "Version Group", "Edition Group"),
     },
     "recognition": {

@@ -42768,6 +42768,11 @@ def ui_preview_html(
         model.decisions[index] = decision;
       });
       model.willImport = model.willAdd + model.willFill;
+      const boxSetKeys = new Set();
+      rowStates.forEach((state) => {
+        if (model.decisions[Number(state.index || 0)] !== "skip") (state.boxSetKeys || []).forEach((key) => boxSetKeys.add(key));
+      });
+      model.boxSetCount = boxSetKeys.size;
       return model;
     }
     function importWizardNotes(model) {
@@ -42846,6 +42851,7 @@ def ui_preview_html(
             skip: formatNumber(model.leftOutExisting + model.leftOutBoxSets + model.leftOutByHand)
           }
         ))}</p>
+        ${model.boxSetCount ? `<p class="import-wizard-outcome" data-import-wizard-box-set-count>${escapeHtml(importWizardText("importWizard.boxSetCount", "Box sets this file makes or adds to: {count}", {count: formatNumber(model.boxSetCount)}))}</p>` : ""}
       `;
       if (focusedChoice) {
         const [group, value] = focusedChoice.split(":");
@@ -42894,7 +42900,7 @@ def ui_preview_html(
       // Drawn again only when what it shows changed. A redraw replaces the
       // heading that holds the focus, and the page refreshes its other panels
       // (the history, the library) more often than this result moves.
-      const resultKey = [wizard.jobId, status, importJobRollback(job).status || "", wizard.pollError, localeState.locale, collectorsModeEnabled()].join("|");
+      const resultKey = [wizard.jobId, status, importJobRollback(job).status || "", !!(job.result || {}).boxSetRemoval, wizard.pollError, localeState.locale, collectorsModeEnabled()].join("|");
       if (node.dataset.resultKey === resultKey) return;
       node.dataset.resultKey = resultKey;
       if (!wizard.jobId) {
@@ -42974,6 +42980,7 @@ def ui_preview_html(
           ${canRollbackImportJob(job, persistence) ? `<button type="button" class="danger" data-import-rollback="${escapeHtml(job.id)}">${escapeHtml(tNext("importCenter.rollbackButton", "Undo import"))}</button>` : ""}
         </div>
         ${canRollbackImportJob(job, persistence) ? `<p class="import-source-meta">${escapeHtml(tNext("importWizard.undoHelp", "Undo removes the titles this import added. Details it filled in on titles you already had stay."))}</p>` : ""}
+        ${rolledBack ? "" : renderImportBoxSetRemoval(job, persistence)}
       `;
     }
     function renderImportWizard() {
@@ -43543,7 +43550,7 @@ def ui_preview_html(
           <div class="import-card-head">
             <div>
               <h3>${escapeHtml(tNext("importCenter.boxSetReview", "Box-set member review"))}</h3>
-              <p class="import-source-meta">${escapeHtml(tNext("importCenter.boxSetReviewHelp", "Check that every proposed box-set member uses the right title, year and format before import."))}</p>
+              <p class="import-source-meta">${escapeHtml(tNext("importCenter.boxSetReviewHelp", "These box sets come from your file. This list is for checking only. To leave a title out, set it to Skip below."))}</p>
             </div>
           </div>
           <div class="import-boxset-grid">
@@ -43558,7 +43565,7 @@ def ui_preview_html(
                 </div>
                 <div class="import-counts">
                   ${(boxSet.boxSetEvidence || {}).barcodeMatch ? `<span class="tag good">${escapeHtml(tNext("importCenter.exactBarcode", "Exact barcode"))}</span>` : ""}
-                  ${(boxSet.boxSetEvidence || {}).membersAreExplicit ? `<span class="tag good">${escapeHtml(tNext("importCenter.explicitMembers", "Explicit members"))}</span>` : `<span class="tag warning">${escapeHtml(tNext("importCenter.memberConfirmationNeeded", "Confirm members"))}</span>`}
+                  ${(boxSet.boxSetEvidence || {}).membersAreExplicit ? `<span class="tag good">${escapeHtml(tNext("importCenter.explicitMembers", "Explicit members"))}</span>` : ""}
                   ${(boxSet.boxSetEvidence || {}).detectedWithoutMembers ? `<span class="tag warning">${escapeHtml(tNext("importCenter.detectedWithoutMembers", "Detected without members"))}</span>` : ""}
                 </div>
                 <div class="import-boxset-members">
@@ -43593,11 +43600,14 @@ def ui_preview_html(
       const decisions = importCenter.reviewDecisions || {};
       // A box set read off a title has no members to review; the wizard asks
       // about those as a group. Only sets the file lists members for show here.
+      // Matched on the row, not on the title: a set named by its own column does
+      // not carry the title of the row it came from.
       const memberless = new Set((actionPreview.boxSetCandidates || [])
         .filter((candidate) => candidate.needsConfirmation)
-        .map((candidate) => String(candidate.title || "").toLowerCase()));
+        .map((candidate) => Number(candidate.index || 0)));
       const boxSetReviews = (actionPreview.boxSetReviews || [])
-        .filter((review) => !memberless.has(String(review.title || "").toLowerCase()));
+        .filter((review) => !(review.members || []).length
+          || !(review.members || []).every((member) => memberless.has(Number(member.index || 0))));
       list.innerHTML = renderImportBoxSetReviews(boxSetReviews) + rows.map((row) => {
         const action = importDecisionValue(row, decisions);
         const title = row.title || tNext("common.untitled", "Untitled");
@@ -43740,6 +43750,42 @@ def ui_preview_html(
         </div>
       `;
     }
+    function canRemoveImportBoxSets(job, persistence) {
+      if (!hasPermission("collection.import") || !hasPermission("containers.delete")) return false;
+      if (!isImportSourceJob(job) || job.status !== "completed") return false;
+      if ((job.result || {}).boxSetRemoval || (importJobRollback(job).status || "") === "completed") return false;
+      const summary = persistence || importJobPersistence(job);
+      return (summary.containers || []).some((container) => container.created && container.containerType === "box_set");
+    }
+    function renderImportBoxSetRemoval(job, persistence) {
+      const done = (job.result || {}).boxSetRemoval;
+      if (done) {
+        return `<p class="import-source-meta">${escapeHtml(importWizardText("importCenter.boxSetsRemoved", "Box sets removed: {removed}. Kept because you added films to them: {kept}.", {removed: formatNumber(done.removed || 0), kept: formatNumber(done.kept || 0)}))}</p>`;
+      }
+      if (!canRemoveImportBoxSets(job, persistence)) return "";
+      return `<div class="button-row compact"><button type="button" class="secondary-button danger" data-import-remove-box-sets="${escapeHtml(job.id)}">${escapeHtml(tNext("importCenter.removeBoxSets", "Remove this import's box sets"))}</button></div>`;
+    }
+    async function removeImportBoxSets(jobId) {
+      if (!jobId || !hasPermission("containers.delete")) return;
+      const confirmed = window.confirm(tNext(
+        "importCenter.removeBoxSetsConfirm",
+        "Remove the box sets this import made? Your films stay. Box sets you added films to afterwards are kept."
+      ));
+      if (!confirmed) return;
+      try {
+        setImportCenterMessage(tNext("importCenter.removeBoxSetsRunning", "Removing box sets..."));
+        const payload = await authApiJson(`/api/next/import/jobs/${encodeURIComponent(jobId)}/remove-box-sets`, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({confirm: "remove-import-box-sets"})
+        });
+        setImportCenterMessage(importWizardText("importCenter.boxSetsRemoved", "Box sets removed: {removed}. Kept because you added films to them: {kept}.", {removed: formatNumber(payload.removed || 0), kept: formatNumber(payload.kept || 0)}), "good");
+        await loadImportCenter();
+        await loadAppSnapshot();
+      } catch (error) {
+        setImportCenterMessage(error.message || String(error), "bad");
+      }
+    }
     function latestImportResultJob() {
       return (importCenter.jobs || []).find((job) => {
         const persistence = importJobPersistence(job);
@@ -43867,6 +43913,7 @@ def ui_preview_html(
             <div class="import-post-stat"><span>${escapeHtml(tNext("importCenter.historyWarnings", "Warnings"))}</span><strong>${escapeHtml(formatNumber(stats.errors + stats.skipped))}</strong></div>
           </div>
           ${importJobRollback(job).status === "completed" ? renderImportJobRollback(job, persistence) : ""}
+          ${renderImportBoxSetRemoval(job, persistence)}
           <div class="import-post-sections">
             ${renderImportPostSection(tNext("importCenter.createdMovies", "Created movies"), createdMovies, tNext("importCenter.noCreatedMovies", "No movies were created."), (movie) => renderImportPostMovieRow(movie, tNext("importCenter.created", "Created")))}
             ${renderImportPostSection(tNext("importCenter.updatedMovies", "Updated movies"), updatedMovies, tNext("importCenter.noUpdatedMovies", "No existing movies were updated."), (movie) => renderImportPostMovieRow(movie, tNext("importCenter.updated", "Updated")))}
@@ -44012,6 +44059,7 @@ def ui_preview_html(
             ${renderImportJobContainers(persistence)}
             ${renderImportJobMovies(persistence)}
             ${renderImportJobWarnings(persistence, job)}
+            ${renderImportBoxSetRemoval(job, persistence)}
             ${renderImportJobRollback(job, persistence)}
             <details>
               <summary class="import-result-meta">${escapeHtml(tNext("importCenter.jobDetails", "Job details"))}</summary>
@@ -59565,7 +59613,9 @@ def ui_preview_html(
       });
       document.getElementById("importWizardResult")?.addEventListener("click", (event) => {
         const rollbackButton = event.target.closest("[data-import-rollback]");
+        const removeBoxSetsButton = event.target.closest("[data-import-remove-box-sets]");
         if (rollbackButton) rollbackImportJob(rollbackButton.dataset.importRollback);
+        else if (removeBoxSetsButton) removeImportBoxSets(removeBoxSetsButton.dataset.importRemoveBoxSets);
         else if (event.target.closest("[data-import-wizard-library]")) showLibraryPage(true);
         else if (event.target.closest("[data-import-wizard-box-set-builder]")) {
           showBoxSetBuilder();
@@ -59665,6 +59715,8 @@ def ui_preview_html(
         if (containerButton) openAppContainerDetail(containerButton.dataset.importOpenContainer);
         if (movieButton) openMovieDetail(movieButton.dataset.openMovie);
         if (rollbackButton) rollbackImportJob(rollbackButton.dataset.importRollback);
+        const removeBoxSetsButton = event.target.closest("[data-import-remove-box-sets]");
+        if (removeBoxSetsButton) removeImportBoxSets(removeBoxSetsButton.dataset.importRemoveBoxSets);
         if (metadataButton) queueImportMovieMetadataRefresh(metadataButton.dataset.importMetadataRefresh);
         if (metadataJobButton) queueImportJobMetadataRefresh(metadataJobButton.dataset.importMetadataRefreshJob);
       });
@@ -59677,6 +59729,8 @@ def ui_preview_html(
         if (containerButton) openAppContainerDetail(containerButton.dataset.importOpenContainer);
         if (movieButton) openMovieDetail(movieButton.dataset.openMovie);
         if (rollbackButton) rollbackImportJob(rollbackButton.dataset.importRollback);
+        const removeBoxSetsButton = event.target.closest("[data-import-remove-box-sets]");
+        if (removeBoxSetsButton) removeImportBoxSets(removeBoxSetsButton.dataset.importRemoveBoxSets);
         if (metadataButton) queueImportMovieMetadataRefresh(metadataButton.dataset.importMetadataRefresh);
         if (metadataJobButton) queueImportJobMetadataRefresh(metadataJobButton.dataset.importMetadataRefreshJob);
       });

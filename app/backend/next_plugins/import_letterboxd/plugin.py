@@ -27,7 +27,7 @@ SOURCE = {
         "sourceUrl": ("Letterboxd URI", "URI", "URL"),
         "tags": ("Tags", "Tag"),
         "collection": ("Collection", "List", "List Name", "Folder"),
-        "boxSet": ("Box Set", "BoxSet", "Boxset", "Set", "Series", "Franchise"),
+        "boxSet": ("Box Set", "BoxSet", "Boxset", "Set"),
         "vault": ("Vault", "Vault Title", "Version Group", "Edition Group"),
         "watchedAt": ("Watched Date", "Date"),
         "watchlisted": ("Watchlist", "In Watchlist", "Watchlisted"),

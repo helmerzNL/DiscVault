@@ -3969,6 +3969,17 @@ def import_source_action_preview(
         specs = import_source_item_container_specs(item)
         counts["linkCollection"] += sum(1 for spec in specs if spec.get("containerType") == "collection")
         counts["linkContainers"] += len(specs)
+        # The box sets this row ends up in, so the wizard can say how many a file
+        # makes once the person's choices have left rows out.
+        box_set_keys = [
+            "|".join(import_container_preview_key(
+                spec["containerType"], spec["title"], barcode=spec.get("barcode"), media_format=spec.get("format")
+            ))
+            for spec in specs
+            if spec["containerType"] == "box_set"
+        ]
+        if box_set_keys:
+            row_states[-1]["boxSetKeys"] = box_set_keys
         for spec in specs:
             key = import_container_preview_key(
                 spec["containerType"],
@@ -8529,6 +8540,104 @@ def import_container_has_members(conn, container_id: UUID, container_type: str) 
             cur.execute("SELECT 1 FROM container_movies WHERE container_id=%s LIMIT 1", (container_id,))
             return bool(cur.fetchone())
     return False
+
+
+def remove_import_box_sets(
+    conn,
+    *,
+    job_id: UUID,
+    actor: dict[str, Any],
+) -> dict[str, Any]:
+    """Delete the box sets one import made and keep every film.
+
+    The job's own container list is capped, so the sets are found by what the
+    importer stamped on them: its source, and a creation time between this run
+    being queued and the next run of the same source. `finished_at` cannot close
+    that window: it can be stamped with the time its transaction began, which is
+    before the rows the run wrote. A set somebody put a film in after the run is
+    theirs now and stays.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, job_type, status, payload, result, created_at, finished_at
+            FROM background_jobs
+            WHERE id=%s
+            FOR UPDATE
+            """,
+            (job_id,),
+        )
+        job = cur.fetchone()
+    if not job or not import_job_is_collection_import(job):
+        raise NextApiError("Import job not found", 404)
+    if job["status"] != "completed":
+        raise NextApiError("Only completed import jobs can have their box sets removed", 409)
+    result = job["result"] if isinstance(job.get("result"), dict) else {}
+    payload = job["payload"] if isinstance(job.get("payload"), dict) else {}
+    plugin_id = clean_text(payload.get("pluginId") or result.get("pluginId"))
+    if not plugin_id:
+        raise NextApiError("Import job does not name its source", 409)
+    movie_ids = import_rollback_movie_ids(import_job_persistence_from_result(result))
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT min(created_at) AS next_run
+            FROM background_jobs
+            WHERE job_type = %s AND created_at > %s
+              AND payload->>'pluginId' = %s AND payload->>'entrypoint' = 'import_source'
+            """,
+            (job["job_type"], job["created_at"], plugin_id),
+        )
+        next_run = cur.fetchone()["next_run"]
+        cur.execute(
+            """
+            SELECT id, created_at
+            FROM containers
+            WHERE container_type = 'box_set'
+              AND metadata->>'import_source' = %s
+              AND created_at >= %s
+              AND (%s::timestamptz IS NULL OR created_at < %s::timestamptz)
+            ORDER BY created_at, id
+            """,
+            (plugin_id, job["created_at"], next_run, next_run),
+        )
+        found = cur.fetchall()
+        # The last moment the run is known to have written something. A film
+        # linked after it was linked by somebody else.
+        run_end = max((row["created_at"] for row in found), default=job["created_at"])
+        if movie_ids:
+            cur.execute("SELECT max(created_at) AS latest FROM movies WHERE id = ANY(%s)", (movie_ids,))
+            latest = cur.fetchone()["latest"]
+            run_end = max(run_end, latest or run_end)
+        cur.execute(
+            "SELECT DISTINCT container_id FROM container_movies WHERE container_id = ANY(%s) AND created_at > %s",
+            ([row["id"] for row in found], run_end),
+        )
+        filled_later = {row["container_id"] for row in cur.fetchall()}
+    removed = 0
+    kept = 0
+    for row in found:
+        if row["id"] in filled_later:
+            kept += 1
+            continue
+        delete_container_records(conn, row["id"], delete_members=False)
+        emit_container_change(conn, row["id"], operation="delete")
+        removed += 1
+    outcome = {"removed": removed, "kept": kept, "removedAt": datetime.now().isoformat()}
+    result["boxSetRemoval"] = outcome
+    with conn.cursor() as cur:
+        cur.execute("UPDATE background_jobs SET result=%s WHERE id=%s", (Jsonb(json_ready(result)), job_id))
+    audit_event(
+        conn,
+        event_type="import.box_sets_removed",
+        category="admin",
+        actor=actor,
+        target_type="background_job",
+        target_id=job_id,
+        summary=f"Removed {removed} box sets made by an import",
+        metadata={"pluginId": plugin_id, "removed": removed, "kept": kept},
+    )
+    return outcome
 
 
 def rollback_import_job_records(
@@ -43576,6 +43685,22 @@ def register_routes(flask_app: Flask) -> None:
             with conn.transaction():
                 job, rollback = rollback_import_job_records(conn, job_id=job_uuid, actor=actor)
         return response({"status": "ok", "job": job, "rollback": rollback})
+
+    @flask_app.post("/api/next/import/jobs/<job_id>/remove-box-sets")
+    def remove_import_job_box_sets(job_id: str):
+        job_uuid = parse_uuid(job_id, "jobId")
+        if not job_uuid:
+            raise NextApiError("jobId is required", 400)
+        body = request.get_json(silent=True) or {}
+        if not isinstance(body, dict) or clean_text(body.get("confirm")) != "remove-import-box-sets":
+            raise NextApiError("Removing box sets requires confirm=remove-import-box-sets", 400)
+        with connect() as conn:
+            require_next_permission(conn, "collection.import")
+            actor = require_next_permission(conn, "containers.delete")
+            with conn.transaction():
+                outcome = remove_import_box_sets(conn, job_id=job_uuid, actor=actor)
+            capture_collection_value_snapshot(conn, actor)
+        return response({"status": "ok", **outcome})
 
     @flask_app.get("/api/next/backup/status")
     def backup_status():
