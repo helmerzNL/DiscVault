@@ -111,6 +111,7 @@ class NextMovieArtworkHiddenTests(unittest.TestCase):
                 "record_sync_change",
                 side_effect=lambda _conn, _movie_id, payload: sync_payloads.append(payload) or 7,
             ),
+            patch.object(next_app, "emit_movie_change", return_value=8) as publish,
         ):
             result = next_app.set_movie_artwork_hidden_state(
                 conn,
@@ -125,7 +126,8 @@ class NextMovieArtworkHiddenTests(unittest.TestCase):
         self.assertNotIn("SET deleted_at=now()", sql)
         self.assertTrue(result["hidden"])
         self.assertEqual(result["replacement"]["id"], replacement_id)
-        self.assertEqual(result["revision"], 7)
+        self.assertEqual(result["revision"], 8)
+        publish.assert_called_once_with(conn, movie_id)
         self.assertEqual(sync_payloads[0]["operation"], "movie.media_hidden")
 
     def test_unhide_restores_visibility_without_making_primary(self):
