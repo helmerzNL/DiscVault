@@ -1,4 +1,0 @@
-{"entries": [
-  {"type": "fix", "en": "Importing a collection no longer turns a Series or Franchise column into box sets.", "nl": "Een collectie importeren maakt van een kolom Series of Franchise geen boxsets meer."},
-  {"type": "new", "en": "Import history can remove the box sets an import made, while keeping your films.", "nl": "In de importgeschiedenis kun je de boxsets van een import verwijderen, je films blijven staan."}
-]}

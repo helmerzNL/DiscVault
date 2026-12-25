@@ -1,0 +1,16 @@
+{
+  "version": "27.1.35",
+  "date": "2026-12-25",
+  "entries": [
+    {
+      "type": "new",
+      "en": "Import history can remove the box sets an import made, while keeping your films.",
+      "nl": "In de importgeschiedenis kun je de boxsets van een import verwijderen, je films blijven staan."
+    },
+    {
+      "type": "fix",
+      "en": "Importing a collection no longer turns a Series or Franchise column into box sets.",
+      "nl": "Een collectie importeren maakt van een kolom Series of Franchise geen boxsets meer."
+    }
+  ]
+}
