@@ -45813,7 +45813,9 @@ def ui_preview_html(
         const [reportPayload, migrationJobsPayload, pluginJobsPayload] = await Promise.all([
           authApiJson("/api/next/migration/report"),
           authApiJson("/api/next/jobs?jobType=migration.import_sqlite&limit=20").catch(() => ({jobs: []})),
-          authApiJson("/api/next/jobs?jobType=plugin.execute&limit=20").catch(() => ({jobs: []}))
+          // Imports only: scheduled and catalogue sync jobs are plugin.execute
+          // too, and pushed an import out of a list of the latest 20 (#919).
+          authApiJson("/api/next/jobs?jobType=plugin.execute&entrypoint=import_source&limit=100").catch(() => ({jobs: []}))
         ]);
         importCenter.report = reportPayload.report || {};
         importCenter.jobs = [...(migrationJobsPayload.jobs || []), ...(pluginJobsPayload.jobs || [])]
