@@ -1,0 +1,11 @@
+{
+  "version": "27.1.37",
+  "date": "2026-12-25",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "Removing an import's box sets now leaves those of another import started right after it.",
+      "nl": "De boxsets van een import verwijderen laat nu die van een direct daarna gestarte import staan."
+    }
+  ]
+}
