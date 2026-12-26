@@ -10151,6 +10151,17 @@ def emit_movie_change(conn, movie_id, *, operation: str = "upsert") -> int:
     return revision
 
 
+def record_movie_artwork_change(conn, movie_id, payload: dict[str, Any]) -> int:
+    """Log an artwork edit from the web app and publish the film as it is now.
+
+    The logged change names the images only, which a linked app cannot apply.
+    The upsert after it carries the film, its chosen images and its removed
+    backdrops (sync-contract §4.8d).
+    """
+    revision = record_sync_change(conn, movie_id, payload)
+    return emit_movie_change(conn, movie_id) or revision
+
+
 def location_subtree_ids(conn, location_id) -> list[str]:
     """A location's id plus every descendant's, since deletes cascade."""
     if not table_exists(conn, "locations"):
@@ -20453,7 +20464,7 @@ def set_primary_movie_media_asset(
 
     if kind == "poster":
         sync_scan_primary_with_poster(conn, "movie", movie_id, media_metadata)
-    revision = record_sync_change(
+    revision = record_movie_artwork_change(
         conn,
         movie_id,
         {
@@ -21003,6 +21014,10 @@ def create_uploaded_movie_media_asset(
         )
         media = cur.fetchone()
 
+        if kind == "backdrop":
+            # Uploading it again is choosing it again.
+            update_removed_backdrops(cur, movie_id, remove=media_asset_backdrop_urls(media))
+
         if primary:
             cur.execute(
                 """
@@ -21074,7 +21089,7 @@ def create_uploaded_movie_media_asset(
     media["is_primary"] = primary
     media["sort_order"] = sort_order
     media["url"] = media_asset_public_url(media)
-    revision = record_sync_change(
+    revision = record_movie_artwork_change(
         conn,
         movie_id,
         {
@@ -22207,7 +22222,7 @@ def promote_entity_scan_to_artwork(
     if entity_type == "movie":
         # Same delta the upload path already emits, so the new cover leaves with
         # this change instead of waiting for the next edit of the film.
-        revision = record_sync_change(
+        revision = record_movie_artwork_change(
             conn,
             entity_id,
             {
@@ -22649,7 +22664,7 @@ def set_movie_artwork_hidden_state(
             cur.execute("UPDATE movies SET updated_at=now() WHERE id=%s", (movie_id,))
             operation = "movie.media_unhidden"
 
-    revision = record_sync_change(
+    revision = record_movie_artwork_change(
         conn,
         movie_id,
         {
@@ -22843,7 +22858,7 @@ def delete_entity_artwork_media_asset(
         "actor": actor_job_payload(actor or {}) if actor else None,
     }
     if entity_type == "movie":
-        revision = record_sync_change(conn, entity_id, payload)
+        revision = record_movie_artwork_change(conn, entity_id, payload)
 
     deleted_media["url"] = media_asset_public_url(deleted_media)
     return {
@@ -22957,7 +22972,7 @@ def restore_entity_artwork_media_asset(
             cur.execute(f"UPDATE {entity_table} SET updated_at=now() WHERE id=%s", (entity_id,))
     revision = 0
     if entity_type == "movie":
-        revision = record_sync_change(
+        revision = record_movie_artwork_change(
             conn,
             entity_id,
             {
