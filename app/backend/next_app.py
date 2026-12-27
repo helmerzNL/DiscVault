@@ -222,6 +222,7 @@ try:
     from .next_movievault_v2 import RELEASE_CONTRIBUTION_JOB_TYPE
     from .next_movievault_v2 import FIELD_CORRECTION_JOB_TYPE
     from .next_movievault_v2 import ASSET_CONTRIBUTION_JOB_TYPE
+    from . import next_cover_requests
     from . import next_movievault_v2_assets as movievault_assets
     from .next_movievault_v2_contributions import owner_contribution_enabled
     from .next_movievault_v2 import release_technical_contribution_payload
@@ -585,6 +586,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_movievault_v2 import RELEASE_CONTRIBUTION_JOB_TYPE
     from next_movievault_v2 import FIELD_CORRECTION_JOB_TYPE
     from next_movievault_v2 import ASSET_CONTRIBUTION_JOB_TYPE
+    import next_cover_requests
     import next_movievault_v2_assets as movievault_assets
     from next_movievault_v2_contributions import owner_contribution_enabled
     from next_movievault_v2 import release_technical_contribution_payload
@@ -11645,6 +11647,26 @@ def actor_can_view_movie(conn, actor: dict[str, Any] | None, movie_id: UUID) -> 
     with conn.cursor() as cur:
         cur.execute(f"SELECT 1 FROM movies m WHERE m.id=%s AND {where} LIMIT 1", (movie_id, *params))
         return cur.fetchone() is not None
+
+
+def cover_requests_for_actor(
+    conn, actor: dict[str, Any] | None, *, movie_uuid: UUID | None = None
+) -> list[dict[str, Any]]:
+    """Cover requests among the films this person can see and send a scan for.
+
+    Empty when sending is switched off on this server, or when the person may
+    not add images to the collection: a question nobody can answer is not asked.
+    """
+    if not actor_has_permission(actor, "collection.edit_all") or not owner_contribution_enabled(conn):
+        return []
+    where, params = visible_movie_where_sql(conn, actor, "m")
+    if movie_uuid is not None:
+        where = f"({where}) AND m.id = %s"
+        params = [*params, movie_uuid]
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT m.id, m.barcode, m.format, m.metadata FROM movies m WHERE {where}", params)
+        movies = [dict(row) for row in cur.fetchall()]
+    return next_cover_requests.cover_requests(conn, movies)
 
 
 def actor_can_view_container(conn, actor: dict[str, Any] | None, container_id: UUID) -> bool:
@@ -36013,6 +36035,18 @@ def register_routes(flask_app: Flask) -> None:
             items = attach_media_group_availability(conn, attach_digital_availability(conn, items))
         return response({"status": "ok", "items": items, "limit": limit, "offset": offset})
 
+    @flask_app.get("/api/next/movievault/cover-requests")
+    def movievault_cover_requests():
+        """The films whose release has no real cover yet (sync-contract §4h).
+
+        Linked apps read this after a sync. It is derived from the catalogue
+        copy, so it is not part of the movie record or its cursor.
+        """
+        with connect() as conn:
+            actor = require_next_permission(conn, "collection.view")
+            items = cover_requests_for_actor(conn, actor)
+        return response({"status": "ok", "items": items})
+
     @flask_app.get("/api/next/movies/<movie_id>")
     def movie_detail(movie_id: str):
         movie_uuid = parse_uuid(movie_id, "movieId")
@@ -36028,6 +36062,8 @@ def register_routes(flask_app: Flask) -> None:
             detail = movie_detail_entity(conn, movie_uuid)
             if detail:
                 detail["userState"] = personal_movie_state(conn, movie_uuid, actor.get("id") if actor else None)
+                requests_for_movie = cover_requests_for_actor(conn, actor, movie_uuid=movie_uuid)
+                detail["coverRequest"] = requests_for_movie[0] if requests_for_movie else None
         if not detail:
             raise NextApiError("Movie not found", 404)
         return response({"status": "ok", "detail": detail})
