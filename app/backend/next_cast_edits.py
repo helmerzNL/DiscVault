@@ -476,6 +476,24 @@ def _outgoing(conn, line: dict[str, Any]) -> dict[str, Any]:
     return value
 
 
+def _same_person_and_job(published: list[dict[str, Any]], mine: dict[str, Any]) -> dict[str, Any] | None:
+    """Their line about this person in this job: by a shared number, else by name."""
+    numbers = mine["person"].get("providerIds") or {}
+    name = mine["person"]["name"].lower()
+    lines = [line for line in published if line["job"] == mine["job"]]
+    for line in lines:
+        if set(numbers.items()) & set((line["person"].get("providerIds") or {}).items()):
+            return line
+    for line in lines:
+        theirs = line["person"].get("providerIds") or {}
+        # Two numbers from one source that differ are two people of one name.
+        if line["person"]["name"].lower() == name and not any(
+            key in theirs and theirs[key] != number for key, number in numbers.items()
+        ):
+            return line
+    return None
+
+
 def correction_for(conn, movie_id: Any, before: Any, after: Any) -> dict[str, Any] | None:
     """What to send for one change; None when MovieVault has nothing to learn from it."""
     film_id = movievault_film(conn, movie_id)
@@ -496,6 +514,14 @@ def correction_for(conn, movie_id: Any, before: Any, after: Any) -> dict[str, An
             ):
                 theirs = line
                 break
+    if theirs is None and after:
+        # An addition, or a change of a line only another source has, about
+        # somebody MovieVault already lists in this job. It keeps one line per
+        # person and job and refuses a second, so send what differs instead.
+        mine = _outgoing(conn, after)
+        theirs = _same_person_and_job(published, mine)
+        if theirs and not mine.get("character"):
+            return None
     change: dict[str, Any] = {"field": "credit:1"}
     if theirs:
         change["expected"] = theirs

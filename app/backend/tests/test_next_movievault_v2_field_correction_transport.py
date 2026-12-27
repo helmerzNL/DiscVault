@@ -217,6 +217,27 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(values["edition"], "Extended")
         self.assertEqual(values["runtimeMinutes"], 121)
 
+    def test_it_states_what_was_seen_for_title_studio_and_discs(self):
+        """A field left out here is sent with no `expected`, and MovieVault reads
+        that as "moved since" and cannot approve it."""
+        track = {"languageCode": "nl", "codec": "pcm", "channels": "1.0"}
+        _, values = self._fetch(
+            200,
+            {
+                "releases": [
+                    {
+                        "releaseRef": "r1",
+                        "title": "De Zevensprong",
+                        "studio": "Castor Films",
+                        "discs": [{"position": 1, "discType": "dvd", "audioTracks": [track]}],
+                    }
+                ]
+            },
+        )
+        self.assertEqual(values["title"], "De Zevensprong")
+        self.assertEqual(values["studio"], "Castor Films")
+        self.assertEqual(values["discs"][0]["audioTracks"], [{**track, "immersiveFormat": None}])
+
     def test_a_release_the_film_no_longer_lists_is_gone_rather_than_unknown(self):
         """Merged, retired or deleted. Distinct from "could not ask", because
         one is an answer and the other is the absence of one."""
