@@ -45,6 +45,7 @@ try:
     from .next_common import table_exists as _shared_table_exists
     from .next_movievault_v2 import MOVIEVAULT_V2_PLUGIN_ID
     from .next_movievault_v2 import movievault_v2_plugin_context
+    from . import next_cover_requests
     from .next_movievault_v2_artwork import film_poster_for_release
     from .next_movievault_v2_artwork import media_asset_id_from_local_poster_url
     from .next_packaging import split_legacy_packaging
@@ -71,6 +72,7 @@ except ImportError:  # pragma: no cover - supports direct module execution
     from next_common import table_exists as _shared_table_exists
     from next_movievault_v2 import MOVIEVAULT_V2_PLUGIN_ID
     from next_movievault_v2 import movievault_v2_plugin_context
+    import next_cover_requests
     from next_movievault_v2_artwork import film_poster_for_release
     from next_movievault_v2_artwork import media_asset_id_from_local_poster_url
     from next_packaging import split_legacy_packaging
@@ -7435,6 +7437,54 @@ def queue_movievault_remote_poster_refreshes(
             pass
         summary["error"] = "queue_unavailable"
         summary["queued"] = 0
+    return summary
+
+
+COVER_ARRIVAL_REFRESH_LIMIT = 25
+
+
+def queue_movievault_arrived_cover_refreshes(
+    conn,
+    *,
+    note_missing: bool = False,
+    limit: int = COVER_ARRIVAL_REFRESH_LIMIT,
+) -> dict[str, Any]:
+    """Refresh the films whose release has just received its first real cover.
+
+    With ``note_missing`` (after an index sync) the films that lack one now are
+    recorded first. The refresh applies the usual artwork rules, so a poster the
+    owner chose stays. Best effort: the sync or download has already succeeded."""
+    summary: dict[str, Any] = {"queued": 0}
+    needed = ("movies", "background_jobs", "movievault_v2_releases", next_cover_requests.TABLE)
+    if not all(table_exists(conn, name) for name in needed):
+        return summary
+    try:
+        try:
+            from .next_app import create_background_job
+        except ImportError:  # pragma: no cover - supports direct module execution
+            from next_app import create_background_job
+
+        with conn.transaction():
+            if note_missing:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT id, barcode, format, metadata FROM movies WHERE deleted_at IS NULL")
+                    movies = [dict(row) for row in cur.fetchall()]
+                next_cover_requests.note_awaited(conn, next_cover_requests.cover_requests(conn, movies))
+            for movie_id in next_cover_requests.arrived_covers(conn, limit=limit):
+                create_background_job(
+                    conn,
+                    job_type=METADATA_REFRESH_JOB_TYPE,
+                    payload={
+                        "movieId": movie_id,
+                        "dryRun": False,
+                        "reason": "movievault_cover_arrived",
+                        "source": f"{MOVIEVAULT_V2_PLUGIN_ID}.sync_index",
+                    },
+                )
+                summary["queued"] += 1
+    except Exception:
+        logger.warning("MovieVault cover-arrival refreshes could not be queued", exc_info=True)
+        summary = {"queued": 0, "error": "queue_unavailable"}
     return summary
 
 

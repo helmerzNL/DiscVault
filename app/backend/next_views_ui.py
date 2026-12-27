@@ -4025,6 +4025,18 @@ def ui_preview_html(
       display: block;
       margin: 0 0 6px;
     }
+    /* A disc with no cover of its own release yet (sync-contract 4h). Quiet on
+       purpose: one line and one button, never a dialog. */
+    .cover-request {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      margin: 0 0 8px;
+      font-size: .9rem;
+      color: var(--muted, #888);
+    }
+    .cover-request.hidden { display: none; }
     .contribute-status.good {
       color: var(--success, #30a46c);
     }
@@ -18150,6 +18162,10 @@ def ui_preview_html(
           </div>
         </section>
         <div class="contribute-status contribute-status-standing hidden" id="movieContributeStatus"></div>
+        <div class="cover-request hidden" id="movieCoverRequest">
+          <span data-next-i18n="coverRequest.question">Do you have this release? Scan the cover.</span>
+          <button type="button" class="secondary-button" id="movieCoverRequestButton" data-next-i18n="coverRequest.action">Scan the cover</button>
+        </div>
         <div class="detail-message movie-detail-status" id="movieDetailMessage"></div>
         <div id="movieDetailReleaseCandidates"></div>
         <section class="movie-detail-body">
@@ -38459,6 +38475,7 @@ def ui_preview_html(
         format: movie.format || specs.format || metadata.format || "",
         carrier: releaseCarrier || ""
       });
+      renderMovieCoverRequest(detail);
       renderMovieArtworkManagerStatus(detail);
       reflectArtworkLockButtons(detail, "movie");
       document.getElementById("movieDetailVideos").innerHTML = videoCardsHtml(movieVideoItems(movie, metadata));
@@ -38510,6 +38527,7 @@ def ui_preview_html(
       activateDetailTab("movieSections", "movieDetailReleasePanel");
       document.getElementById("movieDetailTitle").textContent = tNext("collection.loading", "Loading...");
       document.getElementById("movieDetailOverview").textContent = "";
+      renderMovieCoverRequest(null);
       document.getElementById("movieDetailTags").innerHTML = "";
       document.getElementById("movieDetailRelease").innerHTML = "";
       document.getElementById("movieDetailTechnical").innerHTML = "";
@@ -52660,6 +52678,27 @@ def ui_preview_html(
       // wider screens, then a 'more' button.
       configureResponsiveGridLimit(`${entity}OwnImagesGrid`, `${entity}OwnImagesMore`, {mobileRows: 4, desktopRows: 2});
     }
+    // The server only sends `coverRequest` to somebody who may add images while
+    // sending to MovieVault is switched on; `sent` needs nothing from anyone.
+    function renderMovieCoverRequest(detail) {
+      document.getElementById("movieCoverRequest")?.classList.toggle("hidden", detail?.coverRequest?.state !== "wanted");
+    }
+    // A front scan already stored goes straight to the confirmation sheet;
+    // without one the wizard opens on the front, and the sheet follows.
+    function startMovieCoverScan() {
+      const front = () => (ownImagesState.movie || []).filter((image) => image.label === "front" && !image.hidden);
+      const offer = (image) => openOwnImageContributeSheet("movie", image.mediaId, image.url, "front");
+      const existing = front();
+      if (existing.length) { offer(existing[existing.length - 1]); return; }
+      openOwnImageWizard("movie", {
+        kind: "front",
+        onSaved: () => {
+          const added = front();
+          if (added.length) offer(added[added.length - 1]);
+        }
+      });
+    }
+    document.getElementById("movieCoverRequestButton")?.addEventListener("click", startMovieCoverScan);
     async function reloadOwnImages(entity, {refreshLibrary = false} = {}) {
       const target = detailArtworkEntity(entity);
       const targetId = target.activeId();
@@ -52760,12 +52799,19 @@ def ui_preview_html(
         <div class="own-image-wizard-body">${body}</div>
         ${foot ? `<footer class="own-image-wizard-foot">${foot}</footer>` : ""}`;
     }
-    function openOwnImageWizard(entity) {
+    function openOwnImageWizard(entity, {kind = "", onSaved = null} = {}) {
       const target = detailArtworkEntity(entity);
       if (!target.activeId()) return;
       const images = ownImagesState[entity] || [];
       if (images.length >= (ownImagesLimit[entity] || 10)) return;
-      ownImageWizard.active = {entity, step: 1, kind: "other", frame: "original", landscape: false, src: null, base: null, busy: false, error: ""};
+      ownImageWizard.active = {entity, step: 1, kind: "other", frame: "original", landscape: false, src: null, base: null, busy: false, error: "", onSaved};
+      if (kind) {
+        const wiz = ownImageWizard.active;
+        wiz.kind = kind;
+        wiz.format = ownImagesFormat[entity] || "";
+        wiz.frame = ownImageInitialFrame(kind, wiz.format);
+        wiz.step = 2;
+      }
       const dialog = ownImageWizardDialog();
       renderOwnImageWizardStep();
       if (!dialog.open) dialog.showModal();
@@ -53069,6 +53115,7 @@ def ui_preview_html(
         ownImagesPending[entity] = [];
         await reloadOwnImages(entity);
         setOwnImagesMessage(entity, tNext("ownImages.saved", "Images saved."), "good");
+        wiz.onSaved?.();
       } catch (error) {
         // Cleared on both exits, or a failed save leaves a square that never
         // resolves into a photograph.
@@ -53406,6 +53453,7 @@ def ui_preview_html(
         if (ownImageContribute.active !== state) return;
         state.info = Object.assign({}, state.info || {}, {contribution: result.contribution});
         state.sent = true;
+        if (state.side === "front") renderMovieCoverRequest(null);
       } catch (error) {
         if (ownImageContribute.active !== state) return;
         const code = error.payload?.errorCode;
@@ -53455,7 +53503,7 @@ def ui_preview_html(
       const reasonShownInCheck = Boolean(reason && check && check.reason === reason && checkText);
       const nextText = state.side === "back"
         ? tNext("ownImages.contribute.nextBack", "A moderator checks it first. Once approved it is an image on this release; a back cover never becomes the release's cover.")
-        : tNext("ownImages.contribute.nextFront", "A moderator checks it first. Once approved it becomes a candidate cover for this release; whether it becomes the cover is decided later, which can take days.");
+        : tNext("ownImages.contribute.nextFront", "A moderator checks it first. Once approved it becomes the cover if this release has none yet; otherwise it is a candidate, decided later, which can take days.");
       // Nothing to confirm or send: finished, refused for good, or still under way.
       const settled = Boolean(contribution && (contribution.uploaded || contribution.settled || ownImageContributeInProgress(contribution)));
       const facts = `
