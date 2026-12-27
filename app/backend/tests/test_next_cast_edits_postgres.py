@@ -194,6 +194,15 @@ class CastEditPostgresTests(base.MovieCreditsPostgresTests):
         self.assertNotIn("expected", item)
         self.assertEqual((item["proposed"]["job"], item["proposed"]["character"]), ("voice", "Android"))
 
+        # Somebody they already list in this job is a change of their line, not
+        # a second one; without a new role there is nothing to send.
+        [item] = edits.correction_for(self.db, movie_id, None, line(keanu[1], character="Thomas"))["changes"]
+        self.assertEqual(item["expected"]["person"]["personId"], theirs)
+        self.assertEqual(item["proposed"]["person"], item["expected"]["person"])
+        self.assertEqual(item["proposed"]["character"], "Thomas")
+        self.assertIsNone(edits.correction_for(self.db, movie_id, None, line(keanu[1])))
+        self.assertIsNone(edits.correction_for(self.db, movie_id, None, line(keanu[1], character="Neo")))
+
         # Consent off: it waits. On: it is queued once and logged.
         with patch.object(base.na, "field_correction_enabled", return_value=False):
             self.put(movie_id, line(keanu[1], character="Neo"), line(keanu[1], character="Thomas"))
