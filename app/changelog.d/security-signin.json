@@ -1,4 +1,0 @@
-{"entries": [
-  {"type": "improved", "nl": "Passkeys, herstelcodes en API-tokens beheer je nu alleen als je zelf bent ingelogd. Een passkey toevoegen kan alleen voor je eigen account.", "en": "Passkeys, recovery codes and API tokens can now only be managed while you are signed in yourself. A passkey can only be added to your own account."},
-  {"type": "new", "nl": "Het inlogscherm waarschuwt nu als je een wachtwoord of herstelcode invoert via een onversleutelde verbinding.", "en": "The sign-in screen now warns you when you enter a password or recovery code over an unencrypted connection."}
-]}
