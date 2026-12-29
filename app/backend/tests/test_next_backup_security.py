@@ -174,6 +174,18 @@ class PlainHttpNoteTests(unittest.TestCase):
         self.assertEqual(dict(zip(cases, json.loads(output))), cases)
 
 
+class MediaFolderLinkTests(unittest.TestCase):
+    def test_a_media_folder_linked_outside_the_media_folders_is_refused(self):
+        data = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (data / "plugins").mkdir()
+        (data / "media").mkdir()
+        (data / "posters").symlink_to(data / "plugins", target_is_directory=True)
+        self.assertIsNone(nb.media_storage_path(data, "posters/plex/plugin.py"))
+        (data / "posters").unlink()
+        (data / "posters").symlink_to(data / "media", target_is_directory=True)
+        self.assertEqual(nb.media_storage_path(data, "posters/a.jpg"), (data / "media" / "a.jpg").resolve())
+
+
 class RestoreAccountSectionsGateTests(unittest.TestCase):
     def _actor(self, role):
         return {"id": "1", "username": "u", "role": role, "permissions": ["admin.backup"]}

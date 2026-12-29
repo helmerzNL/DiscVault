@@ -369,3 +369,28 @@ if __name__ == "__main__":
     import unittest
 
     unittest.main()
+
+
+class ScopedDeleteAndVisibilityTests(SyncAccessCase):
+    def test_a_token_with_a_delete_key_reaches_as_far_as_that_key(self):
+        own_only = {"permissionKeys": ["collection.delete_own"]}
+        theirs = {"entityType": "movie", "operation": "delete", "entityId": str(self.shared), "payload": {}}
+        mine = {"entityType": "movie", "operation": "delete", "entityId": str(self.mine), "payload": {}}
+        refused, = self.push("owner", theirs, token=own_only)
+        self.assertRefused(refused)
+        applied, = self.push("owner", mine, token={"permissionKeys": ["collection.delete_all"]})
+        self.assertApplied(applied)
+
+    def test_a_box_set_that_loses_its_last_visible_film_is_removed(self):
+        with na.connect() as conn:
+            since = na.current_revision(conn)
+        with self.db.cursor() as cur:
+            cur.execute(
+                "DELETE FROM container_movies WHERE container_id=%s AND movie_id=%s",
+                (self.mixed_box, self.shared),
+            )
+        with na.connect() as conn:
+            na.emit_container_membership_change(conn, self.mixed_box)
+        delta = self.get("media_fan", f"/api/next/sync/delta?since={since}&limit=1000")
+        seen = {(c["entity_type"], c["entity_id"]): c["operation"] for c in delta["changes"]}
+        self.assertEqual(seen.get(("container", str(self.mixed_box))), "delete")
