@@ -2254,6 +2254,8 @@
   "notifications.prefPriceAlertsHelp": "Уведоми ме, когато артикул от списъка с желания достигне целевата ми цена.",
   "notifications.priceAlertBody": "{title} сега струва {price} {currency} — равно или под вашата цел {targetPrice} {currency}.",
   "notifications.preferencesSaved": "Предпочитанията за известия са запазени.",
+  "notifications.priceAlertBody": "{title} вече струва {price}, не повече от целевата ви цена {target}.",
+  "notifications.priceAlertTitle": "Ценово известие: {title}",
   "notifications.primaryDevice": "Основно",
   "notifications.pushHelp": "Активирайте нативни PWA известия на това устройство и изберете кои съобщения искате да получавате.",
   "notifications.pushTitle": "Push известия",

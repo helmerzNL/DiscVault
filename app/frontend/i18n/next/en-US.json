@@ -2254,6 +2254,8 @@
   "notifications.prefPriceAlertsHelp": "Notify me when a wishlist item drops to my target price.",
   "notifications.priceAlertBody": "{title} is now {price} {currency} — at or below your target of {targetPrice} {currency}.",
   "notifications.preferencesSaved": "Notification preferences saved.",
+  "notifications.priceAlertBody": "{title} is now {price}, at or below your target of {target}.",
+  "notifications.priceAlertTitle": "Price alert: {title}",
   "notifications.primaryDevice": "Primary",
   "notifications.pushHelp": "Enable native PWA notifications on this device and choose which messages you want to receive.",
   "notifications.pushTitle": "Push notifications",

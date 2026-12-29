@@ -2254,6 +2254,8 @@
   "notifications.prefPriceAlertsHelp": "Értesítsen, ha egy kívánságlistán lévő termék eléri a célárát.",
   "notifications.priceAlertBody": "{title} most {price} {currency} — egyenlő vagy alacsonyabb a(z) {targetPrice} {currency} célárnál.",
   "notifications.preferencesSaved": "Értesítési beállítások mentve.",
+  "notifications.priceAlertBody": "{title} ára most {price}, legfeljebb a célárad ({target}).",
+  "notifications.priceAlertTitle": "Árfigyelés: {title}",
   "notifications.primaryDevice": "Elsődleges",
   "notifications.pushHelp": "Engedélyezd a natív PWA-értesítéseket ezen az eszközön, és válaszd ki, mely üzeneteket szeretnéd megkapni.",
   "notifications.pushTitle": "Push értesítések",

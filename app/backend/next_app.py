@@ -20376,7 +20376,7 @@ def refresh_person_metadata(
             award_groups = awards_result.get("awardGroups") or []
             awards_hit = bool(awards)
     except Exception:
-        current_app.logger.warning(
+        logging.getLogger(__name__).warning(
             "Person awards lookup failed for %s; keeping existing awards", person_id, exc_info=True
         )
         awards_status = "error"
@@ -20462,7 +20462,7 @@ def refresh_person_metadata(
         try:
             sync_person_profile_media(conn, person_id, profile_urls, provider_id=updates["source"])
         except Exception:
-            current_app.logger.warning(
+            logging.getLogger(__name__).warning(
                 "Person profile media sync failed for %s", person_id, exc_info=True
             )
         detail = person_detail_entity(conn, person_id, actor=actor) or preview_detail
@@ -41242,20 +41242,49 @@ def register_routes(flask_app: Flask) -> None:
             "mediaUpdates": media_updates,
         }
 
-    def import_box_set_proposal(conn, proposal: dict[str, Any], body: dict[str, Any], actor: dict[str, Any]) -> dict[str, Any]:
-        if not table_exists(conn, "containers") or not table_exists(conn, "container_movies"):
-            raise NextApiError("Container tables are not available", 503)
-        title = clean_text(proposal.get("title") or proposal.get("name") or body.get("title"))
-        override_members = normalized_box_set_members_from_body(body)
-        proposal_members = box_set_proposal_members(proposal)
-        members = override_members or proposal_members
-        if not title or len(members) < 2:
-            raise NextApiError("Box-set proposal requires a title and at least two members.", 422)
+    def box_set_import_members(proposal: dict[str, Any], body: dict[str, Any]) -> tuple[list[dict[str, Any]], str]:
+        members = normalized_box_set_members_from_body(body) or box_set_proposal_members(proposal)
         fallback_format = clean_text(body.get("format") or proposal.get("format") or proposal.get("mediaType") or proposal.get("media_type"))
         if fallback_format:
             for member in members:
                 if not clean_text(member.get("format")) or not compatible_box_set_member_format(member.get("format"), fallback_format):
                     member["format"] = fallback_format
+        return members, fallback_format
+
+    def enrich_box_set_members_for_import(
+        conn, proposal: dict[str, Any], body: dict[str, Any], actor: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """Look every member up before the write transaction opens.
+
+        The providers are reached over the network; doing that while holding
+        row locks blocks everybody else for as long as they take.
+        """
+        members, fallback_format = box_set_import_members(proposal, body)
+        if len(members) < 2:
+            return []
+        enriched = [
+            enrich_box_set_member_for_import(
+                conn, member, proposal=proposal, body=body, actor=actor, fallback_format=fallback_format
+            )
+            for member in members[:50]
+        ]
+        conn.commit()
+        return enriched
+
+    def import_box_set_proposal(
+        conn,
+        proposal: dict[str, Any],
+        body: dict[str, Any],
+        actor: dict[str, Any],
+        enriched_members: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        if not table_exists(conn, "containers") or not table_exists(conn, "container_movies"):
+            raise NextApiError("Container tables are not available", 503)
+        title = clean_text(proposal.get("title") or proposal.get("name") or body.get("title"))
+        override_members = normalized_box_set_members_from_body(body)
+        members, fallback_format = box_set_import_members(proposal, body)
+        if not title or len(members) < 2:
+            raise NextApiError("Box-set proposal requires a title and at least two members.", 422)
         barcode = clean_text(proposal.get("barcode") or body.get("barcode"))
         provider_label = clean_text(
             proposal.get("provider")
@@ -41417,16 +41446,8 @@ def register_routes(flask_app: Flask) -> None:
             with conn.cursor() as cur:
                 cur.execute(delete_sql, tuple(delete_params))
                 decision_counts["memberLinksReplaced"] = max(int(cur.rowcount or 0), 0)
-        for index, member in enumerate(members[:50], start=1):
+        for index, member in enumerate(enriched_members, start=1):
             original_confidence = clean_text(member.get("memberConfidence") or member.get("member_confidence") or member_confidence)
-            member = enrich_box_set_member_for_import(
-                conn,
-                member,
-                proposal=proposal,
-                body=body,
-                actor=actor,
-                fallback_format=fallback_format,
-            )
             existing_id = existing_movie_for_box_set_member(conn, member, actor)
             member_barcode = clean_text(member.get("barcode")) or synthetic_box_set_member_barcode(title, barcode, index)
             if not existing_id and not actor_collection_visibility_scope(actor)["all"]:
@@ -42074,9 +42095,15 @@ def register_routes(flask_app: Flask) -> None:
             # provider took.
             conn.commit()
 
+            box_set_members = (
+                enrich_box_set_members_for_import(conn, box_set_proposal, body, actor)
+                if importing_box_set
+                else []
+            )
+
             with conn.transaction():
                 if importing_box_set:
-                    box_set_import = import_box_set_proposal(conn, box_set_proposal, body, actor)
+                    box_set_import = import_box_set_proposal(conn, box_set_proposal, body, actor, box_set_members)
                     box_set_receiver_summary: dict[str, Any] = {"skipped": True, "reason": "no_receiver_payload"}
                     box_set_detail = box_set_import.get("container") if isinstance(box_set_import.get("container"), dict) else {}
                     imported_container = box_set_detail.get("container") if isinstance(box_set_detail.get("container"), dict) else {}

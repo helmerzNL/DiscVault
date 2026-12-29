@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 from typing import Any
 
@@ -13,7 +12,9 @@ try:
         fetch_public_text,
         public_url_hostname,
     )
+    from ...next_price_parsing import extract_schema_org_price, parse_price
 except ImportError:  # pragma: no cover - dynamically loaded plugin
+    from next_price_parsing import extract_schema_org_price, parse_price
     from next_public_http import (
         DEFAULT_BROWSER_USER_AGENT,
         PublicHttpError,
@@ -48,7 +49,7 @@ PRICE_PATTERNS = (
     r'id=["\']priceblock_ourprice["\'][^>]*>\s*([^<]{2,20})\s*<',
     r'id=["\']priceblock_dealprice["\'][^>]*>\s*([^<]{2,20})\s*<',
     r'id=["\']priceblock_saleprice["\'][^>]*>\s*([^<]{2,20})\s*<',
-    r'class=["\'][^"\']*a-price-whole[^"\']*["\'][^>]*>\s*(\d+).*?'
+    r'class=["\'][^"\']*a-price-whole[^"\']*["\'][^>]*>\s*([\d.,]*\d).*?'
     r'class=["\'][^"\']*a-price-fraction[^"\']*["\'][^>]*>\s*(\d+)',
 )
 
@@ -89,7 +90,7 @@ def _extract_asin(value: Any) -> str:
         r"/gp/product/([A-Z0-9]{10})",
         r"/exec/obidos/(?:ASIN/)?([A-Z0-9]{10})",
         r"[?&]asin=([A-Z0-9]{10})",
-        r"/([A-Z0-9]{10})(?:[/?]|$)",
+        r"/(B0[A-Z0-9]{8}|\d{9}[\dX])(?:[/?]|$)",
     )
     for pattern in patterns:
         match = re.search(pattern, text, re.IGNORECASE)
@@ -103,7 +104,14 @@ def _product_url(payload: dict[str, Any], context: dict[str, Any] | None = None)
     asin_from_ref = _extract_asin(payload.get("providerProductRef"))
     asin = asin_from_ref or _extract_asin(direct)
     if asin:
+        # Keep the marketplace of the link; the default is for a bare ASIN.
         domain = _default_domain(context)
+        for link in (direct, _text(payload.get("providerProductRef"))):
+            if link.startswith(("https://", "http://")):
+                hostname = public_url_hostname(link)
+                if "amazon." in hostname:
+                    domain = hostname
+                    break
         return f"https://{domain}/dp/{asin}", asin
     if direct.startswith("https://") or direct.startswith("http://"):
         return direct, ""
@@ -111,21 +119,7 @@ def _product_url(payload: dict[str, Any], context: dict[str, Any] | None = None)
 
 
 def _coerce_price(raw: Any) -> float | None:
-    text = _text(raw)
-    if not text:
-        return None
-    text = "".join(ch for ch in text if ch.isdigit() or ch in ".,")
-    if not text:
-        return None
-    if "," in text and "." not in text:
-        text = text.replace(",", ".")
-    elif "," in text and "." in text:
-        text = text.replace(",", "")
-    try:
-        value = float(text)
-        return round(value, 2) if value > 0 else None
-    except (TypeError, ValueError):
-        return None
+    return parse_price(raw)
 
 
 def _currency_from_text(text: str, fallback: str = "EUR") -> str:
@@ -143,33 +137,7 @@ def _currency_from_text(text: str, fallback: str = "EUR") -> str:
 
 
 def _extract_from_schema_org(html: str) -> tuple[float | None, str | None]:
-    blocks = re.findall(
-        r'<script[^>]+type="application/ld\+json"[^>]*>(.*?)</script>',
-        html,
-        flags=re.IGNORECASE | re.DOTALL,
-    )
-    for block in blocks:
-        try:
-            parsed = json.loads(block.strip())
-        except (TypeError, ValueError):
-            continue
-        stack = [parsed]
-        while stack:
-            current = stack.pop()
-            if isinstance(current, dict):
-                if "offers" in current:
-                    stack.append(current["offers"])
-                if "price" in current:
-                    price = _coerce_price(current.get("price"))
-                    if price is not None:
-                        currency = _text(current.get("priceCurrency")).upper() or None
-                        return price, currency
-                for nested in current.values():
-                    if isinstance(nested, (dict, list)):
-                        stack.append(nested)
-            elif isinstance(current, list):
-                stack.extend(current)
-    return None, None
+    return extract_schema_org_price(html)
 
 
 def _extract_amazon_price(html: str, fallback_currency: str) -> tuple[float | None, str | None]:
@@ -183,8 +151,8 @@ def _extract_amazon_price(html: str, fallback_currency: str) -> tuple[float | No
         groups = [group for group in match.groups() if group and group.strip()]
         if not groups:
             continue
-        if len(groups) >= 2 and re.fullmatch(r"\d+", groups[0]) and re.fullmatch(r"\d+", groups[1]):
-            raw_text = f"{groups[0]}.{groups[1]}"
+        if len(groups) >= 2 and re.fullmatch(r"[\d.,]+", groups[0]) and re.fullmatch(r"\d+", groups[1]):
+            raw_text = f"{re.sub(r'[.,]', '', groups[0])}.{groups[1]}"
         else:
             raw_text = groups[0]
         price = _coerce_price(raw_text)
