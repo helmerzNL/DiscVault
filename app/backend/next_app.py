@@ -60,6 +60,7 @@ try:
     from .next_demo_library import register_demo_library_routes
     from .next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
     from .next_movie_credits import register_movie_credits_routes
+    from . import next_sync_access as sync_access
     from .next_movievault_credits import attributions as movievault_credit_attributions
     from .next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
     from .next_film_grouping import EDITION_VAULT_KEY, SUGGESTED_KEY as SERIES_SUGGESTED_KEY
@@ -174,7 +175,10 @@ try:
     from .next_backup import BACKUP_RESTORE_JOB_TYPE
     from .next_backup import BackupError as NextBackupError
     from .next_backup import backup_restore_plan
+    from .next_backup import SCOPE_USER_ACCOUNTS as BACKUP_SCOPE_USER_ACCOUNTS
+    from .next_backup import backup_includes_user_accounts
     from .next_backup import backup_storage_dir
+    from .next_backup import media_storage_path
     from .next_backup import export_functional_backup
     from .next_sync_snapshot import RETAIN_MAX_BODY_BYTES
     from .next_sync_snapshot import create_library_snapshot
@@ -222,6 +226,7 @@ try:
     from .next_movievault_v2 import RELEASE_CONTRIBUTION_JOB_TYPE
     from .next_movievault_v2 import FIELD_CORRECTION_JOB_TYPE
     from .next_movievault_v2 import ASSET_CONTRIBUTION_JOB_TYPE
+    from . import next_cover_requests
     from . import next_movievault_v2_assets as movievault_assets
     from .next_movievault_v2_contributions import owner_contribution_enabled
     from .next_movievault_v2 import release_technical_contribution_payload
@@ -423,6 +428,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_demo_library import register_demo_library_routes
     from next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
     from next_movie_credits import register_movie_credits_routes
+    import next_sync_access as sync_access
     from next_movievault_credits import attributions as movievault_credit_attributions
     from next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
     from next_film_grouping import EDITION_VAULT_KEY, SUGGESTED_KEY as SERIES_SUGGESTED_KEY
@@ -537,7 +543,10 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_backup import BACKUP_RESTORE_JOB_TYPE
     from next_backup import BackupError as NextBackupError
     from next_backup import backup_restore_plan
+    from next_backup import SCOPE_USER_ACCOUNTS as BACKUP_SCOPE_USER_ACCOUNTS
+    from next_backup import backup_includes_user_accounts
     from next_backup import backup_storage_dir
+    from next_backup import media_storage_path
     from next_backup import export_functional_backup
     from next_sync_snapshot import RETAIN_MAX_BODY_BYTES
     from next_sync_snapshot import create_library_snapshot
@@ -585,6 +594,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_movievault_v2 import RELEASE_CONTRIBUTION_JOB_TYPE
     from next_movievault_v2 import FIELD_CORRECTION_JOB_TYPE
     from next_movievault_v2 import ASSET_CONTRIBUTION_JOB_TYPE
+    import next_cover_requests
     import next_movievault_v2_assets as movievault_assets
     from next_movievault_v2_contributions import owner_contribution_enabled
     from next_movievault_v2 import release_technical_contribution_payload
@@ -6885,13 +6895,8 @@ def local_media_asset_path(storage_key: Any) -> Path | None:
     parts = [part for part in text.split("/") if part]
     if any(part == ".." for part in parts):
         return None
-    data_dir = legacy_data_dir().resolve()
-    candidate = (data_dir / Path(*parts)).resolve()
-    try:
-        candidate.relative_to(data_dir)
-    except ValueError:
-        return None
-    if not candidate.exists() or not candidate.is_file():
+    candidate = media_storage_path(legacy_data_dir(), "/".join(parts))
+    if candidate is None or not candidate.is_file():
         return None
     return candidate
 
@@ -9495,7 +9500,7 @@ def movie_custom_values_sync_entity(conn, movie_id) -> dict[str, Any]:
 
 
 def movie_custom_values_page(
-    conn, *, limit: int, after: UUID | None = None
+    conn, *, limit: int, after: UUID | None = None, actor: dict[str, Any] | None = None
 ) -> tuple[list[dict[str, Any]], str | None]:
     """Page by live film UUID, never by individual values.
 
@@ -9505,14 +9510,15 @@ def movie_custom_values_page(
     if not table_exists(conn, "movie_custom_field_values"):
         return [], None
     after_where = "AND m.id > %s" if after is not None else ""
-    params = (after, limit + 1) if after is not None else (limit + 1,)
+    visibility_where, visibility_params = visible_movie_where_sql(conn, actor, "m") if actor else ("TRUE", [])
+    params = (*visibility_params, *((after,) if after is not None else ()), limit + 1)
     with conn.cursor() as cur:
         cur.execute(
             f"""
             WITH page_movies AS (
                 SELECT m.id
                 FROM movies m
-                WHERE m.deleted_at IS NULL
+                WHERE m.deleted_at IS NULL AND ({visibility_where})
                   {after_where}
                   AND EXISTS (
                       SELECT 1 FROM movie_custom_field_values v
@@ -9540,18 +9546,21 @@ def movie_custom_values_page(
     return entities[:limit], entities[limit - 1]["movieId"] if len(entities) > limit else None
 
 
-def count_movie_custom_value_sets(conn) -> int:
+def count_movie_custom_value_sets(conn, *, actor: dict[str, Any] | None = None) -> int:
     """Count the same live films with synced values as the bootstrap, without a cap."""
     if not table_exists(conn, "movie_custom_field_values"):
         return 0
+    where, params = visible_movie_where_sql(conn, actor, "m") if actor else ("TRUE", [])
     with conn.cursor() as cur:
         cur.execute(
-            """
+            f"""
             SELECT COUNT(DISTINCT v.movie_id) AS total
             FROM movie_custom_field_values v
             JOIN movies m ON m.id = v.movie_id AND m.deleted_at IS NULL
             JOIN custom_field_definitions d ON d.id = v.field_id AND d.sync_to_apps
-            """
+            WHERE {where}
+            """,
+            params,
         )
         return int(cur.fetchone()["total"])
 
@@ -10151,6 +10160,17 @@ def emit_movie_change(conn, movie_id, *, operation: str = "upsert") -> int:
     return revision
 
 
+def record_movie_artwork_change(conn, movie_id, payload: dict[str, Any]) -> int:
+    """Log an artwork edit from the web app and publish the film as it is now.
+
+    The logged change names the images only, which a linked app cannot apply.
+    The upsert after it carries the film, its chosen images and its removed
+    backdrops (sync-contract §4.8d).
+    """
+    revision = record_sync_change(conn, movie_id, payload)
+    return emit_movie_change(conn, movie_id) or revision
+
+
 def location_subtree_ids(conn, location_id) -> list[str]:
     """A location's id plus every descendant's, since deletes cascade."""
     if not table_exists(conn, "locations"):
@@ -10223,11 +10243,17 @@ def idempotency_key(client_id: str, client_mutation_id: str) -> str:
     return f"sync:{client_id}:{client_mutation_id}"
 
 
+#: Carries the account a stored answer belongs to; never sent to the client.
+IDEMPOTENCY_USER_KEY = "_userId"
+
+
 def stored_idempotency_response(conn, key: str) -> dict[str, Any] | None:
     with conn.cursor() as cur:
-        cur.execute("SELECT response FROM idempotency_records WHERE key=%s", (key,))
+        cur.execute("SELECT response, user_id FROM idempotency_records WHERE key=%s", (key,))
         row = cur.fetchone()
-    return dict(row["response"]) if row else None
+    if not row:
+        return None
+    return {**dict(row["response"]), IDEMPOTENCY_USER_KEY: row.get("user_id")}
 
 
 def store_idempotency_response(
@@ -10239,23 +10265,25 @@ def store_idempotency_response(
     entity_type: str,
     entity_id: UUID | None,
     response_payload: dict[str, Any],
+    user_id: Any = None,
 ) -> None:
     with conn.cursor() as cur:
         cur.execute(
             """
             INSERT INTO idempotency_records (
                 key,
+                user_id,
                 operation,
                 status,
                 entity_type,
                 entity_id,
                 response
             )
-            VALUES (%s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (key) DO UPDATE SET
                 updated_at=now()
             """,
-            (key, operation, status, entity_type, entity_id, Jsonb(json_ready(response_payload))),
+            (key, user_id, operation, status, entity_type, entity_id, Jsonb(json_ready(response_payload))),
         )
 
 
@@ -11238,6 +11266,26 @@ def deny_api_token_actor(conn, actor: dict[str, Any], *, surface: str) -> None:
     raise NextApiError(ADMIN_GATE_TOKEN_DENIAL, 403)
 
 
+def require_backup_account_sections_actor(conn) -> dict[str, Any]:
+    """Archives with account sections need admin.backup on an interactive session."""
+    actor = require_next_permission(conn, "admin.backup")
+    deny_api_token_actor(conn, actor, surface="administrative")
+    return actor
+
+
+def require_restore_account_sections_actor(conn) -> dict[str, Any]:
+    """Restoring account sections rewrites every user, so only the owner may."""
+    actor = require_backup_account_sections_actor(conn)
+    if actor.get("role") != "owner":
+        raise NextApiError("Only the owner can restore user accounts", 403)
+    return actor
+
+
+# Job types a client may queue directly. Everything else is queued by the route
+# that checks the permissions belonging to that work.
+CLIENT_QUEUEABLE_JOB_TYPES = frozenset({"sync.noop", "metadata.refresh_movie"})
+
+
 def require_next_authenticated_user(conn) -> dict[str, Any]:
     if not next_auth_effective_enabled(conn, table_exists):
         return {"id": None, "username": "system", "role": "owner", "permissions": ["*"]}
@@ -11634,6 +11682,26 @@ def actor_can_view_movie(conn, actor: dict[str, Any] | None, movie_id: UUID) -> 
     with conn.cursor() as cur:
         cur.execute(f"SELECT 1 FROM movies m WHERE m.id=%s AND {where} LIMIT 1", (movie_id, *params))
         return cur.fetchone() is not None
+
+
+def cover_requests_for_actor(
+    conn, actor: dict[str, Any] | None, *, movie_uuid: UUID | None = None
+) -> list[dict[str, Any]]:
+    """Cover requests among the films this person can see and send a scan for.
+
+    Empty when sending is switched off on this server, or when the person may
+    not add images to the collection: a question nobody can answer is not asked.
+    """
+    if not actor_has_permission(actor, "collection.edit_all") or not owner_contribution_enabled(conn):
+        return []
+    where, params = visible_movie_where_sql(conn, actor, "m")
+    if movie_uuid is not None:
+        where = f"({where}) AND m.id = %s"
+        params = [*params, movie_uuid]
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT m.id, m.barcode, m.format, m.metadata FROM movies m WHERE {where}", params)
+        movies = [dict(row) for row in cur.fetchall()]
+    return next_cover_requests.cover_requests(conn, movies)
 
 
 def actor_can_view_container(conn, actor: dict[str, Any] | None, container_id: UUID) -> bool:
@@ -15465,7 +15533,9 @@ def movie_identifier_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
         return cur.fetchall()
 
 
-def all_movie_identifier_entities(conn, *, limit: int = 200000) -> list[dict[str, Any]]:
+def all_movie_identifier_entities(
+    conn, *, limit: int = 200000, actor: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
     """Global variant of ``movie_identifier_entities`` for the sync bootstrap.
 
     Unlike the per-movie helper this carries ``movie_id`` on every row so an
@@ -15473,15 +15543,23 @@ def all_movie_identifier_entities(conn, *, limit: int = 200000) -> list[dict[str
     """
     if not table_exists(conn, "movie_identifiers"):
         return []
+    scope_sql, scope_params = "", []
+    if actor:
+        movie_where, scope_params = visible_movie_where_sql(conn, actor, "m")
+        scope_sql = (
+            "WHERE EXISTS (SELECT 1 FROM movies m "
+            f"WHERE m.id = movie_identifiers.movie_id AND {movie_where})"
+        )
     with conn.cursor() as cur:
         cur.execute(
-            """
+            f"""
             SELECT movie_id, provider_id, identifier_type, identifier, created_at
             FROM movie_identifiers
+            {scope_sql}
             ORDER BY movie_id, provider_id, identifier_type, identifier
             LIMIT %s
             """,
-            (limit,),
+            (*scope_params, limit),
         )
         return cur.fetchall()
 
@@ -20453,7 +20531,7 @@ def set_primary_movie_media_asset(
 
     if kind == "poster":
         sync_scan_primary_with_poster(conn, "movie", movie_id, media_metadata)
-    revision = record_sync_change(
+    revision = record_movie_artwork_change(
         conn,
         movie_id,
         {
@@ -21003,6 +21081,10 @@ def create_uploaded_movie_media_asset(
         )
         media = cur.fetchone()
 
+        if kind == "backdrop":
+            # Uploading it again is choosing it again.
+            update_removed_backdrops(cur, movie_id, remove=media_asset_backdrop_urls(media))
+
         if primary:
             cur.execute(
                 """
@@ -21074,7 +21156,7 @@ def create_uploaded_movie_media_asset(
     media["is_primary"] = primary
     media["sort_order"] = sort_order
     media["url"] = media_asset_public_url(media)
-    revision = record_sync_change(
+    revision = record_movie_artwork_change(
         conn,
         movie_id,
         {
@@ -22207,7 +22289,7 @@ def promote_entity_scan_to_artwork(
     if entity_type == "movie":
         # Same delta the upload path already emits, so the new cover leaves with
         # this change instead of waiting for the next edit of the film.
-        revision = record_sync_change(
+        revision = record_movie_artwork_change(
             conn,
             entity_id,
             {
@@ -22649,7 +22731,7 @@ def set_movie_artwork_hidden_state(
             cur.execute("UPDATE movies SET updated_at=now() WHERE id=%s", (movie_id,))
             operation = "movie.media_unhidden"
 
-    revision = record_sync_change(
+    revision = record_movie_artwork_change(
         conn,
         movie_id,
         {
@@ -22843,7 +22925,7 @@ def delete_entity_artwork_media_asset(
         "actor": actor_job_payload(actor or {}) if actor else None,
     }
     if entity_type == "movie":
-        revision = record_sync_change(conn, entity_id, payload)
+        revision = record_movie_artwork_change(conn, entity_id, payload)
 
     deleted_media["url"] = media_asset_public_url(deleted_media)
     return {
@@ -22957,7 +23039,7 @@ def restore_entity_artwork_media_asset(
             cur.execute(f"UPDATE {entity_table} SET updated_at=now() WHERE id=%s", (entity_id,))
     revision = 0
     if entity_type == "movie":
-        revision = record_sync_change(
+        revision = record_movie_artwork_change(
             conn,
             entity_id,
             {
@@ -24646,15 +24728,14 @@ def all_container_entities(conn, *, limit: int = 1000, actor: dict[str, Any] | N
         return [fold_sync_artwork(row) for row in cur.fetchall()]
 
 
-def sync_library_counts(conn) -> dict[str, int]:
+def sync_library_counts(conn, *, actor: dict[str, Any] | None = None) -> dict[str, int]:
     """How many films and containers `/sync/bootstrap` would return, uncapped.
 
     The population is the bootstrap's own, on purpose: live rows only
-    (``deleted_at IS NULL``), the whole instance, and **no actor**. The bootstrap
-    selects with `all_movie_entities` / `all_container_entities`, which apply no
-    visibility filter when they are called without an actor, so a count scoped to
-    the caller would make "the server holds N films" and "the bootstrap delivered
-    N films" two different statements. Keep the two predicates identical.
+    (``deleted_at IS NULL``), and the same ``actor``: None for a role that sees
+    the whole instance, otherwise the visibility scope the bootstrap applies.
+    Keep the two predicates identical, or "the server holds N films" and "the
+    bootstrap delivered N films" become two different statements.
 
     Unlike the bootstrap this is not capped by `limit`, which is the reason it
     exists: a client deciding what to do about a large collection cannot learn
@@ -24662,12 +24743,19 @@ def sync_library_counts(conn) -> dict[str, int]:
     """
 
     counts = {"movies": 0, "containers": 0}
-    for key, table in (("movies", "movies"), ("containers", "containers")):
+    for key, table, alias, visible in (
+        ("movies", "movies", "m", visible_movie_where_sql),
+        ("containers", "containers", "c", visible_container_where_sql),
+    ):
         if not table_exists(conn, table):
             continue
+        where, params = visible(conn, actor, alias) if actor else ("TRUE", [])
         with conn.cursor() as cur:
             # The table name comes from the literal pairs above, never from input.
-            cur.execute(f"SELECT COUNT(*) AS total FROM {table} WHERE deleted_at IS NULL")
+            cur.execute(
+                f"SELECT COUNT(*) AS total FROM {table} {alias} WHERE {alias}.deleted_at IS NULL AND ({where})",
+                params,
+            )
             row = cur.fetchone()
         counts[key] = int(row["total"]) if row else 0
     return counts
@@ -25276,6 +25364,11 @@ def tombstoned_movie_upsert_result(
     }
 
 
+def _visible_match(gate: "sync_access.MovieUpsertGate | None", movie_id: UUID | None) -> UUID | None:
+    """A loose identity match only counts among films the actor can see."""
+    return movie_id if movie_id is None or gate is None or gate.visible(movie_id) else None
+
+
 def match_existing_movie(
     *,
     persistent_client_id: str | None,
@@ -25524,6 +25617,7 @@ def apply_movie_upsert(
     supersede_tombstone: bool = False,
     infer_disc_count: bool = True,
     actor: dict[str, Any] | None = None,
+    gate: "sync_access.MovieUpsertGate | None" = None,
 ) -> dict[str, Any]:
     payload = mutation.get("payload")
     if not isinstance(payload, dict):
@@ -25616,7 +25710,7 @@ def apply_movie_upsert(
                     fields["barcode"],
                     incoming_media_type=fields["media_type"],
                 ),
-                find_by_tmdb_edition=lambda: find_movie_by_tmdb_edition(
+                find_by_tmdb_edition=lambda: _visible_match(gate, find_movie_by_tmdb_edition(
                     conn,
                     tmdb_id=tmdb_id,
                     fmt=fields["format"],
@@ -25625,7 +25719,7 @@ def apply_movie_upsert(
                     incoming_year=fields["year"],
                     incoming_barcode=fields["barcode"],
                     incoming_media_type=fields["media_type"],
-                ),
+                )),
             )
 
     if ladder_entity_id is not None:
@@ -25771,6 +25865,10 @@ def apply_movie_upsert(
                 healed_barcode = fields["barcode"]
 
     existing = movie_entity(conn, entity_id)
+    if gate is not None:
+        answer = gate.check(existing, matched_by)
+        if answer is not None:
+            return answer
     created = existing is None
     if created:
         # A brand-new record was not "matched"; matchedBy only describes how an
@@ -26625,6 +26723,7 @@ def apply_container_upsert(
     mutation: dict[str, Any],
     actor: dict[str, Any] | None = None,
     supersede_tombstone: bool = False,
+    gate: "sync_access.ContainerUpsertGate | None" = None,
 ) -> dict[str, Any]:
     payload = mutation.get("payload")
     if not isinstance(payload, dict):
@@ -26757,6 +26856,11 @@ def apply_container_upsert(
         container_type = existing.get("container_type")
     else:
         container_type = normalize_container_type(None)
+
+    if gate is not None:
+        answer = gate.check(existing, container_type, matched_by)
+        if answer is not None:
+            return answer
 
     fields = container_payload(payload, existing=existing, container_type=container_type)
     if not created:
@@ -27714,8 +27818,11 @@ def apply_sync_mutation(
     key = idempotency_key(client_id, client_mutation_id)
     existing = stored_idempotency_response(conn, key)
     if existing:
+        owner_id = existing.pop(IDEMPOTENCY_USER_KEY, None)
         if existing.get("entityType") == "containerCustomValue":
             require_container_custom_value_editor(conn, actor, parse_uuid(existing["entityId"], "containerId"))
+        # Rights can have changed since the answer was stored.
+        sync_access.redact_replay(sys.modules[__name__], conn, actor, existing, owner_id=owner_id)
         existing["replayed"] = True
         return existing
 
@@ -27728,9 +27835,21 @@ def apply_sync_mutation(
         and batch_ctx is not None
         and batch_ctx.supersede_tombstones
     )
+    # Same rights as the web routes for the same action, per mutation.
+    sync_access.authorize_mutation(
+        sys.modules[__name__], conn, actor, client_id=client_id,
+        entity_type=entity_type, operation=operation, mutation=mutation,
+    )
+
+    def upsert_gate(gate_class):
+        return gate_class(
+            sys.modules[__name__], conn, actor, client_id=client_id, idem_key=key, mutation=mutation
+        )
+
     if entity_type == "movie" and operation == "upsert":
         result = apply_movie_upsert(
             conn,
+            gate=upsert_gate(sync_access.MovieUpsertGate),
             client_id=client_id,
             idem_key=key,
             mutation=mutation,
@@ -27742,6 +27861,7 @@ def apply_sync_mutation(
     elif entity_type == "container" and operation == "upsert":
         result = apply_container_upsert(
             conn,
+            gate=upsert_gate(sync_access.ContainerUpsertGate),
             client_id=client_id,
             idem_key=key,
             mutation=mutation,
@@ -27788,6 +27908,8 @@ def apply_sync_mutation(
     else:
         raise NextApiError(f"Unsupported mutation: {entity_type}.{operation}", 400)
 
+    if result.get("tombstoned"):
+        sync_access.redact_tombstone(sys.modules[__name__], conn, actor, result)
     store_idempotency_response(
         conn,
         key=key,
@@ -27796,6 +27918,7 @@ def apply_sync_mutation(
         entity_type=entity_type,
         entity_id=result.get("entityId"),
         response_payload=result,
+        user_id=(actor or {}).get("id"),
     )
     return result
 
@@ -30132,8 +30255,10 @@ def register_routes(flask_app: Flask) -> None:
                 if not media_group_owner_can_delete(actor, owner_state):
                     raise NextApiError("Remove all other members before deleting this media group", 409)
                 group_name = str(owner_state.get("name") or "")
+                shared_movie_ids = sync_access.group_movie_ids(sys.modules[__name__], conn, group_uuid)
                 with conn.cursor() as cur:
                     cur.execute("DELETE FROM media_groups WHERE id=%s", (group_uuid,))
+                sync_access.publish_visibility_change(sys.modules[__name__], conn, shared_movie_ids)
                 audit_event(
                     conn,
                     event_type="group.deleted",
@@ -30207,6 +30332,11 @@ def register_routes(flask_app: Flask) -> None:
                     summary="Updated media group member",
                     metadata={"userId": str(user_uuid), "role": role},
                 )
+                if not existing_member:
+                    sync_access.publish_visibility_change(
+                        sys.modules[__name__], conn,
+                        sync_access.group_movie_ids(sys.modules[__name__], conn, group_uuid),
+                    )
             detail = media_group_detail_entity(conn, group_uuid)
         return response({"status": "ok", "group": detail})
 
@@ -30423,6 +30553,10 @@ def register_routes(flask_app: Flask) -> None:
                     summary="Accepted media group invite",
                     metadata={"inviteId": str(invite_uuid), "role": role},
                 )
+                sync_access.publish_visibility_change(
+                    sys.modules[__name__], conn,
+                    sync_access.group_movie_ids(sys.modules[__name__], conn, group_uuid),
+                )
             detail = media_group_detail_entity(conn, group_uuid, actor=actor)
         return response({"status": "ok", "group": detail})
 
@@ -30526,6 +30660,10 @@ def register_routes(flask_app: Flask) -> None:
                     summary="Removed media group member",
                     metadata={"userId": str(user_uuid)},
                 )
+                sync_access.publish_visibility_change(
+                    sys.modules[__name__], conn,
+                    sync_access.group_movie_ids(sys.modules[__name__], conn, group_uuid),
+                )
             detail = media_group_detail_entity(conn, group_uuid)
         return response({"status": "deleted", "group": detail})
 
@@ -30582,6 +30720,8 @@ def register_routes(flask_app: Flask) -> None:
                                     (actor_id, movie_id),
                                 )
                     cur.execute("UPDATE media_groups SET updated_at=now() WHERE id=%s", (group_uuid,))
+                if changed:
+                    sync_access.publish_visibility_change(sys.modules[__name__], conn, movie_ids)
         return response(
             {
                 "status": "ok",
@@ -31135,6 +31275,8 @@ def register_routes(flask_app: Flask) -> None:
                     summary="Added movie to media group",
                     metadata={"movieId": str(movie_uuid), "changed": changed},
                 )
+                if changed:
+                    sync_access.publish_visibility_change(sys.modules[__name__], conn, [movie_uuid])
             return response(
                 {
                     "status": "ok",
@@ -31180,6 +31322,8 @@ def register_routes(flask_app: Flask) -> None:
                     summary="Removed movie from media group",
                     metadata={"movieId": str(movie_uuid), "changed": changed},
                 )
+                if changed:
+                    sync_access.publish_visibility_change(sys.modules[__name__], conn, [movie_uuid])
             return response(
                 {
                     "status": "ok",
@@ -35998,6 +36142,18 @@ def register_routes(flask_app: Flask) -> None:
             items = attach_media_group_availability(conn, attach_digital_availability(conn, items))
         return response({"status": "ok", "items": items, "limit": limit, "offset": offset})
 
+    @flask_app.get("/api/next/movievault/cover-requests")
+    def movievault_cover_requests():
+        """The films whose release has no real cover yet (sync-contract §4h).
+
+        Linked apps read this after a sync. It is derived from the catalogue
+        copy, so it is not part of the movie record or its cursor.
+        """
+        with connect() as conn:
+            actor = require_next_permission(conn, "collection.view")
+            items = cover_requests_for_actor(conn, actor)
+        return response({"status": "ok", "items": items})
+
     @flask_app.get("/api/next/movies/<movie_id>")
     def movie_detail(movie_id: str):
         movie_uuid = parse_uuid(movie_id, "movieId")
@@ -36013,6 +36169,8 @@ def register_routes(flask_app: Flask) -> None:
             detail = movie_detail_entity(conn, movie_uuid)
             if detail:
                 detail["userState"] = personal_movie_state(conn, movie_uuid, actor.get("id") if actor else None)
+                requests_for_movie = cover_requests_for_actor(conn, actor, movie_uuid=movie_uuid)
+                detail["coverRequest"] = requests_for_movie[0] if requests_for_movie else None
         if not detail:
             raise NextApiError("Movie not found", 404)
         return response({"status": "ok", "detail": detail})
@@ -43229,6 +43387,14 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("payload must be an object", 400)
         with connect() as conn:
             actor = require_next_permission(conn, "admin.view_jobs")
+            if job_type not in CLIENT_QUEUEABLE_JOB_TYPES:
+                raise NextApiError("This job type cannot be queued directly", 403)
+            payload = {key: value for key, value in payload.items() if key != "requestedBy"}
+            payload["requestedBy"] = {
+                "id": str(actor.get("id")) if actor.get("id") else None,
+                "username": actor.get("username"),
+                "role": actor.get("role"),
+            }
             with conn.transaction():
                 job = create_background_job(conn, job_type=job_type, payload=payload)
                 audit_event(
@@ -43788,6 +43954,8 @@ def register_routes(flask_app: Flask) -> None:
         output_path = backup_dir / file_name
         with connect() as conn:
             actor = require_any_next_permission(conn, ("collection.export_functional", "admin.backup"))
+            if scopes and BACKUP_SCOPE_USER_ACCOUNTS in scopes:
+                actor = require_backup_account_sections_actor(conn)
             summary = export_functional_backup(
                 conn,
                 output_path,
@@ -43859,6 +44027,9 @@ def register_routes(flask_app: Flask) -> None:
             # open to whoever may sync digital sources.
             if isinstance(body.get("backup"), dict):
                 actor = require_any_next_permission(conn, ("admin.backup",))
+                scopes = body["backup"].get("scopes") or load_scheduled_jobs_config(conn)["backup"]["scopes"]
+                if BACKUP_SCOPE_USER_ACCOUNTS in scopes:
+                    actor = require_backup_account_sections_actor(conn)
             # Only the sections sent are changed (save_config merges), so each
             # admin tab can save its own jobs without resetting the others.
             update: dict[str, Any] = {}
@@ -43925,6 +44096,8 @@ def register_routes(flask_app: Flask) -> None:
         output_path = backup_dir / file_name
         with connect() as conn:
             actor = require_any_next_permission(conn, ("collection.export_functional", "admin.backup"))
+            if scopes and BACKUP_SCOPE_USER_ACCOUNTS in scopes:
+                actor = require_backup_account_sections_actor(conn)
             summary = export_functional_backup(
                 conn,
                 output_path,
@@ -44000,6 +44173,9 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError(str(exc), 400) from exc
         if not path.exists() or not path.is_file():
             raise NextApiError("Backup file not found", 404)
+        if backup_includes_user_accounts(path):
+            with connect() as conn:
+                require_backup_account_sections_actor(conn)
         return send_file(
             path,
             mimetype="application/zip",
@@ -44074,6 +44250,11 @@ def register_routes(flask_app: Flask) -> None:
                 group_resolution = json_lib.loads(group_resolution_raw)
             except json_lib.JSONDecodeError as exc:
                 raise NextApiError("groupResolution must be valid JSON", 400) from exc
+        if backup_includes_user_accounts(upload_path) and (
+            restore_scopes is None or BACKUP_SCOPE_USER_ACCOUNTS in restore_scopes
+        ):
+            with connect() as conn:
+                require_restore_account_sections_actor(conn)
         with connect() as conn:
             plan = backup_restore_plan(conn, upload_path)
         report["restorePlan"] = plan.get("mediaGroups") or {}
@@ -44155,6 +44336,11 @@ def register_routes(flask_app: Flask) -> None:
         report = validate_backup_zip(backup_path)
         if not report.get("valid"):
             return response({"status": "error", "report": report}, 422)
+        if backup_includes_user_accounts(backup_path) and (
+            restore_scopes is None or BACKUP_SCOPE_USER_ACCOUNTS in restore_scopes
+        ):
+            with connect() as conn:
+                require_restore_account_sections_actor(conn)
         with connect() as conn:
             plan = backup_restore_plan(conn, backup_path)
         report["restorePlan"] = plan.get("mediaGroups") or {}
@@ -44245,12 +44431,12 @@ def register_routes(flask_app: Flask) -> None:
             stream_id = sync_stream_id(conn)
             counts = None
             if include_counts:
+                actor = require_next_authenticated_user(conn)
+                scoped = sync_access.restricted_actor(sys.modules[__name__], actor)
                 counts = {
-                    **sync_library_counts(conn),
-                    "movieCustomValues": count_movie_custom_value_sets(conn),
-                    "containerCustomValues": count_container_custom_value_sets(
-                        conn, actor=require_next_authenticated_user(conn),
-                    ),
+                    **sync_library_counts(conn, actor=scoped),
+                    "movieCustomValues": count_movie_custom_value_sets(conn, actor=scoped),
+                    "containerCustomValues": count_container_custom_value_sets(conn, actor=actor),
                 }
         return response(
             {
@@ -44457,6 +44643,9 @@ def register_routes(flask_app: Flask) -> None:
             return rows[:cap], len(rows) > cap
 
         with connect() as conn:
+            actor = require_next_authenticated_user(conn)
+            # None for a role that sees everything, so it gets exactly what it did.
+            scoped = sync_access.restricted_actor(sys.modules[__name__], actor)
             revision = current_revision(conn)
             stream_id = sync_stream_id(conn)
             # Credits are scoped to the same movie window as `movies` -- the
@@ -44468,19 +44657,20 @@ def register_routes(flask_app: Flask) -> None:
                     conn,
                     movie_limit=limit,
                     credit_limit=credit_limit + 1,
+                    actor=scoped,
                 ),
                 credit_limit,
             )
-            movies, movies_truncated = page(all_movie_entities(conn, limit=limit + 1), limit)
+            movies, movies_truncated = page(all_movie_entities(conn, limit=limit + 1, actor=scoped), limit)
             containers, containers_truncated = page(
-                all_container_entities(conn, limit=limit + 1), limit
+                all_container_entities(conn, limit=limit + 1, actor=scoped), limit
             )
             membership, membership_truncated = page(
-                collection_container_membership_entities(conn, limit=membership_limit + 1),
+                collection_container_membership_entities(conn, limit=membership_limit + 1, actor=scoped),
                 membership_limit,
             )
             identifiers, identifiers_truncated = page(
-                all_movie_identifier_entities(conn, limit=identifier_limit + 1),
+                all_movie_identifier_entities(conn, limit=identifier_limit + 1, actor=scoped),
                 identifier_limit,
             )
             # Own images are grouped per owning entity, so the cap counts
@@ -44492,11 +44682,12 @@ def register_routes(flask_app: Flask) -> None:
                 all_entity_scan_entities(conn, limit=membership_limit + 1),
                 membership_limit,
             )
+            own_images = sync_access.visible_owned_rows(sys.modules[__name__], conn, actor, own_images)
             movie_custom_values, movie_custom_values_next_after = movie_custom_values_page(
-                conn, limit=limit,
+                conn, limit=limit, actor=scoped,
             )
             container_custom_values, container_custom_values_next_after = container_custom_values_page(
-                conn, actor=require_next_authenticated_user(conn), limit=limit,
+                conn, actor=actor, limit=limit,
             )
             payload = {
                 "movies": movies,
@@ -44578,8 +44769,9 @@ def register_routes(flask_app: Flask) -> None:
         limit = parse_int_arg("limit", 1000, minimum=1, maximum=5000)
         after = parse_uuid(request.args.get("after"), "after")
         with connect() as conn:
+            scoped = sync_access.restricted_actor(sys.modules[__name__], require_next_authenticated_user(conn))
             stream_id = sync_stream_id(conn)
-            values, next_after = movie_custom_values_page(conn, limit=limit, after=after)
+            values, next_after = movie_custom_values_page(conn, limit=limit, after=after, actor=scoped)
         return response(
             {
                 "status": "ok",
@@ -44655,6 +44847,9 @@ def register_routes(flask_app: Flask) -> None:
                 )
                 changes = cur.fetchall()
             visible_changes = visible_container_custom_value_changes(conn, changes)
+            visible_changes = sync_access.scope_delta(
+                sys.modules[__name__], conn, require_next_authenticated_user(conn), visible_changes
+            )
             project_custom_field_delta(conn, visible_changes)
         # An empty page leaves the cursor exactly where it was. Advancing it to
         # `currentRevision` instead -- the old behaviour -- hands a client a
@@ -44748,13 +44943,20 @@ def register_routes(flask_app: Flask) -> None:
                             )
                         )
                 except NextApiError as exc:
+                    refused = exc.code == sync_access.PERMISSION_DENIED
                     results.append(
                         {
                             "clientMutationId": client_mutation_id,
                             "status": "rejected",
                             "error": str(exc),
+                            **({"errorCode": exc.code} if refused else {}),
                         }
                     )
+                    if refused:
+                        with conn.transaction():
+                            sync_access.republish_refused_delete(
+                                sys.modules[__name__], conn, actor, mutation
+                            )
                 except Exception as exc:  # pragma: no cover - safety net for per-mutation failures
                     results.append(
                         {
@@ -44771,7 +44973,8 @@ def register_routes(flask_app: Flask) -> None:
                 # Replays can hold a full set recorded before sync was disabled.
                 synced_ids = synced_custom_field_ids(conn)
                 for result in custom_results:
-                    result["customValues"] = synced_custom_values(result["customValues"], synced_ids)
+                    if "customValues" in result:
+                        result["customValues"] = synced_custom_values(result["customValues"], synced_ids)
             revision = current_revision(conn)
         payload = {
             "status": "ok",
@@ -44812,7 +45015,7 @@ def register_routes(flask_app: Flask) -> None:
         results: list[dict[str, Any]] = []
         container_results: list[dict[str, Any]] = []
         with connect() as conn:
-            require_next_authenticated_user(conn)
+            actor = require_next_authenticated_user(conn)
             revision = current_revision(conn)
             for item in items:
                 if not isinstance(item, dict):
@@ -44887,6 +45090,9 @@ def register_routes(flask_app: Flask) -> None:
                         incoming_media_type=media_type,
                     ),
                 )
+                if matched_id is not None and not sync_access.sees_everything(sys.modules[__name__], actor):
+                    if not actor_can_view_movie(conn, actor, matched_id):
+                        matched_id = None
                 if matched_id is not None:
                     results.append(
                         {
@@ -44961,6 +45167,9 @@ def register_routes(flask_app: Flask) -> None:
                         conn, title=title, container_type=container_type, incoming_barcode=barcode
                     ),
                 )
+                if matched_id is not None and not sync_access.sees_everything(sys.modules[__name__], actor):
+                    if not actor_can_view_container(conn, actor, matched_id):
+                        matched_id = None
                 if matched_id is not None:
                     container_results.append(
                         {

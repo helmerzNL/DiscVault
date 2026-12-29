@@ -26,7 +26,7 @@ try:  # package import (Flask app factory)
         server_usable_image,
         supported_next_locales,
     )
-    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS
+    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_app import (
         APP_PREFERENCE_DEFAULTS,
@@ -43,7 +43,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
         server_usable_image,
         supported_next_locales,
     )
-    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS
+    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
 
 
 # Ship the parser with its callers in the cached shell, including on older workers.
@@ -870,6 +870,14 @@ def ui_preview_html(
     .login-message.warn,
     .startup-message.warn {
       color: var(--amber, #ff9f0a);
+    }
+    .insecure-transport-warning {
+      margin: 0;
+      border: 1px solid color-mix(in srgb, var(--amber, #ff9f0a) 44%, var(--line));
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--amber, #ff9f0a) 8%, var(--bg-solid));
+      padding: 10px 12px;
+      font-size: .84rem;
     }
     .recovery-login-panel {
       display: grid;
@@ -4025,6 +4033,18 @@ def ui_preview_html(
       display: block;
       margin: 0 0 6px;
     }
+    /* A disc with no cover of its own release yet (sync-contract 4h). Quiet on
+       purpose: one line and one button, never a dialog. */
+    .cover-request {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      margin: 0 0 8px;
+      font-size: .9rem;
+      color: var(--muted, #888);
+    }
+    .cover-request.hidden { display: none; }
     .contribute-status.good {
       color: var(--success, #30a46c);
     }
@@ -16663,6 +16683,7 @@ def ui_preview_html(
         <button type="button" class="secondary-button" id="appRecoveryToggleButton" data-next-i18n="auth.recovery">Recovery</button>
       </div>
       <form class="recovery-login-panel hidden" id="appReviewForm">
+        <p class="insecure-transport-warning hidden" role="alert" data-insecure-transport-warning data-next-i18n="auth.insecureTransportWarning">This connection is not encrypted. Others on the network can read the password or recovery code you enter. Use HTTPS if you can.</p>
         <p id="appLegacyLoginWarning" data-next-i18n="legacyAuth.warning">Passwords are less phishing-resistant than passkeys.</p>
         <div id="appLegacyCredentials">
         <label for="appReviewUsername">
@@ -16728,6 +16749,7 @@ def ui_preview_html(
         </div>
       </form>
       <form class="recovery-login-panel hidden" id="appRecoveryForm">
+        <p class="insecure-transport-warning hidden" role="alert" data-insecure-transport-warning data-next-i18n="auth.insecureTransportWarning">This connection is not encrypted. Others on the network can read the password or recovery code you enter. Use HTTPS if you can.</p>
         <label for="appRecoveryUsername">
           <span data-next-i18n="auth.username">Username</span>
           <input id="appRecoveryUsername" autocomplete="username">
@@ -16773,6 +16795,7 @@ def ui_preview_html(
           </label>
         </div>
         <div class="hidden" id="startupLegacyFields">
+          <p class="insecure-transport-warning hidden" role="alert" data-insecure-transport-warning data-next-i18n="auth.insecureTransportWarning">This connection is not encrypted. Others on the network can read the password or recovery code you enter. Use HTTPS if you can.</p>
           <div class="startup-onboarding-progress" id="startupLegacyProgress" aria-label="Onboarding progress" data-next-i18n-aria="legacyAuth.onboardingProgress">
             <div class="startup-onboarding-progress-item active" data-startup-legacy-progress="account">
               <b>1</b><span data-next-i18n="legacyAuth.accountStep">Account</span>
@@ -18150,6 +18173,10 @@ def ui_preview_html(
           </div>
         </section>
         <div class="contribute-status contribute-status-standing hidden" id="movieContributeStatus"></div>
+        <div class="cover-request hidden" id="movieCoverRequest">
+          <span data-next-i18n="coverRequest.question">Do you have this release? Scan the cover.</span>
+          <button type="button" class="secondary-button" id="movieCoverRequestButton" data-next-i18n="coverRequest.action">Scan the cover</button>
+        </div>
         <div class="detail-message movie-detail-status" id="movieDetailMessage"></div>
         <div id="movieDetailReleaseCandidates"></div>
         <section class="movie-detail-body">
@@ -22437,6 +22464,7 @@ def ui_preview_html(
       saveDiscoverDetailCache(cache);
     }
 """ + PLUGIN_DISPLAY_NAME_JS + """
+""" + PLUGIN_HTTP_NOTE_JS + """
     // Flag files are named by ISO 3166-1 alpha-2 COUNTRY code, never by
     // language code. Denmark and Sweden used to sit on disk as da.svg/sv.svg,
     // so every caller -- which passes a country, "DK" or "SE" -- asked for a
@@ -24745,6 +24773,7 @@ def ui_preview_html(
           <label>
             <span>${escapeHtml(field.label || name)} ${required}</span>
             <input data-app-admin-plugin-setting="${escapeHtml(name)}" data-value-type="${escapeHtml(field.type || "text")}" type="${escapeHtml(appAdminPluginInputType(field))}" value="${escapeHtml(display)}" placeholder="${escapeHtml(field.placeholder || "")}" ${minimum} ${maximum} ${step} ${field.required ? "required" : ""}>
+            ${field.type === "url" && appAdminPluginHasCategory(plugin, "digital_media_source") ? `<small data-plugin-http-note role="status" hidden></small>` : ""}
             ${description}
           </label>
         `;
@@ -26193,6 +26222,7 @@ def ui_preview_html(
           )
           : "";
       list.innerHTML = html || `<div class="preview-empty">${escapeHtml(tNext("appAdmin.noPlugins", "No plugins found."))}</div>`;
+      list.querySelectorAll('[data-app-admin-plugin-setting][type="url"]').forEach(updatePluginHttpNote);
     }
     function appAdminRbacModeLabel(mode) {
       return mode === "advanced"
@@ -38459,6 +38489,7 @@ def ui_preview_html(
         format: movie.format || specs.format || metadata.format || "",
         carrier: releaseCarrier || ""
       });
+      renderMovieCoverRequest(detail);
       renderMovieArtworkManagerStatus(detail);
       reflectArtworkLockButtons(detail, "movie");
       document.getElementById("movieDetailVideos").innerHTML = videoCardsHtml(movieVideoItems(movie, metadata));
@@ -38510,6 +38541,7 @@ def ui_preview_html(
       activateDetailTab("movieSections", "movieDetailReleasePanel");
       document.getElementById("movieDetailTitle").textContent = tNext("collection.loading", "Loading...");
       document.getElementById("movieDetailOverview").textContent = "";
+      renderMovieCoverRequest(null);
       document.getElementById("movieDetailTags").innerHTML = "";
       document.getElementById("movieDetailRelease").innerHTML = "";
       document.getElementById("movieDetailTechnical").innerHTML = "";
@@ -52660,6 +52692,27 @@ def ui_preview_html(
       // wider screens, then a 'more' button.
       configureResponsiveGridLimit(`${entity}OwnImagesGrid`, `${entity}OwnImagesMore`, {mobileRows: 4, desktopRows: 2});
     }
+    // The server only sends `coverRequest` to somebody who may add images while
+    // sending to MovieVault is switched on; `sent` needs nothing from anyone.
+    function renderMovieCoverRequest(detail) {
+      document.getElementById("movieCoverRequest")?.classList.toggle("hidden", detail?.coverRequest?.state !== "wanted");
+    }
+    // A front scan already stored goes straight to the confirmation sheet;
+    // without one the wizard opens on the front, and the sheet follows.
+    function startMovieCoverScan() {
+      const front = () => (ownImagesState.movie || []).filter((image) => image.label === "front" && !image.hidden);
+      const offer = (image) => openOwnImageContributeSheet("movie", image.mediaId, image.url, "front");
+      const existing = front();
+      if (existing.length) { offer(existing[existing.length - 1]); return; }
+      openOwnImageWizard("movie", {
+        kind: "front",
+        onSaved: () => {
+          const added = front();
+          if (added.length) offer(added[added.length - 1]);
+        }
+      });
+    }
+    document.getElementById("movieCoverRequestButton")?.addEventListener("click", startMovieCoverScan);
     async function reloadOwnImages(entity, {refreshLibrary = false} = {}) {
       const target = detailArtworkEntity(entity);
       const targetId = target.activeId();
@@ -52760,12 +52813,19 @@ def ui_preview_html(
         <div class="own-image-wizard-body">${body}</div>
         ${foot ? `<footer class="own-image-wizard-foot">${foot}</footer>` : ""}`;
     }
-    function openOwnImageWizard(entity) {
+    function openOwnImageWizard(entity, {kind = "", onSaved = null} = {}) {
       const target = detailArtworkEntity(entity);
       if (!target.activeId()) return;
       const images = ownImagesState[entity] || [];
       if (images.length >= (ownImagesLimit[entity] || 10)) return;
-      ownImageWizard.active = {entity, step: 1, kind: "other", frame: "original", landscape: false, src: null, base: null, busy: false, error: ""};
+      ownImageWizard.active = {entity, step: 1, kind: "other", frame: "original", landscape: false, src: null, base: null, busy: false, error: "", onSaved};
+      if (kind) {
+        const wiz = ownImageWizard.active;
+        wiz.kind = kind;
+        wiz.format = ownImagesFormat[entity] || "";
+        wiz.frame = ownImageInitialFrame(kind, wiz.format);
+        wiz.step = 2;
+      }
       const dialog = ownImageWizardDialog();
       renderOwnImageWizardStep();
       if (!dialog.open) dialog.showModal();
@@ -53069,6 +53129,7 @@ def ui_preview_html(
         ownImagesPending[entity] = [];
         await reloadOwnImages(entity);
         setOwnImagesMessage(entity, tNext("ownImages.saved", "Images saved."), "good");
+        wiz.onSaved?.();
       } catch (error) {
         // Cleared on both exits, or a failed save leaves a square that never
         // resolves into a photograph.
@@ -53406,6 +53467,7 @@ def ui_preview_html(
         if (ownImageContribute.active !== state) return;
         state.info = Object.assign({}, state.info || {}, {contribution: result.contribution});
         state.sent = true;
+        if (state.side === "front") renderMovieCoverRequest(null);
       } catch (error) {
         if (ownImageContribute.active !== state) return;
         const code = error.payload?.errorCode;
@@ -53455,7 +53517,7 @@ def ui_preview_html(
       const reasonShownInCheck = Boolean(reason && check && check.reason === reason && checkText);
       const nextText = state.side === "back"
         ? tNext("ownImages.contribute.nextBack", "A moderator checks it first. Once approved it is an image on this release; a back cover never becomes the release's cover.")
-        : tNext("ownImages.contribute.nextFront", "A moderator checks it first. Once approved it becomes a candidate cover for this release; whether it becomes the cover is decided later, which can take days.");
+        : tNext("ownImages.contribute.nextFront", "A moderator checks it first. Once approved it becomes the cover if this release has none yet; otherwise it is a candidate, decided later, which can take days.");
       // Nothing to confirm or send: finished, refused for good, or still under way.
       const settled = Boolean(contribution && (contribution.uploaded || contribution.settled || ownImageContributeInProgress(contribution)));
       const facts = `
@@ -59470,6 +59532,9 @@ def ui_preview_html(
         if (updateButton) updateAppAdminPlugin(updateButton.dataset.appAdminPluginUpdate);
         if (rollbackButton) rollbackAppAdminPlugin(rollbackButton.dataset.appAdminPluginRollback);
       });
+      document.getElementById("appAdminPluginsList")?.addEventListener("input", (event) => {
+        updatePluginHttpNote(event.target);
+      });
       document.getElementById("appAdminPluginsList")?.addEventListener("submit", (event) => {
         const form = event.target.closest("[data-app-admin-plugin-config-form]");
         if (!form) return;
@@ -59994,6 +60059,11 @@ def ui_preview_html(
       document.getElementById("appLoginButton")?.addEventListener("click", () => loginPasskey());
       document.getElementById("appOidcLoginButton")?.addEventListener("click", () => startOidcLogin(false));
       document.getElementById("appReviewToggleButton")?.addEventListener("click", () => toggleReviewLogin());
+      // Passwords and recovery codes stay usable over plain http (home networks);
+      // the warning only says what that means. localhost counts as a secure context.
+      document.querySelectorAll("[data-insecure-transport-warning]").forEach((node) => {
+        node.classList.toggle("hidden", window.isSecureContext !== false);
+      });
       document.getElementById("appReviewForm")?.addEventListener("submit", (event) => loginReviewPassword(event));
       document.getElementById("appLegacyCopyCodes")?.addEventListener("click", () => copyLegacyCodes(legacyRecoveryCodes));
       document.getElementById("appLegacyDownloadCodes")?.addEventListener("click", () => downloadLegacyCodes(legacyRecoveryCodes));

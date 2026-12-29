@@ -81,7 +81,7 @@ jobs:
         run: python -m pip install PyYAML==6.0.3
 
       - name: Compile Next tooling
-        run: python -m py_compile dedup_identity.py identity_fixture_contract.py next_metadata.py scripts/sync_dedup_merge.py scripts/validate_identity_ladder_fixture.py next_database.py next_import.py next_app.py next_auth.py next_crawlers.py next_legacy_auth.py next_runtime_secrets.py next_settings_store.py next_plugin_runtime.py next_movievault_v2.py next_movievault_v2_contributions.py next_artwork_trash.py next_installation_count.py next_worker.py next_demo_library.py next_film_grouping.py next_film_grouping_store.py next_movie_credits.py next_movievault_credits.py next_cast_edits.py
+        run: python -m py_compile dedup_identity.py identity_fixture_contract.py next_metadata.py scripts/sync_dedup_merge.py scripts/validate_identity_ladder_fixture.py next_database.py next_import.py next_app.py next_auth.py next_crawlers.py next_legacy_auth.py next_runtime_secrets.py next_settings_store.py next_plugin_runtime.py next_movievault_v2.py next_movievault_v2_contributions.py next_artwork_trash.py next_installation_count.py next_worker.py next_demo_library.py next_film_grouping.py next_film_grouping_store.py next_movie_credits.py next_movievault_credits.py next_cast_edits.py next_cover_requests.py
 
       # `py_compile` above proves these modules parse; it cannot prove a line
       # can run. Every bulk "add to box-set" returned `name 'actor' is not
@@ -184,6 +184,7 @@ jobs:
           python -m tests.smoke
           tests.test_next_token_binding
           tests.test_next_plugin_authorization
+          tests.test_next_backup_security
 
       # Who may fetch a stored image, and what a header draws without one.
       # The authorization module had never been listed here: it imported
@@ -516,6 +517,11 @@ jobs:
           tests.test_next_mcp_oauth
           tests.test_next_mcp_oauth_http
 
+      # Who may change passkeys, recovery codes and tokens. Listed by hand like
+      # the rest; the route cases need the migrated schema.
+      - name: Test sign-in method ownership
+        run: python -m tests.smoke tests.test_next_signin_hardening
+
       # The real flow in a real browser: starts logged out, clicks Allow and
       # Cancel with the callback on another origin, checks for CSP violations,
       # then drives the real /mcp proxy and bridge. Mocks cannot show any of it.
@@ -780,6 +786,11 @@ jobs:
           python -m tests.smoke
           tests.test_next_movievault_poster_precedence
           tests.test_next_movievault_poster_postgres
+
+      # Which discs still lack a cover of their own release, asked against the
+      # catalogue copy, and the one refresh when a cover arrives (sync-contract 4h).
+      - name: Test the cover requests
+        run: python -m tests.smoke tests.test_next_cover_requests_postgres
 
       # TMDb artwork is downloaded once and served from DiscVault. The half worth a
       # database: a converted row has to be found again by ensure_remote_media_asset
@@ -1125,6 +1136,11 @@ jobs:
           tests.test_next_sync_snapshot_postgres
           tests.test_next_sync_retain_postgres
           tests.test_next_sync_supersede_postgres
+
+      # Rights and visibility on the native sync routes, with the roles the
+      # migrations seed and real rows: who may write what, and who receives what.
+      - name: Test rights and visibility on the sync routes
+        run: python -m tests.smoke tests.test_next_sync_access_postgres
 
       # Who changed a film. The interesting half is the half a real database
       # settles: that a synced push actually leaves an audit row behind, and
@@ -1527,7 +1543,9 @@ jobs:
           # snapshot. Exercise the real Plex sync with local XML responses.
           plex_url = "https://plex.example.test"
 
-          def plex_response(url, params, timeout):
+          def plex_response(url, params, timeout, headers=None):
+              assert headers == {"X-Plex-Token": "ci-secret-token"}, headers
+              assert "X-Plex-Token" not in params, params
               pages = {
                   ("/", None): '<MediaContainer machineIdentifier="ci-server"/>',
                   ("/identity", None): '<MediaContainer machineIdentifier="ci-server"/>',

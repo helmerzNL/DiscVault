@@ -51,6 +51,7 @@ try:
     from .next_product_identifiers import add_movie_identifiers
     from .next_metadata import refresh_movie_metadata
     from .next_metadata import queue_movievault_identity_refreshes
+    from .next_metadata import queue_movievault_arrived_cover_refreshes
     from .next_metadata import queue_movievault_remote_poster_refreshes
     from .next_movievault_v2 import enqueue_collection_poster_cache
     from .next_backup import BACKUP_RESTORE_JOB_TYPE
@@ -130,6 +131,7 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_product_identifiers import add_movie_identifiers
     from next_metadata import refresh_movie_metadata
     from next_metadata import queue_movievault_identity_refreshes
+    from next_metadata import queue_movievault_arrived_cover_refreshes
     from next_metadata import queue_movievault_remote_poster_refreshes
     from next_movievault_v2 import enqueue_collection_poster_cache
     from next_backup import BACKUP_RESTORE_JOB_TYPE
@@ -1418,6 +1420,9 @@ def process_movievault_v2_poster_cache(
                     conn, asset_id=asset_id, media_asset_id=media_asset_id
                 )
                 summary["containersLinked"] = linked
+        if summary.get("outcome") == "ready" and str(payload.get("variant", "")) == "display":
+            # The download a waiting film was for may be this one.
+            summary["arrivedCoverRefresh"] = queue_movievault_arrived_cover_refreshes(conn)
     return {
         "workerId": worker_id,
         "jobType": POSTER_CACHE_JOB_TYPE,
@@ -1496,6 +1501,7 @@ def process_plugin_execute(payload: dict[str, Any], worker_id: str) -> dict[str,
                 # whole mirrored catalogue (see enqueue_collection_poster_cache).
                 "posterCache": enqueue_collection_poster_cache(conn),
                 "remotePosterRefresh": queue_movievault_remote_poster_refreshes(conn),
+                "arrivedCoverRefresh": queue_movievault_arrived_cover_refreshes(conn, note_missing=True),
             }
             conn.commit()
         persist_summary["credits"] = next_movievault_credits.sync_quietly(connect)

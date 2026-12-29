@@ -138,6 +138,48 @@ class RemovedBackdropTests(unittest.TestCase):
         )
         self.assertEqual(self._metadata(movie)["removed_backdrop_urls"], [])
 
+    def _published(self, movie_id):
+        """The film as the last change a linked app can apply shows it."""
+        row = self.db.execute(
+            "SELECT payload FROM sync_changes WHERE entity_type='movie' AND entity_id=%s "
+            "ORDER BY revision DESC LIMIT 1",
+            (str(movie_id),),
+        ).fetchone()
+        return row["payload"]["entity"]["metadata"]
+
+    def test_deleting_and_restoring_in_the_web_app_reaches_the_apps(self):
+        movie = self._push(backdrop_url=WRONG)
+        media = self._asset(movie, WRONG)
+
+        next_app.delete_entity_artwork_media_asset(
+            self.db, entity_type="movie", entity_id=movie, media_id=media, kind="backdrop"
+        )
+        self.assertIn(WRONG, self._published(movie)["removed_backdrop_urls"])
+
+        next_app.restore_entity_artwork_media_asset(
+            self.db, entity_type="movie", entity_id=movie, media_id=media
+        )
+        self.assertEqual(self._published(movie)["removed_backdrop_urls"], [])
+
+    def test_uploading_it_again_in_the_web_app_takes_it_off_the_list(self):
+        movie = self._push(backdrop_url=WRONG)
+        upload = {"storageKey": f"upload/{uuid.uuid4().hex}.jpg", "sha256": uuid.uuid4().hex,
+                  "contentType": "image/jpeg", "width": 16, "height": 9, "sizeBytes": 1}
+        first = next_app.create_uploaded_movie_media_asset(
+            self.db, movie_id=movie, kind="backdrop", upload_info=upload, primary=True
+        )["media"]
+        next_app.delete_entity_artwork_media_asset(
+            self.db, entity_type="movie", entity_id=movie, media_id=first["id"], kind="backdrop"
+        )
+
+        next_app.create_uploaded_movie_media_asset(
+            self.db, movie_id=movie, kind="backdrop", upload_info=upload, primary=True
+        )
+
+        self.assertEqual(self._published(movie)["removed_backdrop_urls"], [])
+        self.assertEqual(self._published(movie)["backdrop_url"], first["url"])
+        self.assertIsNone(self._link(movie, first["id"])["hidden_at"])
+
 
 if __name__ == "__main__":
     unittest.main()

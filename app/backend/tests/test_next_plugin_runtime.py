@@ -742,7 +742,9 @@ class NextPluginRuntimeTests(unittest.TestCase):
         self.assertEqual(plugin.manifest["bootstrap"]["role"], "barcode_title_hint")
 
     def test_plex_personal_lists_maps_viewed_at_history(self):
-        def fake_get(url, params=None, timeout=None):
+        def fake_get(url, headers=None, params=None, timeout=None):
+            self.assertEqual(headers, {"X-Plex-Token": "plex-token"})
+            self.assertNotIn("X-Plex-Token", params or {})
             if url.endswith("/status/sessions/history/all"):
                 return FakeResponse(
                     text="""

@@ -105,7 +105,8 @@ class NextMemberGroupRouteTests(unittest.TestCase):
             "member_count": 1,
         }
         patches = self.route_patches(owner_state)
-        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+        shares_nothing = patch("app.backend.next_app.sync_access.group_movie_ids", return_value=[])
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], shares_nothing:
             response = self.client.delete(f"/api/next/media-groups/{self.group_id}")
 
         self.assertEqual(response.status_code, 200)

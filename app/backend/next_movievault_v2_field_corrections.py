@@ -716,6 +716,12 @@ def _mirror_discs(value: Any) -> list[dict[str, Any]] | None:
             )
             if item.get(key) not in (None, [], "")
         }
+        # The public release route leaves a track's empty values out and the
+        # local side states them as null. Spelled alike here, or every disc
+        # list looks changed.
+        for key, convert in (("audioTracks", _audio_tracks), ("subtitles", _subtitles)):
+            if key in entry:
+                entry[key] = convert(entry[key]) or entry[key]
         discs.append(entry)
     return discs or None
 
@@ -1480,6 +1486,8 @@ def live_release_values(
         video = summary.get("video")
         video = video if isinstance(video, dict) else {}
         return _as_expected({
+            "title": _clean(summary.get("title")),
+            "studio": _clean(summary.get("studio")),
             "edition": _clean(summary.get("edition")),
             "format": _clean(summary.get("format")),
             "countryCode": _clean(summary.get("countryCode")),
