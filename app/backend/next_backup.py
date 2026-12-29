@@ -879,8 +879,8 @@ def is_media_storage_key(storage_key: str) -> bool:
 def media_storage_path(data_dir: Path, storage_key: Any) -> Path | None:
     """Resolve a storage key to a file location inside a media folder, or None.
 
-    Symlinks are followed, and the result must still be inside the media folder
-    the key names, which itself must be inside the data directory.
+    Symlinks are followed. The folder the key names must resolve to a media
+    folder inside the data directory, and the result must stay inside it.
     """
     key = clean_storage_key(storage_key)
     if not key or not is_media_storage_key(key):
@@ -889,12 +889,12 @@ def media_storage_path(data_dir: Path, storage_key: Any) -> Path | None:
     root = data_dir.resolve()
     try:
         media_root = (root / parts[0]).resolve()
-        media_root.relative_to(root)
+        inside = media_root.relative_to(root).parts
         target = (root / Path(*parts)).resolve()
         target.relative_to(media_root)
     except (OSError, ValueError):
         return None
-    return target if media_root != root else None
+    return target if inside and inside[0] in MEDIA_STORAGE_ROOTS else None
 
 
 def restorable_media_row(data_dir: Path, row: dict[str, Any]) -> dict[str, Any] | None:
@@ -1443,6 +1443,10 @@ def adapt_value(spec: TableSpec, column: str, value: Any) -> Any:
     return value
 
 
+# An archive older than a revocation or a use must not undo it.
+KEEP_ONCE_SET = frozenset({("api_access_tokens", "revoked_at"), ("recovery_codes", "used_at")})
+
+
 def build_upsert_query(spec: TableSpec, *, columns: tuple[str, ...] | None = None):
     from psycopg import sql
 
@@ -1461,7 +1465,12 @@ def build_upsert_query(spec: TableSpec, *, columns: tuple[str, ...] | None = Non
             cols=sql.SQL(", ").join(sql.Identifier(col) for col in conflict),
         )
     assignments = [
-        sql.SQL("{col}=EXCLUDED.{col}").format(col=sql.Identifier(col)) for col in update_cols
+        sql.SQL("{col}=COALESCE({table}.{col}, EXCLUDED.{col})").format(
+            table=sql.Identifier(spec.name), col=sql.Identifier(col)
+        )
+        if (spec.name, col) in KEEP_ONCE_SET
+        else sql.SQL("{col}=EXCLUDED.{col}").format(col=sql.Identifier(col))
+        for col in update_cols
         if not (spec.name == "custom_field_definitions" and col == "applies_to")
     ]
     if spec.name == "custom_field_definitions" and "applies_to" in update_cols:

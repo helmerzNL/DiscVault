@@ -583,6 +583,36 @@ def request_public_text(
     raise PublicHttpError("redirect_limit")
 
 
+def post_public(
+    url: str,
+    *,
+    body: bytes,
+    headers: Mapping[str, str] | None = None,
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    maximum_wire_bytes: int = 64 * 1024,
+    resolver: Resolver | None = None,
+    connection_factory: ConnectionFactory | None = None,
+) -> tuple[int, str]:
+    """POST once to a public URL and return the status; redirects are not followed."""
+
+    resolve = resolver or resolve_public_addresses
+    deadline = time.monotonic() + float(timeout_seconds)
+    target = _prepare_target(
+        url,
+        lambda hostname, port: _resolve_target(resolve, hostname, port, deadline),
+    )
+    status, wire_body, _headers, _charset = _perform_request(
+        target,
+        method="POST",
+        body=body,
+        headers=headers,
+        deadline=deadline,
+        maximum_bytes=maximum_wire_bytes,
+        connection_factory=connection_factory or _connection_for_target,
+    )
+    return status, wire_body.decode("utf-8", errors="replace")
+
+
 def fetch_public_text(
     url: str,
     *,

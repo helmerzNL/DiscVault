@@ -11,6 +11,7 @@ Everything here reads the instance's own copy of the catalogue. Nothing is sent.
 
 from __future__ import annotations
 
+from uuid import UUID
 from typing import Any
 
 # The barcode rules live in `next_movievault_v2_field_corrections`, which imports
@@ -93,8 +94,8 @@ def resolve_releases(conn: Any, movies: list[dict[str, Any]]) -> dict[str, dict[
         for row in _rows(
             conn,
             "SELECT release_id, release_title, canonical_title, edition, format, poster "
-            "FROM movievault_v2_releases WHERE generation = %s AND release_id::text = ANY(%s)",
-            (generation, sorted(wanted_ids)),
+            "FROM movievault_v2_releases WHERE generation = %s AND release_id = ANY(%s::uuid[])",
+            (generation, sorted(value for value in wanted_ids if _is_uuid(value))),
         )
     }
 
@@ -116,6 +117,14 @@ def resolve_releases(conn: Any, movies: list[dict[str, Any]]) -> dict[str, dict[
         if named_release and named_release in releases:
             resolved[movie_id] = releases[named_release]
     return resolved
+
+
+def _is_uuid(value: Any) -> bool:
+    try:
+        UUID(str(value))
+    except (TypeError, ValueError):
+        return False
+    return True
 
 
 def _sent_releases(conn: Any, release_ids: list[str]) -> set[str]:
@@ -208,6 +217,7 @@ def arrived_covers(conn: Any, *, limit: int) -> list[str]:
         WHERE r.poster->>'license' IS DISTINCT FROM %s
         ORDER BY w.created_at, w.movie_id
         LIMIT %s
+        FOR UPDATE OF w SKIP LOCKED
         """,
         (MOVIEVAULT_V2_PLUGIN_ID, FALLBACK_LICENSE, int(limit)),
     )

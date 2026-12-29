@@ -199,21 +199,38 @@ class StoreAgainstPostgres(unittest.TestCase):
         self.assertIsNotNone(oauth.get_client(self.conn, used))
         self.assertIsNone(oauth.get_client(self.conn, unused))
 
-    def test_registration_cap_drops_only_old_unused_clients(self):
+    def test_a_full_table_drops_the_oldest_unused_client_and_never_refuses(self):
         original = oauth.MAX_CLIENTS
         self.addCleanup(setattr, oauth, "MAX_CLIENTS", original)
+        used = self._client()
+        self._tokens(client=used)
+        older = self._client()
         with self.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE mcp_oauth_clients SET created_at = now() - interval '1 hour' WHERE client_id IN (%s, %s)",
+                (used, older),
+            )
             cur.execute("SELECT COUNT(*) AS n FROM mcp_oauth_clients")
-            oauth.MAX_CLIENTS = int(cur.fetchone()["n"]) + 1
-        self._client()  # fills the table to the cap
-        with self.assertRaises(oauth.OAuthError) as ctx:  # all fresh: nothing droppable
-            oauth.register_client(self.conn, {"redirect_uris": [REDIRECT], "client_name": "oauth-test-over"})
-        self.assertEqual(ctx.exception.status, 503)
-        self.conn.rollback()
-        with self.conn.cursor() as cur:
-            cur.execute("UPDATE mcp_oauth_clients SET created_at = now() - interval '20 minutes' WHERE client_name='oauth-test-client'")
+            oauth.MAX_CLIENTS = int(cur.fetchone()["n"])
         self.conn.commit()
-        oauth.register_client(self.conn, {"redirect_uris": [REDIRECT], "client_name": "oauth-test-ok"})
+        newest = self._client()
+        self.assertIsNotNone(oauth.get_client(self.conn, newest))
+        self.assertIsNotNone(oauth.get_client(self.conn, used))
+        self.assertIsNone(oauth.get_client(self.conn, older))
+
+    def test_a_client_registered_just_now_is_not_evicted(self):
+        original = oauth.MAX_CLIENTS
+        self.addCleanup(setattr, oauth, "MAX_CLIENTS", original)
+        fresh = self._client()
+        with self.conn.cursor() as cur:
+            cur.execute("DELETE FROM mcp_oauth_clients WHERE first_grant_at IS NULL AND client_id<>%s", (fresh,))
+            cur.execute("SELECT COUNT(*) AS n FROM mcp_oauth_clients")
+            oauth.MAX_CLIENTS = int(cur.fetchone()["n"])
+        self.conn.commit()
+        with self.assertRaises(oauth.OAuthError):
+            self._client()
+        self.conn.rollback()
+        self.assertIsNotNone(oauth.get_client(self.conn, fresh))
 
     # codes ---------------------------------------------------------------
 

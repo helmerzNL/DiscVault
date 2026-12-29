@@ -802,7 +802,13 @@ def merge_person_filmography_entries(
     return result
 
 
-def person_filmography_entities(conn, person_metadata: dict[str, Any] | None, *, limit: int = 240) -> list[dict[str, Any]]:
+def person_filmography_entities(
+    conn,
+    person_metadata: dict[str, Any] | None,
+    *,
+    limit: int = 240,
+    actor: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     entries = person_filmography_entries_from_metadata(person_metadata, limit=limit)
     tmdb_ids = sorted({str(entry.get("tmdb_id")) for entry in entries if entry.get("tmdb_id")})
     if not entries or not tmdb_ids:
@@ -810,9 +816,14 @@ def person_filmography_entities(conn, person_metadata: dict[str, Any] | None, *,
 
     local_by_tmdb: dict[str, dict[str, Any]] = {}
     if table_exists(conn, "movie_identifiers") and table_exists(conn, "movies"):
+        # A film outside the caller's part of the library, or a deleted one,
+        # stays an entry that is not in the collection.
+        visible_where, visible_params = "m.deleted_at IS NULL", []
+        if actor is not None and not _next_app().actor_collection_visibility_scope(actor)["all"]:
+            visible_where, visible_params = _next_app().visible_movie_where_sql(conn, actor, "m")
         with conn.cursor() as cur:
             cur.execute(
-                """
+                f"""
                 SELECT
                     mi.identifier AS tmdb_id,
                     m.id AS movie_id,
@@ -841,8 +852,9 @@ def person_filmography_entities(conn, person_metadata: dict[str, Any] | None, *,
                 ) poster_asset ON true
                 WHERE mi.provider_id='tmdb'
                   AND mi.identifier = ANY(%s)
+                  AND {visible_where}
                 """,
-                (tmdb_ids,),
+                (tmdb_ids, *visible_params),
             )
             local_by_tmdb = {
                 str(row["tmdb_id"]): _next_app().with_preview_media_urls(row) for row in cur.fetchall()
@@ -1085,7 +1097,7 @@ def person_detail_entity(conn, person_id: UUID, actor: dict[str, Any] | None = N
     acting_credits = [credit for credit in collection_credits if person_credit_type_is_acting(credit)]
     crew_credits = [credit for credit in collection_credits if not person_credit_type_is_acting(credit)]
     digital_credits = person_digital_credit_entities(conn, person_id, actor=actor)
-    external_filmography = person_filmography_entities(conn, person.get("metadata"))
+    external_filmography = person_filmography_entities(conn, person.get("metadata"), actor=actor)
     local_filmography = person_local_filmography_entries(collection_credits, digital_credits)
     filmography = merge_person_filmography_entries(external_filmography, local_filmography)
     person_media: list[dict[str, Any]] = []

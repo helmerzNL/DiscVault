@@ -199,6 +199,7 @@ class NativeBulkMetadataAuthorizationTests(unittest.TestCase):
                     patch.object(next_app, "next_user_permission_keys", return_value=role_keys),
                     patch.object(next_app, "table_exists", return_value=True),
                     patch.object(next_app, "visible_movie_where_sql", return_value=("TRUE", [])),
+                    patch.object(next_app, "require_editable_movie_ids"),
                     patch.object(next_app, "audit_permission_denied"),
                     patch.object(next_app, "audit_event"),
                     patch.object(next_app, "notify_unconfigured_metadata_plugins"),

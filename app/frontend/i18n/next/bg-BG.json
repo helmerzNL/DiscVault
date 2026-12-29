@@ -720,6 +720,7 @@
   "auth.signIn": "Вход",
   "auth.signInWithUsernamePassword": "Вход",
   "auth.signOut": "Изход",
+  "auth.signOutFailed": "Изходът не бе успешен. Все още сте влезли; опитайте отново.",
   "auth.signedIn": "Влязохте.",
   "auth.username": "Потребителско име",
   "auth.ownerUsernamePlaceholder": "Изберете потребителско име",

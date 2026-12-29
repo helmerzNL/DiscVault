@@ -27306,7 +27306,7 @@ def ui_preview_html(
       const mfaRequired = !!document.querySelector(`[data-app-admin-legacy-mfa="${CSS.escape(userId)}"]`)?.checked;
       const passkeysAllowed = !!document.querySelector(`[data-app-admin-legacy-passkeys="${CSS.escape(userId)}"]`)?.checked;
       try {
-        await authApiJson(`/api/next/auth/users/${encodeURIComponent(userId)}/legacy-credential`, {
+        const saved = await authApiJson(`/api/next/auth/users/${encodeURIComponent(userId)}/legacy-credential`, {
           method: "PUT",
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify({
@@ -27315,6 +27315,8 @@ def ui_preview_html(
             passkey_registration_allowed: passkeysAllowed
           })
         });
+        // One's own password: the old session ended and a new one was issued.
+        if (saved.token) localStorage.setItem("dv_next_token", saved.token);
         await loadAppAdmin();
         setAppAdminMessage("appAdminUsersMessage", tNext("legacyAuth.credentialSaved", "Password credential saved."), "good");
       } catch (error) {
@@ -27324,7 +27326,8 @@ def ui_preview_html(
     async function removeAppAdminLegacyCredential(userId) {
       if (!window.confirm(tNext("legacyAuth.removeConfirm", "Remove this password credential?"))) return;
       try {
-        await authApiJson(`/api/next/auth/users/${encodeURIComponent(userId)}/legacy-credential`, {method: "DELETE"});
+        const removed = await authApiJson(`/api/next/auth/users/${encodeURIComponent(userId)}/legacy-credential`, {method: "DELETE"});
+        if (removed.token) localStorage.setItem("dv_next_token", removed.token);
         await loadAppAdmin();
       } catch (error) {
         setAppAdminMessage("appAdminUsersMessage", error.message || String(error), "bad");
@@ -29290,8 +29293,30 @@ def ui_preview_html(
         renderBarcodeLookup();
       }
       if (photoAiNode("Key")) photoAiNode("Key").value = "";
+      const signOutHeaders = authHeaders();
+      const signOut = await fetch("/api/next/auth/logout", {method: "POST", headers: signOutHeaders}).catch(() => null);
+      // A session the server could not end stays usable, so keep it for a retry.
+      if (!signOut || !signOut.ok) {
+        window.alert(tNext("auth.signOutFailed", "Sign-out failed. You are still signed in; try again."));
+        return;
+      }
       localStorage.removeItem("dv_next_token");
-      await fetch("/api/next/auth/logout", {method: "POST", headers: authHeaders()}).catch(() => {});
+      // What was kept for this user leaves the browser with them.
+      try {
+        localStorage.removeItem(DISCOVER_DETAIL_CACHE_KEY);
+        const cacheNames = window.caches ? await caches.keys() : [];
+        await Promise.all(cacheNames.map(async (name) => {
+          if (name.endsWith("-api") || name.endsWith("-runtime")) return caches.delete(name);
+          if (!name.endsWith("-app")) return false;
+          // Cached pages carry the library too.
+          const cache = await caches.open(name);
+          for (const cached of await cache.keys()) {
+            const page = await cache.match(cached);
+            if (String(page?.headers.get("Content-Type") || "").includes("text/html")) await cache.delete(cached);
+          }
+          return true;
+        }));
+      } catch (error) {}
       await refreshAppFlow();
     }
     function applyTranslations() {

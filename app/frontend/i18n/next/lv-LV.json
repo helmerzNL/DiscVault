@@ -720,6 +720,7 @@
   "auth.signIn": "Pierakstīties",
   "auth.signInWithUsernamePassword": "Pierakstīties",
   "auth.signOut": "Izrakstīties",
+  "auth.signOutFailed": "Izrakstīšanās neizdevās. Jūs joprojām esat pierakstījies; mēģiniet vēlreiz.",
   "auth.signedIn": "Pierakstīšanās veikta.",
   "auth.username": "Lietotājvārds",
   "auth.ownerUsernamePlaceholder": "Izvēlieties savu lietotājvārdu",

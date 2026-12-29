@@ -52,8 +52,9 @@ REFRESH_TTL = timedelta(days=30)
 ASSERTION_TTL_SECONDS = 60
 CONSENT_TTL_SECONDS = 600
 UNUSED_CLIENT_TTL = timedelta(days=1)
-FRESH_CLIENT_GRACE = timedelta(minutes=15)
 MAX_CLIENTS = 500
+# A client this new may still be waiting for its user to sign in and consent.
+FRESH_CLIENT_GRACE = timedelta(minutes=15)
 MAX_REDIRECT_URIS = 10
 MAX_REDIRECT_URI_LENGTH = 2000
 MAX_CLIENT_NAME_LENGTH = 80
@@ -235,12 +236,19 @@ def register_client(conn, payload: Any) -> dict[str, Any]:
         cur.execute("SELECT COUNT(*) AS n FROM mcp_oauth_clients")
         count = int(cur.fetchone()["n"])
         if count >= MAX_CLIENTS:
-            # Drop only clients that never received a grant and are not brand
-            # new, so nobody can block registration by filling the table and a
-            # client that has tokens is never evicted.
+            # Make room by dropping the oldest clients that never received a
+            # grant and are no longer fresh. A client that has tokens is never
+            # evicted.
             cur.execute(
-                "DELETE FROM mcp_oauth_clients WHERE first_grant_at IS NULL AND created_at < now() - %s::interval",
-                (f"{int(FRESH_CLIENT_GRACE.total_seconds())} seconds",),
+                """
+                DELETE FROM mcp_oauth_clients WHERE client_id IN (
+                    SELECT client_id FROM mcp_oauth_clients
+                    WHERE first_grant_at IS NULL AND created_at < now() - %s::interval
+                    ORDER BY created_at
+                    LIMIT %s
+                )
+                """,
+                (f"{int(FRESH_CLIENT_GRACE.total_seconds())} seconds", count - MAX_CLIENTS + 1),
             )
             cur.execute("SELECT COUNT(*) AS n FROM mcp_oauth_clients")
             if int(cur.fetchone()["n"]) >= MAX_CLIENTS:

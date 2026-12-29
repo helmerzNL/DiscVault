@@ -720,6 +720,7 @@
   "auth.signIn": "Sign in",
   "auth.signInWithUsernamePassword": "Sign in",
   "auth.signOut": "Sign out",
+  "auth.signOutFailed": "Sign-out failed. You are still signed in; try again.",
   "auth.signedIn": "Signed in.",
   "auth.username": "Username",
   "auth.ownerUsernamePlaceholder": "Choose your username",

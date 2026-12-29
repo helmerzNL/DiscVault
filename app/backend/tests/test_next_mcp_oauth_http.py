@@ -111,6 +111,21 @@ class McpOauthHttp(unittest.TestCase):
         c.set_cookie(self.next_auth.SESSION_COOKIE_NAME, token)
         return c
 
+    def test_a_forwarding_header_does_not_raise_the_registration_limit(self):
+        import next_mcp_oauth_http as http
+
+        body = {"client_name": "oauth-http-limit", "redirect_uris": [CALLBACK]}
+        with patch.object(http, "REGISTRATION_LIMIT", 1), patch.dict(http._registration_log, clear=True), \
+                patch.dict(os.environ, {"DISCVAULT_TRUSTED_PROXIES": ""}):
+            codes = [
+                self.client.post(
+                    "/oauth/register", json=body,
+                    headers={"X-Forwarded-For": "8.8.8.8"}, environ_base={"REMOTE_ADDR": "8.8.4.4"},
+                ).status_code
+                for _ in range(2)
+            ]
+        self.assertEqual(codes, [201, 429])
+
     def register(self, uris=None, name="oauth-http-claude"):
         r = self.client.post("/oauth/register", json={"client_name": name, "redirect_uris": uris or [CALLBACK]})
         self.assertEqual(r.status_code, 201, r.data)

@@ -144,7 +144,7 @@ class RemoveImportBoxSetsPostgresTests(unittest.TestCase):
             )
         later_run, _ = self.box_set(created=next_run + timedelta(minutes=1), linked=next_run + timedelta(minutes=1))
 
-        outcome = next_app.remove_import_box_sets(self.conn, job_id=self.job, actor={})
+        outcome = next_app.remove_import_box_sets(self.conn, job_id=self.job, actor={"role": "owner"})
 
         self.assertEqual((outcome["removed"], outcome["kept"]), (1, 1))
         self.assertFalse(self.exists("containers", made))
@@ -175,7 +175,7 @@ class RemoveImportBoxSetsPostgresTests(unittest.TestCase):
         later = second_started + timedelta(minutes=1)
         seconds, _ = self.box_set(created=later, linked=later)
 
-        outcome = next_app.remove_import_box_sets(self.conn, job_id=self.job, actor={})
+        outcome = next_app.remove_import_box_sets(self.conn, job_id=self.job, actor={"role": "owner"})
 
         self.assertEqual(outcome["removed"], 1)
         self.assertFalse(self.exists("containers", firsts))
@@ -190,7 +190,7 @@ class RemoveImportBoxSetsPostgresTests(unittest.TestCase):
                 )
 
         with patch.object(next_app, "connect", return_value=nullcontext(self.conn)), patch.object(
-            next_app, "require_any_next_permission", return_value={"role": "owner"}
+            next_app, "require_any_next_permission", return_value={"role": "owner", "permissions": ["*"]}
         ):
             jobs = next_app.app.test_client().get(
                 f"/api/next/jobs?jobType=plugin.execute&entrypoint=import_source&pluginId={self.source}&limit=20"

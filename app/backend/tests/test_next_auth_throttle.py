@@ -286,6 +286,17 @@ class SharedBucketCeilingTests(unittest.TestCase):
         ):
             self.assertFalse(_throttle_address_is_per_client())
 
+    def test_a_forwarding_header_does_not_change_the_ceiling(self):
+        for configured, peer, per_client in (
+            ("", "8.8.4.4", True),
+            ("", "172.26.0.5", False),
+            ("10.9.0.0/16", "192.168.1.20", True),
+        ):
+            for headers in ({}, {"X-Forwarded-For": "8.8.8.8"}):
+                with mock.patch.dict(os.environ, {"DISCVAULT_TRUSTED_PROXIES": configured}), \
+                        self.app.test_request_context("/", headers=headers, environ_base={"REMOTE_ADDR": peer}):
+                    self.assertIs(_throttle_address_is_per_client(), per_client, (configured, peer, headers))
+
     @mock.patch.dict(os.environ, {"DISCVAULT_TRUSTED_PROXIES": ""}, clear=False)
     def test_a_direct_connection_is_per_client(self):
         with self.app.test_request_context("/", environ_base={"REMOTE_ADDR": "203.0.113.9"}):
