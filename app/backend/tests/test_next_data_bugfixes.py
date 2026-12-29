@@ -245,6 +245,11 @@ class DataPostgresTests(unittest.TestCase):
                 self.assertEqual(len(summary["rollbackMovieIds"]), 2)
             finally:
                 with self.connect() as conn:
+                    conn.execute(
+                        "DELETE FROM background_jobs WHERE payload->>'movieId' IN"
+                        " (SELECT id::text FROM movies WHERE title LIKE %s)",
+                        (f"{marker}%",),
+                    )
                     conn.execute("DELETE FROM movies WHERE title LIKE %s", (f"{marker}%",))
                     conn.execute("DELETE FROM background_jobs WHERE id=%s", (job_id,))
 
