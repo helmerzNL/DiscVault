@@ -49,7 +49,7 @@ class MovieOwnerTests(unittest.TestCase):
 
     def _push(self, actor_id, entity_id=None, **payload):
         batch = na.SyncBatchContext()
-        batch.actor = {"id": actor_id} if actor_id else None
+        batch.actor = {"id": actor_id, "role": "owner"} if actor_id else None
         mutation = {
             "clientMutationId": str(uuid.uuid4()),
             "entityType": "movie",

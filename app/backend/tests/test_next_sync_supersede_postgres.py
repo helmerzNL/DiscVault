@@ -165,6 +165,7 @@ class MovieSupersedeTests(SupersedeTestCase):
             snapshot_id=sid,
             user_id=self.other_id,
             role="admin",
+            permissions=(KEY, "collection.edit_all"),
         )
         self.assert_deleted_signal(body["results"][0], movie_id)
         self.assertEqual(body["snapshot"]["errorCode"], "snapshot_unknown")
@@ -189,7 +190,7 @@ class MovieSupersedeTests(SupersedeTestCase):
             [self.movie_upsert(token=token, updated_at=STALE, supersede=True)],
             snapshot_id=sid,
             role="custom_curator",
-            permissions=(KEY,),
+            permissions=(KEY, "collection.edit_all"),
         )
         self.assert_deleted_signal(body["results"][0], movie_id)
         self.assertEqual(body["snapshot"]["errorCode"], "role_not_allowed")

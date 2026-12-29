@@ -184,6 +184,7 @@ jobs:
           python -m tests.smoke
           tests.test_next_token_binding
           tests.test_next_plugin_authorization
+          tests.test_next_backup_security
 
       # Who may fetch a stored image, and what a header draws without one.
       # The authorization module had never been listed here: it imported
@@ -515,6 +516,11 @@ jobs:
           tests.test_next_mcp_oauth_ceiling
           tests.test_next_mcp_oauth
           tests.test_next_mcp_oauth_http
+
+      # Who may change passkeys, recovery codes and tokens. Listed by hand like
+      # the rest; the route cases need the migrated schema.
+      - name: Test sign-in method ownership
+        run: python -m tests.smoke tests.test_next_signin_hardening
 
       # The real flow in a real browser: starts logged out, clicks Allow and
       # Cancel with the callback on another origin, checks for CSP violations,
@@ -1131,6 +1137,11 @@ jobs:
           tests.test_next_sync_retain_postgres
           tests.test_next_sync_supersede_postgres
 
+      # Rights and visibility on the native sync routes, with the roles the
+      # migrations seed and real rows: who may write what, and who receives what.
+      - name: Test rights and visibility on the sync routes
+        run: python -m tests.smoke tests.test_next_sync_access_postgres
+
       # Who changed a film. The interesting half is the half a real database
       # settles: that a synced push actually leaves an audit row behind, and
       # that the two sources -- the audit and the per-field provenance -- merge
@@ -1532,7 +1543,9 @@ jobs:
           # snapshot. Exercise the real Plex sync with local XML responses.
           plex_url = "https://plex.example.test"
 
-          def plex_response(url, params, timeout):
+          def plex_response(url, params, timeout, headers=None):
+              assert headers == {"X-Plex-Token": "ci-secret-token"}, headers
+              assert "X-Plex-Token" not in params, params
               pages = {
                   ("/", None): '<MediaContainer machineIdentifier="ci-server"/>',
                   ("/identity", None): '<MediaContainer machineIdentifier="ci-server"/>',

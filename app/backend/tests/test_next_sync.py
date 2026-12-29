@@ -385,7 +385,7 @@ class NextBatchCreateHealTests(unittest.TestCase):
         self.assertEqual(entity_id, mapped)
 
     def test_container_sync_upsert_receives_authenticated_actor(self):
-        actor = {"id": "creator-1", "role": "media_editor"}
+        actor = {"id": "creator-1", "role": "media_editor", "permissions": ["containers.edit"]}
         mutation = {
             "clientMutationId": "mutation-1",
             "entityType": "container",
@@ -1771,6 +1771,7 @@ class NextCollectionMembershipSyncTests(unittest.TestCase):
                 with (
                     patch.object(next_app, "stored_idempotency_response", return_value=None),
                     patch.object(next_app, target, return_value=applied) as handler,
+                    patch.object(next_app.sync_access, "authorize_mutation"),
                     patch.object(next_app, "store_idempotency_response") as store,
                 ):
                     result = next_app.apply_sync_mutation(

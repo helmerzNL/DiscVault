@@ -20,7 +20,7 @@ try:  # package import (Flask app factory)
         server_usable_image,
     )
     from .next_genres import GENRE_KEY_TO_LABEL
-    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS
+    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_app import (
         APP_PREFERENCE_DEFAULTS,
@@ -34,7 +34,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
         server_usable_image,
     )
     from next_genres import GENRE_KEY_TO_LABEL
-    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS
+    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
 
 
 def server_movie_cards(movies: list[dict[str, Any]]) -> str:
@@ -811,6 +811,14 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
     .auth-copy p {
       max-width: 72ch;
     }
+    .insecure-transport-warning {
+      margin: 0;
+      border: 1px solid color-mix(in srgb, var(--amber, #ff9f0a) 44%, var(--line));
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--amber, #ff9f0a) 8%, var(--bg-solid));
+      padding: 10px 12px;
+      font-size: .84rem;
+    }
     .auth-form {
       display: grid;
       gap: 9px;
@@ -1344,6 +1352,7 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
           </label>
         </div>
         <div id="authReviewFields" class="hidden">
+          <p class="insecure-transport-warning hidden" role="alert" data-insecure-transport-warning data-next-i18n="auth.insecureTransportWarning">This connection is not encrypted. Others on the network can read the password or recovery code you enter. Use HTTPS if you can.</p>
           <label><span>Username</span>
             <input id="authReviewUsername" type="text" autocomplete="username">
           </label>
@@ -1666,6 +1675,7 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
       return Number(value || 0).toLocaleString();
     }
 """ + PLUGIN_DISPLAY_NAME_JS + """
+""" + PLUGIN_HTTP_NOTE_JS + """
     const NEXT_I18N_FALLBACK_LOCALES = [
       {locale: "nl-NL", legacy: "nl", nativeName: "Nederlands"},
       {locale: "en-US", legacy: "en", nativeName: "English"},
@@ -2532,6 +2542,11 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
           if (action === "logout") logoutPasskey().catch(reportClientError);
         });
       });
+      // Passwords and recovery codes stay usable over plain http (home networks);
+      // the warning only says what that means. localhost counts as a secure context.
+      document.querySelectorAll("[data-insecure-transport-warning]").forEach((node) => {
+        node.classList.toggle("hidden", window.isSecureContext !== false);
+      });
       document.getElementById("authReviewButton")?.addEventListener("click", (event) => {
         event.preventDefault();
         loginReviewPassword().catch(reportClientError);
@@ -2819,6 +2834,7 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
           <label>
             <span>${escapeHtml(field.label || name)} ${field.required ? `<span class="tag blue">required</span>` : ""}</span>
             <input data-plugin-setting="${escapeHtml(name)}" data-value-type="${escapeHtml(field.type || "text")}" type="${escapeHtml(pluginInputType(field))}" value="${escapeHtml(display)}" placeholder="${escapeHtml(field.placeholder || "")}" ${field.required ? "required" : ""}>
+            ${field.type === "url" && pluginHasCategory(plugin, "digital_media_source") ? `<small data-plugin-http-note role="status" hidden></small>` : ""}
             ${field.description ? `<small>${escapeHtml(field.description)}</small>` : ""}
           </label>
         `;
@@ -2926,6 +2942,7 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
         renderPluginSection("Import Sources", "Sources that can inspect or import collection data into DiscVault Next.", importPlugins),
         renderPluginSection("Other Plugins", "", otherPlugins)
       ].filter(Boolean).join("");
+      list.querySelectorAll('[data-plugin-setting][type="url"]').forEach(updatePluginHttpNote);
     }
     function jobStatusClass(status) {
       if (status === "completed") return "good";
@@ -3788,6 +3805,9 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
           task = deleteAdminInvite(target.dataset.adminInviteDelete);
         }
         Promise.resolve(task).catch((error) => setAdminStatus(error.message, "bad"));
+      });
+      panel.addEventListener("input", (event) => {
+        updatePluginHttpNote(event.target);
       });
       panel.addEventListener("change", (event) => {
         const target = event.target.closest("[data-admin-user-role]");
