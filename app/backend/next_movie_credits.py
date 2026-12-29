@@ -200,21 +200,24 @@ def movie_credits_entity(conn, movie_id: Any) -> dict[str, Any]:
     )
 
 
-def movie_credits_page(conn, *, limit: int, after: UUID | None = None) -> tuple[list[dict[str, Any]], str | None]:
+def movie_credits_page(
+    conn, *, limit: int, after: UUID | None = None, visibility: tuple[str, list[Any]] | None = None
+) -> tuple[list[dict[str, Any]], str | None]:
     """Every live film in id order, with its whole list. Never cut inside a film."""
     if not available(conn):
         return [], None
+    where, params = visibility or ("TRUE", [])
     with conn.cursor() as cur:
         cur.execute(
             f"""
             SELECT m.id, lookup.state
             FROM movies m
             LEFT JOIN movie_credit_lookups lookup ON lookup.movie_id = m.id
-            WHERE m.deleted_at IS NULL {"AND m.id > %s" if after else ""}
+            WHERE m.deleted_at IS NULL AND ({where}) {"AND m.id > %s" if after else ""}
             ORDER BY m.id
             LIMIT %s
             """,
-            (after, limit + 1) if after else (limit + 1,),
+            (*params, *((after,) if after else ()), limit + 1),
         )
         rows = cur.fetchall()
     page = rows[:limit]
@@ -519,8 +522,13 @@ def register_movie_credits_routes(flask_app, *, connect, api) -> None:
         with connect() as conn:
             if not available(conn):
                 raise api.NextApiError("Cast and crew are not available on this server yet", 503)
+            actor = api.require_next_authenticated_user(conn)
+            visibility = (
+                None if api.actor_collection_visibility_scope(actor)["all"]
+                else api.visible_movie_where_sql(conn, actor, "m")
+            )
             stream_id = api.sync_stream_id(conn)
-            entities, next_after = movie_credits_page(conn, limit=limit, after=after)
+            entities, next_after = movie_credits_page(conn, limit=limit, after=after, visibility=visibility)
         return api.response(
             {
                 "status": "ok",
