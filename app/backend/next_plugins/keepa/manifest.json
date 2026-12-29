@@ -1,7 +1,7 @@
 {
   "id": "keepa",
   "name": "Keepa",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "manifestVersion": 1,
   "discVaultPluginApi": "next-1",
   "categories": ["price_provider"],
@@ -21,8 +21,8 @@
         "label": "Keepa domain id",
         "type": "text",
         "required": false,
-        "placeholder": "4",
-        "description": "Amazon marketplace domain id (NL=4, DE=3, UK=2, FR=5, IT=8, ES=9)."
+        "placeholder": "3",
+        "description": "Keepa marketplace for a bare ASIN (US=1, UK=2, DE=3, FR=4, JP=5, CA=6, IT=8, ES=9). An Amazon link decides it by itself; Keepa has no Dutch store."
       }
     ],
     "secrets": [

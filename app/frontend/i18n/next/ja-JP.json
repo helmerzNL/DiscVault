@@ -2255,6 +2255,8 @@
   "notifications.prefPriceAlertsHelp": "ウィッシュリストのアイテムが目標価格に達したら通知します。",
   "notifications.priceAlertBody": "{title} が {price} {currency} になりました — 目標価格 {targetPrice} {currency} 以下です。",
   "notifications.preferencesSaved": "通知設定を保存しました。",
+  "notifications.priceAlertBody": "{title}が{price}になりました。目標価格の{target}以下です。",
+  "notifications.priceAlertTitle": "価格アラート: {title}",
   "notifications.primaryDevice": "プライマリ",
   "notifications.pushHelp": "このデバイスでネイティブPWA通知を有効にし、受信したいメッセージを選択します。",
   "notifications.pushTitle": "プッシュ通知",

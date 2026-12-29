@@ -286,13 +286,15 @@ def compute_collection_value(
     # --- per-vault ------------------------------------------------------------
     vault_buckets: dict[str, dict[str, Decimal]] = {}
     vault_titles: dict[str, str] = {}
+    vault_movies: dict[str, dict[str, tuple[str, Decimal]]] = {}
     if has_container_movies:
         for row in rows(
             f"""
             SELECT c.id AS container_id,
                    c.title AS title,
+                   m.id AS movie_id,
                    COALESCE(NULLIF(TRIM(UPPER(m.estimated_value_currency)), ''), '') AS currency,
-                   SUM(m.estimated_value) AS amount
+                   m.estimated_value AS amount
             FROM containers c
             JOIN container_movies cm ON cm.container_id = c.id
             JOIN movies m ON m.id = cm.movie_id
@@ -302,16 +304,14 @@ def compute_collection_value(
               AND {movie_where}
               AND m.estimated_value IS NOT NULL
               AND NOT {locked_sql}
-            GROUP BY 1, 2, 3
             """,
             list(container_params) + list(movie_params),
         ):
             container_id = str(row.get("container_id"))
             vault_titles[container_id] = row.get("title")
-            bucket = vault_buckets.setdefault(container_id, {})
-            bucket[_currency_key(row.get("currency"))] = (
-                bucket.get(_currency_key(row.get("currency")), Decimal("0")) + _decimal(row.get("amount"))
-            )
+            value = (_currency_key(row.get("currency")), _decimal(row.get("amount")))
+            vault_movies.setdefault(container_id, {})[str(row.get("movie_id"))] = value
+            _add_bucket(vault_buckets.setdefault(container_id, {}), {value[0]: value[1]})
         # Vaults with nothing priced in them still belong in the series.
         for row in rows(
             f"""
@@ -343,25 +343,25 @@ def compute_collection_value(
         ):
             collection_titles[str(row.get("container_id"))] = row.get("title")
 
-        direct_movie_buckets: dict[str, dict[str, Decimal]] = {}
+        direct_movies: dict[str, dict[str, tuple[str, Decimal]]] = {}
         for row in rows(
             f"""
             SELECT ci.collection_id AS container_id,
+                   m.id AS movie_id,
                    COALESCE(NULLIF(TRIM(UPPER(m.estimated_value_currency)), ''), '') AS currency,
-                   SUM(m.estimated_value) AS amount
+                   m.estimated_value AS amount
             FROM collection_items ci
             JOIN movies m ON m.id = ci.item_id
             WHERE ci.item_type = 'movie'
               AND {movie_where}
               AND m.estimated_value IS NOT NULL
               AND NOT {locked_sql}
-            GROUP BY 1, 2
             """,
             list(movie_params),
         ):
-            bucket = direct_movie_buckets.setdefault(str(row.get("container_id")), {})
-            bucket[_currency_key(row.get("currency"))] = (
-                bucket.get(_currency_key(row.get("currency")), Decimal("0")) + _decimal(row.get("amount"))
+            direct_movies.setdefault(str(row.get("container_id")), {})[str(row.get("movie_id"))] = (
+                _currency_key(row.get("currency")),
+                _decimal(row.get("amount")),
             )
 
         children: dict[str, list[tuple[str, str]]] = {}
@@ -377,22 +377,34 @@ def compute_collection_value(
                 (str(row.get("item_type")), str(row.get("item_id")))
             )
 
-        def resolve(collection_id: str, seen: frozenset[str], depth: int) -> dict[str, Decimal]:
+        def resolve(
+            collection_id: str, seen: frozenset[str], depth: int
+        ) -> tuple[dict[str, tuple[str, Decimal]], set[str]]:
+            """The films and box sets under a collection, each of them once."""
             if collection_id in seen or depth > COLLECTION_MAX_DEPTH:
-                return {}
-            bucket = dict(direct_movie_buckets.get(collection_id) or {})
+                return {}, set()
+            movies = dict(direct_movies.get(collection_id) or {})
+            box_sets: set[str] = set()
             next_seen = seen | {collection_id}
             for item_type, item_id in children.get(collection_id, []):
                 if item_type == "box_set":
-                    _add_bucket(bucket, box_set_values.get(item_id) or {})
+                    box_sets.add(item_id)
                 elif item_type == "vault":
-                    _add_bucket(bucket, vault_buckets.get(item_id) or {})
+                    movies.update(vault_movies.get(item_id) or {})
                 elif item_type == "collection":
-                    _add_bucket(bucket, resolve(item_id, next_seen, depth + 1))
-            return bucket
+                    child_movies, child_box_sets = resolve(item_id, next_seen, depth + 1)
+                    movies.update(child_movies)
+                    box_sets |= child_box_sets
+            return movies, box_sets
 
         for collection_id in collection_titles:
-            collection_buckets[collection_id] = resolve(collection_id, frozenset(), 1)
+            movies, box_sets = resolve(collection_id, frozenset(), 1)
+            bucket: dict[str, Decimal] = {}
+            for currency, amount in movies.values():
+                _add_bucket(bucket, {currency: amount})
+            for box_set_id in box_sets:
+                _add_bucket(bucket, box_set_values.get(box_set_id) or {})
+            collection_buckets[collection_id] = bucket
 
     def scope_payload(
         buckets: dict[str, dict[str, Decimal]], titles: dict[str, str]
@@ -591,12 +603,12 @@ def collection_value_history(
                    priced_count, unpriced_count, captured_at
             FROM collection_value_snapshots
             WHERE {' AND '.join(clauses)}
-            ORDER BY captured_on ASC
+            ORDER BY captured_on DESC
             LIMIT %s
             """,
             params,
         )
-        rows = cur.fetchall() or []
+        rows = list(reversed(cur.fetchall() or []))
     return [
         {
             "capturedOn": row.get("captured_on").isoformat() if row.get("captured_on") else None,

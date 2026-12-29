@@ -40,7 +40,7 @@ PREFIX = "hardening-"
 @unittest.skipIf(psycopg is None, "backend dependencies are not installed")
 class PureRules(unittest.TestCase):
     def test_push_endpoints_must_be_public_https(self):
-        for endpoint in ("http://8.8.8.8/x", "https://127.0.0.1/x", "https://10.0.0.5/x", "https://[::1]/x"):
+        for endpoint in ("https://[", "http://8.8.8.8/x", "https://127.0.0.1/x", "https://10.0.0.5/x", "https://[::1]/x"):
             with self.assertRaises(next_push.NextApiError, msg=endpoint):
                 next_push.require_public_push_endpoint(endpoint)
         next_push.require_public_push_endpoint("https://8.8.8.8/push/abc")

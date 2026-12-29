@@ -2255,6 +2255,8 @@
   "notifications.prefPriceAlertsHelp": "Повідомляй мене, коли товар зі списку бажань досягне моєї цільової ціни.",
   "notifications.priceAlertBody": "{title} зараз коштує {price} {currency} — рівно або нижче вашої цілі {targetPrice} {currency}.",
   "notifications.preferencesSaved": "Налаштування сповіщень збережено.",
+  "notifications.priceAlertBody": "{title} тепер коштує {price}, не більше вашої цільової ціни {target}.",
+  "notifications.priceAlertTitle": "Сповіщення про ціну: {title}",
   "notifications.primaryDevice": "Основний",
   "notifications.pushHelp": "Увімкніть нативні PWA-сповіщення на цьому пристрої та виберіть, які повідомлення хочете отримувати.",
   "notifications.pushTitle": "Push-сповіщення",

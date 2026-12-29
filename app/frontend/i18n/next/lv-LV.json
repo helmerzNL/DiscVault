@@ -2255,6 +2255,8 @@
   "notifications.prefPriceAlertsHelp": "Paziņo man, kad vēlmju saraksta prece sasniedz manu mērķa cenu.",
   "notifications.priceAlertBody": "{title} tagad ir {price} {currency} — vienāds vai zemāks par jūsu mērķi {targetPrice} {currency}.",
   "notifications.preferencesSaved": "Paziņojumu preferences saglabātas.",
+  "notifications.priceAlertBody": "{title} tagad maksā {price}, ne vairāk par jūsu mērķa cenu {target}.",
+  "notifications.priceAlertTitle": "Cenas brīdinājums: {title}",
   "notifications.primaryDevice": "Primārā",
   "notifications.pushHelp": "Iespējojiet vietējos PWA paziņojumus šajā ierīcē un izvēlieties, kurus ziņojumus vēlaties saņemt.",
   "notifications.pushTitle": "Push paziņojumi",

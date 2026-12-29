@@ -44,6 +44,7 @@ import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
+from uuid import UUID
 
 if __package__ and __package__ != "scripts":
     from ..dedup_identity import (
@@ -51,6 +52,7 @@ if __package__ and __package__ != "scripts":
         select_tmdb_identifier,
         title_year_identity_compatible,
     )
+    from .. import next_media_pins as media_pins
     from ..versioning import backend_version, build_sha
 elif __package__ == "scripts":  # pragma: no cover - gunicorn top-level imports
     from dedup_identity import (
@@ -58,6 +60,7 @@ elif __package__ == "scripts":  # pragma: no cover - gunicorn top-level imports
         select_tmdb_identifier,
         title_year_identity_compatible,
     )
+    import next_media_pins as media_pins
     from versioning import backend_version, build_sha
 else:  # pragma: no cover - exercised by the published-image CLI path
     backend_dir = Path(__file__).resolve().parents[1]
@@ -68,6 +71,7 @@ else:  # pragma: no cover - exercised by the published-image CLI path
         select_tmdb_identifier,
         title_year_identity_compatible,
     )
+    import next_media_pins as media_pins
     from versioning import backend_version, build_sha
 
 
@@ -280,10 +284,38 @@ USER_DATA_COLUMNS = [
     "edition_type",
 ]
 
+# Everything else that hangs on a film. Re-hung like MOVIE_RELATIONS, but not
+# part of the winner score, so which record wins stays as the contract says.
+MOVIE_EXTRA_RELATIONS = [
+    ("loans", "movie_id", []),
+    ("wishlist_items", "acquired_movie_id", []),
+    ("movie_user_ratings", "movie_id", ["user_id"]),
+    ("movie_custom_field_values", "movie_id", ["field_id"]),
+    ("movie_product_identifiers", "movie_id", ["identifier_type", "identifier_value"]),
+    ("movie_origin_countries", "movie_id", ["country_code"]),
+    ("movie_credit_edits", "movie_id", []),
+    ("edition_vault_answers", "movie_id", ["user_id"]),
+    ("containers", "primary_movie_id", []),
+]
+
+# Columns a winner takes over from a loser where its own is empty. Identity
+# columns (title, year, format) are not among them.
+MOVIE_FILL_COLUMNS = [
+    "rating", "purchase_date", "purchase_price", "location", "location_id", "edition",
+    "edition_type", "release_title", "release_date", "runtime_minutes", "disc_count",
+    "overview", "original_title", "country", "language",
+]
+MOVIE_TEXT_COLUMNS = {
+    "rating", "location", "edition", "edition_type", "release_title", "overview",
+    "original_title", "country", "language",
+}
+
 COLLECTION_LOCK_KEY = 293225158992
 COLLECTION_STATE_TABLES = [
     "movies",
     *(table for table, _fk, _conflict in MOVIE_RELATIONS),
+    *(table for table, _fk, _conflict in MOVIE_EXTRA_RELATIONS if table != "containers"),
+    "movie_discs",
     "entity_media",
     "media_assets",
 ]
@@ -380,10 +412,12 @@ def detect_container_groups(conn, *, container_types=None):
         # so this keys on container_type where the movie ladder keys on
         # year. The dict key below stays "titleYear" for compatibility with
         # the rest of this script's report shape and CLI plumbing.
+        # The owner is part of the key: two people's "Kids" vaults are two vaults.
         norm = normalize_title(c.get("title"))
         container_type = c.get("container_type") or ""
         if norm:
-            titletype_groups.setdefault((norm, container_type), []).append(cid)
+            owner = (str(c["owner_id"]),) if c.get("owner_id") else ()
+            titletype_groups.setdefault((norm, container_type, *owner), []).append(cid)
 
     def _dups(groups):
         return {k: v for k, v in groups.items() if len(v) > 1}
@@ -896,11 +930,215 @@ def _next_revision(cur):
     return int(row["revision"]) if row else None
 
 
+def _public_table(cur, table):
+    cur.execute("SELECT to_regclass(%s) IS NOT NULL AS ok", (f"public.{table}",))
+    return bool((cur.fetchone() or {}).get("ok"))
+
+
+def _merge_technical_specs(cur, winner, loser):
+    """One row per film: fill the winner's blanks, or hand the row over."""
+    cur.execute("SELECT * FROM movie_technical_specs WHERE movie_id = %s", (loser,))
+    losing = cur.fetchone()
+    if not losing:
+        return
+    cur.execute("SELECT 1 FROM movie_technical_specs WHERE movie_id = %s", (winner,))
+    if not cur.fetchone():
+        cur.execute("UPDATE movie_technical_specs SET movie_id = %s WHERE movie_id = %s", (winner, loser))
+        return
+    assignments = []
+    for column, value in losing.items():
+        if column in ("movie_id", "updated_at"):
+            continue
+        if isinstance(value, (list, dict)):
+            empty = "'[]'::jsonb" if isinstance(value, list) else "'{}'::jsonb"
+            assignments.append(f"{column} = CASE WHEN w.{column} = {empty} THEN l.{column} ELSE w.{column} END")
+        else:
+            assignments.append(f"{column} = COALESCE(w.{column}, l.{column})")
+    cur.execute(
+        f"""
+        UPDATE movie_technical_specs w SET {", ".join(assignments)}, updated_at = now()
+        FROM movie_technical_specs l
+        WHERE w.movie_id = %s AND l.movie_id = %s
+        """,
+        (winner, loser),
+    )
+    cur.execute("DELETE FROM movie_technical_specs WHERE movie_id = %s", (loser,))
+
+
+def _merge_discs(cur, winner, loser):
+    """Move the loser's discs to a winner that lists none (both lists would double them).
+
+    The season and episode links name the film next to the disc, and both film
+    tables must hold them first, so they are lifted off and laid down again.
+    """
+    cur.execute("SELECT 1 FROM movie_discs WHERE movie_id = %s LIMIT 1", (winner,))
+    if cur.fetchone():
+        return
+    # Season and episode links only fit a film of the same series.
+    cur.execute(
+        """
+        SELECT 1 FROM movies w, movies l
+        WHERE w.id = %s AND l.id = %s AND l.series_id IS NOT NULL
+          AND w.series_id IS DISTINCT FROM l.series_id
+        """,
+        (winner, loser),
+    )
+    if cur.fetchone():
+        return
+    links = []
+    for film_table, disc_table, key in (
+        ("movie_seasons", "movie_disc_seasons", "season_id"),
+        ("movie_episodes", "movie_disc_episodes", "episode_id"),
+    ):
+        if not _public_table(cur, disc_table):
+            continue
+        cur.execute(f"DELETE FROM {disc_table} WHERE movie_id = %s RETURNING *", (loser,))
+        rows = cur.fetchall()
+        if rows:
+            columns = list(rows[0])
+            cur.execute(f"SELECT * FROM {film_table} WHERE movie_id = %s", (loser,))
+            for row in cur.fetchall():
+                _insert_row(cur, film_table, {**row, "movie_id": winner})
+            links.append((disc_table, [{**{c: row[c] for c in columns}, "movie_id": winner} for row in rows]))
+    cur.execute("UPDATE movie_discs SET movie_id = %s WHERE movie_id = %s", (winner, loser))
+    for disc_table, rows in links:
+        for row in rows:
+            _insert_row(cur, disc_table, row)
+
+
+def _insert_row(cur, table, row):
+    columns = ", ".join(row)
+    marks = ", ".join(["%s"] * len(row))
+    cur.execute(
+        f"INSERT INTO {table} ({columns}) VALUES ({marks}) ON CONFLICT DO NOTHING",
+        tuple(row.values()),
+    )
+
+
+def _merge_media(cur, winner, loser):
+    """The loser's pictures, own photographs included; the winner keeps its primary one."""
+    # The loser's primary pictures the winner has nothing in place of.
+    cur.execute(
+        """
+        SELECT l.media_id, l.role FROM entity_media l
+        WHERE l.entity_type = 'movie' AND l.entity_id = %s AND l.is_primary AND l.deleted_at IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM entity_media w
+            WHERE w.entity_type = 'movie' AND w.entity_id = %s
+              AND w.role = l.role AND w.is_primary AND w.deleted_at IS NULL)
+        """,
+        (loser, winner),
+    )
+    retained = cur.fetchall()
+    for row in retained:
+        _transfer_pin(cur, row["media_id"], winner, loser)
+    # A link the winner deleted gives way to the same one still live on the loser.
+    cur.execute(
+        """
+        DELETE FROM entity_media w
+        WHERE w.entity_type = 'movie' AND w.entity_id = %s AND w.deleted_at IS NOT NULL AND EXISTS (
+            SELECT 1 FROM entity_media l
+            WHERE l.entity_type = 'movie' AND l.entity_id = %s
+              AND l.media_id = w.media_id AND l.role = w.role AND l.deleted_at IS NULL)
+        """,
+        (winner, loser),
+    )
+    cur.execute(
+        """
+        DELETE FROM entity_media l
+        WHERE l.entity_type = 'movie' AND l.entity_id = %s AND EXISTS (
+            SELECT 1 FROM entity_media w
+            WHERE w.entity_type = 'movie' AND w.entity_id = %s
+              AND w.media_id = l.media_id AND w.role = l.role)
+        """,
+        (loser, winner),
+    )
+    cur.execute(
+        """
+        UPDATE entity_media l SET entity_id = %s,
+            is_primary = l.is_primary AND NOT EXISTS (
+                SELECT 1 FROM entity_media w
+                WHERE w.entity_type = 'movie' AND w.entity_id = %s
+                  AND w.role = l.role AND w.is_primary)
+        WHERE l.entity_type = 'movie' AND l.entity_id = %s
+        """,
+        (winner, winner, loser),
+    )
+    # A picture both had is kept through the winner's link, which takes the primary place.
+    for row in retained:
+        cur.execute(
+            """
+            UPDATE entity_media SET is_primary = true
+            WHERE entity_type = 'movie' AND entity_id = %s AND media_id = %s AND role = %s
+              AND deleted_at IS NULL
+            """,
+            (winner, row["media_id"], row["role"]),
+        )
+
+
+def _transfer_pin(cur, media_id, winner, loser):
+    cur.execute("SELECT metadata FROM media_assets WHERE id = %s FOR UPDATE", (media_id,))
+    metadata = dict((cur.fetchone() or {}).get("metadata") or {})
+    owners = metadata.get(media_pins.PIN_OWNERS_KEY)
+    if not isinstance(owners, list) or str(loser) not in owners:
+        return
+    metadata[media_pins.PIN_OWNERS_KEY] = media_pins.owners_with(
+        [owner for owner in owners if owner != str(loser)], winner
+    )
+    cur.execute("UPDATE media_assets SET metadata = %s WHERE id = %s", (json.dumps(metadata), media_id))
+
+
+def _merge_movie_columns(cur, winner, loser):
+    """Take over what only the loser knows: notes, price, place and the like."""
+    fills = [
+        f"{c} = COALESCE(NULLIF(w.{c}, ''), l.{c})" if c in MOVIE_TEXT_COLUMNS else f"{c} = COALESCE(w.{c}, l.{c})"
+        for c in MOVIE_FILL_COLUMNS
+    ]
+    cur.execute(
+        f"""
+        UPDATE movies w SET {", ".join(fills)},
+            notes = CASE
+                WHEN COALESCE(w.notes, '') = '' THEN l.notes
+                WHEN COALESCE(l.notes, '') = '' OR position(l.notes in w.notes) > 0 THEN w.notes
+                ELSE w.notes || E'\n\n' || l.notes
+            END,
+            estimated_value = COALESCE(w.estimated_value, l.estimated_value),
+            estimated_value_currency = CASE WHEN w.estimated_value IS NULL
+                THEN l.estimated_value_currency ELSE w.estimated_value_currency END,
+            metadata = COALESCE(l.metadata, '{{}}'::jsonb) || COALESCE(w.metadata, '{{}}'::jsonb),
+            updated_at = now()
+        FROM movies l
+        WHERE w.id = %s AND l.id = %s
+        """,
+        (winner, loser),
+    )
+    # The barcode is unique, so it leaves the loser before the winner takes it.
+    cur.execute(
+        """
+        WITH taken AS (
+            SELECT l.barcode FROM movies l, movies w
+            WHERE l.id = %s AND w.id = %s AND COALESCE(w.barcode, '') = '' AND COALESCE(l.barcode, '') <> ''
+        ), freed AS (
+            UPDATE movies SET barcode = NULL WHERE id = %s AND EXISTS (SELECT 1 FROM taken)
+        )
+        SELECT barcode FROM taken
+        """,
+        (loser, winner, loser),
+    )
+    row = cur.fetchone()
+    if row:
+        cur.execute("UPDATE movies SET barcode = %s WHERE id = %s", (row["barcode"], winner))
+
+
 def _rehang_relations(cur, winner, loser):
-    for table, fk, conflict in MOVIE_RELATIONS:
+    _merge_technical_specs(cur, winner, loser)
+    _merge_discs(cur, winner, loser)
+    for table, fk, conflict in [*MOVIE_RELATIONS, *MOVIE_EXTRA_RELATIONS]:
+        if table == "movie_technical_specs" or not _public_table(cur, table):
+            continue
         if conflict:
             # Drop loser rows that would collide with a winner row on the unique key.
-            cols = " AND ".join(f"w.{c} = l.{c}" for c in conflict)
+            cols = " AND ".join(f"w.{c} IS NOT DISTINCT FROM l.{c}" for c in conflict)
             cur.execute(
                 f"""
                 DELETE FROM {table} l
@@ -916,6 +1154,29 @@ def _rehang_relations(cur, winner, loser):
             f"UPDATE {table} SET {fk} = %s WHERE {fk} = %s",
             (winner, loser),
         )
+    _merge_media(cur, winner, loser)
+    _merge_movie_columns(cur, winner, loser)
+
+
+def publish_movie(conn, movie_id):
+    """Send a merge winner to the apps as it is now, what it took over included.
+
+    The movie entity carries none of the sets below, so each goes out as well.
+    """
+    try:
+        if __package__ and __package__ != "scripts":
+            from .. import next_app as app
+        else:
+            import next_app as app
+    except (ImportError, RuntimeError) as exc:
+        # The command line may run with DATABASE_URL alone, without the
+        # application's secrets. The merge stands; only the apps hear later.
+        print(f"[warning] merged movie {movie_id} was not sent to the apps: {exc}", file=sys.stderr)
+        return
+    app.emit_movie_change(conn, movie_id)
+    app.emit_movie_identifiers_change(conn, movie_id)
+    app.emit_movie_custom_values_change(conn, movie_id)
+    app.emit_entity_scan_change(conn, "movie", UUID(str(movie_id)))
 
 
 def execute_container_merge(conn, report, *, cur):
@@ -949,7 +1210,7 @@ def execute_container_merge(conn, report, *, cur):
     return tombstoned
 
 
-def execute_merge(conn, report, *, commit=True):
+def execute_merge(conn, report, *, commit=True, publish=publish_movie):
     """Apply the merge plan from ``report`` inside one transaction."""
     tombstoned = 0
     container_tombstoned = 0
@@ -979,6 +1240,7 @@ def execute_merge(conn, report, *, commit=True):
                         """,
                         (revision, str(loser), json.dumps({"mergedInto": str(winner)})),
                     )
+                    publish(conn, winner)
         container_tombstoned = execute_container_merge(conn, report, cur=cur)
     if commit:
         conn.commit()

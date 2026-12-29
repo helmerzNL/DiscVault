@@ -2255,6 +2255,8 @@
   "notifications.prefPriceAlertsHelp": "當愿望清單中的商品達到目標價格時通知我。",
   "notifications.priceAlertBody": "{title} 現在售價 {price} {currency}——等於或低於您的目標價格 {targetPrice} {currency}。",
   "notifications.preferencesSaved": "通知偏好已儲存。",
+  "notifications.priceAlertBody": "{title} 現價 {price}，未超過你的目標價 {target}。",
+  "notifications.priceAlertTitle": "價格提醒：{title}",
   "notifications.primaryDevice": "主要",
   "notifications.pushHelp": "在此裝置上啟用原生 PWA 通知，並選擇你想接收的訊息。",
   "notifications.pushTitle": "推播通知",

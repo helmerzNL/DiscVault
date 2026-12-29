@@ -2255,6 +2255,8 @@
   "notifications.prefPriceAlertsHelp": "Teavita mind, kui soovinimekirja ese jõuab minu sihthinnani.",
   "notifications.priceAlertBody": "{title} maksab nüüd {price} {currency} — võrdne teie eesmärgiga {targetPrice} {currency} või alla selle.",
   "notifications.preferencesSaved": "Teavituste eelistused salvestatud.",
+  "notifications.priceAlertBody": "{title} maksab nüüd {price}, mitte rohkem kui sinu sihthind {target}.",
+  "notifications.priceAlertTitle": "Hinnateade: {title}",
   "notifications.primaryDevice": "Peamine",
   "notifications.pushHelp": "Luba selles seadmes natiivsed PWA teavitused ja vali, milliseid sõnumeid soovid saada.",
   "notifications.pushTitle": "Tõuketeavitused",

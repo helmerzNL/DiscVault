@@ -486,6 +486,7 @@ def mobile_feature_capabilities(conn, actor: dict[str, Any]) -> dict[str, Any]:
             "conflictDetection": True,
             # Cast and crew come from this server (sync-contract §4g).
             "movieCredits": True,
+            "libraryPaging": True,
             # A user's own change to a line can be sent here (sync-contract §4g.6).
             "castEdits": True,
         },
@@ -511,6 +512,8 @@ def mobile_endpoint_contract_payload() -> dict[str, Any]:
             "state": "/api/next/sync/state",
             "bootstrap": "/api/next/sync/bootstrap",
             "movieCredits": "/api/next/sync/bootstrap/movie-credits",
+            "movies": "/api/next/sync/bootstrap/movies",
+            "containers": "/api/next/sync/bootstrap/containers",
             "delta": "/api/next/sync/delta",
             "mutations": "/api/next/sync/mutations",
             "reconcile": "/api/next/sync/reconcile",

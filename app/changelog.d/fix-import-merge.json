@@ -1,0 +1,10 @@
+{"entries": [
+{"type": "fix", "nl": "Een boxset, vault of collectie met inhoud verwijderen wist alleen nog films die je zelf mag verwijderen; die van anderen blijven staan.", "en": "Deleting a box set, vault or collection with its contents now only removes films you may delete; other people's films stay."},
+{"type": "fix", "nl": "Een verwijderde film kun je weer importeren, en een import past de films en boxsets van andere gebruikers niet meer aan.", "en": "A deleted film can be imported again, and an import no longer changes other users' films and box sets."},
+{"type": "fix", "nl": "Een goedgekeurde boxset wordt nu met zijn films geïmporteerd.", "en": "An approved box set is now imported together with its films."},
+{"type": "fix", "nl": "Een import meldt het nu als een bestand meer regels heeft dan er worden ingelezen.", "en": "An import now tells you when a file has more rows than it reads."},
+{"type": "fix", "nl": "Dubbele films samenvoegen lukt weer en bewaart uitleningen, cijfers, schijven, notities, prijs en locatie.", "en": "Merging duplicate films works again and keeps loans, ratings, discs, notes, price and location."},
+{"type": "fix", "nl": "Vaults met dezelfde naam van verschillende gebruikers worden niet meer samengevoegd.", "en": "Vaults with the same name from different users are no longer merged."},
+{"type": "fix", "nl": "Een achtergrondtaak die steeds vastloopt wordt na een paar pogingen gestopt.", "en": "A background task that keeps crashing is now given up after a few attempts."},
+{"type": "fix", "nl": "Plex en Jellyfin nemen niet meer de kijkgeschiedenis van een andere gebruiker over. Bij Jellyfin met meerdere gebruikers vul je het gebruikers-ID in.", "en": "Plex and Jellyfin no longer import another user's watch history. On Jellyfin with several users, enter the user ID."}
+]}

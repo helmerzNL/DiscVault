@@ -26,6 +26,7 @@ try:  # package import (Flask app factory)
         server_usable_image,
         supported_next_locales,
     )
+    from .next_common import script_json
     from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS, SIGNED_OUT_CLEANUP_JS
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_app import (
@@ -43,6 +44,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
         server_usable_image,
         supported_next_locales,
     )
+    from next_common import script_json
     from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS, SIGNED_OUT_CLEANUP_JS
 
 
@@ -176,7 +178,7 @@ def ui_preview_html(
     if not preferences.get("collectors_mode"):
         containers = []
     app_mode_json = "true" if app_mode else "false"
-    initial_movie_json = html_lib.escape(json_lib.dumps(initial_movie_id or ""), quote=False)
+    initial_movie_json = script_json(initial_movie_id or "")
     featured = movies[0] if movies else {}
     featured_backdrop = server_usable_image(featured.get("backdrop_url"))
     featured_poster = server_usable_image(featured.get("poster_url"))
@@ -193,8 +195,8 @@ def ui_preview_html(
         if featured_backdrop
         else '<img class="hero-backdrop hidden" id="heroBackdrop" alt="">'
     )
-    initial_state_json = html_lib.escape(json_lib.dumps(json_ready(snapshot), separators=(",", ":")), quote=False)
-    locales_json = html_lib.escape(json_lib.dumps(supported_next_locales(), separators=(",", ":")), quote=False)
+    initial_state_json = script_json(json_ready(snapshot))
+    locales_json = script_json(supported_next_locales())
     movie_cards = ui_preview_movie_cards(movies)
     container_cards = ui_preview_container_cards(containers)
     build = snapshot.get("build") or {}
@@ -23859,11 +23861,16 @@ def ui_preview_html(
         button.classList.toggle("hidden", !(collectorsEnabled && hasAnyPermission(APP_PERMISSION_GROUPS.metadataRefresh)));
       });
       setElementVisible(document.getElementById("appAdminArtworkTrashCard"), hasActualPermission("metadata.manage_artwork_trash"));
-      const canEditMovies = hasAnyPermission(["collection.edit_all", "collection.edit_own", "collection.edit_group"]);
+      const canEditMovies = activeDetailPayload
+        ? canEditActiveMovie()
+        : hasAnyPermission(["collection.edit_all", "collection.edit_own", "collection.edit_group"]);
       setElementVisible(document.getElementById("movieEditToggleButton"), canEditMovies);
       if (!canEditMovies) setMovieEditPanelVisible(false);
       document.querySelectorAll("[data-art-upload-row], [data-app-primary], [data-app-artwork-delete]").forEach((node) => {
-        node.classList.toggle("hidden", !hasAnyPermission(APP_PERMISSION_GROUPS.artworkManage));
+        // Artwork of one film follows that film; own images and every other
+        // record stay with "edit every film", as the server does.
+        const movieArtwork = !node.classList.contains("own-image-upload-row") && !!node.closest("#movieDetailPage");
+        node.classList.toggle("hidden", !(movieArtwork ? canEditActiveMovie() : hasPermission("collection.edit_all")));
       });
       setElementVisible(document.getElementById("movieDeleteButton"), canDeleteMovieItem(activeDetailPayload?.movie || null));
       const canEditContainers = collectorsEnabled && hasPermission("containers.edit");
@@ -28043,7 +28050,8 @@ def ui_preview_html(
           body: JSON.stringify({entityType, entityId, mediaId})
         });
         await refreshAppAdminMetadataJobs();
-        if (activeDetailPayload || activeContainerPayload) await refreshCurrentDetail();
+        const restoredTarget = detailArtworkEntity(entityType);
+        if (String(restoredTarget.activeId() || "") === String(entityId)) await reloadDetailAfterArtwork(restoredTarget, entityId);
         setAppAdminMessage("appAdminMetadataMessage", tNext("appAdmin.artworkRestored", "Artwork restored."), "good");
       } catch (error) {
         setAppAdminMessage("appAdminMetadataMessage", error.message || String(error), "bad");
@@ -35899,7 +35907,7 @@ def ui_preview_html(
       );
     }
     function renderMovieEditCustomFields(detail) {
-      renderCustomFieldInputs("movieEditCustomFields", customFieldDefinitions(), detail?.movie?.custom_values);
+      renderCustomFieldInputs("movieEditCustomFields", hasPermission("collection.edit_all") ? customFieldDefinitions() : [], detail?.movie?.custom_values);
     }
     function renderCustomFieldInputs(formId, definitions, customValues) {
       const container = document.getElementById(formId);
@@ -44045,7 +44053,7 @@ def ui_preview_html(
     }
     function renderImportJobWarnings(persistence, job) {
       const warnings = [
-        ...((persistence.warnings || []).map((item) => String(item))),
+        ...((persistence.warnings || []).map((item) => String(item?.message || item))),
         ...((persistence.errors || []).map((item) => item.error || JSON.stringify(item))),
         ...(job.error ? [job.error] : [])
       ].filter(Boolean);
@@ -52083,9 +52091,12 @@ def ui_preview_html(
       if (!shouldLazyRefresh("library", LIBRARY_LAZY_REFRESH_COOLDOWN_MS)) return;
       loadAppSnapshot().catch(() => {});
     }
+    function canEditActiveMovie() {
+      return !!activeDetailPayload?.actions?.canEdit;
+    }
     async function saveMovieDetails(event) {
       event.preventDefault();
-      if (!hasPermission("collection.edit_all") || !activeDetailMovieId) return;
+      if (!canEditActiveMovie() || !activeDetailMovieId) return;
       const title = formTextValue("movieEditTitle");
       if (!title) {
         activateDetailTab("movieEditSections", "movieEditSectionRelease");
@@ -52185,7 +52196,7 @@ def ui_preview_html(
         let identifierError = null;
         let identifiersWritten = 0;
         try {
-          await saveMovieCustomValues();
+          if (hasPermission("collection.edit_all")) await saveMovieCustomValues();
           await saveMovieIdentifiers();
           // The database ids, on the same terms and for the same reason: their
           // own tables, their own routes, and a refusal that has to name the
@@ -53302,7 +53313,7 @@ def ui_preview_html(
       const labelValue = tile.dataset.ownImageLabelValue || "other";
       const isPrimary = tile.dataset.ownImageIsPrimary === "true";
       const isHidden = tile.dataset.ownImageHidden === "true";
-      const canEdit = hasAnyPermission(APP_PERMISSION_GROUPS.artworkManage);
+      const canEdit = hasPermission("collection.edit_all");
       const actions = [];
       if (canEdit && !isPrimary && labelValue === "front") {
         actions.push({
@@ -53735,7 +53746,7 @@ def ui_preview_html(
         const id = `${prefix}${kind === "poster" ? "Poster" : "Backdrop"}LockToggle`;
         const button = document.getElementById(id);
         if (!button) return;
-        const canEdit = entity === "container" ? hasPermission("containers.edit") : hasPermission("collection.edit_all");
+        const canEdit = entity === "container" ? hasPermission("containers.edit") : canEditActiveMovie();
         button.classList.toggle("hidden", !canEdit);
         let locked;
         if (entity === "container") {
@@ -53773,7 +53784,7 @@ def ui_preview_html(
         }
         return;
       }
-      if (!hasPermission("collection.edit_all") || !activeDetailMovieId) return;
+      if (!canEditActiveMovie() || !activeDetailMovieId) return;
       const locks = movieArtworkLockSet(activeDetailPayload);
       // `field_locks` is a complete-set write, but a kind pinned by "set
       // primary" is locked without sitting in it. Sending only what the list
@@ -53846,7 +53857,7 @@ def ui_preview_html(
       }
     }
     async function hideMovieArtwork(mediaId, kind) {
-      if (!activeDetailMovieId || !mediaId || !hasPermission("collection.edit_all")) return;
+      if (!activeDetailMovieId || !mediaId || !canEditActiveMovie()) return;
       setMovieDetailMessage(tNext("movieDetail.hidingArtwork", "Hiding artwork..."));
       try {
         await authApiJson(`/api/next/movies/${encodeURIComponent(activeDetailMovieId)}/media/${encodeURIComponent(mediaId)}/hide`, {
@@ -53863,7 +53874,7 @@ def ui_preview_html(
       }
     }
     async function unhideMovieArtwork(mediaId, kind) {
-      if (!activeDetailMovieId || !mediaId || !hasPermission("collection.edit_all")) return;
+      if (!activeDetailMovieId || !mediaId || !canEditActiveMovie()) return;
       setMovieDetailMessage(tNext("movieDetail.unhidingArtwork", "Unhiding artwork..."));
       try {
         await authApiJson(`/api/next/movies/${encodeURIComponent(activeDetailMovieId)}/media/${encodeURIComponent(mediaId)}/unhide`, {
@@ -53884,7 +53895,7 @@ def ui_preview_html(
       const kind = tile?.dataset?.kind || "";
       const url = tile?.dataset?.artworkUrl || "";
       if (!mediaId || !["poster", "backdrop"].includes(kind)) return;
-      const canEdit = hasPermission("collection.edit_all");
+      const canEdit = canEditActiveMovie();
       const isHidden = tile.dataset.artworkHidden === "true";
       const actions = [];
       if (canEdit && isHidden) {
@@ -57259,25 +57270,6 @@ def ui_preview_html(
       if (!node) return;
       const supported = "serviceWorker" in navigator;
       const online = navigator.onLine !== false;
-      const offlineQueue = (() => {
-        try {
-          const raw = window.localStorage.getItem("dv_next_offline_queue") || window.localStorage.getItem("discvault_offline_queue") || "[]";
-          const parsed = JSON.parse(raw);
-          return Array.isArray(parsed) ? parsed.length : 0;
-        } catch (_) {
-          return 0;
-        }
-      })();
-      const queueTypes = (() => {
-        try {
-          const raw = window.localStorage.getItem("dv_next_offline_queue") || window.localStorage.getItem("discvault_offline_queue") || "[]";
-          const parsed = JSON.parse(raw);
-          if (!Array.isArray(parsed)) return [];
-          return [...new Set(parsed.map((item) => String(item?.type || item?.method || item?.url || "change")).filter(Boolean))].slice(0, 4);
-        } catch (_) {
-          return [];
-        }
-      })();
       const installed = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches;
       const lastSync = localStorage.getItem("dv_next_last_successful_sync") || localStorage.getItem("discvault_last_sync") || "";
       const renderRows = (cacheCount = null) => {
@@ -57298,10 +57290,6 @@ def ui_preview_html(
             <span>${escapeHtml(cacheText)}</span>
           </div>
           <div class="offline-status-row">
-            <strong>${escapeHtml(tNext("profile.offlineQueue", "Offline queue"))}</strong>
-            <span>${escapeHtml(tNext("profile.offlineQueueCount", "{count} pending changes").replace("{count}", String(offlineQueue)))}</span>
-          </div>
-          <div class="offline-status-row">
             <strong>${escapeHtml(tNext("profile.pwaInstallMode", "PWA mode"))}</strong>
             <span>${escapeHtml(installed ? tNext("profile.pwaStandalone", "Installed app window") : tNext("profile.pwaBrowser", "Browser tab"))}</span>
           </div>
@@ -57309,13 +57297,8 @@ def ui_preview_html(
             <strong>${escapeHtml(tNext("profile.offlineSyncV2", "Offline/PWA Sync v2"))}</strong>
             <span>${escapeHtml([
               tNext("profile.cachedReads", "cached reads"),
-              tNext("profile.queuedWrites", "queued writes"),
               tNext("profile.backendGuard", "backend guard")
             ].join(" / "))}</span>
-          </div>
-          <div class="offline-status-row">
-            <strong>${escapeHtml(tNext("profile.offlineQueueTypes", "Queued actions"))}</strong>
-            <span>${escapeHtml(queueTypes.length ? queueTypes.join(" / ") : tNext("profile.offlineQueueEmpty", "No queued actions"))}</span>
           </div>
           <div class="offline-status-row">
             <strong>${escapeHtml(tNext("profile.lastSuccessfulSync", "Last successful sync"))}</strong>
@@ -59801,7 +59784,7 @@ def ui_preview_html(
         const metadataButton = event.target.closest("[data-import-metadata-refresh]");
         const metadataJobButton = event.target.closest("[data-import-metadata-refresh-job]");
         if (containerButton) openAppContainerDetail(containerButton.dataset.importOpenContainer);
-        if (movieButton) openMovieDetail(movieButton.dataset.openMovie);
+        if (movieButton) openAppMovieDetail(movieButton.dataset.openMovie);
         if (rollbackButton) rollbackImportJob(rollbackButton.dataset.importRollback);
         const removeBoxSetsButton = event.target.closest("[data-import-remove-box-sets]");
         if (removeBoxSetsButton) removeImportBoxSets(removeBoxSetsButton.dataset.importRemoveBoxSets);
@@ -59815,7 +59798,7 @@ def ui_preview_html(
         const metadataButton = event.target.closest("[data-import-metadata-refresh]");
         const metadataJobButton = event.target.closest("[data-import-metadata-refresh-job]");
         if (containerButton) openAppContainerDetail(containerButton.dataset.importOpenContainer);
-        if (movieButton) openMovieDetail(movieButton.dataset.openMovie);
+        if (movieButton) openAppMovieDetail(movieButton.dataset.openMovie);
         if (rollbackButton) rollbackImportJob(rollbackButton.dataset.importRollback);
         const removeBoxSetsButton = event.target.closest("[data-import-remove-box-sets]");
         if (removeBoxSetsButton) removeImportBoxSets(removeBoxSetsButton.dataset.importRemoveBoxSets);
@@ -60004,7 +59987,7 @@ def ui_preview_html(
           return;
         }
         if (movieButton) {
-          openMovieDetail(movieButton.dataset.openMovie);
+          openAppMovieDetail(movieButton.dataset.openMovie);
           return;
         }
         if (metadataButton) queueImportMovieMetadataRefresh(metadataButton.dataset.importMetadataRefresh);

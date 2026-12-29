@@ -20,6 +20,7 @@ try:  # package import (Flask app factory)
         server_usable_image,
     )
     from .next_genres import GENRE_KEY_TO_LABEL
+    from .next_common import script_json
     from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS, SIGNED_OUT_CLEANUP_JS
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_app import (
@@ -34,6 +35,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
         server_usable_image,
     )
     from next_genres import GENRE_KEY_TO_LABEL
+    from next_common import script_json
     from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS, SIGNED_OUT_CLEANUP_JS
 
 
@@ -106,7 +108,7 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
         containers = []
     enabled_plugins = [plugin for plugin in plugins if plugin.get("enabled")]
     container_panel_class = "panel" if preferences.get("collectors_mode") else "panel hidden"
-    initial_state_json = html_lib.escape(json_lib.dumps(json_ready(snapshot), separators=(",", ":")), quote=False)
+    initial_state_json = script_json(json_ready(snapshot))
     movie_cards = server_movie_cards(movies)
     container_cards = server_container_cards(containers)
     client_status = (

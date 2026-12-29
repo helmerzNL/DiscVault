@@ -2255,6 +2255,8 @@
   "notifications.prefPriceAlertsHelp": "Notifique-me quando um item da minha lista de desejos atingir o meu preço alvo.",
   "notifications.priceAlertBody": "{title} está agora a {price} {currency} — igual ou abaixo do seu objetivo de {targetPrice} {currency}.",
   "notifications.preferencesSaved": "Preferencias de notificacoes guardadas.",
+  "notifications.priceAlertBody": "{title} custa agora {price}, igual ou abaixo do seu preço-alvo de {target}.",
+  "notifications.priceAlertTitle": "Alerta de preço: {title}",
   "notifications.primaryDevice": "Principal",
   "notifications.pushHelp": "Ative notificacoes PWA nativas neste dispositivo e escolha que mensagens pretende receber.",
   "notifications.pushTitle": "Notificacoes push",

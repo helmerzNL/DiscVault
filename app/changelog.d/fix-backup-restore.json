@@ -1,0 +1,6 @@
+{"entries": [
+  {"type": "fix", "nl": "Een back-up bevat nu je eigen foto's. Oudere back-ups die ze missen, zijn met een waarschuwing toch terug te zetten.", "en": "A backup now contains your own photos. Older backups that miss them can still be restored, with a warning."},
+  {"type": "fix", "nl": "Volledig terugzetten wist niets meer wat niet in de back-up zit. Genres, schijven, series, locaties, tags en uitleningen gaan nu ook mee.", "en": "A full restore no longer erases anything the backup does not hold. Genres, discs, series, locations, tags and loans are now included."},
+  {"type": "fix", "nl": "Kijklijst, kijkgeschiedenis en cijfers blijven bij de persoon van wie ze zijn.", "en": "Watchlist, watch history and ratings stay with the person they belong to."},
+  {"type": "fix", "nl": "Verwijderde films komen na het terugzetten van een nieuwe back-up niet meer terug.", "en": "Deleted films no longer come back after restoring a new backup."}
+]}

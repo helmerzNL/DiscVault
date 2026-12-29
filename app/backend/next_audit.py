@@ -347,6 +347,11 @@ def request_ip_details() -> dict[str, Any]:
     selected = ""
     selected_source = ""
     client = normalize_request_ip_candidate(trusted_client_ip())
+    try:
+        # The candidates hold the canonical spelling; an IPv6 address has several.
+        client = str(ipaddress.ip_address(client))
+    except ValueError:
+        pass
     for item in reversed(candidates):
         if item["ip"] == client and item["scope"] == "public":
             selected = item["ip"]

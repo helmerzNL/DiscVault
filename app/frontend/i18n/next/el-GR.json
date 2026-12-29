@@ -2255,6 +2255,8 @@
   "notifications.prefPriceAlertsHelp": "Ειδοποίησέ με όταν ένα αντικείμενο στη λίστα επιθυμιών φτάσει στην τιμή στόχο μου.",
   "notifications.priceAlertBody": "{title} τώρα κοστίζει {price} {currency} — ίσο ή κάτω από τον στόχο σας {targetPrice} {currency}.",
   "notifications.preferencesSaved": "Οι προτιμήσεις ειδοποιήσεων αποθηκεύτηκαν.",
+  "notifications.priceAlertBody": "Το {title} κοστίζει τώρα {price}, έως την τιμή-στόχο σας {target}.",
+  "notifications.priceAlertTitle": "Ειδοποίηση τιμής: {title}",
   "notifications.primaryDevice": "Κύρια",
   "notifications.pushHelp": "Ενεργοποιήστε εγγενείς ειδοποιήσεις PWA σε αυτήν τη συσκευή και επιλέξτε ποια μηνύματα θέλετε να λαμβάνετε.",
   "notifications.pushTitle": "Ειδοποιήσεις push",

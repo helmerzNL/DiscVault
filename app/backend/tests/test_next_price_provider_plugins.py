@@ -179,7 +179,7 @@ class TestKeepaProviderPlugin(unittest.TestCase):
     def test_price_check_extracts_asin_from_url(self):
         with patch(
             "app.backend.next_plugins.keepa.plugin.fetch_public_text",
-            return_value=json.dumps({"products": [{"buyBoxPrice": 1234}]}),
+            return_value=json.dumps({"products": [{"stats": {"current": [1500, 1400]}}]}),
         ) as fetch:
             result = keepa_plugin.price_check(
                 {"url": "https://www.amazon.nl/dp/B09G9HD5XW?tag=test"},
@@ -187,7 +187,7 @@ class TestKeepaProviderPlugin(unittest.TestCase):
             )
         self.assertEqual(result.get("status"), "ok")
         self.assertEqual(result.get("providerProductRef"), "B09G9HD5XW")
-        self.assertAlmostEqual(result.get("price"), 12.34)
+        self.assertAlmostEqual(result.get("price"), 15.00)
         endpoint = urlsplit(fetch.call_args.args[0])
         self.assertEqual(endpoint.hostname, "api.keepa.com")
         self.assertEqual(
@@ -198,7 +198,7 @@ class TestKeepaProviderPlugin(unittest.TestCase):
                 "asin": ["B09G9HD5XW"],
                 "buybox": ["1"],
                 "history": ["0"],
-                "stats": ["0"],
+                "stats": ["1"],
             },
         )
         self.assertEqual(fetch.call_args.kwargs["maximum_redirects"], 0)
@@ -229,43 +229,46 @@ class TestPriceApiProviderPlugin(unittest.TestCase):
         result = priceapi_plugin.health_check({})
         self.assertEqual(result.get("status"), "needs_configuration")
 
-    def test_price_check_posts_existing_payload_to_public_custom_endpoint(self):
+    def test_price_check_creates_a_job_and_downloads_its_result(self):
         endpoint = "https://prices.example/v2/jobs"
+        download = {"results": [{"success": True, "content": {"price": "1.299,00", "currency": "eur"}}]}
         with patch(
             "app.backend.next_plugins.priceapi.plugin.request_public_text",
-            return_value=json.dumps({"price": "24,99", "currency": "eur"}),
-        ) as request:
+            return_value=json.dumps({"job_id": "abc123"}),
+        ) as request, patch(
+            "app.backend.next_plugins.priceapi.plugin.fetch_public_text",
+            side_effect=[json.dumps({"status": "working"}), json.dumps({"status": "finished"}), json.dumps(download)],
+        ) as fetch, patch("app.backend.next_plugins.priceapi.plugin.time.sleep"):
             result = priceapi_plugin.price_check(
-                {
-                    "providerProductRef": "sku-123",
-                    "url": "https://shop.example/product",
-                },
-                {
-                    "secrets": {"apiKey": "live_key"},
-                    "settings": {"endpoint": endpoint, "country": "de"},
-                },
+                {"url": "https://www.amazon.de/dp/B09G9HD5XW"},
+                {"secrets": {"apiKey": "live_key"}, "settings": {"endpoint": endpoint}},
             )
 
         self.assertEqual(result.get("status"), "ok")
-        self.assertEqual(result.get("price"), 24.99)
+        self.assertEqual(result.get("price"), 1299.0)
         self.assertEqual(result.get("currency"), "EUR")
         self.assertEqual(request.call_args.args[0], endpoint)
-        self.assertEqual(request.call_args.kwargs["method"], "POST")
         self.assertEqual(request.call_args.kwargs["maximum_redirects"], 0)
         self.assertEqual(
-            json.loads(request.call_args.kwargs["body"]),
+            parse_qs(request.call_args.kwargs["body"].decode()),
             {
-                "source": "discvault",
-                "country": "de",
-                "product_ref": "sku-123",
-                "url": "https://shop.example/product",
-                "include_history": False,
+                "token": ["live_key"],
+                "source": ["amazon"],
+                "country": ["de"],
+                "topic": ["product_and_offers"],
+                "key": ["id"],
+                "values": ["B09G9HD5XW"],
             },
         )
-        self.assertEqual(
-            request.call_args.kwargs["headers"]["Content-Type"],
-            "application/json",
-        )
+        self.assertEqual(fetch.call_args.args[0], f"{endpoint}/abc123/download?token=live_key")
+
+    def test_a_link_priceapi_cannot_identify_is_not_sent(self):
+        with patch("app.backend.next_plugins.priceapi.plugin.request_public_text") as request:
+            result = priceapi_plugin.price_check(
+                {"url": "https://shop.example/product"}, {"secrets": {"apiKey": "live_key"}}
+            )
+        self.assertEqual(result.get("status"), "no_match")
+        request.assert_not_called()
 
     def test_public_http_failure_returns_stable_error(self):
         with patch(
@@ -273,7 +276,7 @@ class TestPriceApiProviderPlugin(unittest.TestCase):
             side_effect=PublicHttpError("url_blocked"),
         ):
             result = priceapi_plugin.price_check(
-                {"providerProductRef": "sku-123"},
+                {"providerProductRef": "B09G9HD5XW"},
                 {
                     "secrets": {"apiKey": "live_key"},
                     "settings": {"endpoint": "http://127.0.0.1/jobs"},
