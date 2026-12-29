@@ -59,14 +59,14 @@ class FakeCursor:
             self._pending = [{"id": m["id"]} for m in self.movies if m.get("barcode") == barcode][:1]
             return
         if "FROM movie_identifiers" in flat:
-            provider, identifier = params
+            provider, identifier = params[:2]
             movie_ids = {mid for (p, ident, mid) in self.identifiers if p == provider and ident == identifier}
             rows = [{"id": m["id"], "format": m.get("format", "")} for m in self.movies if m["id"] in movie_ids]
             rows.sort(key=lambda m: next(x for x in self.movies if x["id"] == m["id"]).get("_order", 0), reverse=True)
             self._pending = rows
             return
         if "lower(title)=lower" in flat:
-            match_title, match_year = params
+            match_title, match_year = params[:2]
             rows = [
                 {"id": m["id"], "format": m.get("format", "")}
                 for m in self.movies

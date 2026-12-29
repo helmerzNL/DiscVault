@@ -1,0 +1,259 @@
+"""Deleting, importing, merging and job claiming must not lose anybody's data.
+
+Against a real database: the rules live in constraints, cascades, sessions and
+advisory locks that a fake cursor does not have.
+"""
+
+import os
+import unittest
+import uuid
+from unittest.mock import patch
+
+try:
+    import psycopg
+    from psycopg.rows import dict_row
+except ModuleNotFoundError:
+    psycopg = None
+    dict_row = None
+
+# CI runs these from app/backend, a local run from the repository root.
+try:
+    import next_app as na
+    import next_worker as worker
+    from scripts import sync_dedup_merge as merge
+except ModuleNotFoundError as exc:  # pragma: no cover
+    if exc.name not in {"next_app", "next_worker", "scripts", "flask", "psycopg", "cbor2", "argon2", "jwt", "segno", "PIL"}:
+        raise
+    try:
+        from app.backend import next_app as na
+        from app.backend import next_worker as worker
+        from app.backend.scripts import sync_dedup_merge as merge
+    except ModuleNotFoundError:  # minimal environments
+        na = worker = merge = None
+
+DATABASE_URL = os.environ.get("DATABASE_URL")
+READY = bool(DATABASE_URL and psycopg is not None and na is not None)
+
+
+def connect():
+    return psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=False)
+
+
+class Fixtures(unittest.TestCase):
+    """Committed rows, removed again: the import opens its own connection."""
+
+    def setUp(self):
+        self.tag = uuid.uuid4().hex[:8]
+        self.db = psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=True)
+        self.addCleanup(self.db.close)
+        self.users = []
+        self.addCleanup(self._cleanup)
+        self.ann = self._user("ann")
+        self.bob = self._user("bob")
+
+    def _cleanup(self):
+        # An import queues refresh work per film; a job left pointing at a
+        # removed film fails in whatever runs the worker next.
+        self.db.execute(
+            "DELETE FROM background_jobs WHERE payload->>'movieId' IN "
+            "(SELECT id::text FROM movies WHERE title LIKE %s)",
+            (f"%{self.tag}%",),
+        )
+        for table in ("containers", "movies"):
+            self.db.execute(f"DELETE FROM {table} WHERE title LIKE %s", (f"%{self.tag}%",))
+        self.db.execute("DELETE FROM background_jobs WHERE payload->>'tag'=%s", (self.tag,))
+        self.db.execute("DELETE FROM users WHERE username LIKE %s", (f"loss-%-{self.tag}",))
+
+    def _user(self, label):
+        return self.db.execute(
+            "INSERT INTO users (username) VALUES (%s) RETURNING id", (f"loss-{label}-{self.tag}",)
+        ).fetchone()["id"]
+
+    def _actor(self, user_id, *permissions):
+        return {"id": str(user_id), "role": "editor", "permissions": list(permissions)}
+
+    def _movie(self, owner, title="Film", **columns):
+        values = {"public_id": f"loss-{uuid.uuid4().hex}", "title": f"{title} {self.tag}", "owner_id": owner, **columns}
+        return self.db.execute(
+            f"INSERT INTO movies ({', '.join(values)}) VALUES ({', '.join(['%s'] * len(values))}) RETURNING id",
+            tuple(values.values()),
+        ).fetchone()["id"]
+
+    def _container(self, owner, kind="box_set", title="Set", **columns):
+        values = {
+            "public_id": f"loss-{uuid.uuid4().hex}", "container_type": kind,
+            "title": f"{title} {self.tag}", "owner_id": owner, **columns,
+        }
+        return self.db.execute(
+            f"INSERT INTO containers ({', '.join(values)}) VALUES ({', '.join(['%s'] * len(values))}) RETURNING id",
+            tuple(values.values()),
+        ).fetchone()["id"]
+
+    def _row(self, table, record_id):
+        return self.db.execute(f"SELECT * FROM {table} WHERE id=%s", (record_id,)).fetchone()
+
+    def _import(self, actor, items):
+        return worker.persist_collection_import(
+            "import_loss_test", {"status": "ok", "items": items, "sourcePath": self.tag}, actor
+        )
+
+
+@unittest.skipUnless(READY, "PostgreSQL test database is not configured")
+class ContainerDeleteTests(Fixtures):
+    def test_only_films_the_person_may_delete_go_and_apps_hear_of_them(self):
+        actor = self._actor(self.ann, "collection.view_all", "collection.delete_own", "containers.edit")
+        box = self._container(self.ann)
+        mine = self._movie(self.ann, "Mine")
+        theirs = self._movie(self.bob, "Theirs")
+        for order, movie_id in enumerate((mine, theirs)):
+            self.db.execute(
+                "INSERT INTO container_movies (container_id, movie_id, sort_order) VALUES (%s, %s, %s)",
+                (box, movie_id, order),
+            )
+        with connect() as conn:
+            _existing, deleted = na.delete_container_records(conn, box, delete_members=True, actor=actor)
+        self.assertEqual(deleted["member_movies_kept"], 1)
+        self.assertIsNone(self._row("movies", mine))
+        self.assertIsNotNone(self._row("movies", theirs))
+        announced = self.db.execute(
+            "SELECT entity_id::text AS id FROM sync_changes WHERE entity_type='movie' AND operation='delete' "
+            "AND entity_id::text = ANY(%s)",
+            ([str(mine), str(theirs)],),
+        ).fetchall()
+        self.assertEqual([row["id"] for row in announced], [str(mine)])
+
+
+@unittest.skipUnless(READY, "PostgreSQL test database is not configured")
+class ImportTests(Fixtures):
+    def test_a_deleted_film_is_imported_again_as_a_new_record(self):
+        item = {"externalId": self.tag, "title": f"Again {self.tag}", "barcode": f"T{self.tag}", "year": "2001"}
+        self._import(self._actor(self.ann), [item])
+        first = self.db.execute("SELECT id FROM movies WHERE barcode=%s", (item["barcode"],)).fetchone()["id"]
+        self.db.execute("UPDATE movies SET deleted_at=now() WHERE id=%s", (first,))
+
+        summary = self._import(self._actor(self.ann), [item])
+
+        self.assertEqual((summary["created"], summary["errors"]), (1, []))
+        live = self.db.execute("SELECT id FROM movies WHERE barcode=%s AND deleted_at IS NULL", (item["barcode"],))
+        second = live.fetchone()["id"]
+        self.assertNotEqual(first, second)
+        self.assertIsNotNone(self._row("movies", first)["deleted_at"])
+        self.assertEqual(self._import(self._actor(self.ann), [item])["updated"], 1)
+
+    def test_another_users_film_and_box_set_are_left_alone(self):
+        barcode = f"F{self.tag}"
+        film = self._movie(self.bob, "Theirs", barcode=barcode)
+        box = self._container(self.bob, barcode=f"B{self.tag}", title="Their set")
+        before = (self._row("movies", film), self._row("containers", box))
+
+        summary = self._import(
+            self._actor(self.ann),
+            [
+                {"title": f"Renamed {self.tag}", "barcode": barcode, "overview": "new"},
+                {"title": f"Set {self.tag}", "barcode": f"B{self.tag}", "itemType": "box_set",
+                 "boxSetTitle": f"Renamed set {self.tag}"},
+            ],
+        )
+
+        self.assertEqual((summary["skippedOtherOwner"], summary["errors"]), (2, []))
+        self.assertEqual((self._row("movies", film), self._row("containers", box)), before)
+
+    def test_an_approved_box_set_brings_its_films(self):
+        members = [{"title": f"Part one {self.tag}"}, {"title": f"Part two {self.tag}"}]
+        summary = self._import(
+            self._actor(self.ann),
+            [{"title": f"Saga {self.tag}", "itemType": "box_set", "boxSetTitle": f"Saga {self.tag}",
+              "boxSetMembers": members, "format": "Blu-ray"}],
+        )
+        self.assertEqual((summary["created"], len(summary["rollbackMovieIds"])), (2, 2))
+        count = self.db.execute(
+            "SELECT count(*) AS n FROM container_movies cm JOIN containers c ON c.id=cm.container_id "
+            "WHERE c.title=%s",
+            (f"Saga {self.tag}",),
+        ).fetchone()["n"]
+        self.assertEqual(count, 2)
+
+    def test_rows_past_the_limit_are_reported(self):
+        items = [{"title": f"Row {n} {self.tag}"} for n in range(3)]
+        with patch.object(worker, "IMPORT_ROW_LIMIT", 2):
+            summary = self._import(self._actor(self.ann), items)
+        self.assertEqual((summary["imported"], summary["rowsNotImported"]), (2, 1))
+        self.assertIn("import_row_limit", [warning["code"] for warning in summary["warnings"]])
+
+
+@unittest.skipUnless(READY, "PostgreSQL test database is not configured")
+class MergeTests(Fixtures):
+    def test_a_merge_keeps_what_only_the_loser_had(self):
+        winner = self._movie(self.ann, "Twice", notes="first", barcode=None)
+        loser = self._movie(
+            self.ann, "Twice", notes="second", location="shelf", purchase_price="12.50", barcode=f"M{self.tag}"
+        )
+        for movie_id, region in ((winner, "[]"), (loser, '["B"]')):
+            self.db.execute(
+                "INSERT INTO movie_technical_specs (movie_id, regions) VALUES (%s, %s)", (movie_id, region)
+            )
+        self.db.execute(
+            "INSERT INTO loans (user_id, movie_id, borrower_name) VALUES (%s, %s, 'Cas')", (self.ann, loser)
+        )
+        self.db.execute(
+            "INSERT INTO movie_user_ratings (user_id, movie_id, score) VALUES (%s, %s, 8)", (self.ann, loser)
+        )
+        self.db.execute(
+            "INSERT INTO movie_discs (public_id, movie_id, label) VALUES (%s, %s, 'bonus')",
+            (f"disc-{self.tag}", loser),
+        )
+        report = {"groups": [{"winner": str(winner), "losers": [str(loser)]}]}
+        with connect() as conn:
+            self.assertEqual(merge.execute_merge(conn, report), (1, 0))
+
+        row = self._row("movies", winner)
+        self.assertEqual((row["location"], row["barcode"]), ("shelf", f"M{self.tag}"))
+        self.assertEqual(row["notes"], "first\n\nsecond")
+        self.assertEqual(float(row["purchase_price"]), 12.5)
+        for table in ("loans", "movie_user_ratings", "movie_discs", "movie_technical_specs"):
+            count = self.db.execute(f"SELECT count(*) AS n FROM {table} WHERE movie_id=%s", (winner,)).fetchone()
+            self.assertEqual(count["n"], 1, table)
+        regions = self.db.execute("SELECT regions FROM movie_technical_specs WHERE movie_id=%s", (winner,))
+        self.assertEqual(regions.fetchone()["regions"], ["B"])
+        published = self.db.execute(
+            "SELECT 1 FROM sync_changes WHERE entity_id::text=%s AND operation='upsert'", (str(winner),)
+        ).fetchone()
+        self.assertIsNotNone(published)
+
+    def test_vaults_of_two_people_with_one_name_stay_apart(self):
+        vaults = [self._container(owner, "vault", "Kids") for owner in (self.ann, self.bob)]
+        with connect() as conn:
+            groups, _ = merge.detect_container_groups(conn, container_types=["vault"])
+        for members in groups["titleYear"].values():
+            self.assertFalse(set(vaults) <= set(members))
+
+
+@unittest.skipUnless(READY, "PostgreSQL test database is not configured")
+class JobRecoveryTests(Fixtures):
+    def _status(self, job_id):
+        return self._row("background_jobs", job_id)
+
+    def test_a_job_whose_worker_dies_is_retried_a_few_times_only(self):
+        job_id = self.db.execute(
+            "INSERT INTO background_jobs (job_type, payload, created_at) "
+            "VALUES ('loss.test', jsonb_build_object('tag', %s::text), '2000-01-01') RETURNING id",
+            (self.tag,),
+        ).fetchone()["id"]
+        for run in range(1, worker.MAX_INTERRUPTED_RUNS + 1):
+            running = connect()
+            self.assertEqual(worker.claim_job(running, "first")["id"], job_id)
+            with connect() as other:
+                self.assertEqual(self._status(job_id)["status"], "running")
+                worker.recover_orphaned_jobs(other)
+            # A live worker keeps its job.
+            self.assertEqual(self._status(job_id)["status"], "running")
+            running.close()
+            with connect() as other:
+                worker.recover_orphaned_jobs(other)
+            row = self._status(job_id)
+            self.assertEqual(row["attempts"], run)
+        self.assertEqual(row["status"], "failed")
+
+
+if __name__ == "__main__":
+    unittest.main()
