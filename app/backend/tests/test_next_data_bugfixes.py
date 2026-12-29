@@ -210,6 +210,7 @@ class DataPostgresTests(unittest.TestCase):
                 target_format="Blu-ray",
             )
             self.assertEqual(merged["discs"], stated)
+            conn.rollback()
 
     def test_a_failed_artwork_queue_leaves_the_transaction_usable(self):
         from app.backend import next_remote_artwork
