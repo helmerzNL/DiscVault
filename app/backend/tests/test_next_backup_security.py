@@ -174,5 +174,25 @@ class PlainHttpNoteTests(unittest.TestCase):
         self.assertEqual(dict(zip(cases, json.loads(output))), cases)
 
 
+class RestoreAccountSectionsGateTests(unittest.TestCase):
+    def _actor(self, role):
+        return {"id": "1", "username": "u", "role": role, "permissions": ["admin.backup"]}
+
+    def test_only_the_owner_may_restore_accounts(self):
+        for role, allowed in (("owner", True), ("admin", False)):
+            with self.subTest(role=role), patch.object(
+                na, "require_backup_account_sections_actor", return_value=self._actor(role)
+            ):
+                if allowed:
+                    self.assertEqual(na.require_restore_account_sections_actor(None)["role"], role)
+                else:
+                    with self.assertRaises(na.NextApiError):
+                        na.require_restore_account_sections_actor(None)
+
+    def test_privileged_job_types_cannot_be_queued_by_a_client(self):
+        self.assertNotIn(na.BACKUP_RESTORE_JOB_TYPE, na.CLIENT_QUEUEABLE_JOB_TYPES)
+        self.assertNotIn(na.PLUGIN_EXECUTION_JOB_TYPE, na.CLIENT_QUEUEABLE_JOB_TYPES)
+
+
 if __name__ == "__main__":
     unittest.main()

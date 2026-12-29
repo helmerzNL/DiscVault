@@ -11265,6 +11265,19 @@ def require_backup_account_sections_actor(conn) -> dict[str, Any]:
     return actor
 
 
+def require_restore_account_sections_actor(conn) -> dict[str, Any]:
+    """Restoring account sections rewrites every user, so only the owner may."""
+    actor = require_backup_account_sections_actor(conn)
+    if actor.get("role") != "owner":
+        raise NextApiError("Only the owner can restore user accounts", 403)
+    return actor
+
+
+# Job types a client may queue directly. Everything else is queued by the route
+# that checks the permissions belonging to that work.
+CLIENT_QUEUEABLE_JOB_TYPES = frozenset({"sync.noop", "metadata.refresh_movie"})
+
+
 def require_next_authenticated_user(conn) -> dict[str, Any]:
     if not next_auth_effective_enabled(conn, table_exists):
         return {"id": None, "username": "system", "role": "owner", "permissions": ["*"]}
@@ -43362,6 +43375,14 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("payload must be an object", 400)
         with connect() as conn:
             actor = require_next_permission(conn, "admin.view_jobs")
+            if job_type not in CLIENT_QUEUEABLE_JOB_TYPES:
+                raise NextApiError("This job type cannot be queued directly", 403)
+            payload = {key: value for key, value in payload.items() if key != "requestedBy"}
+            payload["requestedBy"] = {
+                "id": str(actor.get("id")) if actor.get("id") else None,
+                "username": actor.get("username"),
+                "role": actor.get("role"),
+            }
             with conn.transaction():
                 job = create_background_job(conn, job_type=job_type, payload=payload)
                 audit_event(
@@ -44217,6 +44238,11 @@ def register_routes(flask_app: Flask) -> None:
                 group_resolution = json_lib.loads(group_resolution_raw)
             except json_lib.JSONDecodeError as exc:
                 raise NextApiError("groupResolution must be valid JSON", 400) from exc
+        if backup_includes_user_accounts(upload_path) and (
+            restore_scopes is None or BACKUP_SCOPE_USER_ACCOUNTS in restore_scopes
+        ):
+            with connect() as conn:
+                require_restore_account_sections_actor(conn)
         with connect() as conn:
             plan = backup_restore_plan(conn, upload_path)
         report["restorePlan"] = plan.get("mediaGroups") or {}
@@ -44298,6 +44324,11 @@ def register_routes(flask_app: Flask) -> None:
         report = validate_backup_zip(backup_path)
         if not report.get("valid"):
             return response({"status": "error", "report": report}, 422)
+        if backup_includes_user_accounts(backup_path) and (
+            restore_scopes is None or BACKUP_SCOPE_USER_ACCOUNTS in restore_scopes
+        ):
+            with connect() as conn:
+                require_restore_account_sections_actor(conn)
         with connect() as conn:
             plan = backup_restore_plan(conn, backup_path)
         report["restorePlan"] = plan.get("mediaGroups") or {}
