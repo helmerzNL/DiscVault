@@ -1,5 +1,0 @@
-{"entries": [
-  {"type": "fix", "nl": "Uitloggen en een nieuw wachtwoord beëindigen nu de oude sessie, en bij uitloggen verdwijnen de bewaarde gegevens uit de browser.", "en": "Signing out and changing your password now end the old session, and signing out removes the data kept in the browser."},
-  {"type": "improved", "nl": "Importeren vanaf een serverpad kan alleen nog uit de gegevensmap van DiscVault.", "en": "Importing from a server path now works only from within the DiscVault data folder."},
-  {"type": "improved", "nl": "Pushmeldingen, foutmeldingen, de statuscontrole, het probleemrapport en de CSV- en XLSX-export zijn voorzichtiger met gegevens.", "en": "Push notifications, error messages, the status check, the problem report and CSV and XLSX exports handle data more carefully."}
-]}
