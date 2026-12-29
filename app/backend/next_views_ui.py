@@ -22458,7 +22458,24 @@ def ui_preview_html(
       }
       return item.detail || null;
     }
-    function discoverDetailCacheSet(cacheKey, detail) {
+    // Sign-out moves this on, in every tab of the browser: an answer asked for before
+    // it must not be kept after it.
+    const DISCOVER_DETAIL_EPOCH_KEY = "dv_next_discover_detail_epoch";
+    function discoverDetailEpoch() {
+      try {
+        return localStorage.getItem(DISCOVER_DETAIL_EPOCH_KEY) || "";
+      } catch (error) {
+        return "";
+      }
+    }
+    function discoverDetailCacheClear() {
+      try {
+        localStorage.setItem(DISCOVER_DETAIL_EPOCH_KEY, `${Date.now()}-${Math.random()}`);
+        localStorage.removeItem(DISCOVER_DETAIL_CACHE_KEY);
+      } catch (error) {}
+    }
+    function discoverDetailCacheSet(cacheKey, detail, epoch) {
+      if (epoch !== discoverDetailEpoch()) return;
       const cache = loadDiscoverDetailCache();
       cache[cacheKey] = {cachedAt: Date.now(), detail};
       saveDiscoverDetailCache(cache);
@@ -29303,7 +29320,7 @@ def ui_preview_html(
       localStorage.removeItem("dv_next_token");
       // What was kept for this user leaves the browser with them.
       try {
-        localStorage.removeItem(DISCOVER_DETAIL_CACHE_KEY);
+        discoverDetailCacheClear();
         const cacheNames = window.caches ? await caches.keys() : [];
         await Promise.all(cacheNames.map(async (name) => {
           if (name.endsWith("-api") || name.endsWith("-runtime")) return caches.delete(name);
@@ -51706,9 +51723,10 @@ def ui_preview_html(
       const cacheKey = `${item.mediaType || "movie"}:${item.id}`;
       try {
         const cached = discoverDetailCacheGet(cacheKey);
+        const epoch = discoverDetailEpoch();
         const payload = cached ? {detail: cached} : await authApiJson(`/api/next/discover/${encodeURIComponent(item.mediaType || "movie")}/${encodeURIComponent(item.id)}?locale=${encodeURIComponent(localeState.locale)}`);
         const detail = payload.detail || {};
-        if (!cached) discoverDetailCacheSet(cacheKey, detail);
+        if (!cached) discoverDetailCacheSet(cacheKey, detail, epoch);
         const poster = usableImage(detail.posterUrl || item.posterUrl || "");
         const backdrop = usableImage(detail.backdropUrl || item.backdropUrl || "");
         const title = detail.title || item.title || tNext("common.untitled", "Untitled");
