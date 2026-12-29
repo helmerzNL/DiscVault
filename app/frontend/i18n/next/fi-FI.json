@@ -2255,6 +2255,8 @@
   "notifications.prefPriceAlertsHelp": "Ilmoita minulle, kun toivelistakohde saavuttaa tavoitehintani.",
   "notifications.priceAlertBody": "{title} maksaa nyt {price} {currency} — tavoitteesi {targetPrice} {currency} tasolla tai alle.",
   "notifications.preferencesSaved": "Ilmoitusasetukset tallennettu.",
+  "notifications.priceAlertBody": "{title} maksaa nyt {price}, enintään tavoitehintasi {target}.",
+  "notifications.priceAlertTitle": "Hintahälytys: {title}",
   "notifications.primaryDevice": "Ensisijainen",
   "notifications.pushHelp": "Ota natiivit PWA-ilmoitukset kayttoon talla laitteella ja valitse vastaanotettavat viestit.",
   "notifications.pushTitle": "Ilmoitukset",

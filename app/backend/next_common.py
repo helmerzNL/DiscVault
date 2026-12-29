@@ -9,6 +9,8 @@ same names from ``next_app``).
 
 from __future__ import annotations
 
+import json
+
 import re
 from datetime import date, datetime
 from decimal import Decimal
@@ -16,6 +18,21 @@ from typing import Any
 from uuid import UUID
 
 from flask import jsonify, request
+
+
+def parse_duration_minutes(value: Any) -> int | None:
+    """Minutes from "109", "109 min", "1h 49m", "PT1H49M" or "1:49"."""
+    text = str(value if value is not None else "").strip()
+    clock = re.fullmatch(r"(\d{1,3}):([0-5]\d)(?::[0-5]\d)?", text)
+    if clock:
+        return int(clock.group(1)) * 60 + int(clock.group(2))
+    hours = re.search(
+        r"(\d{1,2})\s*(?:hours?|hrs?|h|uur|u)(?![a-z])\.?\s*(?:and\s+|en\s+)?(\d{1,2})?", text, re.IGNORECASE
+    )
+    if hours:
+        return int(hours.group(1)) * 60 + int(hours.group(2) or 0)
+    number = re.search(r"\d+", text)
+    return int(number.group(0)) if number else None
 
 
 class NextApiError(RuntimeError):
@@ -153,6 +170,16 @@ def parse_uuid(value: Any, field_name: str) -> UUID | None:
         return UUID(str(value))
     except ValueError as exc:
         raise NextApiError(f"Invalid UUID for {field_name}", 400) from exc
+
+
+def script_json(value: Any) -> str:
+    """JSON that is safe inside a ``<script>`` element.
+
+    HTML entities are not decoded there, so ``html.escape`` would change the
+    data. JSON's own unicode escapes keep ``</script>`` impossible instead.
+    """
+    text = json.dumps(value, separators=(",", ":"))
+    return text.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
 
 
 def parse_bool_value(value: Any, *, default: bool = False) -> bool:

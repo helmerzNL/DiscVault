@@ -566,6 +566,10 @@ def execute_tool(name: str, args: dict, bearer: str | None = None) -> str:
         return f"API error while checking MCP permissions: {exc}"
     except http_requests.exceptions.ConnectionError:
         return f"Cannot connect to DiscVault API at {API_BASE}."
+    except http_requests.exceptions.Timeout:
+        return "DiscVault did not answer in time while checking MCP permissions. Try again."
+    except (http_requests.exceptions.RequestException, ValueError) as exc:
+        return f"API error while checking MCP permissions: {exc}"
     return _execute_tool_inner(name, args or {}, bearer)
 
 

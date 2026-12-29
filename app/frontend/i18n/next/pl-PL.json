@@ -2255,6 +2255,8 @@
   "notifications.prefPriceAlertsHelp": "Powiadom mnie, gdy przedmiot z listy życzeń osiągnie moją cenę docelową.",
   "notifications.priceAlertBody": "{title} kosztuje teraz {price} {currency} — tyle samo lub poniżej Twojego celu {targetPrice} {currency}.",
   "notifications.preferencesSaved": "Preferencje powiadomień zapisane.",
+  "notifications.priceAlertBody": "{title} kosztuje teraz {price}, nie więcej niż Twoja cena docelowa {target}.",
+  "notifications.priceAlertTitle": "Alert cenowy: {title}",
   "notifications.primaryDevice": "Główne",
   "notifications.pushHelp": "Włącz natywne powiadomienia PWA na tym urządzeniu i wybierz, które wiadomości chcesz otrzymywać.",
   "notifications.pushTitle": "Powiadomienia push",

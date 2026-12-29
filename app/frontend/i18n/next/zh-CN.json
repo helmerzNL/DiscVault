@@ -2255,6 +2255,8 @@
   "notifications.prefPriceAlertsHelp": "当心愿清单中的商品达到目标价格时通知我。",
   "notifications.priceAlertBody": "{title} 现在售价 {price} {currency}——等于或低于您的目标价格 {targetPrice} {currency}。",
   "notifications.preferencesSaved": "通知偏好已保存。",
+  "notifications.priceAlertBody": "{title} 现价 {price}，未超过你的目标价 {target}。",
+  "notifications.priceAlertTitle": "价格提醒：{title}",
   "notifications.primaryDevice": "主要",
   "notifications.pushHelp": "在此设备上启用原生 PWA 通知，并选择你想接收的消息。",
   "notifications.pushTitle": "推送通知",

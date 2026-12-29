@@ -2255,6 +2255,8 @@
   "notifications.prefPriceAlertsHelp": "Obvesti me, ko artikel na seznamu želja doseže mojo ciljno ceno.",
   "notifications.priceAlertBody": "{title} zdaj stane {price} {currency} — enako ali pod vašim ciljem {targetPrice} {currency}.",
   "notifications.preferencesSaved": "Nastavitve obvestil shranjene.",
+  "notifications.priceAlertBody": "{title} zdaj stane {price}, največ vaša ciljna cena {target}.",
+  "notifications.priceAlertTitle": "Opozorilo o ceni: {title}",
   "notifications.primaryDevice": "Primarna",
   "notifications.pushHelp": "Omogočite izvorna PWA obvestila na tej napravi in izberite, katera sporočila želite prejemati.",
   "notifications.pushTitle": "Potisna obvestila",

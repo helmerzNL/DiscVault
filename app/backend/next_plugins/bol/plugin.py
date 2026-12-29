@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 from typing import Any
 
@@ -13,7 +12,9 @@ try:
         fetch_public_text,
         public_url_hostname,
     )
+    from ...next_price_parsing import PRICE_NUMBER_PATTERN, extract_schema_org_price, parse_price
 except ImportError:  # pragma: no cover - dynamically loaded plugin
+    from next_price_parsing import PRICE_NUMBER_PATTERN, extract_schema_org_price, parse_price
     from next_public_http import (
         DEFAULT_BROWSER_USER_AGENT,
         PublicHttpError,
@@ -78,51 +79,11 @@ def _product_url(payload: dict[str, Any]) -> str:
 
 
 def _coerce_price(raw: Any) -> float | None:
-    text = _text(raw)
-    if not text:
-        return None
-    text = "".join(ch for ch in text if ch.isdigit() or ch in ".,")
-    if not text:
-        return None
-    if "," in text and "." not in text:
-        text = text.replace(",", ".")
-    elif "," in text and "." in text:
-        text = text.replace(",", "")
-    try:
-        value = float(text)
-        return round(value, 2) if value > 0 else None
-    except (TypeError, ValueError):
-        return None
+    return parse_price(raw)
 
 
 def _extract_from_schema_org(html: str) -> tuple[float | None, str | None]:
-    blocks = re.findall(
-        r'<script[^>]+type="application/ld\+json"[^>]*>(.*?)</script>',
-        html,
-        flags=re.IGNORECASE | re.DOTALL,
-    )
-    for block in blocks:
-        try:
-            parsed = json.loads(block.strip())
-        except (TypeError, ValueError):
-            continue
-        stack = [parsed]
-        while stack:
-            current = stack.pop()
-            if isinstance(current, dict):
-                if "offers" in current:
-                    stack.append(current["offers"])
-                if "price" in current:
-                    price = _coerce_price(current.get("price"))
-                    if price is not None:
-                        currency = _text(current.get("priceCurrency")).upper() or None
-                        return price, currency
-                for nested in current.values():
-                    if isinstance(nested, (dict, list)):
-                        stack.append(nested)
-            elif isinstance(current, list):
-                stack.extend(current)
-    return None, None
+    return extract_schema_org_price(html)
 
 
 def _extract_from_open_graph(html: str) -> tuple[float | None, str | None]:
@@ -155,14 +116,14 @@ def _extract_from_open_graph(html: str) -> tuple[float | None, str | None]:
 
 
 def _extract_via_regex(html: str) -> tuple[float | None, str | None]:
-    symbol_match = re.search(r"(€|£|\$)\s*([0-9]+(?:[.,][0-9]{2})?)", html)
+    symbol_match = re.search(r"(€|£|\$)\s*(" + PRICE_NUMBER_PATTERN + r")", html)
     if symbol_match:
         symbol = symbol_match.group(1)
         price = _coerce_price(symbol_match.group(2))
         if price is not None:
             return price, {"€": "EUR", "£": "GBP", "$": "USD"}.get(symbol)
 
-    code_match = re.search(r"([0-9]+(?:[.,][0-9]{2})?)\s*(EUR|GBP|USD)", html, flags=re.IGNORECASE)
+    code_match = re.search(r"(" + PRICE_NUMBER_PATTERN + r")\s*(EUR|GBP|USD)", html, flags=re.IGNORECASE)
     if code_match:
         price = _coerce_price(code_match.group(1))
         if price is not None:

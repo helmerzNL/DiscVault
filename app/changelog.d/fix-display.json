@@ -1,0 +1,11 @@
+{
+  "entries": [
+    {"type": "fix", "en": "Opening a film from the import centre, restoring an image and titles with an ampersand work again.", "nl": "Een film openen vanuit het importcentrum, een afbeelding terughalen en titels met een &-teken werken weer."},
+    {"type": "fix", "en": "The library keeps loading after you go back in the browser, and all your box sets and collections are shown.", "nl": "De bibliotheek blijft laden nadat je in de browser teruggaat, en al je boxsets en collecties worden getoond."},
+    {"type": "fix", "en": "Collection value counts each film once and its history shows the latest days. Watch and empty box set counts are complete.", "nl": "De collectiewaarde telt elke film eenmaal en de geschiedenis toont de nieuwste dagen. Kijk- en lege-boxsettellingen zijn volledig."},
+    {"type": "fix", "en": "PDF exports work with your own columns and show non-Latin characters.", "nl": "PDF-export werkt met eigen kolommen en toont niet-Latijnse tekens."},
+    {"type": "fix", "en": "Invalid dates and amounts give a clear message, and a disc can no longer be lent out twice.", "nl": "Ongeldige datums en bedragen geven een duidelijke melding, en een schijf kan niet meer twee keer worden uitgeleend."},
+    {"type": "fix", "en": "Pinning a poster for one film no longer affects other films, series fields can be emptied, and a new group invitation uses the new role.", "nl": "Een poster vastzetten voor een film raakt andere films niet meer, serievelden kunnen leeg en een nieuwe groepsuitnodiging gebruikt de nieuwe rol."},
+    {"type": "fix", "en": "A downloaded backup ZIP no longer stays behind on the server.", "nl": "Een gedownloade back-up-ZIP blijft niet meer op de server achter."}
+  ]
+}
