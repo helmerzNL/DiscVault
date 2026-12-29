@@ -1142,6 +1142,11 @@ jobs:
       - name: Test rights and visibility on the sync routes
         run: python -m tests.smoke tests.test_next_sync_access_postgres
 
+      # The same for the web routes: group sharing, imports, jobs, settings and
+      # what a restricted role is told about films outside its library.
+      - name: Test rights and visibility on the web routes
+        run: python -m tests.smoke tests.test_next_library_access_postgres
+
       # Who changed a film. The interesting half is the half a real database
       # settles: that a synced push actually leaves an audit row behind, and
       # that the two sources -- the audit and the per-field provenance -- merge

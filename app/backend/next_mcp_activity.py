@@ -431,12 +431,16 @@ def register_next_mcp_routes(flask_app: Flask, *, connect) -> None:  # pragma: n
         limit = parse_int_arg("limit", 50, minimum=1, maximum=100)
         query_limit = min(limit * 3, 300)
         with connect() as conn:
-            _next_app().require_any_next_permission(conn, ("mcp.logs.view", "admin.view_audit"))
+            actor = _next_app().require_any_next_permission(conn, ("mcp.logs.view", "admin.view_audit"))
+            # Owner and admin read the whole log, everyone else their own entries.
+            own_sql, own_params = "", ()
+            if actor.get("role") not in {"owner", "admin"}:
+                own_sql, own_params = "AND actor_user_id = %s", (actor.get("id"),)
             if not table_exists(conn, "audit_events"):
                 return response({"logs": []})
             with conn.cursor() as cur:
                 cur.execute(
-                    """
+                    f"""
                     SELECT
                         id,
                         event_type,
@@ -447,13 +451,14 @@ def register_next_mcp_routes(flask_app: Flask, *, connect) -> None:  # pragma: n
                         user_agent,
                         created_at
                     FROM audit_events
-                    WHERE category = 'mcp'
+                    WHERE (category = 'mcp'
                        OR event_type LIKE 'mcp.%%'
-                       OR event_type LIKE 'api.mcp_%%'
+                       OR event_type LIKE 'api.mcp_%%')
+                      {own_sql}
                     ORDER BY created_at DESC
                     LIMIT %s
                     """,
-                    (query_limit,),
+                    (*own_params, query_limit),
                 )
                 rows = cur.fetchall()
         logs: list[dict[str, Any]] = []
