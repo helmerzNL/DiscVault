@@ -544,6 +544,30 @@ class MovieVaultV2PostgresTests(unittest.TestCase):
                 )
                 self.assertIsNone(cur.fetchone()["cursor"])
 
+    def test_a_restarted_source_is_accepted_after_the_stale_threshold(self):
+        fixture = self.publisher_ordered_fixture()
+        headers = {
+            "x-content-sha256": hashlib.sha256(fixture).hexdigest(),
+            "x-next-cursor": "cursor-value-long-enough",
+        }
+        settings = {"origin": "https://movievault.example"}
+        feed = patch.object(next_movievault_v2, "_fetch_feed", return_value=(200, fixture, headers))
+        with patch.object(next_movievault_v2, "fetch_manifest", return_value=self.manifest()), feed:
+            next_movievault_v2.run_sync(self.connect, settings)
+        with self.connect() as conn:
+            conn.execute("UPDATE movievault_v2_sync_state SET revision = revision + 100")
+
+        with patch.object(next_movievault_v2, "fetch_manifest", return_value=self.manifest()), feed:
+            for _ in range(2):
+                with self.assertRaisesRegex(next_movievault_v2.MovieVaultV2Error, "revision_regressed"):
+                    next_movievault_v2.run_sync(self.connect, settings)
+            with self.connect() as conn:
+                conn.execute(
+                    "UPDATE movievault_v2_sync_state SET last_success_at = now() - interval '72 hours'"
+                )
+            result = next_movievault_v2.run_sync(self.connect, settings)
+        self.assertEqual(result["mode"], "full")
+
     def test_cursor_conflict_forces_shadow_generation_full_resync(self):
         fixture = self.publisher_ordered_fixture()
         digest = hashlib.sha256(fixture).hexdigest()
