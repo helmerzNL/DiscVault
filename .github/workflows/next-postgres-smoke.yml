@@ -1543,7 +1543,9 @@ jobs:
           # snapshot. Exercise the real Plex sync with local XML responses.
           plex_url = "https://plex.example.test"
 
-          def plex_response(url, params, timeout):
+          def plex_response(url, params, timeout, headers=None):
+              assert headers == {"X-Plex-Token": "ci-secret-token"}, headers
+              assert "X-Plex-Token" not in params, params
               pages = {
                   ("/", None): '<MediaContainer machineIdentifier="ci-server"/>',
                   ("/identity", None): '<MediaContainer machineIdentifier="ci-server"/>',
