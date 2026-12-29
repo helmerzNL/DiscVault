@@ -1134,6 +1134,8 @@ class CollectionImportPlugin:
                     text(item.get("barcode")),
                     text(item.get("imdbId") or item.get("tmdbId")),
                     f"{text(item.get('title')).casefold()}:{text(item.get('year'))}",
+                    # A film owned on DVD and on Blu-ray is two discs.
+                    text(item.get("format")).casefold(),
                 )
                 if key in seen:
                     self.last_skipped["duplicate"] += 1
