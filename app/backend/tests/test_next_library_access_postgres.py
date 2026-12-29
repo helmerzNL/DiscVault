@@ -203,6 +203,28 @@ class LibraryAccessCase(WizardCase):
         with self.as_role("admin", token=wide):
             self.assertEqual(self.client.get(f"/api/next/jobs/{theirs}").status_code, 200)
 
+    def test_a_bulk_refresh_token_reads_its_own_backfill_jobs(self):
+        token = {"permissionKeys": ["metadata.refresh_bulk"]}
+        for kind in (na.MOVIE_ORIGIN_BACKFILL_JOB_TYPE, na.MOVIE_RATING_VOTES_BACKFILL_JOB_TYPE):
+            mine = self.job(self.owner_id, job_type=kind)
+            with self.as_role("admin", token=token):
+                with patch.object(na, "job_requester_scope", return_value=self.owner_id):
+                    reply = self.client.get(f"/api/next/jobs/{mine}")
+            self.assertEqual(reply.status_code, 200, reply.get_data(as_text=True))
+
+    def test_hidden_films_stay_hidden_from_a_token_without_the_source_right(self):
+        granted = self.permissions_of("media_viewer") | {"digital_sources.view"}
+        for token, filtered in (
+            ({"permissionKeys": ["collection.view"]}, True),
+            ({"permissionKeys": ["digital_sources.view"]}, False),
+        ):
+            with patch.object(self, "permissions_of", return_value=granted):
+                with self.as_role("media_viewer", token=token):
+                    with patch.object(na, "digital_item_entities", return_value=[]) as listed:
+                        reply = self.client.get("/api/next/digital-items")
+            self.assertEqual(reply.status_code, 200, reply.get_data(as_text=True))
+            self.assertEqual(listed.call_args.kwargs["actor"] is not None, filtered)
+
     def test_an_upload_is_checked_before_it_is_stored(self):
         with patch.object(na, "store_import_upload") as store:
             reply = self.call(

@@ -34411,7 +34411,11 @@ def register_routes(flask_app: Flask) -> None:
                     "collection.view_all",
                 ),
             )
-            manages_sources = actor_has_any_permission(actor, ("digital_sources.view", "digital_sources.manage"))
+            # Role and token both: an unfiltered list needs the source permission.
+            manages_sources = any(
+                actor_effective_has_permission(actor, key)
+                for key in ("digital_sources.view", "digital_sources.manage")
+            )
             return response(
                 {
                     "status": "ok",
@@ -42227,10 +42231,9 @@ def register_routes(flask_app: Flask) -> None:
                 # The barcode can also come from the looked-up release.
                 holder_id = movie_id_for_barcode(conn, payload.get("barcode")) if payload.get("barcode") else None
                 holder = movie_entity(conn, holder_id) if holder_id else None
+                # An import never updates a film the caller may not edit, their own included.
                 if holder and not sync_access.can_edit_movie(sys.modules[__name__], conn, actor, holder):
-                    owns_holder = actor.get("id") and str(holder.get("owner_id")) == str(actor["id"])
-                    if not owns_holder:
-                        raise NextApiError(BARCODE_TAKEN_MESSAGE, 409)
+                    raise NextApiError(BARCODE_TAKEN_MESSAGE, 409)
 
                 mutation_id = f"import-movie-{uuid.uuid4()}"
                 # A reviewed new edition must never adopt an existing row,
@@ -44172,6 +44175,9 @@ def register_routes(flask_app: Flask) -> None:
                     raise NextApiError("Permission required: admin.view_jobs", 403)
             elif row["job_type"] == METADATA_REFRESH_JOB_TYPE:
                 if not permissions.intersection({"metadata.refresh_one", "metadata.refresh_bulk"}):
+                    raise NextApiError("Permission required: admin.view_jobs", 403)
+            elif row["job_type"] in (MOVIE_ORIGIN_BACKFILL_JOB_TYPE, MOVIE_RATING_VOTES_BACKFILL_JOB_TYPE):
+                if "metadata.refresh_bulk" not in permissions:
                     raise NextApiError("Permission required: admin.view_jobs", 403)
             elif row["job_type"] == MIGRATION_JOB_TYPE:
                 if not permissions.intersection({"collection.import", "admin.restore_functional"}):
