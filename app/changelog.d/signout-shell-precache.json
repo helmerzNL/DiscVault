@@ -1,0 +1,9 @@
+{
+  "entries": [
+    {
+      "type": "fix",
+      "en": "An app update that installs while you sign out no longer keeps your library pages in the browser.",
+      "nl": "Een update van de webapp die tijdens het uitloggen installeert, bewaart je bibliotheekpagina's niet meer in de browser."
+    }
+  ]
+}
