@@ -214,6 +214,66 @@ class BackupRestoreRoundTripTests(MigratedDatabase):
         self.assertEqual(self.one("SELECT user_id FROM loans"), carol)
         self.assertEqual(self.one("SELECT user_id FROM watchlist_items"), carol)
 
+    def test_values_that_moved_between_kept_records_come_back(self):
+        self.seed()
+        self.conn.execute("UPDATE movies SET barcode='456' WHERE id=%s", (self.show,))
+        series = self.one("SELECT series_id FROM movies WHERE id=%s", self.show)
+        self.conn.execute(
+            "INSERT INTO series_seasons (public_id, series_id, season_number) VALUES ('s1s2',%s,2)", (series,)
+        )
+
+        def values():
+            return [
+                self.conn.execute(query).fetchall() for query in (
+                    "SELECT id, barcode FROM movies ORDER BY public_id",
+                    "SELECT id, season_number FROM series_seasons ORDER BY public_id",
+                )
+            ]
+
+        before = values()
+        self.export()
+        for statement in (
+            "UPDATE movies SET barcode=NULL",
+            "UPDATE movies SET barcode=CASE public_id WHEN 'm1' THEN '456' ELSE '123' END WHERE public_id IN ('m1','m2')",
+            "UPDATE series_seasons SET season_number=9 WHERE public_id='s1s1'",
+            "UPDATE series_seasons SET season_number=1 WHERE public_id='s1s2'",
+            "UPDATE series_seasons SET season_number=2 WHERE public_id='s1s1'",
+        ):
+            self.conn.execute(statement)
+        self.restore()
+        self.assertEqual(values(), before)
+
+    def test_one_of_several_users_is_not_taken_for_the_person_restoring(self):
+        self.seed()
+        self.export(NO_ACCOUNTS)
+        self.conn.execute("DELETE FROM users WHERE id=%s", (self.bob,))
+        carol = self.one("INSERT INTO users (username) VALUES ('carol') RETURNING id")
+        self.restore(personal_list_user_id=carol)
+        for table in ("watch_history", "watchlist_items", "movie_user_ratings", "tags", "loans"):
+            with self.subTest(table=table):
+                self.assertEqual(self.one(f"SELECT count(*) FROM {table} WHERE user_id=%s", carol), 0)
+
+    def test_a_picture_held_under_another_id_gets_the_archived_pins(self):
+        self.seed()
+        sha = hashlib.sha256(self.photo).hexdigest()
+        self.conn.execute(
+            "UPDATE media_assets SET metadata=%s",
+            (json.dumps({"lockedPrimary": True, "pinnedFor": [str(self.movie)]}),),
+        )
+        self.export()
+        other = self.one("INSERT INTO movies (public_id, title) VALUES ('later','Later') RETURNING id")
+        self.conn.execute("DELETE FROM media_assets")
+        current = self.one(
+            "INSERT INTO media_assets (kind, variant, storage_key, sha256, metadata)"
+            " VALUES ('scan','original','media/scan.jpg',%s,%s) RETURNING id",
+            sha, json.dumps({"lockedPrimary": True, "pinnedFor": [str(other)]}),
+        )
+        self.restore(mode="merge")
+        self.assertEqual(self.one("SELECT id FROM media_assets"), current)
+        metadata = self.one("SELECT metadata FROM media_assets")
+        self.assertTrue(metadata["lockedPrimary"])
+        self.assertEqual(metadata["pinnedFor"], sorted([str(self.movie), str(other)]))
+
     def downgrade_archive(self):
         """Rewrite the archive as an earlier version made it."""
         old = self.root / "old.zip"

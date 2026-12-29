@@ -3222,7 +3222,10 @@ def persist_collection_import(
                 if getattr(status, "name", "") == "INERROR":
                     conn.rollback()
                 save_import_checkpoint(
-                    conn, job_id, list(dict.fromkeys([*checkpoint["movies"], *created_movie_ids])), container_created
+                    conn,
+                    job_id,
+                    list(dict.fromkeys([*checkpoint["movies"], *created_movie_ids])),
+                    container_created | {UUID(value) for value in resumed_containers},
                 )
                 conn.commit()
         metadata_job_ids = queue_import_metadata_refresh_jobs(

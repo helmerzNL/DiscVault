@@ -3,6 +3,7 @@
 `DATABASE_URL` these skip.
 """
 
+from pathlib import Path
 from unittest.mock import patch
 
 from . import test_next_sync_access_postgres as access
@@ -96,6 +97,37 @@ class PagedBootstrapTests(Case):
         members = {str(row["movie_id"]) for row in page["containerMembership"]
                    if str(row["container_id"]) == self.mixed_box}
         self.assertEqual(members, {self.shared})
+
+
+class MembershipCapTests(Case):
+    def test_members_past_the_cap_arrive_on_a_later_page(self):
+        whole = self.ok("get", "/api/next/sync/bootstrap/containers?limit=1000")
+        seen, members, after = [], [], None
+        with patch.object(na, "BOOTSTRAP_MEMBERSHIP_PAGE_CAP", 1):
+            while True:
+                page = self.ok(
+                    "get", "/api/next/sync/bootstrap/containers?limit=1000" + (f"&after={after}" if after else "")
+                )
+                seen += [row["id"] for row in page["containers"]]
+                members += page["containerMembership"]
+                after = page["nextAfter"]
+                if page["done"]:
+                    break
+        self.assertEqual(seen, [row["id"] for row in whole["containers"]])
+        self.assertCountEqual(members, whole["containerMembership"])
+
+
+class VisibilityMigrationTests(Case):
+    def test_containers_alone_queue_the_republish(self):
+        migration = Path(na.__file__).with_name("migrations_next") / "117_sync_visibility_republish.sql"
+        self.add_container("empty", "collection")
+        jobs = "SELECT count(*) AS n FROM background_jobs WHERE payload->>'migration' = '117'"
+        # Rolled back: the database is shared with every later module.
+        with self.db.transaction(force_rollback=True):
+            self.db.execute("DELETE FROM background_jobs WHERE payload->>'migration' = '117'")
+            self.db.execute("UPDATE movies SET deleted_at = now() WHERE deleted_at IS NULL")
+            self.db.execute(migration.read_text(encoding="utf-8"))
+            self.assertEqual(self.db.execute(jobs).fetchone()["n"], 1)
 
 
 class DeletedContainerTests(Case):

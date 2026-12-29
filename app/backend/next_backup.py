@@ -19,6 +19,11 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+try:  # package import for tests and local tooling
+    from . import next_media_pins as media_pins
+except ImportError:  # gunicorn next_app:app
+    import next_media_pins as media_pins
+
 
 BACKUP_FORMAT = "discvault-next-functional-backup"
 BACKUP_FORMAT_VERSION = 2
@@ -1817,24 +1822,24 @@ def map_users(
 ) -> tuple[dict[str, list[dict[str, Any]]], int]:
     """Give each user-owned row the user it belongs to on this server.
 
-    A user that exists keeps their rows. When the archive holds rows of exactly
-    one unknown user, and the person restoring is not one of the users in it,
-    those are theirs: the usual move to a new server. Rows of anyone else are
-    left out rather than mixed into one person's lists.
+    A user that exists keeps their rows. When all rows in the archive belong to
+    one user this server does not know, those are the restoring person's: the
+    usual move to a new server. An archive of several users says nothing about
+    which of them that person is, so unknown users' rows are left out.
     """
     user_ids = existing_id_set(conn, "users")
     fallback = str(fallback_user_id) if str(fallback_user_id or "") in user_ids else None
+    # Every user-owned table of the archive counts, also outside the restore.
     sources = {
         str(row[column])
-        for name in names
+        for name, columns in USER_OWNED_TABLES.items()
         for row in tables.get(name) or []
-        for column in USER_OWNED_TABLES[name]
+        for column in columns
         if row.get(column)
     }
-    unknown = sources - user_ids
     mapping = {user: user for user in sources & user_ids}
-    if len(unknown) == 1 and fallback and fallback not in sources:
-        mapping[unknown.pop()] = fallback
+    if len(sources) == 1 and not mapping and fallback:
+        mapping[sources.pop()] = fallback
 
     mapped: dict[str, list[dict[str, Any]]] = {}
     skipped = 0
@@ -1876,7 +1881,44 @@ def remap_tags(conn, tables: dict[str, list[dict[str, Any]]]) -> None:
         row["tag_id"] = remap.get(str(row.get("tag_id")), row.get("tag_id"))
 
 
-def remap_media_assets(conn, tables: dict[str, list[dict[str, Any]]], *, data_dir: Path) -> None:
+def restored_asset_metadata(
+    cur, asset: dict[str, Any], row: dict[str, Any], links: list[dict[str, Any]],
+    restored_ids: set[str], *, merge: bool,
+) -> dict[str, Any]:
+    """The archive's metadata for an asset that now lives under another id.
+
+    A full restore decides the pins of the titles it holds; other titles keep theirs.
+    """
+    current = dict(asset.get("metadata") or {})
+    archived = dict(row.get("metadata") or {})
+    kept = [
+        owner for owner in media_pins.pin_owners(cur, asset["id"], current)
+        if merge or owner not in restored_ids
+    ]
+    wanted = archived.get(media_pins.PIN_OWNERS_KEY)
+    if not isinstance(wanted, list):
+        wanted = [
+            str(link.get("entity_id")) for link in links
+            if media_pins.pin_flagged(archived) and str(link.get("media_id")) == str(row.get("id"))
+            and link.get("is_primary") and not link.get("deleted_at")
+        ]
+    owners = sorted({*kept, *(str(owner) for owner in wanted)})
+    metadata = {**current, **archived}
+    if owners:
+        if not media_pins.pin_flagged(metadata):
+            metadata["lockedPrimary"] = True
+        metadata[media_pins.PIN_OWNERS_KEY] = owners
+    else:
+        metadata.pop(media_pins.PIN_OWNERS_KEY, None)
+        if media_pins.pin_flagged(current) and not media_pins.pin_flagged(archived):
+            for flag in media_pins.PIN_FLAGS:
+                metadata.pop(flag, None)
+    return metadata
+
+
+def remap_media_assets(
+    conn, tables: dict[str, list[dict[str, Any]]], *, data_dir: Path, merge: bool = False
+) -> None:
     """Reuse the asset row that already holds the same picture.
 
     ``(kind, variant, sha256)`` is unique, so inserting the archive's row under
@@ -1885,8 +1927,16 @@ def remap_media_assets(conn, tables: dict[str, list[dict[str, Any]]], *, data_di
     if not tables.get("media_assets") or not table_exists(conn, "media_assets"):
         return
     with conn.cursor() as cur:
-        cur.execute("SELECT id, kind, variant, sha256, storage_key FROM media_assets WHERE sha256 IS NOT NULL")
+        cur.execute(
+            "SELECT id, kind, variant, sha256, storage_backend, storage_key, metadata"
+            " FROM media_assets WHERE sha256 IS NOT NULL"
+        )
         existing = {(row["kind"], row["variant"], row["sha256"]): row for row in cur.fetchall()}
+    restored_ids = {
+        str(row.get("id"))
+        for name in ("movies", "containers", "series")
+        for row in tables.get(name) or []
+    }
     remap: dict[str, str] = {}
     kept: list[dict[str, Any]] = []
     for row in tables["media_assets"]:
@@ -1903,6 +1953,17 @@ def remap_media_assets(conn, tables: dict[str, list[dict[str, Any]]], *, data_di
                     "UPDATE media_assets SET storage_key=%s WHERE id=%s",
                     (clean_storage_key(row.get("storage_key")), match["id"]),
                 )
+            match["storage_key"] = row.get("storage_key")
+        # The archive's row is written over the one that holds the picture.
+        merged = {**row, "id": str(match["id"])}
+        merged["storage_backend"] = match["storage_backend"]
+        merged["storage_key"] = match["storage_key"]
+        if "metadata" in row:
+            with conn.cursor() as cur:
+                merged["metadata"] = restored_asset_metadata(
+                    cur, match, row, tables.get("entity_media") or [], restored_ids, merge=merge
+                )
+        kept.append(merged)
     tables["media_assets"] = kept
     for name, column in (("entity_media", "media_id"), ("people", "profile_asset_id"), ("users", "avatar_asset_id")):
         for row in tables.get(name) or []:
@@ -1950,6 +2011,53 @@ def delete_replaced_rows(
                     sql.SQL("(") + condition + sql.SQL(")") for condition in conditions
                 )
             cur.execute(query, params or None)
+
+
+# Unique values that can have moved between records a full restore keeps.
+RELEASABLE_UNIQUE_COLUMNS = {
+    "movies": ("barcode", "client_id"),
+    "containers": ("client_id",),
+    "series": ("client_id",),
+    "series_seasons": ("client_id", "season_number"),
+    "series_episodes": ("client_id", "episode_number"),
+}
+# NOT NULL numbers, parked above any real one until the upsert writes them back.
+PARKED_NUMBER_OFFSET = 1_000_000_000
+
+
+def release_unique_values(conn, tables: dict[str, list[dict[str, Any]]], names: set[str]) -> None:
+    """Let kept rows give up unique values before any of them takes its own back.
+
+    Two films that swapped barcodes since the backup would otherwise block each
+    other. Deleting them instead would cascade into data outside the restore.
+    """
+    from psycopg import sql
+
+    with conn.cursor() as cur:
+        for name, columns in RELEASABLE_UNIQUE_COLUMNS.items():
+            if name not in names or not table_exists(conn, name):
+                continue
+            for column in columns:
+                for row in tables.get(name) or []:
+                    if not row.get("id") or column not in row:
+                        continue
+                    params: list[Any] = [row["id"], row[column]]
+                    if column.endswith("_number"):
+                        value = sql.SQL("{column} + {offset}").format(
+                            column=sql.Identifier(column), offset=sql.Literal(PARKED_NUMBER_OFFSET)
+                        )
+                        changed = sql.SQL("({column} IS DISTINCT FROM %s OR (deleted_at IS NOT NULL) <> %s)")
+                        params.append(bool(row.get("deleted_at")))
+                    else:
+                        value = sql.SQL("NULL")
+                        changed = sql.SQL("{column} IS DISTINCT FROM %s")
+                    cur.execute(
+                        sql.SQL("UPDATE {table} SET {column}={value} WHERE id=%s AND ").format(
+                            table=sql.Identifier(name), column=sql.Identifier(column), value=value
+                        )
+                        + changed.format(column=sql.Identifier(column)),
+                        params,
+                    )
 
 
 def delete_replaced_media_links(
@@ -2509,7 +2617,7 @@ def restore_functional_backup(
     counters: dict[str, Any] = {}
     owned_names = [name for name in USER_OWNED_TABLES if name in restore_tables and name in present]
     with conn.transaction():
-        remap_media_assets(conn, tables, data_dir=data_dir)
+        remap_media_assets(conn, tables, data_dir=data_dir, merge=mode == "merge")
         if include_user_accounts:
             counters["user_accounts"] = restore_user_accounts(conn, tables)
 
@@ -2531,6 +2639,7 @@ def restore_functional_backup(
             if not include_user_accounts:
                 names.discard("media_group_members")
             delete_replaced_rows(conn, tables, names)
+            release_unique_values(conn, tables, names)
 
         merge = mode == "merge"
         owner_ids = existing_id_set(conn, "users") if include_user_accounts else set()

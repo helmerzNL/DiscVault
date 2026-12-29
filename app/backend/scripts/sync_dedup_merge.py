@@ -44,6 +44,7 @@ import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
+from uuid import UUID
 
 if __package__ and __package__ != "scripts":
     from ..dedup_identity import (
@@ -1031,6 +1032,17 @@ def _merge_media(cur, winner, loser):
     retained = cur.fetchall()
     for row in retained:
         _transfer_pin(cur, row["media_id"], winner, loser)
+    # A link the winner deleted gives way to the same one still live on the loser.
+    cur.execute(
+        """
+        DELETE FROM entity_media w
+        WHERE w.entity_type = 'movie' AND w.entity_id = %s AND w.deleted_at IS NOT NULL AND EXISTS (
+            SELECT 1 FROM entity_media l
+            WHERE l.entity_type = 'movie' AND l.entity_id = %s
+              AND l.media_id = w.media_id AND l.role = w.role AND l.deleted_at IS NULL)
+        """,
+        (winner, loser),
+    )
     cur.execute(
         """
         DELETE FROM entity_media l
@@ -1147,18 +1159,24 @@ def _rehang_relations(cur, winner, loser):
 
 
 def publish_movie(conn, movie_id):
-    """Send a merge winner to the apps as it is now, what it took over included."""
+    """Send a merge winner to the apps as it is now, what it took over included.
+
+    The movie entity carries none of the sets below, so each goes out as well.
+    """
     try:
         if __package__ and __package__ != "scripts":
-            from ..next_app import emit_movie_change
+            from .. import next_app as app
         else:
-            from next_app import emit_movie_change
+            import next_app as app
     except (ImportError, RuntimeError) as exc:
         # The command line may run with DATABASE_URL alone, without the
         # application's secrets. The merge stands; only the apps hear later.
         print(f"[warning] merged movie {movie_id} was not sent to the apps: {exc}", file=sys.stderr)
         return
-    emit_movie_change(conn, movie_id)
+    app.emit_movie_change(conn, movie_id)
+    app.emit_movie_identifiers_change(conn, movie_id)
+    app.emit_movie_custom_values_change(conn, movie_id)
+    app.emit_entity_scan_change(conn, "movie", UUID(str(movie_id)))
 
 
 def execute_container_merge(conn, report, *, cur):

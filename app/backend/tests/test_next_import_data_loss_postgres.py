@@ -250,6 +250,33 @@ class MergeTests(Fixtures):
         link = self.db.execute("SELECT is_primary FROM entity_media WHERE entity_id=%s", (winner,)).fetchone()
         self.assertTrue(link["is_primary"])
 
+    def test_a_live_picture_outlasts_the_winners_deleted_link_and_the_sets_are_sent(self):
+        winner, loser = self._movie(self.ann, "Art"), self._movie(self.ann, "Art")
+        asset = self.db.execute(
+            "INSERT INTO media_assets (kind, variant, storage_key, sha256) VALUES ('poster', 'original', %s, %s)"
+            " RETURNING id",
+            (f"{self.tag}/art.jpg", uuid.uuid4().hex * 2),
+        ).fetchone()["id"]
+        self.addCleanup(self._delete_asset, asset)
+        for movie_id, deleted in ((winner, True), (loser, False)):
+            self.db.execute(
+                "INSERT INTO entity_media (entity_type, entity_id, media_id, role, is_primary, deleted_at) "
+                "VALUES ('movie', %s, %s, 'poster', true, CASE WHEN %s THEN now() END)",
+                (movie_id, asset, deleted),
+            )
+        with connect() as conn:
+            merge.execute_merge(conn, {"groups": [{"winner": str(winner), "losers": [str(loser)]}]})
+        link = self.db.execute("SELECT * FROM entity_media WHERE entity_id=%s", (winner,)).fetchone()
+        self.assertIsNone(link["deleted_at"])
+        self.assertTrue(link["is_primary"])
+        sent = self.db.execute(
+            "SELECT entity_type FROM sync_changes WHERE entity_id::text=%s", (str(winner),)
+        ).fetchall()
+        self.assertGreaterEqual(
+            {row["entity_type"] for row in sent},
+            {"movie", "movie_identifier", "movie_custom_values", "movie_scans"},
+        )
+
     def _delete_asset(self, asset):
         self.db.execute("DELETE FROM entity_media WHERE media_id=%s", (asset,))
         self.db.execute("DELETE FROM media_assets WHERE id=%s", (asset,))
@@ -264,6 +291,22 @@ class MergeTests(Fixtures):
 
 @unittest.skipUnless(READY, "PostgreSQL test database is not configured")
 class JobRecoveryTests(Fixtures):
+    def test_a_resumed_import_keeps_the_containers_it_has_not_reached_again(self):
+        earlier = str(uuid.uuid4())
+        job_id = self.db.execute(
+            "INSERT INTO background_jobs (job_type, status, payload, result) VALUES ('loss.test', 'running', "
+            "jsonb_build_object('tag', %s::text), jsonb_build_object('importCheckpoint', "
+            "jsonb_build_object('containers', jsonb_build_array(%s::text)))) RETURNING id",
+            (self.tag, earlier),
+        ).fetchone()["id"]
+        worker.persist_collection_import(
+            "import_loss_test",
+            {"status": "ok", "items": [{"externalId": self.tag, "title": f"Row {self.tag}"}], "sourcePath": self.tag},
+            self._actor(self.ann, "collection.add", "collection.view_all"),
+            job_id=job_id,
+        )
+        self.assertIn(earlier, self._status(job_id)["result"]["importCheckpoint"]["containers"])
+
     def _status(self, job_id):
         return self._row("background_jobs", job_id)
 

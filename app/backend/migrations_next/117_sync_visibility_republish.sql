@@ -6,7 +6,10 @@ SELECT
     'sync.catalog_republish',
     'pending',
     jsonb_build_object('reason', 'visibility_refresh', 'visibility', true, 'migration', '117')
-WHERE EXISTS (SELECT 1 FROM movies WHERE deleted_at IS NULL)
+WHERE (
+        EXISTS (SELECT 1 FROM movies WHERE deleted_at IS NULL)
+        OR EXISTS (SELECT 1 FROM containers WHERE deleted_at IS NULL)
+  )
   AND NOT EXISTS (
       SELECT 1 FROM background_jobs
       WHERE job_type = 'sync.catalog_republish'

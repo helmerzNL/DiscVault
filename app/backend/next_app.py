@@ -6454,6 +6454,10 @@ def collection_container_preview_entities(conn, *, limit: int = CONTAINER_LIST_L
         return attach_location_summaries(conn, cur.fetchall())
 
 
+#: Most memberships one page of the container bootstrap carries.
+BOOTSTRAP_MEMBERSHIP_PAGE_CAP = 200000
+
+
 def collection_container_membership_entities(
     conn, *, limit: int = 10000, actor: dict[str, Any] | None = None, container_ids: list[Any] | None = None
 ) -> list[dict[str, Any]]:
@@ -45449,10 +45453,18 @@ def register_routes(flask_app: Flask) -> None:
             stream_id = sync_stream_id(conn)
             rows = all_container_entities(conn, limit=limit + 1, actor=scoped, by_id=True, after=after)
             containers = rows[:limit]
-            membership = collection_container_membership_entities(
-                conn, limit=200000, actor=scoped, container_ids=[item["id"] for item in containers]
-            ) if containers else []
-        next_after = str(containers[-1]["id"]) if len(rows) > limit else None
+            membership = []
+            # A page whose members do not all fit is cut to fewer containers, so
+            # the rest come back behind the cursor. One container goes out whole.
+            while containers:
+                cap = BOOTSTRAP_MEMBERSHIP_PAGE_CAP if len(containers) > 1 else 2**31
+                membership = collection_container_membership_entities(
+                    conn, limit=cap + 1, actor=scoped, container_ids=[item["id"] for item in containers]
+                )
+                if len(membership) <= cap:
+                    break
+                containers = containers[: len(containers) // 2]
+        next_after = str(containers[-1]["id"]) if len(rows) > len(containers) else None
         return response({
             "status": "ok",
             "streamId": stream_id,
