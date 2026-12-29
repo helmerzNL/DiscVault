@@ -23850,11 +23850,16 @@ def ui_preview_html(
         button.classList.toggle("hidden", !(collectorsEnabled && hasAnyPermission(APP_PERMISSION_GROUPS.metadataRefresh)));
       });
       setElementVisible(document.getElementById("appAdminArtworkTrashCard"), hasActualPermission("metadata.manage_artwork_trash"));
-      const canEditMovies = hasAnyPermission(["collection.edit_all", "collection.edit_own", "collection.edit_group"]);
+      const canEditMovies = activeDetailPayload
+        ? canEditActiveMovie()
+        : hasAnyPermission(["collection.edit_all", "collection.edit_own", "collection.edit_group"]);
       setElementVisible(document.getElementById("movieEditToggleButton"), canEditMovies);
       if (!canEditMovies) setMovieEditPanelVisible(false);
       document.querySelectorAll("[data-art-upload-row], [data-app-primary], [data-app-artwork-delete]").forEach((node) => {
-        node.classList.toggle("hidden", !hasAnyPermission(APP_PERMISSION_GROUPS.artworkManage));
+        // Artwork of one film follows that film; own images and every other
+        // record stay with "edit every film", as the server does.
+        const movieArtwork = !node.classList.contains("own-image-upload-row") && !!node.closest("#movieDetailPage");
+        node.classList.toggle("hidden", !(movieArtwork ? canEditActiveMovie() : hasPermission("collection.edit_all")));
       });
       setElementVisible(document.getElementById("movieDeleteButton"), canDeleteMovieItem(activeDetailPayload?.movie || null));
       const canEditContainers = collectorsEnabled && hasPermission("containers.edit");
@@ -35886,7 +35891,7 @@ def ui_preview_html(
       );
     }
     function renderMovieEditCustomFields(detail) {
-      renderCustomFieldInputs("movieEditCustomFields", customFieldDefinitions(), detail?.movie?.custom_values);
+      renderCustomFieldInputs("movieEditCustomFields", hasPermission("collection.edit_all") ? customFieldDefinitions() : [], detail?.movie?.custom_values);
     }
     function renderCustomFieldInputs(formId, definitions, customValues) {
       const container = document.getElementById(formId);
@@ -52069,9 +52074,12 @@ def ui_preview_html(
       if (!shouldLazyRefresh("library", LIBRARY_LAZY_REFRESH_COOLDOWN_MS)) return;
       loadAppSnapshot().catch(() => {});
     }
+    function canEditActiveMovie() {
+      return !!activeDetailPayload?.actions?.canEdit;
+    }
     async function saveMovieDetails(event) {
       event.preventDefault();
-      if (!hasPermission("collection.edit_all") || !activeDetailMovieId) return;
+      if (!canEditActiveMovie() || !activeDetailMovieId) return;
       const title = formTextValue("movieEditTitle");
       if (!title) {
         activateDetailTab("movieEditSections", "movieEditSectionRelease");
@@ -52171,7 +52179,7 @@ def ui_preview_html(
         let identifierError = null;
         let identifiersWritten = 0;
         try {
-          await saveMovieCustomValues();
+          if (hasPermission("collection.edit_all")) await saveMovieCustomValues();
           await saveMovieIdentifiers();
           // The database ids, on the same terms and for the same reason: their
           // own tables, their own routes, and a refusal that has to name the
@@ -53288,7 +53296,7 @@ def ui_preview_html(
       const labelValue = tile.dataset.ownImageLabelValue || "other";
       const isPrimary = tile.dataset.ownImageIsPrimary === "true";
       const isHidden = tile.dataset.ownImageHidden === "true";
-      const canEdit = hasAnyPermission(APP_PERMISSION_GROUPS.artworkManage);
+      const canEdit = hasPermission("collection.edit_all");
       const actions = [];
       if (canEdit && !isPrimary && labelValue === "front") {
         actions.push({
@@ -53721,7 +53729,7 @@ def ui_preview_html(
         const id = `${prefix}${kind === "poster" ? "Poster" : "Backdrop"}LockToggle`;
         const button = document.getElementById(id);
         if (!button) return;
-        const canEdit = entity === "container" ? hasPermission("containers.edit") : hasPermission("collection.edit_all");
+        const canEdit = entity === "container" ? hasPermission("containers.edit") : canEditActiveMovie();
         button.classList.toggle("hidden", !canEdit);
         let locked;
         if (entity === "container") {
@@ -53759,7 +53767,7 @@ def ui_preview_html(
         }
         return;
       }
-      if (!hasPermission("collection.edit_all") || !activeDetailMovieId) return;
+      if (!canEditActiveMovie() || !activeDetailMovieId) return;
       const locks = movieArtworkLockSet(activeDetailPayload);
       // `field_locks` is a complete-set write, but a kind pinned by "set
       // primary" is locked without sitting in it. Sending only what the list
@@ -53832,7 +53840,7 @@ def ui_preview_html(
       }
     }
     async function hideMovieArtwork(mediaId, kind) {
-      if (!activeDetailMovieId || !mediaId || !hasPermission("collection.edit_all")) return;
+      if (!activeDetailMovieId || !mediaId || !canEditActiveMovie()) return;
       setMovieDetailMessage(tNext("movieDetail.hidingArtwork", "Hiding artwork..."));
       try {
         await authApiJson(`/api/next/movies/${encodeURIComponent(activeDetailMovieId)}/media/${encodeURIComponent(mediaId)}/hide`, {
@@ -53849,7 +53857,7 @@ def ui_preview_html(
       }
     }
     async function unhideMovieArtwork(mediaId, kind) {
-      if (!activeDetailMovieId || !mediaId || !hasPermission("collection.edit_all")) return;
+      if (!activeDetailMovieId || !mediaId || !canEditActiveMovie()) return;
       setMovieDetailMessage(tNext("movieDetail.unhidingArtwork", "Unhiding artwork..."));
       try {
         await authApiJson(`/api/next/movies/${encodeURIComponent(activeDetailMovieId)}/media/${encodeURIComponent(mediaId)}/unhide`, {
@@ -53870,7 +53878,7 @@ def ui_preview_html(
       const kind = tile?.dataset?.kind || "";
       const url = tile?.dataset?.artworkUrl || "";
       if (!mediaId || !["poster", "backdrop"].includes(kind)) return;
-      const canEdit = hasPermission("collection.edit_all");
+      const canEdit = canEditActiveMovie();
       const isHidden = tile.dataset.artworkHidden === "true";
       const actions = [];
       if (canEdit && isHidden) {

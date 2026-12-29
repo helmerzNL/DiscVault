@@ -517,6 +517,11 @@ jobs:
           tests.test_next_mcp_oauth
           tests.test_next_mcp_oauth_http
 
+      # Changes made on the web or over the public API reach the apps, and
+      # "edit own/group films" works on the web routes.
+      - name: Test sync and role fixes
+        run: python -m tests.smoke tests.test_next_sync_roles_fixes_postgres
+
       # Who may change passkeys, recovery codes and tokens. Listed by hand like
       # the rest; the route cases need the migrated schema.
       - name: Test sign-in method ownership
