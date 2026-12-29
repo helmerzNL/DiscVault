@@ -449,7 +449,77 @@ def plugin_execution_context_from_db(
     )
 
 
+#: First half of the advisory lock a worker holds on the job it is running.
+JOB_LOCK_NAMESPACE = 0x44564A42
+#: How often a job may lose its worker before it is given up.
+MAX_INTERRUPTED_RUNS = 3
+
+
+def recover_orphaned_jobs(conn) -> int:
+    """Put back the running jobs whose worker is gone, and give up on repeat ones.
+
+    A worker holds a session advisory lock on its job for as long as its
+    connection lives, so a lock that can be taken names a job nobody is running,
+    however many workers there are and however long a live job takes.
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT id FROM background_jobs WHERE status='running'")
+        running = [row["id"] for row in cur.fetchall()]
+    conn.commit()
+    recovered = 0
+    for job_id in running:
+        lock = (JOB_LOCK_NAMESPACE, str(job_id))
+        with conn.cursor() as cur:
+            cur.execute("SELECT pg_try_advisory_lock(%s, hashtext(%s)) AS locked", lock)
+            locked = cur.fetchone()["locked"]
+        conn.commit()
+        if not locked:
+            continue
+        try:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT result FROM background_jobs WHERE id=%s AND status='running' FOR UPDATE",
+                        (job_id,),
+                    )
+                    row = cur.fetchone()
+                    if not row:
+                        continue
+                    result = dict(row["result"] or {})
+                    result["interruptedRuns"] = int(result.get("interruptedRuns") or 0) + 1
+                    give_up = result["interruptedRuns"] >= MAX_INTERRUPTED_RUNS
+                    cur.execute(
+                        """
+                        UPDATE background_jobs
+                        SET status=%s,
+                            attempts=attempts + 1,
+                            result=%s,
+                            error=%s,
+                            started_at=NULL,
+                            finished_at=CASE WHEN %s THEN now() END
+                        WHERE id=%s
+                        """,
+                        (
+                            "failed" if give_up else "pending",
+                            Jsonb(json_ready(result)),
+                            f"The worker stopped while running this job ({result['interruptedRuns']} time(s))"
+                            + ("; given up" if give_up else ""),
+                            give_up,
+                            job_id,
+                        ),
+                    )
+                    recovered += 1
+        finally:
+            conn.commit()
+            with conn.cursor() as cur:
+                cur.execute("SELECT pg_advisory_unlock(%s, hashtext(%s))", lock)
+            conn.commit()
+    return recovered
+
+
 def claim_job(conn, worker_id: str) -> dict[str, Any] | None:
+    """Claim the next job and commit, so the claim outlives a crash of this run."""
+    job = None
     with conn.transaction():
         with conn.cursor() as cur:
             cur.execute(
@@ -464,28 +534,32 @@ def claim_job(conn, worker_id: str) -> dict[str, Any] | None:
                 """
             )
             row = cur.fetchone()
-            if not row:
-                return None
-            cur.execute(
-                """
-                UPDATE background_jobs
-                SET status='running',
-                    started_at=now(),
-                    result = result || %s
-                WHERE id=%s
-                RETURNING
-                    id,
-                    job_type,
-                    status,
-                    payload,
-                    result,
-                    attempts,
-                    created_at,
-                    started_at
-                """,
-                (Jsonb({"workerId": worker_id}), row["id"]),
-            )
-            return cur.fetchone()
+            if row:
+                cur.execute(
+                    "SELECT pg_advisory_lock(%s, hashtext(%s))", (JOB_LOCK_NAMESPACE, str(row["id"]))
+                )
+                cur.execute(
+                    """
+                    UPDATE background_jobs
+                    SET status='running',
+                        started_at=now(),
+                        result = result || %s
+                    WHERE id=%s
+                    RETURNING
+                        id,
+                        job_type,
+                        status,
+                        payload,
+                        result,
+                        attempts,
+                        created_at,
+                        started_at
+                    """,
+                    (Jsonb({"workerId": worker_id}), row["id"]),
+                )
+                job = cur.fetchone()
+    conn.commit()
+    return job
 
 
 def complete_job(conn, job_id: UUID, result: dict[str, Any]) -> None:
@@ -1708,7 +1782,28 @@ def source_public_id(prefix: str, value: str, *, fallback: str) -> str:
     return f"{prefix}-{safe or fallback}"
 
 
-def import_movie_existing_id(conn, item: dict[str, Any], *, public_id: str = "") -> UUID | None:
+class ImportForeignRecord(RuntimeError):
+    """The row is a film or box set of another user, which an import never changes."""
+
+    def __init__(self, entity_type: str, record_id: Any) -> None:
+        super().__init__(f"This {entity_type} belongs to another user and was left unchanged")
+        self.entity_type = entity_type
+        self.record_id = record_id
+
+
+def import_belongs_to_other(owner_id: Any, importer_id: Any) -> bool:
+    return bool(owner_id and importer_id and str(owner_id) != str(importer_id))
+
+
+def import_movie_existing_id(
+    conn, item: dict[str, Any], *, public_id: str = "", owner_id: Any = None
+) -> UUID | None:
+    """The live film an import row describes, the importer's own before others'.
+
+    A deleted film never matches: adding it again makes a new record
+    (sync-contract §7). `public_id` is only the address of an earlier import of
+    the same file, so it counts for the importer's own films alone.
+    """
     barcode = clean_text(item.get("barcode")) or ""
     item_format = clean_text(item.get("format")) or ""
     title = clean_text(item.get("title")) or ""
@@ -1718,13 +1813,16 @@ def import_movie_existing_id(conn, item: dict[str, Any], *, public_id: str = "")
     with conn.cursor() as cur:
         public_id = clean_text(public_id)
         if public_id:
-            cur.execute("SELECT id FROM movies WHERE public_id=%s LIMIT 1", (public_id,))
+            cur.execute(
+                "SELECT id, owner_id FROM movies WHERE public_id=%s AND deleted_at IS NULL LIMIT 1",
+                (public_id,),
+            )
             row = cur.fetchone()
-            if row:
+            if row and not import_belongs_to_other(row.get("owner_id"), owner_id):
                 return row["id"]
 
         def barcode_candidates() -> list[dict[str, Any]]:
-            cur.execute("SELECT id FROM movies WHERE barcode=%s LIMIT 1", (barcode,))
+            cur.execute("SELECT id FROM movies WHERE barcode=%s AND deleted_at IS NULL LIMIT 1", (barcode,))
             return cur.fetchall()
 
         def identifier_candidates(provider: str, identifier: str) -> list[dict[str, Any]]:
@@ -1736,9 +1834,10 @@ def import_movie_existing_id(conn, item: dict[str, Any], *, public_id: str = "")
                 FROM movie_identifiers mi
                 JOIN movies m ON m.id = mi.movie_id
                 WHERE mi.provider_id=%s AND mi.identifier_type='movie_id' AND mi.identifier=%s
-                ORDER BY m.updated_at DESC
+                  AND m.deleted_at IS NULL
+                ORDER BY (m.owner_id IS NULL OR m.owner_id IS NOT DISTINCT FROM %s) DESC, m.updated_at DESC
                 """,
-                (provider, identifier),
+                (provider, identifier, owner_id),
             )
             return cur.fetchall()
 
@@ -1747,10 +1846,10 @@ def import_movie_existing_id(conn, item: dict[str, Any], *, public_id: str = "")
                 """
                 SELECT id, title, year, format
                 FROM movies
-                WHERE lower(title)=lower(%s) AND year=%s
-                ORDER BY updated_at DESC
+                WHERE lower(title)=lower(%s) AND year=%s AND deleted_at IS NULL
+                ORDER BY (owner_id IS NULL OR owner_id IS NOT DISTINCT FROM %s) DESC, updated_at DESC
                 """,
-                (match_title, match_year),
+                (match_title, match_year, owner_id),
             )
             return cur.fetchall()
 
@@ -2191,7 +2290,14 @@ def upsert_import_container(
     metadata_extra: dict[str, Any] | None = None,
     actor: dict[str, Any] | None = None,
 ) -> tuple[UUID, bool]:
+    """Create or update the container an import names; never another user's.
+
+    A box set of somebody else found by barcode raises `ImportForeignRecord`.
+    Where only the derived id collides, with a deleted or a foreign container,
+    the importer gets one of their own.
+    """
     metadata_extra = metadata_extra if isinstance(metadata_extra, dict) else {}
+    owner_id = actor_or_instance_owner_id(conn, actor)
     incoming_format = clean_text(metadata_extra.get("format") or metadata_extra.get("media_format"))
     barcode = clean_text(barcode)
     container_id = import_container_id(
@@ -2206,25 +2312,29 @@ def upsert_import_container(
         if barcode:
             cur.execute(
                 """
-                SELECT id
+                SELECT id, owner_id
                 FROM containers
-                WHERE container_type=%s AND barcode=%s
+                WHERE container_type=%s AND barcode=%s AND deleted_at IS NULL
+                ORDER BY (owner_id IS NULL OR owner_id IS NOT DISTINCT FROM %s) DESC
                 LIMIT 1
                 """,
-                (container_type, barcode),
+                (container_type, barcode, owner_id),
             )
             row = cur.fetchone()
             if row:
+                if import_belongs_to_other(row.get("owner_id"), owner_id):
+                    raise ImportForeignRecord("box set", row["id"])
                 container_id = row["id"]
         elif container_type == "box_set" and incoming_format:
             cur.execute(
                 """
                 SELECT id, barcode, metadata
                 FROM containers
-                WHERE container_type=%s AND lower(title)=lower(%s)
+                WHERE container_type=%s AND lower(title)=lower(%s) AND deleted_at IS NULL
+                  AND (owner_id IS NULL OR owner_id IS NOT DISTINCT FROM %s)
                 ORDER BY updated_at DESC
                 """,
-                (container_type, title),
+                (container_type, title, owner_id),
             )
             for row in cur.fetchall():
                 existing_barcode = clean_text(row.get("barcode"))
@@ -2233,8 +2343,16 @@ def upsert_import_container(
                 if not existing_barcode and existing_format and physical_media_formats_compatible(existing_format, incoming_format):
                     container_id = row["id"]
                     break
-        cur.execute("SELECT id FROM containers WHERE id=%s", (container_id,))
-        exists = bool(cur.fetchone())
+        derived_id = container_id
+        for attempt in range(2, 101):
+            cur.execute("SELECT owner_id, deleted_at FROM containers WHERE id=%s", (container_id,))
+            row = cur.fetchone()
+            exists = bool(row)
+            if not row or (not row.get("deleted_at") and not import_belongs_to_other(row.get("owner_id"), owner_id)):
+                break
+            container_id = stable_uuid(f"{derived_id}:{attempt}")
+        else:
+            raise RuntimeError("Could not allocate an id for this import container")
         # Only an INSERT stores this: the ON CONFLICT (id) branch below leaves the
         # public_id of an existing container alone.
         public_id = import_container_public_id(
@@ -2253,7 +2371,6 @@ def upsert_import_container(
             "source_hash": source_hash,
         }
         metadata.update({key: value for key, value in metadata_extra.items() if value not in (None, "", [], {})})
-        owner_id = actor_or_instance_owner_id(conn, actor)
         cur.execute(
             """
             INSERT INTO containers (
@@ -2357,6 +2474,54 @@ def import_release_date(value: Any) -> str | None:
     return None
 
 
+def import_new_movie_id(conn, seed: str, owner_id: Any) -> tuple[UUID, UUID | None]:
+    """A repeatable id for a new import row, and the same id again if it exists.
+
+    The id derived from the row can already be taken by a deleted film or by
+    another user's; neither may be written, so the next derived id is tried.
+    """
+    for attempt in range(1, 100):
+        movie_id = stable_uuid(f"movie:{seed}" if attempt == 1 else f"movie:{seed}:{attempt}")
+        with conn.cursor() as cur:
+            cur.execute("SELECT owner_id, deleted_at FROM movies WHERE id=%s", (movie_id,))
+            row = cur.fetchone()
+        if not row:
+            return movie_id, None
+        if not row.get("deleted_at") and not import_belongs_to_other(row.get("owner_id"), owner_id):
+            return movie_id, movie_id
+    raise RuntimeError("Could not allocate an id for this import row")
+
+
+def release_deleted_codes(conn, item: dict[str, Any]) -> None:
+    """Free the codes a deleted film still holds, for the new record that replaces it.
+
+    `movies.barcode` and the scannable product codes are unique, tombstones
+    included, so the new record could not carry them otherwise.
+    """
+    barcode = clean_text(item.get("barcode"))
+    codes = [
+        value
+        for value in [barcode, *(clean_text(entry.get("value")) for entry in import_product_identifiers(item))]
+        if value
+    ]
+    if not codes:
+        return
+    with conn.cursor() as cur:
+        if barcode:
+            cur.execute("UPDATE movies SET barcode=NULL WHERE barcode=%s AND deleted_at IS NOT NULL", (barcode,))
+        if table_exists(conn, "movie_product_identifiers"):
+            cur.execute(
+                """
+                DELETE FROM movie_product_identifiers i
+                USING movies m
+                WHERE m.id=i.movie_id AND m.deleted_at IS NOT NULL
+                  AND i.identifier_type IN ('ean', 'upc', 'isbn')
+                  AND i.identifier_value = ANY(%s)
+                """,
+                (codes,),
+            )
+
+
 def upsert_import_movie(
     conn, plugin_id: str, item: dict[str, Any], *, actor: dict[str, Any] | None = None
 ) -> tuple[UUID, bool]:
@@ -2371,9 +2536,24 @@ def upsert_import_movie(
     release_date = import_release_date(raw_release_date)
     seed = f"{plugin_id}:{external_id or title}:{year}:{clean_text(item.get('barcode'))}"
     proposed_public_id = source_public_id(f"import-{plugin_id}", external_id or seed, fallback=seed)
-    existing_id = import_movie_existing_id(conn, item, public_id=proposed_public_id)
-    movie_id = existing_id or stable_uuid(f"movie:{seed}")
+    owner_id = actor_or_instance_owner_id(conn, actor)
+    existing_id = import_movie_existing_id(conn, item, public_id=proposed_public_id, owner_id=owner_id)
+    if existing_id:
+        with conn.cursor() as cur:
+            cur.execute("SELECT owner_id FROM movies WHERE id=%s", (existing_id,))
+            row = cur.fetchone()
+        if row and import_belongs_to_other(row.get("owner_id"), owner_id):
+            raise ImportForeignRecord("movie", existing_id)
+        movie_id = existing_id
+    else:
+        movie_id, existing_id = import_new_movie_id(conn, seed, owner_id)
     public_id = proposed_public_id if external_id else source_public_id(f"import-{plugin_id}", str(movie_id), fallback=str(movie_id))
+    if not existing_id:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM movies WHERE public_id=%s AND id<>%s", (public_id, movie_id))
+            if cur.fetchone():
+                public_id = f"{public_id}-{movie_id.hex[:8]}"
+        release_deleted_codes(conn, item)
     metadata = import_movie_metadata(item, plugin_id)
     confirmed_fields = import_review_confirmed_fields(item)
     protected_metadata_keys = [
@@ -2450,7 +2630,7 @@ def upsert_import_movie(
                 clamp_disc_count(item.get("discCount") or item.get("disc_count")),
                 Jsonb(json_ready(metadata)),
                 # Set on insert only; a re-import never changes the owner (#1002).
-                actor_or_instance_owner_id(conn, actor),
+                owner_id,
                 protected_metadata_keys,
             ),
         )
@@ -2515,6 +2695,37 @@ def import_box_set_member_item(parent_item: dict[str, Any], proposal: dict[str, 
     return {key: value for key, value in item.items() if value not in (None, "", [], {})}
 
 
+def import_actor_can_view(conn, actor: dict[str, Any] | None, movie_id: Any) -> bool:
+    try:  # pragma: no cover - package import for tests and local tooling
+        from .next_app import actor_can_view_movie
+    except ImportError:  # pragma: no cover - supports direct module execution
+        from next_app import actor_can_view_movie
+    return bool(actor) and actor_can_view_movie(conn, actor, movie_id)
+
+
+def reviewed_box_set_detection(item: dict[str, Any]) -> dict[str, Any] | None:
+    """A box set whose films came with the row (approved in review, or listed by the file)."""
+    if not import_item_is_box_set_container(item):
+        return None
+    proposal = item.get("boxSetProposal") if isinstance(item.get("boxSetProposal"), dict) else {}
+    members = [
+        member if isinstance(member, dict) else {"title": member}
+        for member in item.get("boxSetMembers") or []
+    ]
+    members = import_box_set_member_list({"members": members}) or import_box_set_member_list(proposal)
+    if not members:
+        return None
+    title = next(
+        (spec["title"] for spec in import_item_container_specs(item) if spec["containerType"] == "box_set"),
+        clean_text(proposal.get("title") or item.get("title")),
+    )
+    return {
+        "reviewed": True,
+        "barcode": clean_text(item.get("barcode") or proposal.get("barcode")),
+        "proposal": {**proposal, "title": title, "members": members},
+    }
+
+
 def persist_import_box_set_item(
     conn,
     *,
@@ -2534,7 +2745,7 @@ def persist_import_box_set_item(
     if not title:
         raise RuntimeError("Detected box-set is missing a title")
     members = import_box_set_member_list(proposal)
-    if len(members) < 2:
+    if len(members) < (1 if detection.get("reviewed") else 2):
         raise RuntimeError("Detected box-set does not contain enough members")
     evidence = import_box_set_evidence(proposal)
     container_id, was_container_created = upsert_import_container(
@@ -2562,11 +2773,26 @@ def persist_import_box_set_item(
     created = 0
     updated = 0
     links = 0
+    skipped_foreign: list[str] = []
     for member_index, member in enumerate(members[:50], start=1):
         member_item = import_box_set_member_item(item, proposal, member, member_index)
         if not clean_text(member_item.get("title")):
             continue
-        movie_id, was_created = upsert_import_movie(conn, plugin_id, member_item, actor=actor)
+        try:
+            movie_id, was_created = upsert_import_movie(conn, plugin_id, member_item, actor=actor)
+        except ImportForeignRecord as foreign:
+            skipped_foreign.append(clean_text(member_item.get("title")))
+            # Placing somebody's film in one's own set changes nothing on the
+            # film, but only a film the importer can see may be placed.
+            if import_actor_can_view(conn, actor, foreign.record_id) and link_import_movie_to_container(
+                conn,
+                container_id=container_id,
+                container_type="box_set",
+                movie_id=foreign.record_id,
+                sort_order=member_index,
+            ):
+                links += 1
+            continue
         if link_import_movie_to_container(
             conn,
             container_id=container_id,
@@ -2598,6 +2824,7 @@ def persist_import_box_set_item(
         "updated": updated,
         "links": links,
         "memberCount": len(imported_members),
+        "skippedOtherOwner": skipped_foreign,
         "barcode": barcode,
         "format": media_format,
         "provider": clean_text(proposal.get("provider") or proposal.get("source")),
@@ -2647,6 +2874,10 @@ def queue_import_metadata_refresh_jobs(
     return queued_ids
 
 
+#: Rows of one file the writer takes; the import wizard states the same number.
+IMPORT_ROW_LIMIT = 5000
+
+
 def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dict[str, Any] | None) -> dict[str, Any]:
     if result.get("status") not in {"completed", "ok"}:
         return {"skipped": True, "reason": result.get("error") or result.get("status") or "import did not complete"}
@@ -2686,13 +2917,16 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
             # Read once for the whole run rather than per row: an import is
             # thousands of rows and the definitions cannot change mid-transaction.
             custom_field_defs = custom_field_definition_rows(conn)
+            skipped_other_owner: list[dict[str, Any]] = []
             custom_values_filled = 0
             custom_value_skips: dict[str, int] = {}
-            for index, item in enumerate(items[:5000], start=1):
+            for index, item in enumerate(items[:IMPORT_ROW_LIMIT], start=1):
                 if not isinstance(item, dict):
                     continue
                 try:
-                    box_set_detection = detect_import_item_box_set(conn, item, actor)
+                    box_set_detection = reviewed_box_set_detection(item) or detect_import_item_box_set(
+                        conn, item, actor
+                    )
                     if box_set_detection and box_set_detection.get("error"):
                         box_set_detection_errors.append(
                             {
@@ -2715,6 +2949,10 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
                                 index=index,
                                 actor=actor,
                             )
+                        skipped_other_owner.extend(
+                            {"index": index, "title": title}
+                            for title in box_set_result.get("skippedOtherOwner") or []
+                        )
                         imported += 1
                         created += int(box_set_result.get("created") or 0)
                         updated += int(box_set_result.get("updated") or 0)
@@ -2859,23 +3097,27 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
                                 )
                                 spec_container_id = container_cache.get(key) or local_container_cache.get(key)
                                 if not spec_container_id:
+                                    try:
+                                        spec_container_id, was_container_created = upsert_import_container(
+                                            conn,
+                                            plugin_id=plugin_id,
+                                            source_hash=source_hash,
+                                            container_type=spec["containerType"],
+                                            title=spec["title"],
+                                            source_path=source_path,
+                                            source_kind=source_kind,
+                                            barcode=clean_text(spec.get("barcode")),
+                                            metadata_extra={
+                                                "format": clean_text(spec.get("format")),
+                                                "member_count": spec.get("memberCount"),
+                                                "members_are_explicit": spec.get("membersAreExplicit"),
+                                            },
+                                            actor=actor,
+                                        )
+                                    except ImportForeignRecord:
+                                        # The film is the importer's; only the set is not.
+                                        continue
                                     local_container_titles[key] = spec["title"]
-                                    spec_container_id, was_container_created = upsert_import_container(
-                                        conn,
-                                        plugin_id=plugin_id,
-                                        source_hash=source_hash,
-                                        container_type=spec["containerType"],
-                                        title=spec["title"],
-                                        source_path=source_path,
-                                        source_kind=source_kind,
-                                        barcode=clean_text(spec.get("barcode")),
-                                        metadata_extra={
-                                            "format": clean_text(spec.get("format")),
-                                            "member_count": spec.get("memberCount"),
-                                            "members_are_explicit": spec.get("membersAreExplicit"),
-                                        },
-                                        actor=actor,
-                                    )
                                     local_container_cache[key] = spec_container_id
                                     if was_container_created:
                                         local_container_created.add(spec_container_id)
@@ -2908,6 +3150,8 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
                             "reviewAction": clean_text(item.get("importReviewAction")),
                         }
                     )
+                except ImportForeignRecord:
+                    skipped_other_owner.append({"index": index, "title": clean_text(item.get("title"))})
                 except Exception as exc:
                     errors.append({"index": index, "title": item.get("title"), "error": str(exc)})
             metadata_job_ids = queue_import_metadata_refresh_jobs(
@@ -2932,10 +3176,33 @@ def persist_collection_import(plugin_id: str, result: dict[str, Any], actor: dic
                 "items": box_set_detection_errors[:20],
             },
         ]
+    if skipped_other_owner:
+        warnings = [
+            *warnings,
+            {
+                "code": "import_other_owner_skipped",
+                "message": f"{len(skipped_other_owner)} title(s) already belong to another user and were left unchanged.",
+                "items": skipped_other_owner[:20],
+            },
+        ]
+    rows_not_imported = max(total_items - IMPORT_ROW_LIMIT, 0)
+    if rows_not_imported:
+        warnings = [
+            *warnings,
+            {
+                "code": "import_row_limit",
+                "message": (
+                    f"Only the first {IMPORT_ROW_LIMIT} of {total_items} rows were imported. "
+                    f"{rows_not_imported} rows were not imported; split the file and import the rest."
+                ),
+            },
+        ]
     summary = {
         "sourceKind": result.get("sourceKind"),
         "sourcePath": result.get("sourcePath"),
         "items": total_items,
+        "rowsNotImported": rows_not_imported,
+        "skippedOtherOwner": len(skipped_other_owner),
         "imported": imported,
         "created": created,
         "updated": updated,
@@ -3567,6 +3834,7 @@ def run_once(worker_id: str, *, quiet_idle: bool = False) -> int:
                 )
             )
             return 2
+        recover_orphaned_jobs(conn)
         job = claim_job(conn, worker_id)
         if not job:
             if not quiet_idle:

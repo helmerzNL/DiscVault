@@ -44032,7 +44032,7 @@ def ui_preview_html(
     }
     function renderImportJobWarnings(persistence, job) {
       const warnings = [
-        ...((persistence.warnings || []).map((item) => String(item))),
+        ...((persistence.warnings || []).map((item) => String(item?.message || item))),
         ...((persistence.errors || []).map((item) => item.error || JSON.stringify(item))),
         ...(job.error ? [job.error] : [])
       ].filter(Boolean);

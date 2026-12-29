@@ -3198,7 +3198,7 @@ def import_source_conflicts(conn, items: list[dict[str, Any]], *, limit: int = 5
                 if pooled:
                     return [pooled]
                 cur.execute(
-                    "SELECT id, title, year, barcode, format FROM movies WHERE barcode=%s LIMIT 1",
+                    "SELECT id, title, year, barcode, format FROM movies WHERE barcode=%s AND deleted_at IS NULL LIMIT 1",
                     (_barcode,),
                 )
                 return cur.fetchall()
@@ -3217,6 +3217,7 @@ def import_source_conflicts(conn, items: list[dict[str, Any]], *, limit: int = 5
                     FROM movie_identifiers mi
                     JOIN movies m ON m.id=mi.movie_id
                     WHERE mi.provider_id=%s AND mi.identifier_type='movie_id' AND mi.identifier=%s
+                      AND m.deleted_at IS NULL
                     ORDER BY m.updated_at DESC
                     """,
                     (provider, identifier),
@@ -3233,7 +3234,7 @@ def import_source_conflicts(conn, items: list[dict[str, Any]], *, limit: int = 5
                     """
                     SELECT id, title, year, barcode, format
                     FROM movies
-                    WHERE lower(title)=lower(%s) AND year=%s
+                    WHERE lower(title)=lower(%s) AND year=%s AND deleted_at IS NULL
                     ORDER BY updated_at DESC
                     """,
                     (match_title, match_year),
@@ -8510,8 +8511,15 @@ def delete_container_records(
     container_id: UUID,
     *,
     delete_members: bool = False,
+    actor: dict[str, Any] | None = None,
     visited_containers: set[UUID] | None = None,
 ) -> tuple[dict[str, Any], dict[str, int]]:
+    """Delete a container and, with `delete_members`, what is in it.
+
+    Members follow the delete rules of `next_sync_access`: a film goes only when
+    `actor` may both see and delete it, a nested container only when `actor` may
+    see it. Everything else stays, and only loses its place in this container.
+    """
     visited_containers = visited_containers or set()
     if container_id in visited_containers:
         return {"id": str(container_id), "title": "", "container_type": ""}, {"containers_skipped_cycle": 1}
@@ -8524,6 +8532,27 @@ def delete_container_records(
     member_container_ids: list[UUID] = []
     if delete_members and existing.get("container_type") in {"box_set", "vault", "collection"}:
         member_movie_ids, member_container_ids = container_direct_member_ids(conn, container_id, existing.get("container_type"))
+    # Decided before anything is removed: what somebody sees can hang on the
+    # very memberships this delete takes away.
+    movies_to_delete: list[tuple[UUID, dict[str, Any]]] = []
+    containers_to_delete: list[UUID] = []
+    movies_kept = 0
+    containers_kept = 0
+    for member_movie_id in member_movie_ids:
+        member = movie_entity(conn, member_movie_id)
+        if not member:
+            continue
+        if actor and sync_access.can_delete_movie(sys.modules[__name__], conn, actor, member):
+            movies_to_delete.append((member_movie_id, member))
+        else:
+            movies_kept += 1
+    for member_container_id in member_container_ids:
+        if member_container_id == container_id or not container_entity(conn, member_container_id):
+            continue
+        if actor and actor_can_view_container(conn, actor, member_container_id):
+            containers_to_delete.append(member_container_id)
+        else:
+            containers_kept += 1
     if not delete_members and existing.get("container_type") == "vault" and table_exists(conn, "collection_items"):
         release_edition_vault(sys.modules[__name__], conn, container_id)
     with conn.cursor() as cur:
@@ -8550,24 +8579,35 @@ def delete_container_records(
     if delete_members:
         deleted["member_movies_requested"] = len(member_movie_ids)
         deleted["member_containers_requested"] = len(member_container_ids)
-        for member_container_id in member_container_ids:
-            if member_container_id == container_id:
-                continue
-            nested = container_entity(conn, member_container_id)
-            if not nested:
+        deleted["member_movies_kept"] = movies_kept
+        deleted["member_containers_kept"] = containers_kept
+        for member_container_id in containers_to_delete:
+            if not container_entity(conn, member_container_id):
                 continue
             _nested_existing, nested_deleted = delete_container_records(
                 conn,
                 member_container_id,
                 delete_members=True,
+                actor=actor,
                 visited_containers=visited_containers,
             )
+            emit_container_change(conn, member_container_id, operation="delete")
             merge_deleted_counts(deleted, nested_deleted)
-        for member_movie_id in member_movie_ids:
+        for member_movie_id, member in movies_to_delete:
             if not movie_entity(conn, member_movie_id):
                 continue
             _movie, movie_deleted = delete_movie_records(conn, member_movie_id)
             merge_deleted_counts(deleted, movie_deleted)
+            # The film is gone from the server, so the apps have to hear it.
+            if table_exists(conn, "sync_state") and table_exists(conn, "sync_changes"):
+                sync_change(
+                    conn,
+                    revision=next_revision(conn),
+                    entity_type="movie",
+                    entity_id=str(member_movie_id),
+                    operation="delete",
+                    payload={"id": str(member_movie_id), "title": member.get("title")},
+                )
     return existing, deleted
 
 
@@ -33521,7 +33561,9 @@ def register_routes(flask_app: Flask) -> None:
             actor = require_next_permission(conn, "containers.delete")
             delete_members = actor_delete_container_members_enabled(conn, actor)
             with conn.transaction():
-                existing, deleted = delete_container_records(conn, container_uuid, delete_members=delete_members)
+                existing, deleted = delete_container_records(
+                    conn, container_uuid, delete_members=delete_members, actor=actor
+                )
                 audit_event(
                     conn,
                     event_type="container.deleted",
@@ -34064,6 +34106,7 @@ def register_routes(flask_app: Flask) -> None:
                         conn,
                         container_uuid,
                         delete_members=delete_container_members,
+                        actor=actor,
                     )
                     deleted_containers.append(
                         {
@@ -35013,7 +35056,9 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("Permission required: containers.edit", 403)
             delete_members = actor_delete_container_members_enabled(conn, actor)
             with conn.transaction():
-                existing, deleted = delete_container_records(conn, container_uuid, delete_members=delete_members)
+                existing, deleted = delete_container_records(
+                    conn, container_uuid, delete_members=delete_members, actor=actor
+                )
                 audit_api_interaction(
                     conn,
                     actor,

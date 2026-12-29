@@ -767,6 +767,11 @@ jobs:
       - name: Test movie ownership on add and import
         run: python -m tests.smoke tests.test_next_movie_owner_postgres
 
+      # Deleting a container, importing, merging duplicates and claiming jobs
+      # must not lose anybody's data.
+      - name: Test import, delete, merge and job recovery safeguards
+        run: python -m tests.smoke tests.test_next_import_data_loss_postgres
+
       # A backdrop somebody removed stays removed. The rule is in migration 114's
       # triggers, so only a migrated database can show it holds.
       - name: Test removed backdrops
