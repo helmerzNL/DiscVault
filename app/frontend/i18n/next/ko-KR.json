@@ -2254,6 +2254,8 @@
   "notifications.prefPriceAlertsHelp": "위시리스트 항목이 목표 가격에 도달하면 알려드립니다.",
   "notifications.priceAlertBody": "{title}의 가격이 {price} {currency}가 되었습니다 — 목표 가격 {targetPrice} {currency} 이하입니다.",
   "notifications.preferencesSaved": "알림 환경설정이 저장되었습니다.",
+  "notifications.priceAlertBody": "{title} 가격이 {price}(으)로, 목표가 {target} 이하입니다.",
+  "notifications.priceAlertTitle": "가격 알림: {title}",
   "notifications.primaryDevice": "기본",
   "notifications.pushHelp": "이 기기에서 기본 PWA 알림을 켜고 받을 메시지를 선택하세요.",
   "notifications.pushTitle": "푸시 알림",

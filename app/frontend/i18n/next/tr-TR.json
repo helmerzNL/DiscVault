@@ -2254,6 +2254,8 @@
   "notifications.prefPriceAlertsHelp": "İstek listesindeki bir öğe hedef fiyatıma ulaştığında beni bildir.",
   "notifications.priceAlertBody": "{title} şimdi {price} {currency} — {targetPrice} {currency} hedefinizde veya altında.",
   "notifications.preferencesSaved": "Bildirim tercihleri kaydedildi.",
+  "notifications.priceAlertBody": "{title} artık {price}; hedef fiyatınız olan {target} veya altında.",
+  "notifications.priceAlertTitle": "Fiyat uyarısı: {title}",
   "notifications.primaryDevice": "Birincil",
   "notifications.pushHelp": "Bu cihazda yerel PWA bildirimlerini etkinleştirin ve hangi mesajları almak istediğinizi seçin.",
   "notifications.pushTitle": "Anlık bildirimler",

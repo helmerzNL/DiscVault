@@ -2254,6 +2254,8 @@
   "notifications.prefPriceAlertsHelp": "Upozorni ma, keď položka na zozname prianí dosiahne moju cieľovú cenu.",
   "notifications.priceAlertBody": "{title} teraz stojí {price} {currency} — na alebo pod vaším cieľom {targetPrice} {currency}.",
   "notifications.preferencesSaved": "Predvoľby oznámení uložené.",
+  "notifications.priceAlertBody": "{title} teraz stojí {price}, najviac vašu cieľovú cenu {target}.",
+  "notifications.priceAlertTitle": "Cenové upozornenie: {title}",
   "notifications.primaryDevice": "Primárne",
   "notifications.pushHelp": "Povoľte natívne PWA oznámenia na tomto zariadení a vyberte, ktoré správy chcete dostávať.",
   "notifications.pushTitle": "Push oznámenia",

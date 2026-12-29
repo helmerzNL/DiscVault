@@ -2254,6 +2254,8 @@
   "notifications.prefPriceAlertsHelp": "Giv mig besked, når en ønskelistevare når min målpris.",
   "notifications.priceAlertBody": "{title} koster nu {price} {currency} — på eller under dit mål på {targetPrice} {currency}.",
   "notifications.preferencesSaved": "Notifikationsindstillinger gemt.",
+  "notifications.priceAlertBody": "{title} koster nu {price}, højst din målpris på {target}.",
+  "notifications.priceAlertTitle": "Prisalarm: {title}",
   "notifications.primaryDevice": "Primaer",
   "notifications.pushHelp": "Aktiver native PWA-notifikationer paa denne enhed og vaelg, hvilke beskeder du vil modtage.",
   "notifications.pushTitle": "Notifikationer",

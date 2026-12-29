@@ -2252,6 +2252,8 @@
   "notifications.prefPriceAlertsHelp": "Stuur me een melding als een verlanglijstitem mijn doelprijs bereikt.",
   "notifications.priceAlertBody": "{title} is nu {price} {currency} — gelijk aan of onder je doelprijs van {targetPrice} {currency}.",
   "notifications.preferencesSaved": "Notificatievoorkeuren opgeslagen.",
+  "notifications.priceAlertBody": "{title} kost nu {price}, niet meer dan je doelprijs van {target}.",
+  "notifications.priceAlertTitle": "Prijsmelding: {title}",
   "notifications.primaryDevice": "Primair",
   "notifications.pushHelp": "Schakel native PWA-notificaties in op dit apparaat en kies welke berichten je wilt ontvangen.",
   "notifications.pushTitle": "Pushnotificaties",
