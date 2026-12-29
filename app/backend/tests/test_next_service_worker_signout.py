@@ -34,10 +34,12 @@ const caches = {
   match: async () => undefined
 };
 const pending = [];
+const listeners = {};
 const self = {
   location: { origin: "https://dv.test" },
   navigator: { onLine: true },
-  addEventListener() {}
+  addEventListener(type, handler) { listeners[type] = handler; },
+  skipWaiting: async () => {}
 };
 const fetch = request => new Promise(resolve => pending.push({ request, resolve }));
 const context = vm.createContext({ self, caches, fetch, Response, Headers, Request, URL, console });
@@ -68,6 +70,25 @@ const cached = () => [...stores.values()].flatMap(store => [...store.keys()]).so
   await later;
   await settle();
   assert.ok(cached().includes("https://dv.test/api/next/health"));
+
+  // An update installing around a sign-out asks for the pages as nobody.
+  stores.clear();
+  pending.length = 0;
+  const added = [];
+  (await open(run("APP_CACHE"))).add = async url => { added.push(url); };
+  const shell = await open(run("APP_CACHE"));
+  context.caches.open = async () => ({ ...shell, add: async url => { added.push(url); } });
+  let installed;
+  listeners.install({ waitUntil: promise => { installed = promise; } });
+  await settle();
+  assert.deepStrictEqual(pending.map(item => [item.request.url, item.request.credentials]), [
+    ["https://dv.test/", "omit"],
+    ["https://dv.test/api/next/app", "omit"]
+  ]);
+  pending.forEach(item => item.resolve(reply("text/html")));
+  await installed;
+  assert.ok(!added.includes("/") && !added.includes("/api/next/app"));
+  assert.deepStrictEqual(cached(), ["https://dv.test/", "https://dv.test/api/next/app"]);
 })().catch(error => { console.error(error); process.exit(1); });
 """
 

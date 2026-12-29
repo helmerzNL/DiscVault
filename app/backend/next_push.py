@@ -328,6 +328,9 @@ def require_public_push_endpoint(endpoint: str) -> None:
         if urlparse(endpoint).scheme.lower() != "https":
             raise PublicHttpError("url_invalid")
         validate_public_url(endpoint, timeout_seconds=PUSH_TIMEOUT_SECONDS)
+    except ValueError as exc:
+        # An address that cannot even be parsed, such as an unclosed IPv6 bracket.
+        raise NextApiError("Push subscription endpoint must be a public https address", 400) from exc
     except PublicHttpError as exc:
         # A name that does not resolve right now is checked again at delivery.
         if exc.code in {"url_invalid", "url_blocked"}:

@@ -40,7 +40,7 @@ PREFIX = "hardening-"
 @unittest.skipIf(psycopg is None, "backend dependencies are not installed")
 class PureRules(unittest.TestCase):
     def test_push_endpoints_must_be_public_https(self):
-        for endpoint in ("http://8.8.8.8/x", "https://127.0.0.1/x", "https://10.0.0.5/x", "https://[::1]/x"):
+        for endpoint in ("https://[", "http://8.8.8.8/x", "https://127.0.0.1/x", "https://10.0.0.5/x", "https://[::1]/x"):
             with self.assertRaises(next_push.NextApiError, msg=endpoint):
                 next_push.require_public_push_endpoint(endpoint)
         next_push.require_public_push_endpoint("https://8.8.8.8/push/abc")
@@ -76,10 +76,18 @@ class PureRules(unittest.TestCase):
     def test_a_configured_database_outside_the_data_folder_still_imports(self):
         env = {"DISCVAULT_LEGACY_DATA_DIR": "/srv/dv", "DISCVAULT_LEGACY_SQLITE_DB": "/srv/old/discvault.db"}
         with patch.dict(os.environ, env):
+            legacy = next_app.LEGACY_IMPORT_PLUGIN_ID
             for allowed in ("/srv/old/discvault.db", "/srv/old"):
-                self.assertEqual(next_app.confined_import_source_path(allowed), allowed)
+                self.assertEqual(next_app.confined_import_source_path(allowed, legacy), allowed)
+                with self.assertRaises(next_app.NextApiError):
+                    next_app.confined_import_source_path(allowed, "import_clz_movies")
+                with self.assertRaises(next_app.NextApiError):
+                    next_app.confine_plugin_payload_paths(
+                        {"options": {"path": "", "sourcePath": allowed}},
+                        {"id": "import_clz_movies", "categories": ["import_source"]},
+                    )
             with self.assertRaises(next_app.NextApiError):
-                next_app.confined_import_source_path("/srv/old/other.db")
+                next_app.confined_import_source_path("/srv/old/other.db", legacy)
 
     def test_exported_text_is_never_a_formula(self):
         rows = [["=1+1", "@x", "-12", "Alien"]]

@@ -4515,7 +4515,7 @@ def import_source_payload_for_path(
     column_mapping = column_mapping or {}
     if not source_path:
         return {"columnMapping": column_mapping} if column_mapping else {}
-    if plugin_id == "discvault_legacy_import":
+    if plugin_id == LEGACY_IMPORT_PLUGIN_ID:
         path = Path(source_path)
         if path.suffix.lower() in {".db", ".sqlite", ".sqlite3"}:
             return {"sqliteDb": source_path, "dataDir": str(path.parent)}
@@ -4526,11 +4526,12 @@ def import_source_payload_for_path(
     return payload
 
 
-def confined_import_source_path(source_path: str) -> str:
+def confined_import_source_path(source_path: str, plugin_id: str = "") -> str:
     """Return *source_path* normalised, refusing anything outside the data folder.
 
     Normalised lexically, so a link the operator placed inside the folder keeps
-    working.
+    working. A legacy database configured elsewhere is open to the legacy
+    importer only: another importer would read every file beside it.
     """
 
     if not source_path:
@@ -4540,12 +4541,14 @@ def confined_import_source_path(source_path: str) -> str:
     if candidate == root or candidate.startswith(os.path.join(root, "")):
         return candidate
     configured_db = os.environ.get("DISCVAULT_LEGACY_SQLITE_DB")
-    if configured_db:
+    if configured_db and plugin_id == LEGACY_IMPORT_PLUGIN_ID:
         database = os.path.abspath(os.path.expanduser(configured_db))
         if candidate in {database, os.path.dirname(database)}:
             return candidate
     raise NextApiError("The source path must be inside the DiscVault data folder", 400)
 
+
+LEGACY_IMPORT_PLUGIN_ID = "discvault_legacy_import"
 
 PLUGIN_PAYLOAD_PATH_KEYS = ("sourcePath", "source_path", "dataDir", "data_dir", "sqliteDb", "sqlite_db")
 
@@ -4560,15 +4563,16 @@ def confine_plugin_payload_paths(payload: Any, plugin: dict[str, Any] | None = N
 
     if not isinstance(payload, dict):
         return
+    plugin_id = str((plugin or {}).get("id") or "")
     if plugin and "import_source" in plugin_categories(plugin):
         for key in IMPORT_PAYLOAD_PATH_ALIASES:
             if payload.get(key):
-                payload[key] = confined_import_source_path(str(payload[key]))
+                payload[key] = confined_import_source_path(str(payload[key]), plugin_id)
     for key, value in list(payload.items()):
         if key in PLUGIN_PAYLOAD_PATH_KEYS and value:
-            payload[key] = confined_import_source_path(str(value))
+            payload[key] = confined_import_source_path(str(value), plugin_id)
         elif isinstance(value, dict):
-            confine_plugin_payload_paths(value)
+            confine_plugin_payload_paths(value, plugin)
 
 
 def import_upload_root() -> Path:
@@ -42661,7 +42665,7 @@ def register_routes(flask_app: Flask) -> None:
         column_mapping = normalize_import_column_mapping(body.get("columnMapping") or body.get("column_mapping"))
         with connect() as conn:
             actor = require_next_permission(conn, "collection.import")
-            source_path = confined_import_source_path(source_path)
+            source_path = confined_import_source_path(source_path, plugin_id)
             payload = import_source_payload_for_path(plugin_id, source_path, column_mapping)
             result = inspect_import_source_selection(
                 conn,
@@ -42781,7 +42785,7 @@ def register_routes(flask_app: Flask) -> None:
         }
         with connect() as conn:
             actor = require_next_permission(conn, "collection.import")
-            source_path = options["sourcePath"] = confined_import_source_path(source_path)
+            source_path = options["sourcePath"] = confined_import_source_path(source_path, plugin_id)
             inspect_payload = import_source_payload_for_path(plugin_id, source_path, column_mapping)
             plugin = import_source_plugin_by_id(conn, plugin_id)
             if not plugin:
@@ -44175,12 +44179,12 @@ def register_routes(flask_app: Flask) -> None:
                     409,
                 )
             legacy = readiness["legacyData"]
-            source_path = confined_import_source_path(source_path)
             import_source_id = clean_text(
                 body.get("importSourceId")
                 or body.get("import_source_id")
                 or legacy.get("pluginId")
             )
+            source_path = confined_import_source_path(source_path, import_source_id)
             selected_source = legacy
             if import_source_id and (import_source_id != legacy.get("pluginId") or source_path):
                 plugin = import_source_plugin_by_id(conn, import_source_id)

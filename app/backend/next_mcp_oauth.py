@@ -247,6 +247,9 @@ def register_client(conn, payload: Any) -> dict[str, Any]:
                     ORDER BY created_at
                     LIMIT %s
                 )
+                -- Checked again on the row itself: consent may have given this
+                -- client a grant while the delete waited for it.
+                AND first_grant_at IS NULL
                 """,
                 (f"{int(FRESH_CLIENT_GRACE.total_seconds())} seconds", count - MAX_CLIENTS + 1),
             )

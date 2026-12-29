@@ -27,7 +27,7 @@ try:  # package import (Flask app factory)
         supported_next_locales,
     )
     from .next_common import script_json
-    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
+    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS, SIGNED_OUT_CLEANUP_JS
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_app import (
         APP_PREFERENCE_DEFAULTS,
@@ -45,7 +45,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
         supported_next_locales,
     )
     from next_common import script_json
-    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
+    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS, SIGNED_OUT_CLEANUP_JS
 
 
 # Ship the parser with its callers in the cached shell, including on older workers.
@@ -22433,7 +22433,7 @@ def ui_preview_html(
       const list = Array.isArray(value) ? value : (value ? [value] : []);
       return list.map(labeller).filter(Boolean).join(", ");
     }
-    const DISCOVER_DETAIL_CACHE_KEY = "dv_next_discover_detail_cache_v1";
+""" + SIGNED_OUT_CLEANUP_JS + """
     const DISCOVER_DETAIL_TTL_MS = 15 * 60 * 1000;
     function loadDiscoverDetailCache() {
       try {
@@ -22451,7 +22451,8 @@ def ui_preview_html(
     function discoverDetailCacheGet(cacheKey) {
       const cache = loadDiscoverDetailCache();
       const item = cache[cacheKey];
-      if (!item || typeof item !== "object") return null;
+      // Another tab may have written it while this one signed out.
+      if (!item || typeof item !== "object" || item.epoch !== discoverDetailEpoch()) return null;
       const age = Date.now() - Number(item.cachedAt || 0);
       if (!Number.isFinite(age) || age > DISCOVER_DETAIL_TTL_MS) {
         delete cache[cacheKey];
@@ -22460,9 +22461,17 @@ def ui_preview_html(
       }
       return item.detail || null;
     }
-    function discoverDetailCacheSet(cacheKey, detail) {
+    function discoverDetailEpoch() {
+      try {
+        return localStorage.getItem(DISCOVER_DETAIL_EPOCH_KEY) || "";
+      } catch (error) {
+        return "";
+      }
+    }
+    function discoverDetailCacheSet(cacheKey, detail, epoch) {
+      if (epoch !== discoverDetailEpoch()) return;
       const cache = loadDiscoverDetailCache();
-      cache[cacheKey] = {cachedAt: Date.now(), detail};
+      cache[cacheKey] = {cachedAt: Date.now(), epoch, detail};
       saveDiscoverDetailCache(cache);
     }
 """ + PLUGIN_DISPLAY_NAME_JS + """
@@ -29310,21 +29319,7 @@ def ui_preview_html(
       }
       localStorage.removeItem("dv_next_token");
       // What was kept for this user leaves the browser with them.
-      try {
-        localStorage.removeItem(DISCOVER_DETAIL_CACHE_KEY);
-        const cacheNames = window.caches ? await caches.keys() : [];
-        await Promise.all(cacheNames.map(async (name) => {
-          if (name.endsWith("-api") || name.endsWith("-runtime")) return caches.delete(name);
-          if (!name.endsWith("-app")) return false;
-          // Cached pages carry the library too.
-          const cache = await caches.open(name);
-          for (const cached of await cache.keys()) {
-            const page = await cache.match(cached);
-            if (String(page?.headers.get("Content-Type") || "").includes("text/html")) await cache.delete(cached);
-          }
-          return true;
-        }));
-      } catch (error) {}
+      await forgetSignedInBrowserData();
       await refreshAppFlow();
     }
     function applyTranslations() {
@@ -51714,9 +51709,10 @@ def ui_preview_html(
       const cacheKey = `${item.mediaType || "movie"}:${item.id}`;
       try {
         const cached = discoverDetailCacheGet(cacheKey);
+        const epoch = discoverDetailEpoch();
         const payload = cached ? {detail: cached} : await authApiJson(`/api/next/discover/${encodeURIComponent(item.mediaType || "movie")}/${encodeURIComponent(item.id)}?locale=${encodeURIComponent(localeState.locale)}`);
         const detail = payload.detail || {};
-        if (!cached) discoverDetailCacheSet(cacheKey, detail);
+        if (!cached) discoverDetailCacheSet(cacheKey, detail, epoch);
         const poster = usableImage(detail.posterUrl || item.posterUrl || "");
         const backdrop = usableImage(detail.backdropUrl || item.backdropUrl || "");
         const title = detail.title || item.title || tNext("common.untitled", "Untitled");

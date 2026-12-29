@@ -77,10 +77,23 @@ const APP_SHELL = [
 
 const APP_SHELL_FALLBACKS = ["/api/next/app", "/"];
 
+// The two pages in the shell. Signed in, they carry that person's library, and an
+// install can finish after a sign-out, so they are precached as nobody.
+const SHELL_DOCUMENTS = ["/", "/api/next/app"];
+
+async function precache(cache, url) {
+  if (!SHELL_DOCUMENTS.includes(url)) return cache.add(url);
+  const address = new URL(url, self.location.origin).toString();
+  const response = await fetch(new Request(address, { credentials: "omit", cache: "reload" }));
+  // A sign-in page of a proxy in front of the server is not the app.
+  if (!response.ok || response.redirected) return undefined;
+  return cache.put(address, response);
+}
+
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(APP_CACHE)
-      .then(cache => Promise.all(APP_SHELL.map(url => cache.add(url).catch(err => console.warn("[SW] Failed to cache", url, err)))))
+      .then(cache => Promise.all(APP_SHELL.map(url => precache(cache, url).catch(err => console.warn("[SW] Failed to cache", url, err)))))
       .then(() => self.skipWaiting())
   );
 });
