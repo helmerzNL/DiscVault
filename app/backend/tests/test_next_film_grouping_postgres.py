@@ -237,6 +237,7 @@ class FilmGroupingPostgresTests(unittest.TestCase):
             return na.apply_sync_mutation(
                 self.db,
                 client_id=f"{self.prefix}-phone",
+                actor={"id": self.owner_id, "role": "owner"},
                 mutation={
                     "clientMutationId": uuid.uuid4().hex,
                     "clientEntityId": str(uuid.uuid4()),
@@ -531,6 +532,7 @@ class FilmGroupingPostgresTests(unittest.TestCase):
                 na.apply_sync_mutation(
                     self.db,
                     client_id=f"{self.prefix}-phone",
+                    actor={"id": self.owner_id, "role": "owner"},
                     mutation={
                         "clientMutationId": uuid.uuid4().hex,
                         "entityId": container_id,
@@ -548,6 +550,7 @@ class FilmGroupingPostgresTests(unittest.TestCase):
             na.apply_sync_mutation(
                 self.db,
                 client_id=f"{self.prefix}-phone",
+                actor={"id": self.owner_id, "role": "owner"},
                 mutation={
                     "clientMutationId": uuid.uuid4().hex,
                     "clientEntityId": str(uuid.uuid4()),

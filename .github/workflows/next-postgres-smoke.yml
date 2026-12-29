@@ -1137,6 +1137,11 @@ jobs:
           tests.test_next_sync_retain_postgres
           tests.test_next_sync_supersede_postgres
 
+      # Rights and visibility on the native sync routes, with the roles the
+      # migrations seed and real rows: who may write what, and who receives what.
+      - name: Test rights and visibility on the sync routes
+        run: python -m tests.smoke tests.test_next_sync_access_postgres
+
       # Who changed a film. The interesting half is the half a real database
       # settles: that a synced push actually leaves an audit row behind, and
       # that the two sources -- the audit and the per-field provenance -- merge
