@@ -29290,8 +29290,15 @@ def ui_preview_html(
         renderBarcodeLookup();
       }
       if (photoAiNode("Key")) photoAiNode("Key").value = "";
+      const signOutHeaders = authHeaders();
       localStorage.removeItem("dv_next_token");
-      await fetch("/api/next/auth/logout", {method: "POST", headers: authHeaders()}).catch(() => {});
+      await fetch("/api/next/auth/logout", {method: "POST", headers: signOutHeaders}).catch(() => {});
+      // What was kept for this user leaves the browser with them.
+      try {
+        localStorage.removeItem(DISCOVER_DETAIL_CACHE_KEY);
+        const cacheNames = window.caches ? await caches.keys() : [];
+        await Promise.all(cacheNames.filter((name) => name.endsWith("-api") || name.endsWith("-runtime")).map((name) => caches.delete(name)));
+      } catch (error) {}
       await refreshAppFlow();
     }
     function applyTranslations() {

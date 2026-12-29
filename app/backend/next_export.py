@@ -82,12 +82,24 @@ def export_filename(fmt: str, requested: Any = None, *, now: datetime | None = N
     return f"{stem[:120]}.{fmt}"
 
 
+_FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+_PLAIN_NUMBER = re.compile(r"[+-]?\d+(?:[.,]\d+)?")
+
+
+def _spreadsheet_text(value: str) -> str:
+    """A CSV cell a spreadsheet reads as text rather than as a formula."""
+
+    if value.startswith(_FORMULA_STARTS) and not _PLAIN_NUMBER.fullmatch(value):
+        return f"'{value}"
+    return value
+
+
 def render_csv(headers: list[str], rows: list[list[str]]) -> bytes:
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer, delimiter=";", quoting=csv.QUOTE_MINIMAL, lineterminator="\r\n")
-    writer.writerow(headers)
+    writer.writerow([_spreadsheet_text(header) for header in headers])
     for row in rows:
-        writer.writerow([value.replace("\n", " / ") for value in row])
+        writer.writerow([_spreadsheet_text(value.replace("\n", " / ")) for value in row])
     # A BOM keeps Excel from mangling accented titles on a double click.
     return b"\xef\xbb\xbf" + buffer.getvalue().encode("utf-8")
 
@@ -111,6 +123,11 @@ def render_xlsx(headers: list[str], rows: list[list[str]], *, sheet_title: str =
             widths[index] = max(widths[index], min(len(value), 60))
     for index, width in enumerate(widths, start=1):
         sheet.column_dimensions[get_column_letter(index)].width = max(8, width + 2)
+    # openpyxl reads a leading "=" as a formula; every exported value is text.
+    for cells in sheet.iter_rows():
+        for cell in cells:
+            if cell.data_type == "f":
+                cell.data_type = "s"
     sheet.freeze_panes = "A2"
     sheet.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{len(rows) + 1}"
     stream = io.BytesIO()

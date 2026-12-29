@@ -311,10 +311,13 @@ def request_ip_details() -> dict[str, Any]:
                         add_candidate(f"Forwarded[{segment_index}]", part)
     add_candidate("remote_addr", request.remote_addr)
 
+    # The candidates are kept for context, but which one is *the* address is
+    # decided by the topology rule, never by which header a caller filled in.
     selected = ""
     selected_source = ""
-    for item in candidates:
-        if item["scope"] == "public":
+    client = normalize_request_ip_candidate(trusted_client_ip())
+    for item in reversed(candidates):
+        if item["ip"] == client and item["scope"] == "public":
             selected = item["ip"]
             selected_source = item["source"]
             break

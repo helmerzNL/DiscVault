@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json as json_lib
+import logging
 import mimetypes
 import os
 import re
@@ -23,6 +24,7 @@ try:  # pragma: no cover - exercised indirectly by both layouts
     from .next_common import NextApiError, json_ready, parse_bool_value, parse_uuid, response, table_exists
     from .next_crawlers import ROBOTS_META_TAG
     from .next_import import clean_text
+    from .next_public_http import PublicHttpError, post_public, validate_public_url
     from .next_notifications import (
         NOTIFICATION_PREF_DEFAULTS,
         create_user_notification,
@@ -34,6 +36,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_common import NextApiError, json_ready, parse_bool_value, parse_uuid, response, table_exists
     from next_crawlers import ROBOTS_META_TAG
     from next_import import clean_text
+    from next_public_http import PublicHttpError, post_public, validate_public_url
     from next_notifications import (
         NOTIFICATION_PREF_DEFAULTS,
         create_user_notification,
@@ -45,6 +48,9 @@ try:  # pragma: no cover - import shape depends on runtime layout
     from .versioning import backend_version, build_sha
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from versioning import backend_version, build_sha
+
+
+logger = logging.getLogger(__name__)
 
 
 # Substituted into the service worker so its Cache Storage namespace changes on
@@ -275,16 +281,58 @@ def send_push_to_user(conn, user_id: UUID | str, *, title: str, body: str = "", 
                 vapid_claims={"sub": push_vapid_subject()},
                 ttl=86400,
                 headers=headers,
+                requests_session=_PublicPushSession(),
             )
         except Exception as exc:
             status = getattr(getattr(exc, "response", None), "status_code", None)
-            errors.append(f"Push failed ({status or 'unknown'}): {exc}")
+            logger.warning("Push delivery failed (%s)", status or type(exc).__name__)
+            errors.append(f"Push failed ({status or 'unknown'})")
             if status in {404, 410} and endpoint:
                 stale_endpoints.append(endpoint)
     if stale_endpoints:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM push_subscriptions WHERE endpoint = ANY(%s)", (stale_endpoints,))
     return errors
+
+PUSH_TIMEOUT_SECONDS = 10
+
+
+class _PublicPushResponse:
+    def __init__(self, status_code: int, text: str) -> None:
+        self.status_code = status_code
+        self.text = text
+        self.reason = ""
+        self.headers: dict[str, str] = {}
+        self.ok = status_code < 400
+
+
+class _PublicPushSession:
+    """The one call pywebpush makes, over the public-address-only transport."""
+
+    def post(self, endpoint, data=None, headers=None, timeout=None, **_ignored):
+        if urlparse(str(endpoint)).scheme.lower() != "https":
+            raise PublicHttpError("url_blocked")
+        status, text = post_public(
+            str(endpoint),
+            body=data or b"",
+            headers=headers,
+            timeout_seconds=PUSH_TIMEOUT_SECONDS,
+        )
+        return _PublicPushResponse(status, text)
+
+
+def require_public_push_endpoint(endpoint: str) -> None:
+    """Refuse a subscription that does not point at a public https service."""
+
+    try:
+        if urlparse(endpoint).scheme.lower() != "https":
+            raise PublicHttpError("url_invalid")
+        validate_public_url(endpoint, timeout_seconds=PUSH_TIMEOUT_SECONDS)
+    except PublicHttpError as exc:
+        # A name that does not resolve right now is checked again at delivery.
+        if exc.code in {"url_invalid", "url_blocked"}:
+            raise NextApiError("Push subscription endpoint must be a public https address", 400) from exc
+
 
 def native_push_environment(value: Any = None) -> str:
     text = str(value or os.environ.get("APNS_ENVIRONMENT") or "production").strip().lower()
@@ -954,6 +1002,7 @@ def register_next_push_routes(flask_app: Flask, *, connect) -> None:  # pragma: 
         auth = str(keys.get("auth") or "").strip()
         if not endpoint or not p256dh or not auth:
             raise NextApiError("Push subscription endpoint and keys are required", 400)
+        require_public_push_endpoint(endpoint)
         device_label = clean_text(body.get("deviceLabel", body.get("device_label"))) or "DiscVault device"
         user_agent = str(body.get("userAgent") or request.headers.get("User-Agent") or "")[:500]
         requested_primary = parse_bool_value(body.get("isPrimary", body.get("is_primary")), default=False)

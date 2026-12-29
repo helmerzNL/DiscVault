@@ -23,10 +23,12 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 try:  # pragma: no cover - both layouts are used
     from . import next_mcp_oauth as oauth
     from .next_auth import next_auth_current_session_user, next_auth_effective_enabled
+    from .next_audit import request_is_behind_trusted_proxy, trusted_client_ip
     from .next_common import response
 except ImportError:  # pragma: no cover
     import next_mcp_oauth as oauth
     from next_auth import next_auth_current_session_user, next_auth_effective_enabled
+    from next_audit import request_is_behind_trusted_proxy, trusted_client_ip
     from next_common import response
 
 
@@ -43,6 +45,8 @@ CORS_HEADERS = {
     "Access-Control-Max-Age": "600",
 }
 REGISTRATION_LIMIT = 30  # registrations per address per 10 minutes
+# Behind a proxy that is not configured as trusted every caller has its address.
+SHARED_REGISTRATION_LIMIT = 300
 _registration_log: dict[str, deque] = {}
 _registration_lock = threading.Lock()
 
@@ -405,13 +409,15 @@ def register_mcp_oauth_routes(
             state, _base = gate(conn)
             if state != "on":
                 return _unavailable(state)
-            ip = request.remote_addr or "?"
+            ip = trusted_client_ip() or "?"
+            forwarded = bool(request.headers.get("X-Forwarded-For")) and not request_is_behind_trusted_proxy()
+            limit = SHARED_REGISTRATION_LIMIT if forwarded else REGISTRATION_LIMIT
             now = time.monotonic()
             with _registration_lock:
                 log = _registration_log.setdefault(ip, deque())
                 while log and now - log[0] > 600:
                     log.popleft()
-                if len(log) >= REGISTRATION_LIMIT:
+                if len(log) >= limit:
                     return _json({"error": "temporarily_unavailable", "error_description": "Too many registrations"}, 429)
                 log.append(now)
             if request.content_length and request.content_length > 20_000:

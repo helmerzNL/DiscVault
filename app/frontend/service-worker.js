@@ -474,13 +474,25 @@ async function detailFromSnapshot(url) {
   return null;
 }
 
-function authStatusFallback() {
+/** Signing out removes everything that was cached on behalf of the user. */
+async function dropUserCaches() {
+  const keys = await caches.keys();
+  await Promise.all(
+    keys.filter(key => key.endsWith("-api") || key.endsWith("-runtime")).map(key => caches.delete(key))
+  );
+}
+
+function isSignOutPath(pathname) {
+  return pathname === "/api/next/auth/logout" || pathname === "/api/auth/logout";
+}
+
+function authStatusFallback(signedIn) {
   return {
     status: "ok",
     offline: true,
-    auth_enabled: false,
+    auth_enabled: !signedIn,
     auth_ready: true,
-    authenticated: true,
+    authenticated: signedIn,
     configured_auth_enabled: true,
     has_credentials: true,
     has_users: true,
@@ -490,7 +502,7 @@ function authStatusFallback() {
   };
 }
 
-function startupStatusFallback() {
+function startupStatusFallback(signedIn) {
   return {
     status: "ok",
     offline: true,
@@ -498,7 +510,7 @@ function startupStatusFallback() {
       phase: "ready",
       ready: true,
       message: "DiscVault is offline. Cached library data is available.",
-      auth: { authenticated: true, effective: true },
+      auth: { authenticated: signedIn, effective: true },
       migration: { state: "offline", canStart: false, activeJob: null },
       canStartMigration: false,
       canUseCollection: true,
@@ -513,8 +525,9 @@ function apiFallback(url) {
     return imageFallbackResponse();
   }
   if (path === "/api/next/app/snapshot") return cachedSnapshot().then(snapshot => jsonResponse(snapshotPayload(snapshot)));
-  if (path === "/api/next/auth/status") return jsonResponse(authStatusFallback());
-  if (path === "/api/next/startup/status") return jsonResponse(startupStatusFallback());
+  // Offline, only a browser that still holds a library counts as signed in.
+  if (path === "/api/next/auth/status") return cachedSnapshot().then(snapshot => jsonResponse(authStatusFallback(Boolean(snapshot))));
+  if (path === "/api/next/startup/status") return cachedSnapshot().then(snapshot => jsonResponse(startupStatusFallback(Boolean(snapshot))));
   if (path === "/api/next/health" || path === "/api/health") return jsonResponse({ status: "offline", ok: false, offline: true }, 503);
   if (path === "/api/next/i18n") {
     return jsonResponse({
@@ -591,6 +604,8 @@ async function handleApi(request, event) {
   const isLegacyAuthRoute = url.pathname.startsWith("/api/auth/");
 
   if (!isGet) {
+    // Before the request: the caches go even when the server cannot be reached.
+    if (isSignOutPath(url.pathname)) await dropUserCaches().catch(() => {});
     try {
       return await fetch(request.clone());
     } catch (error) {
