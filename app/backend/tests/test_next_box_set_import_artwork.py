@@ -160,7 +160,10 @@ class ImportBoxSetProposalUsesTheHelpersTests(unittest.TestCase):
 
     def test_the_existing_box_sets_metadata_is_read_to_apply_that_rule(self):
         """The barcode lookup selected only `id`, so the rule had nothing to judge."""
-        self.assertIn("SELECT id, metadata FROM containers WHERE container_type='box_set' AND barcode=%s", self.importer)
+        self.assertRegex(
+            self.importer,
+            r"SELECT id, owner_id, metadata FROM containers\s+WHERE container_type='box_set' AND barcode=%s",
+        )
 
     def test_the_merged_payload_never_carries_a_null_cover(self):
         """The shared payload must not hold the cover keys at all: a None there is

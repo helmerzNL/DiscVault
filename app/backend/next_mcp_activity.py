@@ -22,14 +22,14 @@ import requests as http_requests
 try:  # pragma: no cover - exercised indirectly by both layouts
     from .next_mcp_oauth import resolve_assertion_actor
     from .next_mcp_oauth_http import mcp_oauth_proxy_decision
-    from .next_audit import api_audit_metadata, audit_event, redact_sensitive_payload, request_ip_details
+    from .next_audit import api_audit_metadata, audit_event, redact_sensitive_payload, trusted_client_ip
     from .next_auth import next_auth_current_api_token_user
     from .next_common import parse_int_arg, response, table_exists
     from .next_import import clean_text
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_mcp_oauth import resolve_assertion_actor
     from next_mcp_oauth_http import mcp_oauth_proxy_decision
-    from next_audit import api_audit_metadata, audit_event, redact_sensitive_payload, request_ip_details
+    from next_audit import api_audit_metadata, audit_event, redact_sensitive_payload, trusted_client_ip
     from next_auth import next_auth_current_api_token_user
     from next_common import parse_int_arg, response, table_exists
     from next_import import clean_text
@@ -133,20 +133,6 @@ MCP_LOG_SENSITIVE_REPLACEMENTS = (
         r"\1=[REDACTED]",
     ),
 )
-MCP_FORWARD_HEADER_NAMES = (
-    "X-DiscVault-Client-IP",
-    "CF-Connecting-IP",
-    "True-Client-IP",
-    "Fastly-Client-IP",
-    "Fly-Client-IP",
-    "X-Azure-ClientIP",
-    "X-Real-IP",
-    "X-Client-IP",
-    "X-Cluster-Client-IP",
-    "X-Forwarded-For",
-    "X-Original-Forwarded-For",
-    "Forwarded",
-)
 
 
 def _next_app():
@@ -190,16 +176,15 @@ def mcp_public_ip_text(value: Any) -> str:
 
 
 def mcp_proxy_forward_headers() -> dict[str, str]:
-    forwarded: dict[str, str] = {}
-    for header in MCP_FORWARD_HEADER_NAMES:
-        value = mcp_log_text(request.headers.get(header), maximum=500)
-        if value:
-            forwarded[header] = value
-    public_ip = mcp_public_ip_text((request_ip_details() or {}).get("ip"))
-    if public_ip:
-        forwarded["X-DiscVault-Client-IP"] = public_ip
-        forwarded.setdefault("X-Real-IP", public_ip)
-        forwarded.setdefault("X-Forwarded-For", public_ip)
+    # Only the address this server resolved goes on. The MCP server calls back
+    # from inside the network, where what it forwards is believed, so a
+    # caller's own headers must not travel with it.
+    client = str(trusted_client_ip() or "").strip()
+    if not client:
+        return {}
+    forwarded = {"X-Forwarded-For": client, "X-Real-IP": client}
+    if mcp_public_ip_text(client):
+        forwarded["X-DiscVault-Client-IP"] = client
     return forwarded
 
 
@@ -431,12 +416,16 @@ def register_next_mcp_routes(flask_app: Flask, *, connect) -> None:  # pragma: n
         limit = parse_int_arg("limit", 50, minimum=1, maximum=100)
         query_limit = min(limit * 3, 300)
         with connect() as conn:
-            _next_app().require_any_next_permission(conn, ("mcp.logs.view", "admin.view_audit"))
+            actor = _next_app().require_any_next_permission(conn, ("mcp.logs.view", "admin.view_audit"))
+            # Owner and admin read the whole log, everyone else their own entries.
+            own_sql, own_params = "", ()
+            if actor.get("role") not in {"owner", "admin"}:
+                own_sql, own_params = "AND actor_user_id = %s", (actor.get("id"),)
             if not table_exists(conn, "audit_events"):
                 return response({"logs": []})
             with conn.cursor() as cur:
                 cur.execute(
-                    """
+                    f"""
                     SELECT
                         id,
                         event_type,
@@ -447,13 +436,14 @@ def register_next_mcp_routes(flask_app: Flask, *, connect) -> None:  # pragma: n
                         user_agent,
                         created_at
                     FROM audit_events
-                    WHERE category = 'mcp'
+                    WHERE (category = 'mcp'
                        OR event_type LIKE 'mcp.%%'
-                       OR event_type LIKE 'api.mcp_%%'
+                       OR event_type LIKE 'api.mcp_%%')
+                      {own_sql}
                     ORDER BY created_at DESC
                     LIMIT %s
                     """,
-                    (query_limit,),
+                    (*own_params, query_limit),
                 )
                 rows = cur.fetchall()
         logs: list[dict[str, Any]] = []

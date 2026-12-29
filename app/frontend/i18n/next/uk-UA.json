@@ -720,6 +720,7 @@
   "auth.signIn": "Увійти",
   "auth.signInWithUsernamePassword": "Увійти",
   "auth.signOut": "Вийти",
+  "auth.signOutFailed": "Не вдалося вийти. Ви все ще в системі; спробуйте ще раз.",
   "auth.signedIn": "Вхід виконано.",
   "auth.username": "Ім'я користувача",
   "auth.ownerUsernamePlaceholder": "Виберіть ім'я користувача",

@@ -20,7 +20,7 @@ try:  # package import (Flask app factory)
         server_usable_image,
     )
     from .next_genres import GENRE_KEY_TO_LABEL
-    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
+    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS, SIGNED_OUT_CLEANUP_JS
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_app import (
         APP_PREFERENCE_DEFAULTS,
@@ -34,7 +34,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
         server_usable_image,
     )
     from next_genres import GENRE_KEY_TO_LABEL
-    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
+    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS, SIGNED_OUT_CLEANUP_JS
 
 
 def server_movie_cards(movies: list[dict[str, Any]]) -> str:
@@ -1675,6 +1675,7 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
       return Number(value || 0).toLocaleString();
     }
 """ + PLUGIN_DISPLAY_NAME_JS + """
+""" + SIGNED_OUT_CLEANUP_JS + """
 """ + PLUGIN_HTTP_NOTE_JS + """
     const NEXT_I18N_FALLBACK_LOCALES = [
       {locale: "nl-NL", legacy: "nl", nativeName: "Nederlands"},
@@ -2517,9 +2518,12 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
         await authJson("/api/next/auth/logout", {method: "POST", body: "{}"});
       } catch (error) {
         console.warn("Server logout failed", error);
+        setAuthStatus("Sign-out failed. You are still signed in; try again.", "bad");
+        return;
       }
       authToken = "";
       localStorage.removeItem("dv_next_token");
+      await forgetSignedInBrowserData();
       setAuthStatus("Signed out.", "info");
       const adminPanel = document.getElementById("adminPanel");
       if (adminPanel) {

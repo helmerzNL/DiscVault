@@ -718,6 +718,7 @@
   "auth.signIn": "Inloggen",
   "auth.signInWithUsernamePassword": "Inloggen",
   "auth.signOut": "Uitloggen",
+  "auth.signOutFailed": "Uitloggen is mislukt. Je bent nog ingelogd; probeer het opnieuw.",
   "auth.signedIn": "Ingelogd.",
   "auth.username": "Gebruikersnaam",
   "auth.ownerUsernamePlaceholder": "Kies je gebruikersnaam",

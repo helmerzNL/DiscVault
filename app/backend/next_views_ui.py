@@ -26,7 +26,7 @@ try:  # package import (Flask app factory)
         server_usable_image,
         supported_next_locales,
     )
-    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
+    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS, SIGNED_OUT_CLEANUP_JS
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_app import (
         APP_PREFERENCE_DEFAULTS,
@@ -43,7 +43,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
         server_usable_image,
         supported_next_locales,
     )
-    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
+    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS, SIGNED_OUT_CLEANUP_JS
 
 
 # Ship the parser with its callers in the cached shell, including on older workers.
@@ -22431,7 +22431,7 @@ def ui_preview_html(
       const list = Array.isArray(value) ? value : (value ? [value] : []);
       return list.map(labeller).filter(Boolean).join(", ");
     }
-    const DISCOVER_DETAIL_CACHE_KEY = "dv_next_discover_detail_cache_v1";
+""" + SIGNED_OUT_CLEANUP_JS + """
     const DISCOVER_DETAIL_TTL_MS = 15 * 60 * 1000;
     function loadDiscoverDetailCache() {
       try {
@@ -22449,7 +22449,8 @@ def ui_preview_html(
     function discoverDetailCacheGet(cacheKey) {
       const cache = loadDiscoverDetailCache();
       const item = cache[cacheKey];
-      if (!item || typeof item !== "object") return null;
+      // Another tab may have written it while this one signed out.
+      if (!item || typeof item !== "object" || item.epoch !== discoverDetailEpoch()) return null;
       const age = Date.now() - Number(item.cachedAt || 0);
       if (!Number.isFinite(age) || age > DISCOVER_DETAIL_TTL_MS) {
         delete cache[cacheKey];
@@ -22458,9 +22459,17 @@ def ui_preview_html(
       }
       return item.detail || null;
     }
-    function discoverDetailCacheSet(cacheKey, detail) {
+    function discoverDetailEpoch() {
+      try {
+        return localStorage.getItem(DISCOVER_DETAIL_EPOCH_KEY) || "";
+      } catch (error) {
+        return "";
+      }
+    }
+    function discoverDetailCacheSet(cacheKey, detail, epoch) {
+      if (epoch !== discoverDetailEpoch()) return;
       const cache = loadDiscoverDetailCache();
-      cache[cacheKey] = {cachedAt: Date.now(), detail};
+      cache[cacheKey] = {cachedAt: Date.now(), epoch, detail};
       saveDiscoverDetailCache(cache);
     }
 """ + PLUGIN_DISPLAY_NAME_JS + """
@@ -27306,7 +27315,7 @@ def ui_preview_html(
       const mfaRequired = !!document.querySelector(`[data-app-admin-legacy-mfa="${CSS.escape(userId)}"]`)?.checked;
       const passkeysAllowed = !!document.querySelector(`[data-app-admin-legacy-passkeys="${CSS.escape(userId)}"]`)?.checked;
       try {
-        await authApiJson(`/api/next/auth/users/${encodeURIComponent(userId)}/legacy-credential`, {
+        const saved = await authApiJson(`/api/next/auth/users/${encodeURIComponent(userId)}/legacy-credential`, {
           method: "PUT",
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify({
@@ -27315,6 +27324,8 @@ def ui_preview_html(
             passkey_registration_allowed: passkeysAllowed
           })
         });
+        // One's own password: the old session ended and a new one was issued.
+        if (saved.token) localStorage.setItem("dv_next_token", saved.token);
         await loadAppAdmin();
         setAppAdminMessage("appAdminUsersMessage", tNext("legacyAuth.credentialSaved", "Password credential saved."), "good");
       } catch (error) {
@@ -27324,7 +27335,8 @@ def ui_preview_html(
     async function removeAppAdminLegacyCredential(userId) {
       if (!window.confirm(tNext("legacyAuth.removeConfirm", "Remove this password credential?"))) return;
       try {
-        await authApiJson(`/api/next/auth/users/${encodeURIComponent(userId)}/legacy-credential`, {method: "DELETE"});
+        const removed = await authApiJson(`/api/next/auth/users/${encodeURIComponent(userId)}/legacy-credential`, {method: "DELETE"});
+        if (removed.token) localStorage.setItem("dv_next_token", removed.token);
         await loadAppAdmin();
       } catch (error) {
         setAppAdminMessage("appAdminUsersMessage", error.message || String(error), "bad");
@@ -29290,8 +29302,16 @@ def ui_preview_html(
         renderBarcodeLookup();
       }
       if (photoAiNode("Key")) photoAiNode("Key").value = "";
+      const signOutHeaders = authHeaders();
+      const signOut = await fetch("/api/next/auth/logout", {method: "POST", headers: signOutHeaders}).catch(() => null);
+      // A session the server could not end stays usable, so keep it for a retry.
+      if (!signOut || !signOut.ok) {
+        window.alert(tNext("auth.signOutFailed", "Sign-out failed. You are still signed in; try again."));
+        return;
+      }
       localStorage.removeItem("dv_next_token");
-      await fetch("/api/next/auth/logout", {method: "POST", headers: authHeaders()}).catch(() => {});
+      // What was kept for this user leaves the browser with them.
+      await forgetSignedInBrowserData();
       await refreshAppFlow();
     }
     function applyTranslations() {
@@ -51681,9 +51701,10 @@ def ui_preview_html(
       const cacheKey = `${item.mediaType || "movie"}:${item.id}`;
       try {
         const cached = discoverDetailCacheGet(cacheKey);
+        const epoch = discoverDetailEpoch();
         const payload = cached ? {detail: cached} : await authApiJson(`/api/next/discover/${encodeURIComponent(item.mediaType || "movie")}/${encodeURIComponent(item.id)}?locale=${encodeURIComponent(localeState.locale)}`);
         const detail = payload.detail || {};
-        if (!cached) discoverDetailCacheSet(cacheKey, detail);
+        if (!cached) discoverDetailCacheSet(cacheKey, detail, epoch);
         const poster = usableImage(detail.posterUrl || item.posterUrl || "");
         const backdrop = usableImage(detail.backdropUrl || item.backdropUrl || "");
         const title = detail.title || item.title || tNext("common.untitled", "Untitled");

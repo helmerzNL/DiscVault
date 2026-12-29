@@ -1,0 +1,26 @@
+{
+  "version": "27.1.43",
+  "date": "2026-12-29",
+  "entries": [
+    {
+      "type": "improved",
+      "en": "Importing from a server path now works only from within the DiscVault data folder.",
+      "nl": "Importeren vanaf een serverpad kan alleen nog uit de gegevensmap van DiscVault."
+    },
+    {
+      "type": "improved",
+      "en": "Push notifications, error messages, the status check, the problem report and CSV and XLSX exports handle data more carefully.",
+      "nl": "Pushmeldingen, foutmeldingen, de statuscontrole, het probleemrapport en de CSV- en XLSX-export zijn voorzichtiger met gegevens."
+    },
+    {
+      "type": "fix",
+      "en": "What you see and can change now follows your permissions everywhere, including groups, imports, refreshing, tasks and settings.",
+      "nl": "Wat je ziet en kunt wijzigen volgt nu overal je rechten: onder meer bij groepen, importeren, verversen, taken en instellingen."
+    },
+    {
+      "type": "fix",
+      "en": "Signing out and changing your password now end the old session, and signing out removes the data kept in the browser.",
+      "nl": "Uitloggen en een nieuw wachtwoord beëindigen nu de oude sessie, en bij uitloggen verdwijnen de bewaarde gegevens uit de browser."
+    }
+  ]
+}

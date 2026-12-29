@@ -11,12 +11,12 @@ try:  # package import (Flask app factory)
     from .next_app import (
         pwa_head_tags,
     )
-    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS
+    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, SIGNED_OUT_CLEANUP_JS
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_app import (
         pwa_head_tags,
     )
-    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS
+    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, SIGNED_OUT_CLEANUP_JS
 
 
 def migration_dashboard_html() -> str:
@@ -823,6 +823,7 @@ def migration_dashboard_html() -> str:
       return Number(value).toLocaleString();
     }
 """ + PLUGIN_DISPLAY_NAME_JS + """
+""" + SIGNED_OUT_CLEANUP_JS + """
     const NEXT_I18N_FALLBACK_LOCALES = [
       {locale: "nl-NL", legacy: "nl", nativeName: "Nederlands"},
       {locale: "en-US", legacy: "en", nativeName: "English"},
@@ -1493,6 +1494,7 @@ def migration_dashboard_html() -> str:
         throw new Error(payload.error || `Test database reset failed: HTTP ${response.status}`);
       }
       localStorage.removeItem("dv_next_token");
+      await forgetSignedInBrowserData();
       migrationConfirmed = false;
       migrationIntroAccepted = false;
       selectedImportSourceId = null;
@@ -1594,6 +1596,7 @@ def migration_dashboard_html() -> str:
       });
       if (response.status === 401) {
         localStorage.removeItem("dv_next_token");
+        discoverDetailCacheClear();
         showMigrationAuthGate(true);
         setMigrationAuthMessage(tNext("auth.loginDescription", "Log in with your Passkey"), "bad");
         return;

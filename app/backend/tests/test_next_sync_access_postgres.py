@@ -369,3 +369,60 @@ if __name__ == "__main__":
     import unittest
 
     unittest.main()
+
+
+class ScopedDeleteAndVisibilityTests(SyncAccessCase):
+    def test_a_token_with_a_delete_key_reaches_as_far_as_that_key(self):
+        own_only = {"permissionKeys": ["collection.delete_own"]}
+        theirs = {"entityType": "movie", "operation": "delete", "entityId": str(self.shared), "payload": {}}
+        mine = {"entityType": "movie", "operation": "delete", "entityId": str(self.mine), "payload": {}}
+        refused, = self.push("owner", theirs, token=own_only)
+        self.assertRefused(refused)
+        applied, = self.push("owner", mine, token={"permissionKeys": ["collection.delete_all"]})
+        self.assertApplied(applied)
+
+    def test_a_token_with_an_edit_key_reaches_as_far_as_that_key(self):
+        def rename(movie_id):
+            return upsert("movie", movie_id, title=f"{self.prefix} renamed")
+
+        for key, allowed, refused in (
+            ("collection.edit_own", self.mine, self.shared),
+            ("collection.edit_group", self.shared, self.theirs),
+        ):
+            token = {"permissionKeys": [key]}
+            yes, no = self.push("owner", rename(allowed), rename(refused), token=token)
+            self.assertApplied(yes)
+            self.assertRefused(no)
+        applied, = self.push("owner", rename(self.theirs), token={"permissionKeys": ["collection.edit_all"]})
+        self.assertApplied(applied)
+
+    def test_the_web_checks_limit_own_and_group_keys_the_same_way(self):
+        actor = {"id": self.member_id, "role": "owner", "permissions": ["*"]}
+
+        def reach(check, keys, movie_id):
+            with na.connect() as conn:
+                token = {"permissionKeys": keys}
+                return check(conn, {**actor, "apiToken": token}, na.movie_entity(conn, movie_id))
+
+        for check, verb in ((na.actor_can_edit_visible_movie, "edit"), (na.actor_can_delete_visible_movie, "delete")):
+            self.assertTrue(reach(check, [f"collection.{verb}_own"], self.mine))
+            self.assertFalse(reach(check, [f"collection.{verb}_own"], self.theirs))
+            self.assertTrue(reach(check, [f"collection.{verb}_group"], self.shared))
+            self.assertFalse(reach(check, [f"collection.{verb}_group"], self.theirs))
+            self.assertTrue(reach(check, [f"collection.{verb}_all"], self.theirs))
+        # A key for something else is the route's business, not this check's.
+        self.assertTrue(reach(na.actor_can_edit_visible_movie, ["metadata.refresh_one"], self.theirs))
+
+    def test_a_box_set_that_loses_its_last_visible_film_is_removed(self):
+        with na.connect() as conn:
+            since = na.current_revision(conn)
+        with self.db.cursor() as cur:
+            cur.execute(
+                "DELETE FROM container_movies WHERE container_id=%s AND movie_id=%s",
+                (self.mixed_box, self.shared),
+            )
+        with na.connect() as conn:
+            na.emit_container_membership_change(conn, self.mixed_box)
+        delta = self.get("media_fan", f"/api/next/sync/delta?since={since}&limit=1000")
+        seen = {(c["entity_type"], c["entity_id"]): c["operation"] for c in delta["changes"]}
+        self.assertEqual(seen.get(("container", str(self.mixed_box))), "delete")

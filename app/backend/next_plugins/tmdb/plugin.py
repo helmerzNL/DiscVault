@@ -69,12 +69,22 @@ def _request(context, path, **params):
     api_key = _api_key(context)
     if not api_key:
         raise RuntimeError("TMDb API key is not configured")
-    response = _session().get(
-        f"{TMDB_API}{path}",
-        params={**params, "api_key": api_key},
-        timeout=10,
-    )
-    response.raise_for_status()
+    import requests
+
+    # The key travels in the address, so the library's own error text (which
+    # quotes the address) is replaced.
+    try:
+        response = _session().get(
+            f"{TMDB_API}{path}",
+            params={**params, "api_key": api_key},
+            timeout=10,
+        )
+        response.raise_for_status()
+    except requests.HTTPError as error:
+        status = getattr(error.response, "status_code", None)
+        raise requests.HTTPError(f"TMDb request failed (HTTP {status})", response=error.response) from None
+    except requests.RequestException as error:
+        raise type(error)(f"TMDb request failed ({type(error).__name__})") from None
     return response.json()
 
 

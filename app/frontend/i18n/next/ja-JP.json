@@ -720,6 +720,7 @@
   "auth.signIn": "サインイン",
   "auth.signInWithUsernamePassword": "サインイン",
   "auth.signOut": "サインアウト",
+  "auth.signOutFailed": "サインアウトできませんでした。サインインしたままです。もう一度お試しください。",
   "auth.signedIn": "サインインしました。",
   "auth.username": "ユーザー名",
   "auth.ownerUsernamePlaceholder": "ユーザー名を選択してください",

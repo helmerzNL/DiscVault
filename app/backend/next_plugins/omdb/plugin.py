@@ -54,12 +54,20 @@ def _request(context, **params):
     api_key = _api_key(context)
     if not api_key:
         return {"Response": "False", "Error": "OMDb API key is not configured"}
-    response = requests.get(
-        "https://www.omdbapi.com/",
-        params={**params, "apikey": api_key},
-        timeout=8,
-    )
-    response.raise_for_status()
+    # The key travels in the address, so the library's own error text (which
+    # quotes the address) is replaced.
+    try:
+        response = requests.get(
+            "https://www.omdbapi.com/",
+            params={**params, "apikey": api_key},
+            timeout=8,
+        )
+        response.raise_for_status()
+    except requests.HTTPError as error:
+        status = getattr(error.response, "status_code", None)
+        raise requests.HTTPError(f"OMDb request failed (HTTP {status})", response=error.response) from None
+    except requests.RequestException as error:
+        raise type(error)(f"OMDb request failed ({type(error).__name__})") from None
     return response.json()
 
 

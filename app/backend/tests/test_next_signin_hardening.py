@@ -9,7 +9,9 @@ import base64
 import hashlib
 import json
 import os
+import shutil
 import struct
+import subprocess
 import sys
 import unittest
 import uuid
@@ -20,6 +22,8 @@ REPO_ROOT = os.path.abspath(os.path.join(BACKEND, "..", ".."))
 for path in (REPO_ROOT, BACKEND):
     if path not in sys.path:
         sys.path.insert(0, path)
+
+from next_views_shared_js import SIGNED_OUT_CLEANUP_JS  # noqa: E402
 
 os.environ.setdefault("JWT_SECRET", "unit-test-secret-not-for-production")
 
@@ -38,6 +42,43 @@ PREFIX = "signin-"
 
 def b64(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+@unittest.skipUnless(shutil.which("node"), "requires node")
+class DiscoverCacheAfterSignOut(unittest.TestCase):
+    def test_an_answer_asked_for_before_sign_out_is_not_kept(self):
+        with open(os.path.join(BACKEND, "next_views_ui.py"), encoding="utf-8") as handle:
+            ui = handle.read()
+        start = ui.index("const DISCOVER_DETAIL_TTL_MS")
+        functions = SIGNED_OUT_CLEANUP_JS + "\n" + ui[start : ui.index('""" + PLUGIN_DISPLAY_NAME_JS', start)]
+        script = (
+            "const store = new Map();\n"
+            "const localStorage = {getItem: (k) => store.has(k) ? store.get(k) : null,"
+            " setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k)};\n"
+            + functions
+            + """
+            const before = discoverDetailEpoch();
+            discoverDetailCacheClear();
+            discoverDetailCacheSet("movie:1", {title: "late"}, before);
+            const late = discoverDetailCacheGet("movie:1");
+            discoverDetailCacheSet("movie:2", {title: "new"}, discoverDetailEpoch());
+            // A write that lost the race with another tab's sign-out.
+            const stale = loadDiscoverDetailCache();
+            stale["movie:3"] = {cachedAt: Date.now(), epoch: before, detail: {title: "raced"}};
+            saveDiscoverDetailCache(stale);
+            console.log(JSON.stringify([late, discoverDetailCacheGet("movie:2"), discoverDetailCacheGet("movie:3")]));
+            """
+        )
+        output = subprocess.check_output(["node", "-e", script], text=True)
+        self.assertEqual(json.loads(output), [None, {"title": "new"}, None])
+        self.assertIn("discoverDetailCacheSet(cacheKey, detail, epoch)", ui)
+
+    def test_every_page_that_signs_out_forgets_the_user(self):
+        for page in ("next_views_ui.py", "next_views_collection.py", "next_views_migration.py"):
+            with open(os.path.join(BACKEND, page), encoding="utf-8") as handle:
+                source = handle.read()
+            self.assertIn('""" + SIGNED_OUT_CLEANUP_JS + """', source, page)
+            self.assertIn("await forgetSignedInBrowserData();", source, page)
 
 
 class SignInScreenNotice(unittest.TestCase):
