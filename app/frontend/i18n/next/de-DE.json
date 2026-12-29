@@ -720,6 +720,7 @@
   "auth.signIn": "Anmelden",
   "auth.signInWithUsernamePassword": "Anmelden",
   "auth.signOut": "Abmelden",
+  "auth.signOutFailed": "Abmelden fehlgeschlagen. Sie sind noch angemeldet; versuchen Sie es erneut.",
   "auth.signedIn": "Angemeldet.",
   "auth.username": "Benutzername",
   "auth.ownerUsernamePlaceholder": "Benutzernamen wählen",

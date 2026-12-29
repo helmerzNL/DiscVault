@@ -1125,8 +1125,14 @@ def withhold_open_cors(result):
     origin = str(request.headers.get("Origin") or "").strip().rstrip("/")
     if not origin or "Access-Control-Allow-Origin" not in result.headers:
         return result
-    if urlparse(origin).netloc.casefold() == request.host.casefold():
-        return result  # same origin: CORS does not come into it
+    parsed = urlparse(origin)
+    if parsed.netloc.casefold() == request.host.casefold() and (
+        # A TLS proxy hands the app plain http, so https is always accepted; a
+        # browser needs no CORS header for its own origin either way.
+        parsed.scheme == "https"
+        or parsed.scheme == urlparse(public_origin()).scheme
+    ):
+        return result
     # The MCP sign-in endpoints set their own, deliberately public, headers.
     if request.path.startswith(("/.well-known/", "/oauth/")):
         return result
@@ -4533,11 +4539,20 @@ def confined_import_source_path(source_path: str) -> str:
 PLUGIN_PAYLOAD_PATH_KEYS = ("sourcePath", "source_path", "dataDir", "data_dir", "sqliteDb", "sqlite_db")
 
 
-def confine_plugin_payload_paths(payload: Any) -> None:
+#: Further names an import plugin reads its source path from. Other plugins may
+#: use them for anything, so they are limited for import plugins only.
+IMPORT_PAYLOAD_PATH_ALIASES = ("file", "path")
+
+
+def confine_plugin_payload_paths(payload: Any, plugin: dict[str, Any] | None = None) -> None:
     """Apply the data folder limit to a caller-supplied plugin payload, in place."""
 
     if not isinstance(payload, dict):
         return
+    if plugin and "import_source" in plugin_categories(plugin):
+        for key in IMPORT_PAYLOAD_PATH_ALIASES:
+            if payload.get(key):
+                payload[key] = confined_import_source_path(str(payload[key]))
     for key, value in list(payload.items()):
         if key in PLUGIN_PAYLOAD_PATH_KEYS and value:
             payload[key] = confined_import_source_path(str(value))
@@ -11500,6 +11515,11 @@ def actor_effective_has_any_permission(actor: dict[str, Any] | None, permission_
     return any(actor_effective_has_permission(actor, key) for key in permission_keys)
 
 
+def actor_token_scoped_permissions(actor: dict[str, Any] | None) -> set[str]:
+    """The role's permission keys that the token in use, if any, allows too."""
+    return {key for key in actor_permission_set(actor) if actor_token_allows_permission(actor, key)}
+
+
 def actor_has_permission(actor: dict[str, Any] | None, permission_key: str) -> bool:
     permissions = actor_permission_set(actor)
     return bool(actor and (actor.get("role") == "owner" or "*" in permissions or permission_key in permissions))
@@ -11869,6 +11889,12 @@ def movie_is_shared_with_actor(conn, actor: dict[str, Any] | None, movie_id: UUI
 def actor_can_edit_visible_movie(conn, actor: dict[str, Any] | None, movie: dict[str, Any]) -> bool:
     if not actor_can_view_movie(conn, actor, movie["id"]):
         return False
+    if not sync_access.token_reaches_movie(
+        sys.modules[__name__], conn, actor, movie,
+        broad=sync_access.MOVIE_EDIT_ALL_PERMISSIONS,
+        own="collection.edit_own", group="collection.edit_group",
+    ):
+        return False
     if actor_has_any_permission(actor, ("collection.edit_all", "collection.bulk_edit", "collection.import")):
         return True
     actor_id = (actor or {}).get("id")
@@ -11880,6 +11906,12 @@ def actor_can_edit_visible_movie(conn, actor: dict[str, Any] | None, movie: dict
 
 def actor_can_delete_visible_movie(conn, actor: dict[str, Any] | None, movie: dict[str, Any]) -> bool:
     if not actor_can_view_movie(conn, actor, movie["id"]):
+        return False
+    if not sync_access.token_reaches_movie(
+        sys.modules[__name__], conn, actor, movie,
+        broad=("collection.delete_all",),
+        own="collection.delete_own", group="collection.delete_group",
+    ):
         return False
     if actor_can_delete_movie(actor or {}, movie):
         return True
@@ -28182,7 +28214,7 @@ def create_background_job(conn, *, job_type: str, payload: dict[str, Any]) -> di
 
 def job_requester_scope(actor: dict[str, Any]) -> str | None:
     """The requester id to limit job reads to, or None for whoever may see every job."""
-    if actor_has_permission(actor, "admin.view_jobs"):
+    if actor_effective_has_permission(actor, "admin.view_jobs"):
         return None
     return str(actor.get("id") or "")
 
@@ -36100,7 +36132,7 @@ def register_routes(flask_app: Flask) -> None:
             if entrypoint == "sync_index":
                 raise NextApiError("Queue sync_index through the plugin jobs endpoint", 409)
             actor = require_plugin_action_permission(conn, plugin, entrypoint)
-            confine_plugin_payload_paths(payload)
+            confine_plugin_payload_paths(payload, plugin)
             config = plugin_config_from_db(conn, plugin_id)
             if plugin_requires_config_for_entrypoint(plugin, config, entrypoint):
                 raise NextApiError("Plugin configuration is incomplete", 409)
@@ -36146,7 +36178,7 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("Plugin not found", 404)
             entrypoint, payload = validate_plugin_execution_request(plugin, body)
             actor = require_plugin_action_permission(conn, plugin, entrypoint)
-            confine_plugin_payload_paths(payload)
+            confine_plugin_payload_paths(payload, plugin)
             config = plugin_config_from_db(conn, plugin_id)
             if plugin_requires_config_for_entrypoint(plugin, config, entrypoint):
                 raise NextApiError("Plugin configuration is incomplete", 409)
@@ -42610,7 +42642,7 @@ def register_routes(flask_app: Flask) -> None:
         movie_id = parse_uuid(request.args.get("movieId") or request.args.get("movie_id"), "movieId")
         with connect() as conn:
             actor = require_any_next_permission(conn, ("metadata.refresh_one", "metadata.refresh_bulk", "admin.view_jobs"))
-            if movie_id and not actor_has_permission(actor, "admin.view_jobs") and not actor_can_view_movie(conn, actor, movie_id):
+            if movie_id and not actor_effective_has_permission(actor, "admin.view_jobs") and not actor_can_view_movie(conn, actor, movie_id):
                 raise NextApiError("Movie not found", 404)
             requester_id = job_requester_scope(actor)
             jobs = metadata_refresh_jobs(
@@ -43599,9 +43631,8 @@ def register_routes(flask_app: Flask) -> None:
                 return response({"status": "ok", "jobs": []})
             params: list[Any] = []
             clauses: list[str] = []
-            permissions = set(actor.get("permissions") or [])
-            role = actor.get("role")
-            if role != "owner" and "admin.view_jobs" not in permissions:
+            permissions = actor_token_scoped_permissions(actor)
+            if not actor_effective_has_permission(actor, "admin.view_jobs"):
                 allowed_types = []
                 if permissions.intersection({"metadata.view_plugin_health", "digital_sources.view", "digital_sources.sync", "digital_sources.manage", "collection.import"}):
                     allowed_types.append(PLUGIN_EXECUTION_JOB_TYPE)
@@ -44124,12 +44155,11 @@ def register_routes(flask_app: Flask) -> None:
                 row = cur.fetchone()
         if not row:
             raise NextApiError("Job not found", 404)
-        permissions = set(actor.get("permissions") or [])
-        role = actor.get("role")
+        permissions = actor_token_scoped_permissions(actor)
         requester_id = job_requester_scope(actor)
         if requester_id is not None and job_requested_by(row) != requester_id:
             raise NextApiError("Job not found", 404)
-        if role != "owner" and "admin.view_jobs" not in permissions:
+        if not actor_effective_has_permission(actor, "admin.view_jobs"):
             if row["job_type"] == PLUGIN_EXECUTION_JOB_TYPE:
                 plugin_job_permissions = {
                     "metadata.view_plugin_health",

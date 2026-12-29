@@ -210,6 +210,37 @@ def request_is_behind_trusted_proxy() -> bool:
         return False
 
 
+#: Where a reverse proxy nobody configured can be.
+_LOCAL_NETWORKS = tuple(
+    ipaddress.ip_network(item)
+    for item in ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7")
+)
+
+
+def client_address_is_per_client() -> bool:
+    """Whether `trusted_client_ip` identifies one client rather than a crowd.
+
+    Decided by DISCVAULT_TRUSTED_PROXIES and the peer alone, never by a header
+    the caller sends. With nothing configured, a peer on a local network may be
+    a proxy that every caller shares.
+    """
+
+    try:
+        peer = str(request.remote_addr or "").strip()
+    except RuntimeError:  # pragma: no cover - no request context
+        return False
+    if not peer:
+        return False
+    if trusted_proxy_networks():
+        return True
+    try:
+        address = ipaddress.ip_address(peer)
+    except ValueError:
+        return False
+    address = getattr(address, "ipv4_mapped", None) or address
+    return not any(address in network for network in _LOCAL_NETWORKS)
+
+
 def trusted_client_ip() -> str:
     """The client address, believed only as far as the topology allows.
 

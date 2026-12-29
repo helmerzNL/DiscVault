@@ -2517,6 +2517,8 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
         await authJson("/api/next/auth/logout", {method: "POST", body: "{}"});
       } catch (error) {
         console.warn("Server logout failed", error);
+        setAuthStatus("Sign-out failed. You are still signed in; try again.", "bad");
+        return;
       }
       authToken = "";
       localStorage.removeItem("dv_next_token");

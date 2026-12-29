@@ -23,12 +23,12 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 try:  # pragma: no cover - both layouts are used
     from . import next_mcp_oauth as oauth
     from .next_auth import next_auth_current_session_user, next_auth_effective_enabled
-    from .next_audit import request_is_behind_trusted_proxy, trusted_client_ip
+    from .next_audit import client_address_is_per_client, trusted_client_ip
     from .next_common import response
 except ImportError:  # pragma: no cover
     import next_mcp_oauth as oauth
     from next_auth import next_auth_current_session_user, next_auth_effective_enabled
-    from next_audit import request_is_behind_trusted_proxy, trusted_client_ip
+    from next_audit import client_address_is_per_client, trusted_client_ip
     from next_common import response
 
 
@@ -410,8 +410,7 @@ def register_mcp_oauth_routes(
             if state != "on":
                 return _unavailable(state)
             ip = trusted_client_ip() or "?"
-            forwarded = bool(request.headers.get("X-Forwarded-For")) and not request_is_behind_trusted_proxy()
-            limit = SHARED_REGISTRATION_LIMIT if forwarded else REGISTRATION_LIMIT
+            limit = REGISTRATION_LIMIT if client_address_is_per_client() else SHARED_REGISTRATION_LIMIT
             now = time.monotonic()
             with _registration_lock:
                 log = _registration_log.setdefault(ip, deque())

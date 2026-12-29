@@ -192,6 +192,17 @@ class LibraryAccessCase(WizardCase):
             self.assertEqual(allowed.status_code, 200, allowed.get_data(as_text=True))
         self.assertEqual(self.call("admin", "GET", f"/api/next/jobs/{theirs}").status_code, 200)
 
+    def test_a_narrow_token_of_an_admin_sees_only_its_own_jobs(self):
+        theirs = self.job(self.other_id, job_type=na.METADATA_REFRESH_JOB_TYPE)
+        token = {"permissionKeys": ["metadata.refresh_one"]}
+        with self.as_role("admin", token=token):
+            listed = {job["id"] for job in self.client.get("/api/next/jobs").get_json()["jobs"]}
+            self.assertNotIn(theirs, listed)
+            self.assertEqual(self.client.get(f"/api/next/jobs/{theirs}").status_code, 404)
+        wide = {"permissionKeys": ["admin.view_jobs"]}
+        with self.as_role("admin", token=wide):
+            self.assertEqual(self.client.get(f"/api/next/jobs/{theirs}").status_code, 200)
+
     def test_an_upload_is_checked_before_it_is_stored(self):
         with patch.object(na, "store_import_upload") as store:
             reply = self.call(

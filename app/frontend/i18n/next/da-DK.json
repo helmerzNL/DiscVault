@@ -720,6 +720,7 @@
   "auth.signIn": "Log ind",
   "auth.signInWithUsernamePassword": "Log ind",
   "auth.signOut": "Log ud",
+  "auth.signOutFailed": "Log ud mislykkedes. Du er stadig logget ind; prøv igen.",
   "auth.signedIn": "Logget ind.",
   "auth.username": "Brugernavn",
   "auth.ownerUsernamePlaceholder": "Vælg dit brugernavn",

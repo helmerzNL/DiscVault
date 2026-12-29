@@ -720,6 +720,7 @@
   "auth.signIn": "Prijava",
   "auth.signInWithUsernamePassword": "Prijava",
   "auth.signOut": "Odjava",
+  "auth.signOutFailed": "Odjava nije uspjela. Još ste prijavljeni; pokušajte ponovno.",
   "auth.signedIn": "Prijavljeni ste.",
   "auth.username": "Korisničko ime",
   "auth.ownerUsernamePlaceholder": "Odaberite svoje korisničko ime",

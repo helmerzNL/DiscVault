@@ -720,6 +720,7 @@
   "auth.signIn": "Prisijungti",
   "auth.signInWithUsernamePassword": "Prisijungti",
   "auth.signOut": "Atsijungti",
+  "auth.signOutFailed": "Atsijungti nepavyko. Vis dar esate prisijungę; bandykite dar kartą.",
   "auth.signedIn": "Prisijungta.",
   "auth.username": "Naudotojo vardas",
   "auth.ownerUsernamePlaceholder": "Pasirinkite naudotojo vardą",

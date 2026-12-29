@@ -96,9 +96,32 @@ def can_view_movie_row(api, conn, actor, movie: dict[str, Any]) -> bool:
     return scope["group"] and api.movie_is_shared_with_actor(conn, actor, movie["id"])
 
 
+def token_reaches_movie(
+    api, conn, actor, movie: dict[str, Any], *, broad: tuple[str, ...], own: str, group: str
+) -> bool:
+    """Each own or group key of a token reaches as far as the same key of a role.
+
+    A token naming none of the three kinds of key is left to the route's own
+    permission check.
+    """
+    if token_may(actor, broad):
+        return True
+    keys = set((actor or {})["apiToken"].get("permissionKeys") or [])
+    if not keys & {own, group}:
+        return True
+    if own in keys and _owns(actor, movie):
+        return True
+    return group in keys and api.movie_is_shared_with_actor(conn, actor, movie["id"])
+
+
 def can_edit_movie(api, conn, actor, movie: dict[str, Any]) -> bool:
     """`actor_can_edit_visible_movie` plus the token, deleted rows included."""
     if not token_may(actor, MOVIE_EDIT_PERMISSIONS) or not can_view_movie_row(api, conn, actor, movie):
+        return False
+    if not token_reaches_movie(
+        api, conn, actor, movie,
+        broad=MOVIE_EDIT_ALL_PERMISSIONS, own="collection.edit_own", group="collection.edit_group",
+    ):
         return False
     if _role_may(api, actor, MOVIE_EDIT_ALL_PERMISSIONS):
         return True
@@ -110,13 +133,9 @@ def can_edit_movie(api, conn, actor, movie: dict[str, Any]) -> bool:
 
 
 def _token_may_delete(api, conn, actor, movie: dict[str, Any]) -> bool:
-    """Each delete key of a token reaches as far as the same key of a role."""
-    if token_may(actor, ("collection.delete_all",)):
-        return True
-    if token_may(actor, ("collection.delete_own",)) and _owns(actor, movie):
-        return True
-    return token_may(actor, ("collection.delete_group",)) and api.movie_is_shared_with_actor(
-        conn, actor, movie["id"]
+    return token_may(actor, MOVIE_DELETE_PERMISSIONS) and token_reaches_movie(
+        api, conn, actor, movie,
+        broad=("collection.delete_all",), own="collection.delete_own", group="collection.delete_group",
     )
 
 

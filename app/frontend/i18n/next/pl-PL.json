@@ -720,6 +720,7 @@
   "auth.signIn": "Zaloguj się",
   "auth.signInWithUsernamePassword": "Zaloguj się",
   "auth.signOut": "Wyloguj się",
+  "auth.signOutFailed": "Wylogowanie nie powiodło się. Nadal jesteś zalogowany; spróbuj ponownie.",
   "auth.signedIn": "Zalogowano.",
   "auth.username": "Nazwa użytkownika",
   "auth.ownerUsernamePlaceholder": "Wybierz swoją nazwę użytkownika",
