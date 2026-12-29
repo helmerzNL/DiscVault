@@ -98,7 +98,7 @@ def can_view_movie_row(api, conn, actor, movie: dict[str, Any]) -> bool:
 
 def can_edit_movie(api, conn, actor, movie: dict[str, Any]) -> bool:
     """`actor_can_edit_visible_movie` plus the token, deleted rows included."""
-    if not token_may(actor, ("collection.edit_all",)) or not can_view_movie_row(api, conn, actor, movie):
+    if not token_may(actor, MOVIE_EDIT_PERMISSIONS) or not can_view_movie_row(api, conn, actor, movie):
         return False
     if _role_may(api, actor, MOVIE_EDIT_ALL_PERMISSIONS):
         return True
@@ -109,8 +109,19 @@ def can_edit_movie(api, conn, actor, movie: dict[str, Any]) -> bool:
     )
 
 
+def _token_may_delete(api, conn, actor, movie: dict[str, Any]) -> bool:
+    """Each delete key of a token reaches as far as the same key of a role."""
+    if token_may(actor, ("collection.delete_all",)):
+        return True
+    if token_may(actor, ("collection.delete_own",)) and _owns(actor, movie):
+        return True
+    return token_may(actor, ("collection.delete_group",)) and api.movie_is_shared_with_actor(
+        conn, actor, movie["id"]
+    )
+
+
 def can_delete_movie(api, conn, actor, movie: dict[str, Any]) -> bool:
-    if not token_may(actor, ()) or not can_view_movie_row(api, conn, actor, movie):
+    if not can_view_movie_row(api, conn, actor, movie) or not _token_may_delete(api, conn, actor, movie):
         return False
     if api.actor_can_delete_movie(actor or {}, movie):
         return True
@@ -187,7 +198,7 @@ class MovieUpsertGate:
     def __init__(self, api, conn, actor, *, client_id, idem_key, mutation) -> None:
         require(
             can_add_movie(api, actor)
-            or (token_may(actor, ("collection.edit_all",)) and _role_may(api, actor, MOVIE_EDIT_PERMISSIONS))
+            or (token_may(actor, MOVIE_EDIT_PERMISSIONS) and _role_may(api, actor, MOVIE_EDIT_PERMISSIONS))
         )
         self.api, self.conn, self.actor = api, conn, actor
         self.client_id, self.idem_key, self.mutation = client_id, idem_key, mutation
@@ -274,13 +285,13 @@ def authorize_mutation(
         )
 
     if entity_type == "movie" and operation == "delete":
-        require(token_may(actor, ()) and _role_may(api, actor, MOVIE_DELETE_PERMISSIONS))
+        require(token_may(actor, MOVIE_DELETE_PERMISSIONS) and _role_may(api, actor, MOVIE_DELETE_PERMISSIONS))
         entity_id = mutation_target("movie")
         movie = api.movie_entity(conn, entity_id) if entity_id else None
         if movie:
             require(can_delete_movie(api, conn, actor, movie), "You do not have permission to delete this movie")
     elif entity_type == "container" and operation == "delete":
-        require(token_may(actor, ()) and _role_may(api, actor, ("containers.delete",)))
+        require(token_may(actor, ("containers.delete",)) and _role_may(api, actor, ("containers.delete",)))
         entity_id = mutation_target("container")
         if entity_id and api.container_entity(conn, entity_id):
             require(api.actor_can_view_container(conn, actor, entity_id))
@@ -509,10 +520,13 @@ def scope_delta(api, conn, actor, changes: list[dict[str, Any]]) -> list[dict[st
             result.append(change)
             continue
         if not visible:
+            gone = {"operation": "delete", "payload": {"id": entity_id, "entityId": entity_id}}
             if entity_type in ("movie", "container") and payload.get(VISIBILITY_MARKER):
-                result.append(
-                    {**change, "operation": "delete", "payload": {"id": entity_id, "entityId": entity_id}}
-                )
+                result.append({**change, **gone})
+            elif entity_type == "container_membership":
+                # Losing its last visible member hides the container, and no
+                # container change announces that either.
+                result.append({**change, "entity_type": "container", **gone})
             continue
         if entity_type == "container_membership":
             # A container becomes visible through its first visible member,
@@ -559,19 +573,26 @@ def publish_visibility_change(api, conn, movie_ids: list[Any]) -> None:
         if entity and not entity.get("deleted_at"):
             live.append(movie_id)
             publish("movie", movie_id, {"entity": entity})
+            _publish_film_sets(api, conn, movie_id)
     if not live or not api.table_exists(conn, "containers"):
         return
     container_ids: list[Any] = []
     with conn.cursor() as cur:
+        # The containers holding a film, and the collections holding those.
         cur.execute(
             """
+            WITH direct AS (
+                SELECT container_id AS id FROM container_movies WHERE movie_id = ANY(%s::uuid[])
+                UNION
+                SELECT collection_id FROM collection_items
+                WHERE item_type = 'movie' AND item_id = ANY(%s::uuid[])
+            )
             SELECT c.id FROM containers c
             WHERE c.deleted_at IS NULL AND (
-                EXISTS (SELECT 1 FROM container_movies cm
-                        WHERE cm.container_id = c.id AND cm.movie_id = ANY(%s::uuid[]))
+                c.id IN (SELECT id FROM direct)
                 OR EXISTS (SELECT 1 FROM collection_items ci
-                           WHERE ci.collection_id = c.id AND ci.item_type = 'movie'
-                             AND ci.item_id = ANY(%s::uuid[]))
+                           WHERE ci.collection_id = c.id AND ci.item_type <> 'movie'
+                             AND ci.item_id IN (SELECT id FROM direct))
             )
             """,
             (live, live),
@@ -643,6 +664,23 @@ def republish_visibility(api, conn, *, batch_size: int = 200) -> dict[str, Any]:
             conn.commit()
     conn.commit()
     return counts
+
+
+def _publish_film_sets(api, conn, movie_id) -> None:
+    """The entities that travel beside a film and that gaining access must deliver."""
+    api.emit_movie_identifiers_change(conn, movie_id)
+    api.emit_movie_custom_values_change(conn, movie_id)
+    api.emit_entity_scan_change(conn, "movie", movie_id)
+    if api.table_exists(conn, "movie_credit_lookups"):
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM movie_credit_lookups WHERE movie_id=%s", (movie_id,))
+            looked_up = cur.fetchone()
+        if looked_up:
+            try:  # pragma: no cover - package import for tests and local tooling
+                from .next_movie_credits import emit_movie_credits_change
+            except ImportError:  # pragma: no cover - supports gunicorn next_app:app
+                from next_movie_credits import emit_movie_credits_change
+            emit_movie_credits_change(conn, movie_id)
 
 
 def group_movie_ids(api, conn, group_id) -> list[Any]:

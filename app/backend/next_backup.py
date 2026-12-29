@@ -1106,8 +1106,8 @@ def is_media_storage_key(storage_key: str) -> bool:
 def media_storage_path(data_dir: Path, storage_key: Any) -> Path | None:
     """Resolve a storage key to a file location inside a media folder, or None.
 
-    Symlinks are followed, and the result must still be inside the media folder
-    the key names, which itself must be inside the data directory.
+    Symlinks are followed. The folder the key names must resolve to a media
+    folder inside the data directory, and the result must stay inside it.
     """
     key = clean_storage_key(storage_key)
     if not key or not is_media_storage_key(key):
@@ -1116,12 +1116,12 @@ def media_storage_path(data_dir: Path, storage_key: Any) -> Path | None:
     root = data_dir.resolve()
     try:
         media_root = (root / parts[0]).resolve()
-        media_root.relative_to(root)
+        inside = media_root.relative_to(root).parts
         target = (root / Path(*parts)).resolve()
         target.relative_to(media_root)
     except (OSError, ValueError):
         return None
-    return target if media_root != root else None
+    return target if inside and inside[0] in MEDIA_STORAGE_ROOTS else None
 
 
 def restorable_media_row(data_dir: Path, row: dict[str, Any]) -> dict[str, Any] | None:

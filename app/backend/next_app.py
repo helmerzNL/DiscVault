@@ -11869,7 +11869,10 @@ def cover_requests_for_actor(
     with conn.cursor() as cur:
         cur.execute(f"SELECT m.id, m.barcode, m.format, m.metadata FROM movies m WHERE {where}", params)
         movies = [dict(row) for row in cur.fetchall()]
-    return next_cover_requests.cover_requests(conn, movies)
+    requests = next_cover_requests.cover_requests(conn, movies)
+    # A film added since the last index sync is first seen waiting here.
+    next_cover_requests.note_awaited(conn, requests)
+    return requests
 
 
 def actor_can_view_container(conn, actor: dict[str, Any] | None, container_id: UUID) -> bool:
