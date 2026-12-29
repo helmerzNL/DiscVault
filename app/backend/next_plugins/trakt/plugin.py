@@ -6,6 +6,9 @@ from typing import Any
 
 
 BASE_URL = "https://api.trakt.tv"
+HISTORY_PAGE_SIZE = 100
+# A safety stop: 50,000 plays.
+HISTORY_MAX_PAGES = 500
 
 
 def _settings(context: dict[str, Any] | None) -> dict[str, Any]:
@@ -160,6 +163,20 @@ def _normalize_history_many(items: Any) -> list[dict[str, Any]]:
     return normalized
 
 
+def _watch_history(context: dict[str, Any]) -> list[Any]:
+    """Every movie play, page by page."""
+
+    plays: list[Any] = []
+    for page in range(1, HISTORY_MAX_PAGES + 1):
+        batch = _get_json("/sync/history/movies", context, {"page": page, "limit": HISTORY_PAGE_SIZE})
+        if not isinstance(batch, list):
+            break
+        plays.extend(batch)
+        if len(batch) < HISTORY_PAGE_SIZE:
+            break
+    return plays
+
+
 def health_check(context=None):
     context = context or {}
     username = _username(context)
@@ -231,9 +248,7 @@ def sync_personal_lists(payload=None, context=None):
         watchlist = _normalize_many(_get_json(path, context, authorize=private_lists), list_kind="watchlist")
     if _bool_setting(context, "syncWatched", True):
         if private_lists and _bool_setting(context, "syncWatchedHistory", True):
-            watched = _normalize_history_many(
-                _get_json("/sync/history/movies", context, {"page": 1, "limit": 100})
-            )
+            watched = _normalize_history_many(_watch_history(context))
         if not watched:
             path = "/sync/watched/movies" if username == "me" else f"/users/{username}/watched/movies"
             watched = _normalize_many(_get_json(path, context, authorize=private_lists), list_kind="watched")
