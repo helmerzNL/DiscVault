@@ -1,0 +1,9 @@
+{
+  "entries": [
+    {
+      "type": "fix",
+      "en": "A repeated sync request from an app now follows your current permissions.",
+      "nl": "Een herhaald synchronisatieverzoek van een app volgt nu je huidige rechten."
+    }
+  ]
+}
