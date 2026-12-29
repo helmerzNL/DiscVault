@@ -10411,11 +10411,17 @@ def idempotency_key(client_id: str, client_mutation_id: str) -> str:
     return f"sync:{client_id}:{client_mutation_id}"
 
 
+#: Carries the account a stored answer belongs to; never sent to the client.
+IDEMPOTENCY_USER_KEY = "_userId"
+
+
 def stored_idempotency_response(conn, key: str) -> dict[str, Any] | None:
     with conn.cursor() as cur:
-        cur.execute("SELECT response FROM idempotency_records WHERE key=%s", (key,))
+        cur.execute("SELECT response, user_id FROM idempotency_records WHERE key=%s", (key,))
         row = cur.fetchone()
-    return dict(row["response"]) if row else None
+    if not row:
+        return None
+    return {**dict(row["response"]), IDEMPOTENCY_USER_KEY: row.get("user_id")}
 
 
 def store_idempotency_response(
@@ -10427,23 +10433,25 @@ def store_idempotency_response(
     entity_type: str,
     entity_id: UUID | None,
     response_payload: dict[str, Any],
+    user_id: Any = None,
 ) -> None:
     with conn.cursor() as cur:
         cur.execute(
             """
             INSERT INTO idempotency_records (
                 key,
+                user_id,
                 operation,
                 status,
                 entity_type,
                 entity_id,
                 response
             )
-            VALUES (%s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (key) DO UPDATE SET
                 updated_at=now()
             """,
-            (key, operation, status, entity_type, entity_id, Jsonb(json_ready(response_payload))),
+            (key, user_id, operation, status, entity_type, entity_id, Jsonb(json_ready(response_payload))),
         )
 
 
@@ -28100,8 +28108,11 @@ def apply_sync_mutation(
     key = idempotency_key(client_id, client_mutation_id)
     existing = stored_idempotency_response(conn, key)
     if existing:
+        owner_id = existing.pop(IDEMPOTENCY_USER_KEY, None)
         if existing.get("entityType") == "containerCustomValue":
             require_container_custom_value_editor(conn, actor, parse_uuid(existing["entityId"], "containerId"))
+        # Rights can have changed since the answer was stored.
+        sync_access.redact_replay(sys.modules[__name__], conn, actor, existing, owner_id=owner_id)
         existing["replayed"] = True
         return existing
 
@@ -28197,6 +28208,7 @@ def apply_sync_mutation(
         entity_type=entity_type,
         entity_id=result.get("entityId"),
         response_payload=result,
+        user_id=(actor or {}).get("id"),
     )
     return result
 
@@ -45605,7 +45617,8 @@ def register_routes(flask_app: Flask) -> None:
                 # Replays can hold a full set recorded before sync was disabled.
                 synced_ids = synced_custom_field_ids(conn)
                 for result in custom_results:
-                    result["customValues"] = synced_custom_values(result["customValues"], synced_ids)
+                    if "customValues" in result:
+                        result["customValues"] = synced_custom_values(result["customValues"], synced_ids)
             revision = current_revision(conn)
         payload = {
             "status": "ok",
