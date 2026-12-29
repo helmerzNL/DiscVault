@@ -667,6 +667,7 @@
   "auth.checking": "Kimlik doğrulama durumu kontrol ediliyor...",
   "auth.createAccount": "Hesap oluştur",
   "auth.createOwnerPasskey": "Sahip passkey'i oluştur",
+  "auth.insecureTransportWarning": "Bu bağlantı şifrelenmemiş. Ağdaki başkaları girdiğiniz parolayı veya kurtarma kodunu okuyabilir. Mümkünse HTTPS kullanın.",
   "auth.inviteCode": "Davet kodu",
   "auth.inviteCreated": "Hesap oluşturuldu. Oturum açtınız.",
   "auth.inviteCreating": "Hesap oluşturuluyor...",

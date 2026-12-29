@@ -667,6 +667,7 @@
   "auth.checking": "Autentimise oleku kontrollimine...",
   "auth.createAccount": "Loo konto",
   "auth.createOwnerPasskey": "Loo omaniku passkey",
+  "auth.insecureTransportWarning": "See ühendus ei ole krüptitud. Teised võrgus olijad saavad sisestatud parooli või taastekoodi lugeda. Võimaluse korral kasutage HTTPS-i.",
   "auth.inviteCode": "Kutse kood",
   "auth.inviteCreated": "Konto loodud. Oled sisse logitud.",
   "auth.inviteCreating": "Konto loomine...",

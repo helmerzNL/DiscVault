@@ -516,6 +516,11 @@ jobs:
           tests.test_next_mcp_oauth
           tests.test_next_mcp_oauth_http
 
+      # Who may change passkeys, recovery codes and tokens. Listed by hand like
+      # the rest; the route cases need the migrated schema.
+      - name: Test sign-in method ownership
+        run: python -m tests.smoke tests.test_next_signin_hardening
+
       # The real flow in a real browser: starts logged out, clicks Allow and
       # Cancel with the callback on another origin, checks for CSP violations,
       # then drives the real /mcp proxy and bridge. Mocks cannot show any of it.

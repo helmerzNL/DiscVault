@@ -43,6 +43,7 @@ try:  # pragma: no cover - exercised indirectly by both layouts
         next_api_token_hash,
         next_auth_current_session_user,
         next_auth_current_user,
+        next_auth_is_token_actor,
         next_auth_usable_login_method_count,
         next_create_api_token_value,
         next_generate_recovery_codes,
@@ -73,6 +74,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
         next_api_token_hash,
         next_auth_current_session_user,
         next_auth_current_user,
+        next_auth_is_token_actor,
         next_auth_usable_login_method_count,
         next_create_api_token_value,
         next_generate_recovery_codes,
@@ -219,6 +221,12 @@ def next_profile_recovery_payload(conn, user_id: UUID | str) -> dict[str, Any]:
     }
 
 
+def _require_session_actor(actor: dict) -> None:
+    """Sign-in methods, recovery codes and tokens are changed from a session only."""
+    if next_auth_is_token_actor(actor):
+        raise NextApiError("Sign in to DiscVault to change account security settings", 403)
+
+
 def register_next_profile_routes(flask_app: Flask, *, connect) -> None:  # pragma: no cover - Flask integration
     """Register all /api/next/profile routes on *flask_app*.
 
@@ -296,6 +304,7 @@ def register_next_profile_routes(flask_app: Flask, *, connect) -> None:  # pragm
             raise NextApiError("name must be 120 characters or fewer", 400)
         with connect() as conn:
             actor = _app.require_next_permission(conn, "api.tokens.manage")
+            _require_session_actor(actor)
             if not table_exists(conn, "api_access_tokens"):
                 raise NextApiError("API token table is not available", 503)
             permission_keys = normalize_api_token_permissions(conn, actor, body.get("permissionKeys") or body.get("permissions"))
@@ -363,6 +372,7 @@ def register_next_profile_routes(flask_app: Flask, *, connect) -> None:  # pragm
             raise NextApiError("tokenId is required", 400)
         with connect() as conn:
             actor = _app.require_next_permission(conn, "api.tokens.manage")
+            _require_session_actor(actor)
             if not table_exists(conn, "api_access_tokens"):
                 raise NextApiError("API token table is not available", 503)
             with conn.transaction():
@@ -806,6 +816,7 @@ def register_next_profile_routes(flask_app: Flask, *, connect) -> None:  # pragm
             user = next_auth_current_user(conn)
             if not user:
                 raise NextApiError("Unauthorized", 401)
+            _require_session_actor(user)
             if not table_exists(conn, "recovery_codes"):
                 raise NextApiError("Recovery is not available yet", 503)
             codes = next_generate_recovery_codes(count)
@@ -826,6 +837,7 @@ def register_next_profile_routes(flask_app: Flask, *, connect) -> None:  # pragm
             user = next_auth_current_user(conn)
             if not user:
                 raise NextApiError("Unauthorized", 401)
+            _require_session_actor(user)
             if not table_exists(conn, "recovery_codes"):
                 raise NextApiError("Recovery is not available yet", 503)
             with conn.transaction():
@@ -856,6 +868,7 @@ def register_next_profile_routes(flask_app: Flask, *, connect) -> None:  # pragm
             user = next_auth_current_user(conn)
             if not user:
                 raise NextApiError("Unauthorized", 401)
+            _require_session_actor(user)
             with conn.transaction():
                 with conn.cursor() as cur:
                     cur.execute(
@@ -888,6 +901,7 @@ def register_next_profile_routes(flask_app: Flask, *, connect) -> None:  # pragm
             user = next_auth_current_user(conn)
             if not user:
                 raise NextApiError("Unauthorized", 401)
+            _require_session_actor(user)
             with conn.transaction():
                 with conn.cursor() as cur:
                     cur.execute("SELECT id FROM users WHERE id=%s FOR UPDATE", (user["id"],))

@@ -1248,6 +1248,16 @@ def next_auth_current_session_user(conn) -> dict[str, Any] | None:
     return dict(actor) if actor else None
 
 
+def next_auth_is_token_actor(actor: dict[str, Any] | None) -> bool:
+    """Whether the caller arrived on a bearer token instead of a signed-in session.
+
+    True for API tokens (hand-made and native) and MCP grants. Account security
+    -- sign-in methods, recovery codes, tokens -- belongs to a session only.
+    """
+
+    return isinstance((actor or {}).get("apiToken"), dict)
+
+
 def _auth_table_exists(conn, table_name: str) -> bool:
     """The same question as ``next_common.table_exists``, so ask it there.
 
@@ -3086,12 +3096,26 @@ def register_next_auth_routes(
         stored["new_sign_count"] = new_sign_count
         return stored
 
-    def can_register_for_existing_user(conn, caller: dict[str, Any] | None, target_user_id: UUID) -> bool:
-        if not caller:
-            return False
-        if str(caller["id"]) == str(target_user_id):
+    def current_session_caller(conn) -> dict[str, Any] | None:
+        caller = current_user(conn)
+        return None if next_auth_is_token_actor(caller) else caller
+
+    def can_register_for_existing_user(caller: dict[str, Any] | None, target_user_id: UUID) -> bool:
+        # A new passkey signs its holder in as that account, so only the
+        # account itself may add one -- no role and no invite stands in for it.
+        return bool(caller) and str(caller["id"]) == str(target_user_id)
+
+    def can_create_account_without_invite(conn, caller: dict[str, Any] | None) -> bool:
+        if registration_enabled(conn):
             return True
-        return primary_role(conn, caller["id"]) in {"owner", "admin"}
+        return bool(caller) and primary_role(conn, caller["id"]) in {"owner", "admin"}
+
+    def refuse_passkey_for_existing_user(conn, caller: dict[str, Any] | None):
+        # An anonymous caller on a closed instance gets the same answer for a
+        # taken and a free username.
+        if not caller and not registration_enabled(conn):
+            raise next_api_error("Invalid or expired invite code", 403)
+        raise next_api_error("Sign in as this user to add a passkey", 403)
 
     def assign_role(conn, user_id: UUID | str, role_key: str) -> None:
         with conn.cursor() as cur:
@@ -3311,11 +3335,7 @@ def register_next_auth_routes(
                     "Finish or restart the pending password onboarding before adding a passkey",
                     409,
                 )
-            caller = current_user(conn)
-            if has_users and has_credentials and not caller and not registration_enabled(conn):
-                invite = validate_invite(conn, username, invite_code)
-                if not invite:
-                    raise next_api_error("Invalid or expired invite code", 403)
+            caller = current_session_caller(conn)
 
             with conn.cursor() as cur:
                 cur.execute("SELECT id FROM users WHERE username=%s", (username,))
@@ -3330,17 +3350,15 @@ def register_next_auth_routes(
                     (user_id,),
                 )
                 existing_credentials = cur.fetchall()
+            if has_users and has_credentials:
+                if user:
+                    if not can_register_for_existing_user(caller, user_id):
+                        refuse_passkey_for_existing_user(conn, caller)
+                elif not can_create_account_without_invite(conn, caller):
+                    if not validate_invite(conn, username, invite_code):
+                        raise next_api_error("Invalid or expired invite code", 403)
             if user and not passkey_registration_allowed(conn, user_id):
                 raise next_api_error("Passkey registration is disabled for this user", 403)
-            if (
-                has_users
-                and has_credentials
-                and user
-                and not can_register_for_existing_user(conn, caller, user_id)
-            ):
-                invite = validate_invite(conn, username, invite_code)
-                if not invite:
-                    raise next_api_error("Login or a valid invite code is required to add a passkey", 403)
             challenge = _make_challenge()
             with conn.transaction():
                 store_challenge(conn, f"register:{user_id}", challenge)
@@ -3426,27 +3444,24 @@ def register_next_auth_routes(
                         "Finish or restart the pending password onboarding before adding a passkey",
                         409,
                     )
-                caller = current_user(conn)
+                caller = current_session_caller(conn)
                 with conn.cursor() as cur:
                     cur.execute("SELECT id FROM users WHERE id=%s", (user_id,))
                     existing_user = cur.fetchone()
-                if existing_user and not passkey_registration_allowed(conn, user_id):
-                    raise next_api_error("Passkey registration is disabled for this user", 403)
                 if (
                     existing_user
                     and has_users
                     and has_credentials
-                    and not can_register_for_existing_user(conn, caller, user_id)
+                    and not can_register_for_existing_user(caller, user_id)
                 ):
-                    invite = validate_invite(conn, username, invite_code)
-                    if not invite:
-                        raise next_api_error("Login or a valid invite code is required to add a passkey", 403)
+                    refuse_passkey_for_existing_user(conn, caller)
+                if existing_user and not passkey_registration_allowed(conn, user_id):
+                    raise next_api_error("Passkey registration is disabled for this user", 403)
                 if (
                     has_users
                     and has_credentials
                     and not existing_user
-                    and not caller
-                    and not registration_enabled(conn)
+                    and not can_create_account_without_invite(conn, caller)
                 ):
                     invite = validate_invite(conn, username, invite_code)
                     if not invite:
@@ -3486,11 +3501,8 @@ def register_next_auth_routes(
                             created_at
                         )
                         VALUES (%s, %s, %s, %s, %s, %s, now())
-                        ON CONFLICT (id) DO UPDATE SET
-                            user_id=EXCLUDED.user_id,
-                            public_key=EXCLUDED.public_key,
-                            sign_count=EXCLUDED.sign_count,
-                            credential_name=EXCLUDED.credential_name
+                        ON CONFLICT (id) DO NOTHING
+                        RETURNING id
                         """,
                         (
                             credential_id_b64,
@@ -3501,6 +3513,10 @@ def register_next_auth_routes(
                             Jsonb(credential.get("response", {}).get("transports") or []),
                         ),
                     )
+                    if not cur.fetchone():
+                        # Raised inside the transaction, so a user row created
+                        # just above goes with it.
+                        raise next_api_error("This passkey is already registered", 409)
                     if invite_code:
                         cur.execute(
                             """
@@ -3577,7 +3593,7 @@ def register_next_auth_routes(
                         "codeChallengeMethod": params["code_challenge_method"],
                     },
                 )
-                existing_user = current_user(conn)
+                existing_user = current_session_caller(conn)
                 if existing_user:
                     mobile_code = create_mobile_auth_code(
                         conn,
@@ -4048,7 +4064,7 @@ def register_next_auth_routes(
                     user = legacy_user_row(conn, flow["user_id"])
                     context = flow["payload"]
                 else:
-                    user = current_user(conn)
+                    user = current_session_caller(conn)
                     if not user:
                         raise next_api_error("Unauthorized", 401)
                     context = {}
@@ -6049,8 +6065,11 @@ def register_next_auth_routes(
     def delete_credential(credential_id: str):
         with connect() as conn:
             user = current_user(conn)
-            if auth_enabled(conn) and not user:
-                raise next_api_error("Unauthorized", 401)
+            if auth_enabled(conn):
+                if not user:
+                    raise next_api_error("Unauthorized", 401)
+                if next_auth_is_token_actor(user):
+                    raise next_api_error("Sign in to DiscVault to manage passkeys", 403)
             role = primary_role(conn, user["id"]) if user else "owner"
             with conn.transaction():
                 with conn.cursor() as cur:
@@ -6060,6 +6079,8 @@ def register_next_auth_routes(
                         raise next_api_error("Credential not found", 404)
                     if role not in {"owner", "admin"} and credential_row["user_id"] != user["id"]:
                         raise next_api_error("Not authorized", 403)
+                    if role != "owner" and primary_role(conn, credential_row["user_id"]) == "owner":
+                        raise next_api_error("Only owners can modify owner credentials", 403)
                     cur.execute(
                         "SELECT COUNT(*) AS count FROM passkey_credentials WHERE user_id=%s",
                         (credential_row["user_id"],),

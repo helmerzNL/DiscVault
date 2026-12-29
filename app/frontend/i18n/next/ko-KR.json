@@ -667,6 +667,7 @@
   "auth.checking": "인증 상태를 확인하는 중...",
   "auth.createAccount": "계정 만들기",
   "auth.createOwnerPasskey": "소유자 passkey 만들기",
+  "auth.insecureTransportWarning": "이 연결은 암호화되지 않았습니다. 네트워크의 다른 사람이 입력한 비밀번호나 복구 코드를 읽을 수 있습니다. 가능하면 HTTPS를 사용하세요.",
   "auth.inviteCode": "초대 코드",
   "auth.inviteCreated": "계정이 생성되었습니다. 로그인되었습니다.",
   "auth.inviteCreating": "계정을 만드는 중...",

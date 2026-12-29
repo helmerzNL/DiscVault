@@ -665,6 +665,7 @@
   "auth.checking": "Authenticatiestatus controleren...",
   "auth.createAccount": "Account aanmaken",
   "auth.createOwnerPasskey": "Owner-passkey aanmaken",
+  "auth.insecureTransportWarning": "Deze verbinding is niet versleuteld. Anderen op het netwerk kunnen het wachtwoord of de herstelcode die je invoert meelezen. Gebruik HTTPS als dat kan.",
   "auth.inviteCode": "Uitnodigingscode",
   "auth.inviteCreated": "Account aangemaakt. Je bent ingelogd.",
   "auth.inviteCreating": "Account aanmaken...",

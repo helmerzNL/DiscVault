@@ -811,6 +811,14 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
     .auth-copy p {
       max-width: 72ch;
     }
+    .insecure-transport-warning {
+      margin: 0;
+      border: 1px solid color-mix(in srgb, var(--amber, #ff9f0a) 44%, var(--line));
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--amber, #ff9f0a) 8%, var(--bg-solid));
+      padding: 10px 12px;
+      font-size: .84rem;
+    }
     .auth-form {
       display: grid;
       gap: 9px;
@@ -1344,6 +1352,7 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
           </label>
         </div>
         <div id="authReviewFields" class="hidden">
+          <p class="insecure-transport-warning hidden" role="alert" data-insecure-transport-warning data-next-i18n="auth.insecureTransportWarning">This connection is not encrypted. Others on the network can read the password or recovery code you enter. Use HTTPS if you can.</p>
           <label><span>Username</span>
             <input id="authReviewUsername" type="text" autocomplete="username">
           </label>
@@ -2531,6 +2540,11 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
           if (action === "login") loginPasskey().catch(reportClientError);
           if (action === "logout") logoutPasskey().catch(reportClientError);
         });
+      });
+      // Passwords and recovery codes stay usable over plain http (home networks);
+      // the warning only says what that means. localhost counts as a secure context.
+      document.querySelectorAll("[data-insecure-transport-warning]").forEach((node) => {
+        node.classList.toggle("hidden", window.isSecureContext !== false);
       });
       document.getElementById("authReviewButton")?.addEventListener("click", (event) => {
         event.preventDefault();

@@ -667,6 +667,7 @@
   "auth.checking": "認証状態を確認しています...",
   "auth.createAccount": "アカウントを作成",
   "auth.createOwnerPasskey": "所有者の passkey を作成",
+  "auth.insecureTransportWarning": "この接続は暗号化されていません。入力したパスワードや復旧コードは、同じネットワーク上の他人に読み取られる可能性があります。可能であれば HTTPS を使用してください。",
   "auth.inviteCode": "招待コード",
   "auth.inviteCreated": "アカウントを作成しました。サインイン済みです。",
   "auth.inviteCreating": "アカウントを作成しています...",

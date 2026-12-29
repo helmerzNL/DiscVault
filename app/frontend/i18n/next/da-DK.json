@@ -667,6 +667,7 @@
   "auth.checking": "Kontrollerer godkendelse...",
   "auth.createAccount": "Opret konto",
   "auth.createOwnerPasskey": "Opret Owner-passkey",
+  "auth.insecureTransportWarning": "Denne forbindelse er ikke krypteret. Andre på netværket kan læse den adgangskode eller gendannelseskode, du indtaster. Brug HTTPS, hvis du kan.",
   "auth.inviteCode": "Invitationskode",
   "auth.inviteCreated": "Konto oprettet. Du er logget ind.",
   "auth.inviteCreating": "Opretter konto...",

@@ -667,6 +667,7 @@
   "auth.checking": "Checking authentication status...",
   "auth.createAccount": "Create account",
   "auth.createOwnerPasskey": "Create owner passkey",
+  "auth.insecureTransportWarning": "This connection is not encrypted. Others on the network can read the password or recovery code you enter. Use HTTPS if you can.",
   "auth.inviteCode": "Invite code",
   "auth.inviteCreated": "Account created. You are signed in.",
   "auth.inviteCreating": "Creating account...",

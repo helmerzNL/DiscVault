@@ -667,6 +667,7 @@
   "auth.checking": "Tikrinama autentifikacijos būsena...",
   "auth.createAccount": "Sukurti paskyrą",
   "auth.createOwnerPasskey": "Sukurti savininko passkey",
+  "auth.insecureTransportWarning": "Šis ryšys nešifruotas. Kiti tinkle gali perskaityti įvestą slaptažodį ar atkūrimo kodą. Jei galite, naudokite HTTPS.",
   "auth.inviteCode": "Pakvietimo kodas",
   "auth.inviteCreated": "Paskyra sukurta. Esate prisijungę.",
   "auth.inviteCreating": "Kuriama paskyra...",

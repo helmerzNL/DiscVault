@@ -667,6 +667,7 @@
   "auth.checking": "A verificar autenticação...",
   "auth.createAccount": "Criar conta",
   "auth.createOwnerPasskey": "Criar passkey Owner",
+  "auth.insecureTransportWarning": "Esta ligação não está encriptada. Outras pessoas na rede podem ler a palavra-passe ou o código de recuperação que introduzir. Utilize HTTPS se puder.",
   "auth.inviteCode": "Código de convite",
   "auth.inviteCreated": "Conta criada. Sessão iniciada.",
   "auth.inviteCreating": "A criar conta...",

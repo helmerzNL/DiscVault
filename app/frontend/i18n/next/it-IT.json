@@ -667,6 +667,7 @@
   "auth.checking": "Controllo autenticazione...",
   "auth.createAccount": "Crea account",
   "auth.createOwnerPasskey": "Crea passkey Owner",
+  "auth.insecureTransportWarning": "Questa connessione non è crittografata. Altri sulla rete possono leggere la password o il codice di recupero che inserisci. Se possibile, usa HTTPS.",
   "auth.inviteCode": "Codice invito",
   "auth.inviteCreated": "Account creato. Accesso effettuato.",
   "auth.inviteCreating": "Creazione account...",

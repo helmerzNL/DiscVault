@@ -667,6 +667,7 @@
   "auth.checking": "Tarkistetaan todennusta...",
   "auth.createAccount": "Luo tili",
   "auth.createOwnerPasskey": "Luo Owner-passkey",
+  "auth.insecureTransportWarning": "Tätä yhteyttä ei ole salattu. Muut verkon käyttäjät voivat lukea syöttämäsi salasanan tai palautuskoodin. Käytä HTTPS-yhteyttä, jos mahdollista.",
   "auth.inviteCode": "Kutsukoodi",
   "auth.inviteCreated": "Tili luotu. Olet kirjautunut sisään.",
   "auth.inviteCreating": "Luodaan tiliä...",

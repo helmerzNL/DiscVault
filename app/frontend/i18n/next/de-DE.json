@@ -667,6 +667,7 @@
   "auth.checking": "Authentifizierungsstatus wird geprüft...",
   "auth.createAccount": "Konto erstellen",
   "auth.createOwnerPasskey": "Owner-Passkey erstellen",
+  "auth.insecureTransportWarning": "Diese Verbindung ist nicht verschlüsselt. Andere im Netzwerk können das eingegebene Passwort oder den Wiederherstellungscode mitlesen. Verwende nach Möglichkeit HTTPS.",
   "auth.inviteCode": "Einladungscode",
   "auth.inviteCreated": "Konto erstellt. Du bist angemeldet.",
   "auth.inviteCreating": "Konto wird erstellt...",

@@ -667,6 +667,7 @@
   "auth.checking": "Kontroluje sa stav overenia...",
   "auth.createAccount": "Vytvoriť účet",
   "auth.createOwnerPasskey": "Vytvoriť passkey vlastníka",
+  "auth.insecureTransportWarning": "Toto pripojenie nie je šifrované. Ostatní v sieti môžu prečítať zadané heslo alebo obnovovací kód. Ak môžete, použite HTTPS.",
   "auth.inviteCode": "Kód pozvánky",
   "auth.inviteCreated": "Účet bol vytvorený. Ste prihlásení.",
   "auth.inviteCreating": "Vytvára sa účet...",

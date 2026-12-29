@@ -667,6 +667,7 @@
   "auth.checking": "Preverjanje stanja preverjanja pristnosti...",
   "auth.createAccount": "Ustvari račun",
   "auth.createOwnerPasskey": "Ustvari lastniški passkey",
+  "auth.insecureTransportWarning": "Ta povezava ni šifrirana. Drugi v omrežju lahko preberejo geslo ali obnovitveno kodo, ki jo vnesete. Če je mogoče, uporabite HTTPS.",
   "auth.inviteCode": "Koda povabila",
   "auth.inviteCreated": "Račun je ustvarjen. Prijavljeni ste.",
   "auth.inviteCreating": "Ustvarjanje računa...",

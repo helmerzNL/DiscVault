@@ -667,6 +667,7 @@
   "auth.checking": "Se verifică starea autentificării...",
   "auth.createAccount": "Creează cont",
   "auth.createOwnerPasskey": "Creează passkey de proprietar",
+  "auth.insecureTransportWarning": "Această conexiune nu este criptată. Alte persoane din rețea pot citi parola sau codul de recuperare pe care îl introduceți. Folosiți HTTPS dacă puteți.",
   "auth.inviteCode": "Cod de invitație",
   "auth.inviteCreated": "Cont creat. Ești autentificat.",
   "auth.inviteCreating": "Se creează contul...",

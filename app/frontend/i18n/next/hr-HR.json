@@ -667,6 +667,7 @@
   "auth.checking": "Provjera statusa autentifikacije...",
   "auth.createAccount": "Stvori račun",
   "auth.createOwnerPasskey": "Stvori vlasnički passkey",
+  "auth.insecureTransportWarning": "Ova veza nije šifrirana. Drugi na mreži mogu pročitati lozinku ili kod za oporavak koji unesete. Ako možete, koristite HTTPS.",
   "auth.inviteCode": "Kod pozivnice",
   "auth.inviteCreated": "Račun je stvoren. Prijavljeni ste.",
   "auth.inviteCreating": "Stvaranje računa...",

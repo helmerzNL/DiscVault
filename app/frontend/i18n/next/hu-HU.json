@@ -667,6 +667,7 @@
   "auth.checking": "Hitelesítési állapot ellenőrzése...",
   "auth.createAccount": "Fiók létrehozása",
   "auth.createOwnerPasskey": "Tulajdonosi passkey létrehozása",
+  "auth.insecureTransportWarning": "Ez a kapcsolat nincs titkosítva. A hálózaton mások elolvashatják a beírt jelszót vagy helyreállítási kódot. Ha teheti, használjon HTTPS-t.",
   "auth.inviteCode": "Meghívókód",
   "auth.inviteCreated": "A fiók létrejött. Be vagy jelentkezve.",
   "auth.inviteCreating": "Fiók létrehozása...",

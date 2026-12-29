@@ -667,6 +667,7 @@
   "auth.checking": "正在檢查驗證狀態...",
   "auth.createAccount": "建立帳戶",
   "auth.createOwnerPasskey": "建立擁有者 passkey",
+  "auth.insecureTransportWarning": "此連線未加密。網路上的其他人可以讀取您輸入的密碼或復原碼。請盡可能使用 HTTPS。",
   "auth.inviteCode": "邀請碼",
   "auth.inviteCreated": "帳戶已建立。你已登入。",
   "auth.inviteCreating": "正在建立帳戶...",

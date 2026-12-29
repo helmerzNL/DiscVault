@@ -667,6 +667,7 @@
   "auth.checking": "Kontrollerar autentisering...",
   "auth.createAccount": "Skapa konto",
   "auth.createOwnerPasskey": "Skapa Owner-passkey",
+  "auth.insecureTransportWarning": "Den här anslutningen är inte krypterad. Andra i nätverket kan läsa lösenordet eller återställningskoden du anger. Använd HTTPS om du kan.",
   "auth.inviteCode": "Inbjudningskod",
   "auth.inviteCreated": "Konto skapat. Du är inloggad.",
   "auth.inviteCreating": "Skapar konto...",

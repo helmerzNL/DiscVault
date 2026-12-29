@@ -667,6 +667,7 @@
   "auth.checking": "Notiek autentifikācijas statusa pārbaude...",
   "auth.createAccount": "Izveidot kontu",
   "auth.createOwnerPasskey": "Izveidot īpašnieka passkey",
+  "auth.insecureTransportWarning": "Šis savienojums nav šifrēts. Citi tīklā var nolasīt ievadīto paroli vai atkopšanas kodu. Ja iespējams, izmantojiet HTTPS.",
   "auth.inviteCode": "Ielūguma kods",
   "auth.inviteCreated": "Konts izveidots. Jūs esat pierakstījies.",
   "auth.inviteCreating": "Izveido kontu...",

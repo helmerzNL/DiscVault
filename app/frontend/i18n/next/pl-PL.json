@@ -667,6 +667,7 @@
   "auth.checking": "Sprawdzanie stanu uwierzytelnienia...",
   "auth.createAccount": "Utwórz konto",
   "auth.createOwnerPasskey": "Utwórz passkey właściciela",
+  "auth.insecureTransportWarning": "To połączenie nie jest szyfrowane. Inne osoby w sieci mogą odczytać wpisywane hasło lub kod odzyskiwania. Jeśli to możliwe, użyj HTTPS.",
   "auth.inviteCode": "Kod zaproszenia",
   "auth.inviteCreated": "Konto utworzone. Jesteś zalogowany.",
   "auth.inviteCreating": "Tworzenie konta...",

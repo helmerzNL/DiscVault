@@ -667,6 +667,7 @@
   "auth.checking": "Проверява се състоянието на удостоверяване...",
   "auth.createAccount": "Създаване на акаунт",
   "auth.createOwnerPasskey": "Създаване на passkey за собственик",
+  "auth.insecureTransportWarning": "Тази връзка не е шифрована. Други в мрежата могат да прочетат въведената парола или код за възстановяване. Използвайте HTTPS, ако е възможно.",
   "auth.inviteCode": "Код за покана",
   "auth.inviteCreated": "Акаунтът е създаден. Влезли сте.",
   "auth.inviteCreating": "Създаване на акаунт...",

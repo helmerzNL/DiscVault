@@ -871,6 +871,14 @@ def ui_preview_html(
     .startup-message.warn {
       color: var(--amber, #ff9f0a);
     }
+    .insecure-transport-warning {
+      margin: 0;
+      border: 1px solid color-mix(in srgb, var(--amber, #ff9f0a) 44%, var(--line));
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--amber, #ff9f0a) 8%, var(--bg-solid));
+      padding: 10px 12px;
+      font-size: .84rem;
+    }
     .recovery-login-panel {
       display: grid;
       gap: 10px;
@@ -16675,6 +16683,7 @@ def ui_preview_html(
         <button type="button" class="secondary-button" id="appRecoveryToggleButton" data-next-i18n="auth.recovery">Recovery</button>
       </div>
       <form class="recovery-login-panel hidden" id="appReviewForm">
+        <p class="insecure-transport-warning hidden" role="alert" data-insecure-transport-warning data-next-i18n="auth.insecureTransportWarning">This connection is not encrypted. Others on the network can read the password or recovery code you enter. Use HTTPS if you can.</p>
         <p id="appLegacyLoginWarning" data-next-i18n="legacyAuth.warning">Passwords are less phishing-resistant than passkeys.</p>
         <div id="appLegacyCredentials">
         <label for="appReviewUsername">
@@ -16740,6 +16749,7 @@ def ui_preview_html(
         </div>
       </form>
       <form class="recovery-login-panel hidden" id="appRecoveryForm">
+        <p class="insecure-transport-warning hidden" role="alert" data-insecure-transport-warning data-next-i18n="auth.insecureTransportWarning">This connection is not encrypted. Others on the network can read the password or recovery code you enter. Use HTTPS if you can.</p>
         <label for="appRecoveryUsername">
           <span data-next-i18n="auth.username">Username</span>
           <input id="appRecoveryUsername" autocomplete="username">
@@ -16785,6 +16795,7 @@ def ui_preview_html(
           </label>
         </div>
         <div class="hidden" id="startupLegacyFields">
+          <p class="insecure-transport-warning hidden" role="alert" data-insecure-transport-warning data-next-i18n="auth.insecureTransportWarning">This connection is not encrypted. Others on the network can read the password or recovery code you enter. Use HTTPS if you can.</p>
           <div class="startup-onboarding-progress" id="startupLegacyProgress" aria-label="Onboarding progress" data-next-i18n-aria="legacyAuth.onboardingProgress">
             <div class="startup-onboarding-progress-item active" data-startup-legacy-progress="account">
               <b>1</b><span data-next-i18n="legacyAuth.accountStep">Account</span>
@@ -60042,6 +60053,11 @@ def ui_preview_html(
       document.getElementById("appLoginButton")?.addEventListener("click", () => loginPasskey());
       document.getElementById("appOidcLoginButton")?.addEventListener("click", () => startOidcLogin(false));
       document.getElementById("appReviewToggleButton")?.addEventListener("click", () => toggleReviewLogin());
+      // Passwords and recovery codes stay usable over plain http (home networks);
+      // the warning only says what that means. localhost counts as a secure context.
+      document.querySelectorAll("[data-insecure-transport-warning]").forEach((node) => {
+        node.classList.toggle("hidden", window.isSecureContext !== false);
+      });
       document.getElementById("appReviewForm")?.addEventListener("submit", (event) => loginReviewPassword(event));
       document.getElementById("appLegacyCopyCodes")?.addEventListener("click", () => copyLegacyCodes(legacyRecoveryCodes));
       document.getElementById("appLegacyDownloadCodes")?.addEventListener("click", () => downloadLegacyCodes(legacyRecoveryCodes));
