@@ -1,6 +1,0 @@
-{"entries": [
-  {"type": "fix", "nl": "Wijzigingen via de openbare API, aan collecties op de website, verwijderde seizoenen en teruggedraaide imports komen nu ook in de apps aan.", "en": "Changes made through the public API, to collections on the website, deleted seasons and rolled-back imports now reach the apps too."},
-  {"type": "fix", "nl": "Wie alleen eigen of groepsfilms mag bewerken, kan dat nu ook op de website.", "en": "People who may only edit their own or their group's films can now do so on the website."},
-  {"type": "fix", "nl": "Verwijderde boxsets, collecties en films tellen niet meer mee bij tellingen en bij opnieuw importeren, en worden niet meer getoond.", "en": "Deleted box sets, collections and films no longer count in totals or when importing again, and are no longer shown."},
-  {"type": "fix", "nl": "Een boxset verversen wist geen wijzigingen meer die je tussendoor maakt.", "en": "Refreshing a box set no longer undoes changes you make in the meantime."}
-]}
