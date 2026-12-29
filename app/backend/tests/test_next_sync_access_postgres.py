@@ -327,3 +327,21 @@ if __name__ == "__main__":
     import unittest
 
     unittest.main()
+
+
+class VisibilityRepublishTests(SyncAccessCase):
+    def test_a_restricted_device_is_told_to_drop_what_it_may_not_see(self):
+        from app.backend import next_sync_access
+
+        with na.connect() as conn:
+            since = na.current_revision(conn)
+        with na.connect() as conn:
+            counts = next_sync_access.republish_visibility(na, conn)
+        self.assertGreaterEqual(counts["movies"], 3)
+
+        delta = self.get("media_fan", f"/api/next/sync/delta?since={since}&limit=1000")
+        seen = {(c["entity_type"], c["entity_id"]): c["operation"] for c in delta["changes"]}
+        self.assertEqual(seen.get(("movie", str(self.theirs))), "delete")
+        self.assertEqual(seen.get(("movie", str(self.mine))), "upsert")
+        self.assertEqual(seen.get(("container", str(self.hidden_box))), "delete")
+        self.assertEqual(seen.get(("container", str(self.mixed_box))), "upsert")

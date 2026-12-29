@@ -1032,6 +1032,22 @@ def process_sync_catalog_republish(payload: dict[str, Any], worker_id: str) -> d
     publishing nothing would be worse than the failure it hides.
     """
 
+    if payload.get("visibility"):
+        try:
+            from . import next_app, next_sync_access
+        except ImportError:
+            import next_app
+            import next_sync_access
+        with connect() as conn:
+            counts = next_sync_access.republish_visibility(next_app, conn)
+        return {
+            "workerId": worker_id,
+            "handled": True,
+            "jobType": SYNC_CATALOG_REPUBLISH_JOB_TYPE,
+            "reason": payload.get("reason"),
+            **counts,
+        }
+
     entities = payload.get("entities")
     if entities is not None and not isinstance(entities, list):
         raise RuntimeError("entities must be a list of entity kinds when provided")
