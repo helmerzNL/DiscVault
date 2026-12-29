@@ -41513,7 +41513,6 @@ def register_routes(flask_app: Flask) -> None:
                     SELECT id, owner_id, metadata FROM containers
                     WHERE container_type='box_set' AND barcode=%s AND deleted_at IS NULL
                     ORDER BY created_at
-                    LIMIT 10
                     """,
                     (barcode,),
                 )
@@ -41527,7 +41526,6 @@ def register_routes(flask_app: Flask) -> None:
                       AND deleted_at IS NULL
                       AND lower(title)=lower(%s)
                     ORDER BY updated_at DESC
-                    LIMIT 10
                     """,
                     (title,),
                 )
@@ -42070,7 +42068,6 @@ def register_routes(flask_app: Flask) -> None:
                           AND deleted_at IS NULL
                           AND barcode IS NOT NULL
                           AND regexp_replace(barcode, '\\D', '', 'g') = ANY(%s)
-                        LIMIT 10
                         """,
                         (scanned_barcode_forms(barcode),),
                     )
@@ -42111,7 +42108,6 @@ def register_routes(flask_app: Flask) -> None:
                         WHERE barcode IS NOT NULL
                           AND deleted_at IS NULL
                           AND regexp_replace(barcode, '\\D', '', 'g') = ANY(%s)
-                        LIMIT 10
                         """,
                         (scanned_barcode_forms(barcode),),
                     )
