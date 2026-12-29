@@ -720,6 +720,7 @@
   "auth.signIn": "Logi sisse",
   "auth.signInWithUsernamePassword": "Logi sisse",
   "auth.signOut": "Logi välja",
+  "auth.signOutFailed": "Väljalogimine ebaõnnestus. Olete endiselt sisse logitud; proovige uuesti.",
   "auth.signedIn": "Sisse logitud.",
   "auth.username": "Kasutajanimi",
   "auth.ownerUsernamePlaceholder": "Vali oma kasutajanimi",

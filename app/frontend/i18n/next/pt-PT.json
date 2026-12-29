@@ -720,6 +720,7 @@
   "auth.signIn": "Iniciar sessão",
   "auth.signInWithUsernamePassword": "Iniciar sessão",
   "auth.signOut": "Terminar sessão",
+  "auth.signOutFailed": "Não foi possível terminar a sessão. Continua ligado; tente novamente.",
   "auth.signedIn": "Sessão iniciada.",
   "auth.username": "Nome de utilizador",
   "auth.ownerUsernamePlaceholder": "Escolha o seu nome de utilizador",

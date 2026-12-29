@@ -596,7 +596,7 @@ class ServiceWorkerProtectedMediaTests(unittest.TestCase):
         prefetch_start = self.source.index("async function prefetchSnapshotAssets")
         prefetch_end = self.source.index("async function detailFromSnapshot", prefetch_start)
         prefetch = self.source[prefetch_start:prefetch_end]
-        self.assertIn("await cachePut(request, resp, RUNTIME_CACHE)", prefetch)
+        self.assertIn("await cachePut(request, resp, RUNTIME_CACHE, generation)", prefetch)
         self.assertNotIn("cache.put(", prefetch)
 
 

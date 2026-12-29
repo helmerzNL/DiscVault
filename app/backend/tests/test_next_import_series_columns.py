@@ -190,7 +190,7 @@ class RemoveImportBoxSetsPostgresTests(unittest.TestCase):
                 )
 
         with patch.object(next_app, "connect", return_value=nullcontext(self.conn)), patch.object(
-            next_app, "require_any_next_permission", return_value={"role": "owner"}
+            next_app, "require_any_next_permission", return_value={"role": "owner", "permissions": ["*"]}
         ):
             jobs = next_app.app.test_client().get(
                 f"/api/next/jobs?jobType=plugin.execute&entrypoint=import_source&pluginId={self.source}&limit=20"

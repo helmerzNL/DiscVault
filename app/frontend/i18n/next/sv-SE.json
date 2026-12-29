@@ -720,6 +720,7 @@
   "auth.signIn": "Logga in",
   "auth.signInWithUsernamePassword": "Logga in",
   "auth.signOut": "Logga ut",
+  "auth.signOutFailed": "Utloggningen misslyckades. Du är fortfarande inloggad; försök igen.",
   "auth.signedIn": "Inloggad.",
   "auth.username": "Användarnamn",
   "auth.ownerUsernamePlaceholder": "Välj ditt användarnamn",

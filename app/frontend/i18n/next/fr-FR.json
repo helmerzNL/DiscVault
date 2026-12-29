@@ -720,6 +720,7 @@
   "auth.signIn": "Se connecter",
   "auth.signInWithUsernamePassword": "Se connecter",
   "auth.signOut": "Se déconnecter",
+  "auth.signOutFailed": "La déconnexion a échoué. Vous êtes toujours connecté ; réessayez.",
   "auth.signedIn": "Connecté.",
   "auth.username": "Nom d'utilisateur",
   "auth.ownerUsernamePlaceholder": "Choisissez votre nom d'utilisateur",

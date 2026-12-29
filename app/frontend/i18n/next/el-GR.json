@@ -720,6 +720,7 @@
   "auth.signIn": "Σύνδεση",
   "auth.signInWithUsernamePassword": "Σύνδεση",
   "auth.signOut": "Αποσύνδεση",
+  "auth.signOutFailed": "Η αποσύνδεση απέτυχε. Παραμένετε συνδεδεμένοι. Δοκιμάστε ξανά.",
   "auth.signedIn": "Έγινε σύνδεση.",
   "auth.username": "Όνομα χρήστη",
   "auth.ownerUsernamePlaceholder": "Επιλέξτε το όνομα χρήστη σας",

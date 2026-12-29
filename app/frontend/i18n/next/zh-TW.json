@@ -720,6 +720,7 @@
   "auth.signIn": "登入",
   "auth.signInWithUsernamePassword": "登入",
   "auth.signOut": "登出",
+  "auth.signOutFailed": "登出失敗。你仍處於登入狀態，請再試一次。",
   "auth.signedIn": "已登入。",
   "auth.username": "使用者名稱",
   "auth.ownerUsernamePlaceholder": "選擇您的使用者名稱",

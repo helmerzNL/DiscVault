@@ -265,7 +265,11 @@ async function trimCache(cacheName, maxEntries) {
  * best-effort: a full origin quota must degrade offline support, not break the
  * app while it is online. Callers therefore treat this as fire-and-forget.
  */
-async function cachePut(request, response, cacheName) {
+// Raised at sign-out. A response asked for before that is not cached after it.
+let userGeneration = 0;
+
+async function cachePut(request, response, cacheName, generation) {
+  if (generation !== userGeneration) return;
   if (!response || !(response.ok || response.type === "opaque")) return;
   if (isProtectedMediaRequest(request)) return;
   if (isNonCacheableApiRequest(request)) return;
@@ -273,7 +277,9 @@ async function cachePut(request, response, cacheName) {
   const body = response.clone();
   try {
     const cache = await caches.open(cacheName);
+    if (generation !== userGeneration) return;
     await cache.put(key, body);
+    if (generation !== userGeneration) await cache.delete(key);
   } catch (error) {
     if (!isQuotaError(error)) throw error;
     // Reclaim the biggest consumer (opaque poster responses) and try once more.
@@ -281,6 +287,7 @@ async function cachePut(request, response, cacheName) {
     try {
       const cache = await caches.open(cacheName);
       await cache.put(key, response.clone());
+      if (generation !== userGeneration) await cache.delete(key);
     } catch (retryError) {
       console.warn("[SW] Cache write skipped, storage quota reached", retryError);
       return;
@@ -292,8 +299,8 @@ async function cachePut(request, response, cacheName) {
 }
 
 /** Fire-and-forget cache write; ties into event.waitUntil() when one is available. */
-function cachePutBackground(request, response, cacheName, event) {
-  const write = cachePut(request, response, cacheName).catch(error => {
+function cachePutBackground(request, response, cacheName, event, generation) {
+  const write = cachePut(request, response, cacheName, generation).catch(error => {
     console.warn("[SW] Cache write failed", error);
   });
   if (event && typeof event.waitUntil === "function") event.waitUntil(write);
@@ -388,7 +395,7 @@ function collectSnapshotImageUrls(snapshot) {
   return Array.from(urls);
 }
 
-async function prefetchSnapshotAssets(response) {
+async function prefetchSnapshotAssets(response, generation) {
   const payload = await response.clone().json().catch(() => null);
   const snapshot = payload && payload.snapshot;
   if (!snapshot) return;
@@ -401,7 +408,7 @@ async function prefetchSnapshotAssets(response) {
     const cached = await cacheMatch(request, RUNTIME_CACHE);
     if (cached) return;
     const resp = await fetch(request).catch(() => null);
-    if (resp && (resp.ok || resp.type === "opaque")) await cachePut(request, resp, RUNTIME_CACHE);
+    if (resp && (resp.ok || resp.type === "opaque")) await cachePut(request, resp, RUNTIME_CACHE, generation);
   }));
 }
 
@@ -474,12 +481,25 @@ async function detailFromSnapshot(url) {
   return null;
 }
 
+/** Pages carry the library of whoever was signed in; scripts and icons do not. */
+async function dropCachedDocuments(cacheName) {
+  const cache = await caches.open(cacheName);
+  const requests = await cache.keys();
+  await Promise.all(requests.map(async request => {
+    const response = await cache.match(request);
+    const type = (response && response.headers.get("Content-Type")) || "";
+    if (type.includes("text/html")) await cache.delete(request);
+  }));
+}
+
 /** Signing out removes everything that was cached on behalf of the user. */
 async function dropUserCaches() {
+  userGeneration += 1;
   const keys = await caches.keys();
-  await Promise.all(
-    keys.filter(key => key.endsWith("-api") || key.endsWith("-runtime")).map(key => caches.delete(key))
-  );
+  await Promise.all(keys.map(key => {
+    if (key.endsWith("-api") || key.endsWith("-runtime")) return caches.delete(key);
+    return key.endsWith("-app") ? dropCachedDocuments(key) : false;
+  }));
 }
 
 function isSignOutPath(pathname) {
@@ -605,11 +625,15 @@ async function handleApi(request, event) {
 
   if (!isGet) {
     // Before the request: the caches go even when the server cannot be reached.
-    if (isSignOutPath(url.pathname)) await dropUserCaches().catch(() => {});
+    const signOut = isSignOutPath(url.pathname);
+    if (signOut) await dropUserCaches().catch(() => {});
     try {
       return await fetch(request.clone());
     } catch (error) {
       return writeFailureResponse(request, url, error);
+    } finally {
+      // And again, for what was asked for while the session was still open.
+      if (signOut) await dropUserCaches().catch(() => {});
     }
   }
 
@@ -634,6 +658,7 @@ async function handleApi(request, event) {
     }
   }
 
+  const generation = userGeneration;
   let networkResp;
   try {
     networkResp = await fetch(request);
@@ -647,9 +672,9 @@ async function handleApi(request, event) {
   // Deliberately outside the try: a Cache Storage write must never be able to
   // turn a successful network response into an offline fallback.
   if (networkResp.ok) {
-    cachePutBackground(request, networkResp, API_CACHE, event);
+    cachePutBackground(request, networkResp, API_CACHE, event, generation);
     if (url.pathname === "/api/next/app/snapshot") {
-      const prefetch = prefetchSnapshotAssets(networkResp).catch(error => console.warn("[SW] Snapshot asset prefetch failed", error));
+      const prefetch = prefetchSnapshotAssets(networkResp, generation).catch(error => console.warn("[SW] Snapshot asset prefetch failed", error));
       if (event && event.waitUntil) event.waitUntil(prefetch);
     }
   }
@@ -659,12 +684,14 @@ async function handleApi(request, event) {
 async function cacheFirst(request, cacheName, event) {
   const cached = await cacheMatch(request, cacheName);
   if (cached) return cached;
+  const generation = userGeneration;
   const resp = await fetch(request);
-  if (resp && (resp.ok || resp.type === "opaque")) cachePutBackground(request, resp, cacheName, event);
+  if (resp && (resp.ok || resp.type === "opaque")) cachePutBackground(request, resp, cacheName, event, generation);
   return resp;
 }
 
 async function networkFirst(request, cacheName, event) {
+  const generation = userGeneration;
   let resp;
   try {
     resp = await fetch(new Request(request, { cache: "reload" }));
@@ -672,7 +699,7 @@ async function networkFirst(request, cacheName, event) {
     const cached = await cacheMatch(request, cacheName);
     return cached || offlineResponseForRequest(request);
   }
-  if (resp && resp.ok) cachePutBackground(request, resp, cacheName, event);
+  if (resp && resp.ok) cachePutBackground(request, resp, cacheName, event, generation);
   return resp;
 }
 
@@ -683,6 +710,7 @@ async function networkFirst(request, cacheName, event) {
  * paging and export modules.
  */
 async function scriptNetworkFirst(request, event) {
+  const generation = userGeneration;
   let resp;
   try {
     resp = await fetch(new Request(request, { cache: "reload" }));
@@ -690,11 +718,12 @@ async function scriptNetworkFirst(request, event) {
     const cached = (await cacheMatch(request, APP_CACHE)) || (await cacheMatch(request, API_CACHE));
     return cached || scriptFailureResponse();
   }
-  if (resp && resp.ok) cachePutBackground(request, resp, APP_CACHE, event);
+  if (resp && resp.ok) cachePutBackground(request, resp, APP_CACHE, event, generation);
   return resp;
 }
 
 async function appShellNetworkFirst(request, event) {
+  const generation = userGeneration;
   let resp;
   try {
     resp = await fetch(new Request(request, { cache: "reload" }));
@@ -702,7 +731,7 @@ async function appShellNetworkFirst(request, event) {
     const cached = await cacheMatch(request, APP_CACHE);
     return cached || appShellFallback();
   }
-  if (resp && resp.ok) cachePutBackground(request, resp, APP_CACHE, event);
+  if (resp && resp.ok) cachePutBackground(request, resp, APP_CACHE, event, generation);
   return resp;
 }
 

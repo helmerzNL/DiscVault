@@ -720,6 +720,7 @@
   "auth.signIn": "Accedi",
   "auth.signInWithUsernamePassword": "Accedi",
   "auth.signOut": "Esci",
+  "auth.signOutFailed": "Disconnessione non riuscita. Sei ancora connesso; riprova.",
   "auth.signedIn": "Accesso effettuato.",
   "auth.username": "Nome utente",
   "auth.ownerUsernamePlaceholder": "Scegli il tuo nome utente",

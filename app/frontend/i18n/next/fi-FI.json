@@ -720,6 +720,7 @@
   "auth.signIn": "Kirjaudu sisään",
   "auth.signInWithUsernamePassword": "Kirjaudu sisään",
   "auth.signOut": "Kirjaudu ulos",
+  "auth.signOutFailed": "Uloskirjautuminen epäonnistui. Olet yhä kirjautuneena; yritä uudelleen.",
   "auth.signedIn": "Kirjauduttu sisään.",
   "auth.username": "Käyttäjänimi",
   "auth.ownerUsernamePlaceholder": "Valitse käyttäjänimesi",

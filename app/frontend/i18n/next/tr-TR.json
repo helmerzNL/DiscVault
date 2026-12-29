@@ -720,6 +720,7 @@
   "auth.signIn": "Oturum aç",
   "auth.signInWithUsernamePassword": "Oturum aç",
   "auth.signOut": "Oturumu kapat",
+  "auth.signOutFailed": "Oturum kapatılamadı. Hâlâ oturumunuz açık; yeniden deneyin.",
   "auth.signedIn": "Oturum açıldı.",
   "auth.username": "Kullanıcı adı",
   "auth.ownerUsernamePlaceholder": "Kullanıcı adınızı seçin",

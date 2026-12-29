@@ -720,6 +720,7 @@
   "auth.signIn": "Přihlásit se",
   "auth.signInWithUsernamePassword": "Přihlásit se",
   "auth.signOut": "Odhlásit se",
+  "auth.signOutFailed": "Odhlášení se nezdařilo. Stále jste přihlášeni; zkuste to znovu.",
   "auth.signedIn": "Přihlášeno.",
   "auth.username": "Uživatelské jméno",
   "auth.ownerUsernamePlaceholder": "Zvolte uživatelské jméno",

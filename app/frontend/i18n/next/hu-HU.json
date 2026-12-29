@@ -720,6 +720,7 @@
   "auth.signIn": "Bejelentkezés",
   "auth.signInWithUsernamePassword": "Bejelentkezés",
   "auth.signOut": "Kijelentkezés",
+  "auth.signOutFailed": "A kijelentkezés nem sikerült. Még be van jelentkezve; próbálja újra.",
   "auth.signedIn": "Bejelentkezve.",
   "auth.username": "Felhasználónév",
   "auth.ownerUsernamePlaceholder": "Válassza ki a felhasználónevét",

@@ -218,6 +218,20 @@ class StoreAgainstPostgres(unittest.TestCase):
         self.assertIsNotNone(oauth.get_client(self.conn, used))
         self.assertIsNone(oauth.get_client(self.conn, older))
 
+    def test_a_client_registered_just_now_is_not_evicted(self):
+        original = oauth.MAX_CLIENTS
+        self.addCleanup(setattr, oauth, "MAX_CLIENTS", original)
+        fresh = self._client()
+        with self.conn.cursor() as cur:
+            cur.execute("DELETE FROM mcp_oauth_clients WHERE first_grant_at IS NULL AND client_id<>%s", (fresh,))
+            cur.execute("SELECT COUNT(*) AS n FROM mcp_oauth_clients")
+            oauth.MAX_CLIENTS = int(cur.fetchone()["n"])
+        self.conn.commit()
+        with self.assertRaises(oauth.OAuthError):
+            self._client()
+        self.conn.rollback()
+        self.assertIsNotNone(oauth.get_client(self.conn, fresh))
+
     # codes ---------------------------------------------------------------
 
     def test_code_exchange_happy_path_and_token_shape(self):

@@ -97,7 +97,7 @@ class ServiceWorkerCacheWriteTests(unittest.TestCase):
         body = self.source[start:end]
         # The write is fire-and-forget and lives after the fetch try/catch, so a
         # QuotaExceededError can no longer be mistaken for the request failing.
-        self.assertIn("cachePutBackground(request, networkResp, API_CACHE, event);", body)
+        self.assertIn("cachePutBackground(request, networkResp, API_CACHE, event, generation);", body)
         self.assertNotIn("await cachePut(", body)
 
     def test_quota_errors_are_absorbed_after_reclaiming_the_runtime_cache(self):

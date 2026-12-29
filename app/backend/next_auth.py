@@ -80,7 +80,7 @@ try:
         verify_recovery_code,
         verify_totp,
     )
-    from .next_audit import request_ip_details, request_is_behind_trusted_proxy, trusted_client_ip
+    from .next_audit import client_address_is_per_client, request_ip_details, trusted_client_ip
     from .next_common import table_exists as _shared_table_exists
     from .next_installation_count import (
         ENABLED_KEY as INSTALLATION_COUNT_ENABLED_KEY,
@@ -141,7 +141,7 @@ except ImportError:  # pragma: no cover - direct module execution compatibility
         verify_recovery_code,
         verify_totp,
     )
-    from next_audit import request_ip_details, request_is_behind_trusted_proxy, trusted_client_ip
+    from next_audit import client_address_is_per_client, request_ip_details, trusted_client_ip
     from next_common import table_exists as _shared_table_exists
     from next_installation_count import (
         ENABLED_KEY as INSTALLATION_COUNT_ENABLED_KEY,
@@ -1343,29 +1343,7 @@ def _peer_ip_address() -> str:
 
 
 def _throttle_address_is_per_client() -> bool:
-    """Whether the throttle address identifies one client rather than a crowd.
-
-    True for a direct connection, and for a trusted-proxy topology where the
-    real client address was recovered. False for the unconfigured proxy case,
-    where every caller shares the proxy's address and a tight ceiling would lock
-    everyone out at once.
-    """
-
-    try:
-        if request_is_behind_trusted_proxy():
-            return True
-        peer = str(request.remote_addr or "").strip()
-    except RuntimeError:  # pragma: no cover - no request context
-        return False
-    if not peer:
-        return False
-    # No trusted proxy is configured. The address is per-client only if nothing
-    # is forwarding on the caller's behalf; a forwarding header arriving from an
-    # unvouched hop is exactly the case we must not tighten for.
-    return not any(
-        request.headers.get(header)
-        for header in ("X-Forwarded-For", "X-Original-Forwarded-For", "Forwarded")
-    )
+    return client_address_is_per_client()
 
 
 def next_auth_current_api_token_user(conn, token: str) -> dict[str, Any] | None:
@@ -1586,6 +1564,13 @@ def register_next_auth_routes(
             samesite="Lax",
         )
         return result
+
+    def credential_response(payload: dict[str, Any], caller: dict[str, Any], user_id: Any):
+        """Changing one's own credential ended every session; go on with a new one."""
+        if str(user_id) != str(caller.get("id")):
+            return response(payload)
+        token = _create_token(str(user_id), caller.get("username"))
+        return cookie_response({**payload, "token": token}, token)
 
     def session_redirect(path: str, token: str):
         result = make_response(redirect(path, code=302))
@@ -5242,8 +5227,11 @@ def register_next_auth_routes(
                         for token in tokens:
                             next_revoke_session_token(conn, token)
             except PsycopgError:
-                # The cookie is cleared either way; the token still expires.
+                # The session is still valid, so the cookie stays for a retry.
                 app.logger.warning("Session could not be revoked at sign-out", exc_info=True)
+                return response(
+                    {"status": "error", "error": "Sign-out failed. Try again.", "authenticated": True}, 503
+                )
         return clear_cookie_response({"status": "ok", "authenticated": False})
 
     @route("/api/next/auth/owner/transfer/options", "/api/auth/owner/transfer/options", methods=["POST"])
@@ -6004,8 +5992,7 @@ def register_next_auth_routes(
                         cur.execute("DELETE FROM legacy_mfa_recovery_codes WHERE user_id=%s", (user_uuid,))
                         cur.execute("DELETE FROM legacy_totp_credentials WHERE user_id=%s", (user_uuid,))
                         cur.execute("DELETE FROM legacy_password_credentials WHERE user_id=%s", (user_uuid,))
-                        if str(user_uuid) != str(admin.get("id")):
-                            next_end_user_sessions(conn, user_uuid)
+                        next_end_user_sessions(conn, user_uuid)
                     audit_event(
                         conn,
                         event_type="auth.legacy_credential_removed",
@@ -6015,7 +6002,7 @@ def register_next_auth_routes(
                         summary=f"Removed password credential for {target['username']}",
                         metadata={},
                     )
-                return response({"status": "deleted"})
+                return credential_response({"status": "deleted"}, admin, user_uuid)
 
             mfa_required = bool(
                 body.get(
@@ -6070,8 +6057,7 @@ def register_next_auth_routes(
                             ),
                         )
                         cur.execute("DELETE FROM legacy_auth_flows WHERE user_id=%s", (user_uuid,))
-                        if str(user_uuid) != str(admin.get("id")):
-                            next_end_user_sessions(conn, user_uuid)
+                        next_end_user_sessions(conn, user_uuid)
                         if not mfa_required:
                             cur.execute("DELETE FROM legacy_mfa_recovery_codes WHERE user_id=%s", (user_uuid,))
                             cur.execute("DELETE FROM legacy_totp_credentials WHERE user_id=%s", (user_uuid,))
@@ -6118,6 +6104,8 @@ def register_next_auth_routes(
                         },
                     )
             updated = user_admin_row(conn, user_uuid)
+        if request.method == "PUT":
+            return credential_response({"status": "ok", "user": updated}, admin, user_uuid)
         return response({"status": "ok", "user": updated})
 
     @route("/api/next/auth/credentials", "/api/auth/credentials", methods=["GET"])

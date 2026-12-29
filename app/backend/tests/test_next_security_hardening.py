@@ -60,6 +60,19 @@ class PureRules(unittest.TestCase):
             with self.assertRaises(next_app.NextApiError):
                 next_app.confine_plugin_payload_paths({"options": {"dataDir": "/etc"}})
 
+    def test_every_source_path_name_of_an_import_plugin_is_confined(self):
+        importer = {"categories": ["import_source"]}
+        with patch.dict(os.environ, {"DISCVAULT_LEGACY_DATA_DIR": "/srv/dv", "DISCVAULT_LEGACY_SQLITE_DB": ""}):
+            for key in ("file", "path"):
+                with self.assertRaises(next_app.NextApiError, msg=key):
+                    next_app.confine_plugin_payload_paths({key: "/etc/passwd"}, importer)
+                payload = {key: "import/a.csv"}
+                next_app.confine_plugin_payload_paths(payload, importer)
+                self.assertEqual(payload[key], "/srv/dv/import/a.csv")
+                other = {key: "/library/sections"}
+                next_app.confine_plugin_payload_paths(other, {"categories": ["media_server"]})
+                self.assertEqual(other[key], "/library/sections")
+
     def test_a_configured_database_outside_the_data_folder_still_imports(self):
         env = {"DISCVAULT_LEGACY_DATA_DIR": "/srv/dv", "DISCVAULT_LEGACY_SQLITE_DB": "/srv/old/discvault.db"}
         with patch.dict(os.environ, env):
@@ -212,6 +225,60 @@ class Routes(unittest.TestCase):
         self._sign_in(False)
         own = client.get("/api/next/health", headers={"Origin": ORIGIN})
         self.assertEqual(own.headers.get("Access-Control-Allow-Origin"), ORIGIN)
+
+    def test_an_http_page_on_the_same_host_cannot_read_an_https_server(self):
+        self._sign_in(False)
+        client = self.app.test_client()
+        plain = {"Origin": "http://discvault.test"}
+        for base, extra in ((ORIGIN, {}), ("http://discvault.test", {"X-Forwarded-Proto": "https"})):
+            reply = client.get("/api/next/health", headers={**plain, **extra}, base_url=base)
+            self.assertNotIn("Access-Control-Allow-Origin", reply.headers, base)
+        # A plain http install, and a TLS proxy that does not say it is one.
+        with patch.dict(os.environ, {"RP_ORIGIN": "", "RP_ORIGINS": ""}):
+            for origin in ("http://discvault.test", "https://discvault.test"):
+                reply = client.get("/api/next/health", headers={"Origin": origin}, base_url="http://discvault.test")
+                self.assertEqual(reply.headers.get("Access-Control-Allow-Origin"), origin)
+
+    def test_a_sign_out_that_cannot_revoke_says_so_and_keeps_the_cookie(self):
+        self._sign_in(True)
+        token = next_auth._create_token(str(self.user), "x")
+        client = self.app.test_client()
+        with patch.object(next_auth, "next_revoke_session_token", side_effect=psycopg.OperationalError("down")):
+            reply = client.post(
+                "/api/next/auth/logout", headers={"Authorization": f"Bearer {token}"}, base_url=ORIGIN
+            )
+        self.assertEqual(reply.status_code, 503)
+        self.assertEqual(reply.get_json()["status"], "error")
+        self.assertNotIn("Set-Cookie", reply.headers)
+
+    @patch.dict(os.environ, {"LEGACY_AUTH_ENABLED": "true"})
+    def test_setting_ones_own_password_as_admin_ends_the_other_sessions(self):
+        self._sign_in(True)
+        self.db.execute(
+            "INSERT INTO user_roles (user_id, role_id) SELECT %s, id FROM roles WHERE key='admin'", (self.user,)
+        )
+        key = next_auth.LEGACY_AUTH_SETTING
+        previous = self.db.execute("SELECT value FROM app_settings WHERE key=%s", (key,)).fetchone()
+        self.addCleanup(
+            lambda: previous or self.db.execute("DELETE FROM app_settings WHERE key=%s", (key,))
+        )
+        self.db.execute(
+            "INSERT INTO app_settings (key, value, is_secret) VALUES (%s, 'true', false) "
+            "ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value",
+            (key,),
+        )
+        path = f"/api/next/auth/users/{self.user}/legacy-credential"
+        other = next_auth._create_token(str(self.user), "x")
+        for method, body in (("put", {"temporary_password": "Correct-Horse-Battery-9!"}), ("delete", None)):
+            mine = next_auth._create_token(str(self.user), "x")
+            reply = getattr(self.app.test_client(), method)(
+                path, json=body, headers={"Authorization": f"Bearer {mine}"}, base_url=ORIGIN
+            )
+            self.assertEqual(reply.status_code, 200, reply.get_data(as_text=True))
+            self.assertEqual(self._me(other), 401, method)
+            self.assertEqual(self._me(mine), 401, method)
+            other = reply.get_json()["token"]
+            self.assertEqual(self._me(other), 200, method)
 
     def test_an_unexpected_error_says_nothing_about_itself(self):
         self._sign_in(False)
