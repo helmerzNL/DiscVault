@@ -1,5 +1,3 @@
-{
-  "type": "security",
-  "title": "Tighter sign-out, import paths and app registration",
-  "description": "Every page that signs you out now clears what the browser kept for you. A legacy database stored outside the data folder is open to the legacy importer only. A newly authorised app is no longer at risk of being removed while room is made for new registrations."
-}
+{"entries": [
+  {"type": "fix", "en": "Signing out from any page now clears what the browser kept for you, and imports and app sign-ins are better protected.", "nl": "Uitloggen op elke pagina wist nu wat de browser voor je bewaarde, en import en app-aanmeldingen zijn beter beschermd."}
+]}
