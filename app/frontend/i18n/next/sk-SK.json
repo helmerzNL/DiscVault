@@ -3299,6 +3299,8 @@
   "appAdmin.pluginHealthDashboard": "Panel stavu pluginov",
   "appAdmin.pluginHealthDashboardHelp": "Spustiteľné pluginy: {count}",
   "appAdmin.pluginHealthOk": "Prostredie je pripravené",
+  "appAdmin.pluginHttpPrivateNote": "Táto adresa používa http, takže prístupový token putuje vašou lokálnou sieťou nešifrovane.",
+  "appAdmin.pluginHttpPublicWarning": "Upozornenie: táto adresa používa http a nie je vo vašej lokálnej sieti. Prístupový token sa odosiela nešifrovane. Ak to váš server podporuje, použite https.",
   "appAdmin.pluginImporters": "Importéry",
   "appAdmin.pluginJobsActive": "Aktívne úlohy",
   "appAdmin.pluginReceivers": "Príjemcovia",

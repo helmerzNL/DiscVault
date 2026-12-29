@@ -87,3 +87,39 @@ PLUGIN_DISPLAY_NAME_JS = """    function pluginDisplayName(pluginOrId, fallback 
         .replace(/[_-]+/g, " ")
         .replace(/\\b\\w/g, (char) => char.toUpperCase());
     }"""
+
+
+#: A note under a media-server address that uses plain http. Saving is never
+#: refused: home servers often have no certificate.
+PLUGIN_HTTP_NOTE_JS = """    function pluginHttpHostKind(value) {
+      let url;
+      try { url = new URL(String(value || "").trim()); } catch (error) { return ""; }
+      if (url.protocol !== "http:") return "";
+      const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "").replace(/\\.$/, "");
+      if (host === "localhost" || host.endsWith(".localhost") || host === "::1" || /^127(\\.\\d+){3}$/.test(host)) return "loopback";
+      const v4 = host.match(/^(\\d+)\\.(\\d+)\\.\\d+\\.\\d+$/);
+      if (v4) {
+        const first = Number(v4[1]);
+        const second = Number(v4[2]);
+        const local = first === 10 || (first === 172 && second >= 16 && second <= 31)
+          || (first === 192 && second === 168) || (first === 169 && second === 254);
+        return local ? "private" : "public";
+      }
+      if (host.includes(":")) return /^(f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/.test(host) ? "private" : "public";
+      if (!host.includes(".") || /\\.(local|lan|home|internal|home\\.arpa)$/.test(host)) return "private";
+      return "public";
+    }
+    function updatePluginHttpNote(input) {
+      const note = input?.closest("label")?.querySelector("[data-plugin-http-note]");
+      if (!note) return;
+      const kind = pluginHttpHostKind(input.value);
+      let text = "";
+      if (kind === "public") {
+        text = tNext("appAdmin.pluginHttpPublicWarning", "Warning: this address uses http and is not on your local network. Your access token is sent unencrypted. Use https if your server supports it.");
+      } else if (kind === "private") {
+        text = tNext("appAdmin.pluginHttpPrivateNote", "This address uses http, so your access token travels unencrypted over your local network.");
+      }
+      note.textContent = text;
+      note.hidden = !text;
+      note.style.color = kind === "public" ? "var(--warning, #b8860b)" : "";
+    }"""

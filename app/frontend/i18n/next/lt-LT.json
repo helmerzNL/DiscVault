@@ -3299,6 +3299,8 @@
   "appAdmin.pluginHealthDashboard": "Papildinių būklės skydelis",
   "appAdmin.pluginHealthDashboardHelp": "Vykdomieji papildiniai: {count}",
   "appAdmin.pluginHealthOk": "Vykdymo aplinka paruošta",
+  "appAdmin.pluginHttpPrivateNote": "Šis adresas naudoja http, todėl prieigos raktas jūsų vietiniu tinklu perduodamas nešifruotas.",
+  "appAdmin.pluginHttpPublicWarning": "Įspėjimas: šis adresas naudoja http ir nėra jūsų vietiniame tinkle. Prieigos raktas siunčiamas nešifruotas. Jei serveris palaiko, naudokite https.",
   "appAdmin.pluginImporters": "Importuotojai",
   "appAdmin.pluginJobsActive": "Aktyvios užduotys",
   "appAdmin.pluginReceivers": "Gavėjai",

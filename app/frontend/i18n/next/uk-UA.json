@@ -3299,6 +3299,8 @@
   "appAdmin.pluginHealthDashboard": "Панель стану плагінів",
   "appAdmin.pluginHealthDashboardHelp": "Виконувані плагіни: {count}",
   "appAdmin.pluginHealthOk": "Середовище виконання готове",
+  "appAdmin.pluginHttpPrivateNote": "Ця адреса використовує http, тому токен доступу передається вашою локальною мережею без шифрування.",
+  "appAdmin.pluginHttpPublicWarning": "Увага: ця адреса використовує http і не належить до вашої локальної мережі. Токен доступу надсилається без шифрування. Використовуйте https, якщо сервер це підтримує.",
   "appAdmin.pluginImporters": "Імпортери",
   "appAdmin.pluginJobsActive": "Активні завдання",
   "appAdmin.pluginReceivers": "Отримувачі",

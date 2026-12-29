@@ -26,7 +26,7 @@ try:  # package import (Flask app factory)
         server_usable_image,
         supported_next_locales,
     )
-    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS
+    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_app import (
         APP_PREFERENCE_DEFAULTS,
@@ -43,7 +43,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
         server_usable_image,
         supported_next_locales,
     )
-    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS
+    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
 
 
 # Ship the parser with its callers in the cached shell, including on older workers.
@@ -22453,6 +22453,7 @@ def ui_preview_html(
       saveDiscoverDetailCache(cache);
     }
 """ + PLUGIN_DISPLAY_NAME_JS + """
+""" + PLUGIN_HTTP_NOTE_JS + """
     // Flag files are named by ISO 3166-1 alpha-2 COUNTRY code, never by
     // language code. Denmark and Sweden used to sit on disk as da.svg/sv.svg,
     // so every caller -- which passes a country, "DK" or "SE" -- asked for a
@@ -24761,6 +24762,7 @@ def ui_preview_html(
           <label>
             <span>${escapeHtml(field.label || name)} ${required}</span>
             <input data-app-admin-plugin-setting="${escapeHtml(name)}" data-value-type="${escapeHtml(field.type || "text")}" type="${escapeHtml(appAdminPluginInputType(field))}" value="${escapeHtml(display)}" placeholder="${escapeHtml(field.placeholder || "")}" ${minimum} ${maximum} ${step} ${field.required ? "required" : ""}>
+            ${field.type === "url" && appAdminPluginHasCategory(plugin, "digital_media_source") ? `<small data-plugin-http-note role="status" hidden></small>` : ""}
             ${description}
           </label>
         `;
@@ -26209,6 +26211,7 @@ def ui_preview_html(
           )
           : "";
       list.innerHTML = html || `<div class="preview-empty">${escapeHtml(tNext("appAdmin.noPlugins", "No plugins found."))}</div>`;
+      list.querySelectorAll('[data-app-admin-plugin-setting][type="url"]').forEach(updatePluginHttpNote);
     }
     function appAdminRbacModeLabel(mode) {
       return mode === "advanced"
@@ -59517,6 +59520,9 @@ def ui_preview_html(
         if (deleteButton) deleteAppAdminPlugin(deleteButton.dataset.appAdminPluginDelete);
         if (updateButton) updateAppAdminPlugin(updateButton.dataset.appAdminPluginUpdate);
         if (rollbackButton) rollbackAppAdminPlugin(rollbackButton.dataset.appAdminPluginRollback);
+      });
+      document.getElementById("appAdminPluginsList")?.addEventListener("input", (event) => {
+        updatePluginHttpNote(event.target);
       });
       document.getElementById("appAdminPluginsList")?.addEventListener("submit", (event) => {
         const form = event.target.closest("[data-app-admin-plugin-config-form]");

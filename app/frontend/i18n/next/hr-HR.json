@@ -3299,6 +3299,8 @@
   "appAdmin.pluginHealthDashboard": "Nadzorna ploča zdravlja dodataka",
   "appAdmin.pluginHealthDashboardHelp": "{count} izvršivih dodataka",
   "appAdmin.pluginHealthOk": "Izvršno okruženje spremno",
+  "appAdmin.pluginHttpPrivateNote": "Ova adresa koristi http, pa pristupni token putuje vašom lokalnom mrežom nekriptiran.",
+  "appAdmin.pluginHttpPublicWarning": "Upozorenje: ova adresa koristi http i nije u vašoj lokalnoj mreži. Pristupni token šalje se nekriptiran. Koristite https ako ga vaš poslužitelj podržava.",
   "appAdmin.pluginImporters": "Uvoznici",
   "appAdmin.pluginJobsActive": "Aktivni zadaci",
   "appAdmin.pluginReceivers": "Primatelji",

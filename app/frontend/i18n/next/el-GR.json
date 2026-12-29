@@ -3299,6 +3299,8 @@
   "appAdmin.pluginHealthDashboard": "Πίνακας υγείας πρόσθετων",
   "appAdmin.pluginHealthDashboardHelp": "{count} εκτελέσιμα πρόσθετα",
   "appAdmin.pluginHealthOk": "Το περιβάλλον εκτέλεσης είναι έτοιμο",
+  "appAdmin.pluginHttpPrivateNote": "Αυτή η διεύθυνση χρησιμοποιεί http, επομένως το διακριτικό πρόσβασης μεταδίδεται χωρίς κρυπτογράφηση στο τοπικό σας δίκτυο.",
+  "appAdmin.pluginHttpPublicWarning": "Προσοχή: αυτή η διεύθυνση χρησιμοποιεί http και δεν βρίσκεται στο τοπικό σας δίκτυο. Το διακριτικό πρόσβασης αποστέλλεται χωρίς κρυπτογράφηση. Χρησιμοποιήστε https αν το υποστηρίζει ο διακομιστής.",
   "appAdmin.pluginImporters": "Εισαγωγείς",
   "appAdmin.pluginJobsActive": "Ενεργές εργασίες",
   "appAdmin.pluginReceivers": "Παραλήπτες",

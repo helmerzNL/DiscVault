@@ -3299,6 +3299,8 @@
   "appAdmin.pluginHealthDashboard": "插件健康状况仪表盘",
   "appAdmin.pluginHealthDashboardHelp": "{count} 个可执行插件",
   "appAdmin.pluginHealthOk": "运行时已就绪",
+  "appAdmin.pluginHttpPrivateNote": "此地址使用 http，因此访问令牌会在本地网络中以未加密方式传输。",
+  "appAdmin.pluginHttpPublicWarning": "警告：此地址使用 http，且不在您的本地网络中。访问令牌将以未加密方式发送。如果服务器支持，请使用 https。",
   "appAdmin.pluginImporters": "导入器",
   "appAdmin.pluginJobsActive": "运行中的任务",
   "appAdmin.pluginReceivers": "接收方",

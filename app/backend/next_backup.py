@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import zipfile
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
@@ -50,6 +51,10 @@ EXCLUDED_SCOPES = (
 )
 
 OPTIONAL_PERSONAL_SCOPES = ("personal_watchlists", "watch_history")
+
+# The top-level data-directory folders that hold media files. ``media`` is where
+# DiscVault writes; the others come from the classic library layout.
+MEDIA_STORAGE_ROOTS = ("media", "posters", "profiles", "avatars")
 
 
 @dataclass(frozen=True)
@@ -860,6 +865,62 @@ def archive_path_for_storage_key(storage_key: str) -> str:
     return f"media/{storage_key}"
 
 
+def is_media_storage_key(storage_key: str) -> bool:
+    """True when a cleaned storage key names a file inside a media folder."""
+    parts = storage_key.split("/")
+    return (
+        len(parts) > 1
+        and "\x00" not in storage_key
+        and parts[0] in MEDIA_STORAGE_ROOTS
+        and clean_storage_key(storage_key) == storage_key
+    )
+
+
+def media_storage_path(data_dir: Path, storage_key: Any) -> Path | None:
+    """Resolve a storage key to a file location inside a media folder, or None.
+
+    Symlinks are followed, and the result must still be inside the media folder
+    the key names, which itself must be inside the data directory.
+    """
+    key = clean_storage_key(storage_key)
+    if not key or not is_media_storage_key(key):
+        return None
+    parts = key.split("/")
+    root = data_dir.resolve()
+    try:
+        media_root = (root / parts[0]).resolve()
+        media_root.relative_to(root)
+        target = (root / Path(*parts)).resolve()
+        target.relative_to(media_root)
+    except (OSError, ValueError):
+        return None
+    return target if media_root != root else None
+
+
+def restorable_media_row(data_dir: Path, row: dict[str, Any]) -> dict[str, Any] | None:
+    """Return the media row to restore, or None when its key is not acceptable."""
+    key = str(row.get("storage_key") or "")
+    if key.startswith("remote/"):
+        if "\\" in key or ".." in key.split("/"):
+            return None
+    elif clean_storage_key(key) != key or media_storage_path(data_dir, key) is None:
+        return None
+    # The checksum is later used to build file names.
+    if row.get("sha256") and not re.fullmatch(r"[A-Za-z0-9_:-]+", str(row["sha256"])):
+        row["sha256"] = None
+    return row
+
+
+def backup_includes_user_accounts(backup_zip: Path) -> bool:
+    """Whether an archive carries account sections. Unreadable counts as yes."""
+    try:
+        with zipfile.ZipFile(backup_zip) as zf:
+            names = set(zf.namelist())
+    except (OSError, zipfile.BadZipFile, ValueError):
+        return True
+    return any(f"data/{table}.json" in names for table in SCOPE_TABLES[SCOPE_USER_ACCOUNTS])
+
+
 def safe_zip_name(name: str) -> bool:
     text = str(name or "").replace("\\", "/")
     if not text or text.startswith("/") or ":" in text:
@@ -911,7 +972,6 @@ def add_media_files(
     media_rows: list[dict[str, Any]],
     data_dir: Path,
 ) -> dict[str, Any]:
-    root = data_dir.resolve()
     items: list[dict[str, Any]] = []
     included = 0
     missing = 0
@@ -926,10 +986,8 @@ def add_media_files(
             skipped += 1
             continue
         archive_path = archive_path_for_storage_key(storage_key)
-        candidate = (root / Path(*storage_key.split("/"))).resolve()
-        try:
-            candidate.relative_to(root)
-        except ValueError:
+        candidate = media_storage_path(data_dir, storage_key)
+        if candidate is None:
             skipped += 1
             continue
         item = {
@@ -1220,17 +1278,25 @@ def validate_backup_zip(backup_zip: Path | str) -> dict[str, Any]:
 
             missing_media = 0
             embedded_media = 0
+            outside_media = 0
             for row in tables.get("media_assets", []):
                 if str(row.get("storage_backend") or "local") != "local":
                     continue
                 storage_key = clean_storage_key(row.get("storage_key"))
                 if not storage_key:
                     continue
+                if not is_media_storage_key(storage_key):
+                    outside_media += 1
+                    continue
                 archive_path = archive_path_for_storage_key(storage_key)
                 if archive_path in names:
                     embedded_media += 1
                 else:
                     missing_media += 1
+            if outside_media:
+                warnings.append(
+                    f"{outside_media} media entries are outside the media folders and will not be restored."
+                )
             if missing_media:
                 warnings.append(f"{missing_media} local media assets are referenced but not embedded in the ZIP.")
 
@@ -1333,7 +1399,6 @@ def group_resolution_key(group: dict[str, Any]) -> str:
 
 
 def restore_media_files(backup_zip: Path, data_dir: Path, tables: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
-    root = data_dir.resolve()
     restored = 0
     missing = 0
     skipped = 0
@@ -1351,10 +1416,8 @@ def restore_media_files(backup_zip: Path, data_dir: Path, tables: dict[str, list
             if archive_path not in names:
                 missing += 1
                 continue
-            target = (root / Path(*storage_key.split("/"))).resolve()
-            try:
-                target.relative_to(root)
-            except ValueError:
+            target = media_storage_path(data_dir, storage_key)
+            if target is None:
                 skipped += 1
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -2054,7 +2117,12 @@ def restore_functional_backup(
                 continue
             spec = TABLE_SPEC_BY_NAME[table_name]
             if table_name == "media_assets":
-                result = upsert_rows(conn, spec, tables.get(table_name) or [])
+                result = upsert_rows(
+                    conn,
+                    spec,
+                    tables.get(table_name) or [],
+                    transform=lambda row: restorable_media_row(data_dir, row),
+                )
                 media_ids_after = existing_id_set(conn, "media_assets")
             elif table_name in {"movies", "containers"}:
                 result = upsert_rows(

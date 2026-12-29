@@ -3299,6 +3299,8 @@
   "appAdmin.pluginHealthDashboard": "Plugin-Status-Dashboard",
   "appAdmin.pluginHealthDashboardHelp": "{count} ausführbare Plugins",
   "appAdmin.pluginHealthOk": "Laufzeit bereit",
+  "appAdmin.pluginHttpPrivateNote": "Diese Adresse verwendet http, daher wird dein Zugriffstoken unverschlüsselt über dein lokales Netzwerk übertragen.",
+  "appAdmin.pluginHttpPublicWarning": "Achtung: Diese Adresse verwendet http und liegt nicht in deinem lokalen Netzwerk. Dein Zugriffstoken wird unverschlüsselt übertragen. Verwende https, wenn dein Server das unterstützt.",
   "appAdmin.pluginImporters": "Importer",
   "appAdmin.pluginJobsActive": "Aktive Jobs",
   "appAdmin.pluginReceivers": "Empfänger",

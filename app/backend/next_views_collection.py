@@ -20,7 +20,7 @@ try:  # package import (Flask app factory)
         server_usable_image,
     )
     from .next_genres import GENRE_KEY_TO_LABEL
-    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS
+    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_app import (
         APP_PREFERENCE_DEFAULTS,
@@ -34,7 +34,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
         server_usable_image,
     )
     from next_genres import GENRE_KEY_TO_LABEL
-    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS
+    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
 
 
 def server_movie_cards(movies: list[dict[str, Any]]) -> str:
@@ -1666,6 +1666,7 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
       return Number(value || 0).toLocaleString();
     }
 """ + PLUGIN_DISPLAY_NAME_JS + """
+""" + PLUGIN_HTTP_NOTE_JS + """
     const NEXT_I18N_FALLBACK_LOCALES = [
       {locale: "nl-NL", legacy: "nl", nativeName: "Nederlands"},
       {locale: "en-US", legacy: "en", nativeName: "English"},
@@ -2819,6 +2820,7 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
           <label>
             <span>${escapeHtml(field.label || name)} ${field.required ? `<span class="tag blue">required</span>` : ""}</span>
             <input data-plugin-setting="${escapeHtml(name)}" data-value-type="${escapeHtml(field.type || "text")}" type="${escapeHtml(pluginInputType(field))}" value="${escapeHtml(display)}" placeholder="${escapeHtml(field.placeholder || "")}" ${field.required ? "required" : ""}>
+            ${field.type === "url" && pluginHasCategory(plugin, "digital_media_source") ? `<small data-plugin-http-note role="status" hidden></small>` : ""}
             ${field.description ? `<small>${escapeHtml(field.description)}</small>` : ""}
           </label>
         `;
@@ -2926,6 +2928,7 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
         renderPluginSection("Import Sources", "Sources that can inspect or import collection data into DiscVault Next.", importPlugins),
         renderPluginSection("Other Plugins", "", otherPlugins)
       ].filter(Boolean).join("");
+      list.querySelectorAll('[data-plugin-setting][type="url"]').forEach(updatePluginHttpNote);
     }
     function jobStatusClass(status) {
       if (status === "completed") return "good";
@@ -3788,6 +3791,9 @@ def collection_dashboard_html(snapshot: dict[str, Any] | None = None) -> str:
           task = deleteAdminInvite(target.dataset.adminInviteDelete);
         }
         Promise.resolve(task).catch((error) => setAdminStatus(error.message, "bad"));
+      });
+      panel.addEventListener("input", (event) => {
+        updatePluginHttpNote(event.target);
       });
       panel.addEventListener("change", (event) => {
         const target = event.target.closest("[data-admin-user-role]");

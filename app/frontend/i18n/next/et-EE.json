@@ -3299,6 +3299,8 @@
   "appAdmin.pluginHealthDashboard": "Pluginate tervisepaneel",
   "appAdmin.pluginHealthDashboardHelp": "{count} käivitatavat plugina",
   "appAdmin.pluginHealthOk": "Käitusaeg valmis",
+  "appAdmin.pluginHttpPrivateNote": "See aadress kasutab http-d, seega liigub juurdepääsuluba teie kohtvõrgus krüpteerimata.",
+  "appAdmin.pluginHttpPublicWarning": "Hoiatus: see aadress kasutab http-d ega asu teie kohtvõrgus. Juurdepääsuluba saadetakse krüpteerimata. Kasutage https-i, kui server seda toetab.",
   "appAdmin.pluginImporters": "Importijad",
   "appAdmin.pluginJobsActive": "Aktiivsed tööd",
   "appAdmin.pluginReceivers": "Vastuvõtjad",

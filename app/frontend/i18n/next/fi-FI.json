@@ -3299,6 +3299,8 @@
   "appAdmin.pluginHealthDashboard": "Lisäosien tilanäkymä",
   "appAdmin.pluginHealthDashboardHelp": "{count} suoritettavaa lisäosaa",
   "appAdmin.pluginHealthOk": "Ajoympäristö valmis",
+  "appAdmin.pluginHttpPrivateNote": "Tämä osoite käyttää http-yhteyttä, joten käyttöoikeustunnus kulkee salaamattomana lähiverkossasi.",
+  "appAdmin.pluginHttpPublicWarning": "Varoitus: tämä osoite käyttää http-yhteyttä eikä ole lähiverkossasi. Käyttöoikeustunnus lähetetään salaamattomana. Käytä https-yhteyttä, jos palvelin tukee sitä.",
   "appAdmin.pluginImporters": "Tuojat",
   "appAdmin.pluginJobsActive": "Aktiiviset työt",
   "appAdmin.pluginReceivers": "Vastaanottajat",

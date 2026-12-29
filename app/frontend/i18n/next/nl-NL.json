@@ -3299,6 +3299,8 @@
   "appAdmin.pluginHealthDashboard": "Dashboard pluginstatus",
   "appAdmin.pluginHealthDashboardHelp": "{count} uitvoerbare plugins",
   "appAdmin.pluginHealthOk": "Runtime gereed",
+  "appAdmin.pluginHttpPrivateNote": "Dit adres gebruikt http, dus je toegangstoken gaat onversleuteld over je lokale netwerk.",
+  "appAdmin.pluginHttpPublicWarning": "Let op: dit adres gebruikt http en staat niet op je lokale netwerk. Je toegangstoken wordt onversleuteld verstuurd. Gebruik https als je server dat ondersteunt.",
   "appAdmin.pluginImporters": "Importers",
   "appAdmin.pluginJobsActive": "Actieve taken",
   "appAdmin.pluginReceivers": "Ontvangers",

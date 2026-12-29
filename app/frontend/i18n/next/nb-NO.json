@@ -3299,6 +3299,8 @@
   "appAdmin.pluginHealthDashboard": "Helsedashboard for plugins",
   "appAdmin.pluginHealthDashboardHelp": "{count} kjørbare plugins",
   "appAdmin.pluginHealthOk": "Kjøremiljø klart",
+  "appAdmin.pluginHttpPrivateNote": "Denne adressen bruker http, så tilgangstokenet sendes ukryptert over det lokale nettverket ditt.",
+  "appAdmin.pluginHttpPublicWarning": "Advarsel: Denne adressen bruker http og er ikke på det lokale nettverket ditt. Tilgangstokenet sendes ukryptert. Bruk https hvis serveren støtter det.",
   "appAdmin.pluginImporters": "Importører",
   "appAdmin.pluginJobsActive": "Aktive jobber",
   "appAdmin.pluginReceivers": "Mottakere",

@@ -3299,6 +3299,8 @@
   "appAdmin.pluginHealthDashboard": "外掛健康狀態儀表板",
   "appAdmin.pluginHealthDashboardHelp": "{count} 個可執行外掛",
   "appAdmin.pluginHealthOk": "執行環境已就緒",
+  "appAdmin.pluginHttpPrivateNote": "此位址使用 http，因此存取權杖會在區域網路中以未加密方式傳輸。",
+  "appAdmin.pluginHttpPublicWarning": "警告：此位址使用 http，且不在您的區域網路中。存取權杖將以未加密方式傳送。如果伺服器支援，請使用 https。",
   "appAdmin.pluginImporters": "匯入器",
   "appAdmin.pluginJobsActive": "執行中的工作",
   "appAdmin.pluginReceivers": "接收者",

@@ -3299,6 +3299,8 @@
   "appAdmin.pluginHealthDashboard": "Panou de stare a pluginurilor",
   "appAdmin.pluginHealthDashboardHelp": "{count} pluginuri executabile",
   "appAdmin.pluginHealthOk": "Runtime pregătit",
+  "appAdmin.pluginHttpPrivateNote": "Această adresă folosește http, așa că tokenul de acces circulă necriptat în rețeaua locală.",
+  "appAdmin.pluginHttpPublicWarning": "Atenție: această adresă folosește http și nu se află în rețeaua locală. Tokenul de acces este trimis necriptat. Folosiți https dacă serverul permite.",
   "appAdmin.pluginImporters": "Importatori",
   "appAdmin.pluginJobsActive": "Sarcini active",
   "appAdmin.pluginReceivers": "Destinatari",

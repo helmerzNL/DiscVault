@@ -1,0 +1,5 @@
+{"entries": [
+  {"type": "improved", "nl": "Terugzetten van een back-up plaatst mediabestanden nu alleen nog in de mediamappen.", "en": "Restoring a backup now places media files only in the media folders."},
+  {"type": "improved", "nl": "Voor back-ups met gebruikersaccounts is nu het recht om back-ups te beheren nodig, via een aangemelde sessie.", "en": "Backups that include user accounts now need the backup administration permission and a signed-in session."},
+  {"type": "improved", "nl": "Bij een Plex- of Jellyfin-adres met http zie je nu een melding, en het Plex-token wordt niet meer in het adres meegestuurd.", "en": "A Plex or Jellyfin address using http now shows a note, and the Plex token is no longer sent as part of the address."}
+]}
