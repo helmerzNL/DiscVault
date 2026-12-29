@@ -250,6 +250,48 @@ class MutationRightsTests(SyncAccessCase):
         self.assertIn(("container", self.mixed_box, "upsert"), sent)
 
 
+class ReplayTests(SyncAccessCase):
+    """A repeated mutation is judged on who asks now, not on the stored answer."""
+
+    def adopt_shared(self):
+        mutation = {
+            "clientMutationId": f"{self.prefix}-replay",
+            "clientEntityId": "m2",
+            **upsert("movie", title=f"{self.prefix} other name", client_id=f"{self.prefix}-shared"),
+        }
+        first = self.send(mutation)
+        self.assertApplied(first)
+        self.assertIn("entity", first)
+        return mutation, first
+
+    def send(self, mutation, **kwargs):
+        (result,) = self.push("media_fan", mutation, token=NATIVE, **kwargs)
+        return result
+
+    def test_replay_keeps_the_answer_while_access_lasts(self):
+        mutation, first = self.adopt_shared()
+        again = self.send(mutation)
+        self.assertTrue(again["replayed"])
+        self.assertEqual(again["entity"], first["entity"])
+        self.assertNotIn("_userId", again)
+
+    def test_replay_after_access_is_gone_only_names_the_record(self):
+        mutation, first = self.adopt_shared()
+        with self.db.cursor() as cur:
+            cur.execute("DELETE FROM media_group_movies WHERE group_id=%s", (self.group_id,))
+        again = self.send(mutation)
+        self.assertApplied(again)
+        self.assertEqual(again["entityId"], first["entityId"])
+        for key in ("entity", "recordClientId", "matchedBy"):
+            self.assertNotIn(key, again)
+
+    def test_replay_by_another_account_only_names_the_record(self):
+        mutation, _ = self.adopt_shared()
+        again = self.send(mutation, user_id=self.other_id)
+        self.assertTrue(again["replayed"])
+        self.assertNotIn("entity", again)
+
+
 class ReadScopeTests(SyncAccessCase):
     def bootstrap(self, role, **kwargs):
         return self.get(role, "/api/next/sync/bootstrap?limit=5000", **kwargs)["payload"]
