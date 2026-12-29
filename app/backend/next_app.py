@@ -7102,6 +7102,43 @@ def require_existing_movie_ids(conn, movie_ids: list[UUID]) -> None:
         raise NextApiError(f"Movie not found: {', '.join(missing)}", 404)
 
 
+BARCODE_TAKEN_MESSAGE = "This barcode already belongs to a film in the library that you cannot change"
+
+
+def require_visible_movie_ids(conn, actor: dict[str, Any] | None, movie_ids: list[UUID]) -> None:
+    """A film the caller cannot see is answered as one that does not exist."""
+    missing = [str(item) for item in movie_ids if not actor_can_view_movie(conn, actor, item)]
+    if missing:
+        raise NextApiError(f"Movie not found: {', '.join(missing)}", 404)
+
+
+def require_editable_movie_ids(conn, actor: dict[str, Any] | None, movie_ids: list[UUID]) -> None:
+    """A refresh writes into the film, so seeing it is not enough."""
+    for movie_id in movie_ids:
+        movie = movie_entity(conn, movie_id)
+        if movie and not actor_can_edit_visible_movie(conn, actor, movie):
+            raise NextApiError("Permission required: collection.edit_all", 403)
+
+
+def actor_can_change_box_set(conn, actor: dict[str, Any] | None, container: dict[str, Any]) -> bool:
+    """Whether an import may write into an existing box set: its own, or one it may edit."""
+    if actor_can_edit_visible_container(conn, actor, container["id"]):
+        return True
+    actor_id = (actor or {}).get("id")
+    owner_id = container.get("owner_id")
+    return bool(actor_id and owner_id and str(actor_id) == str(owner_id))
+
+
+def visible_box_set_detail(conn, container_id: UUID, actor: dict[str, Any] | None) -> dict[str, Any] | None:
+    """A box set as an import answer: only the members the caller sees, no user values."""
+    if actor_collection_visibility_scope(actor)["all"]:
+        return container_detail_entity(conn, container_id)
+    detail = container_detail_entity(conn, container_id, actor=actor)
+    if detail and isinstance(detail.get("container"), dict):
+        detail["container"].pop("custom_values", None)
+    return detail
+
+
 def container_type_for_id(conn, container_id: UUID) -> str:
     if not table_exists(conn, "containers"):
         raise NextApiError("Container table is not available", 503)
@@ -8566,7 +8603,7 @@ def remove_import_box_sets(
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT id, job_type, status, payload, result, created_at, started_at, finished_at
+            SELECT id, job_type, status, requested_by, payload, result, created_at, started_at, finished_at
             FROM background_jobs
             WHERE id=%s
             FOR UPDATE
@@ -8576,6 +8613,7 @@ def remove_import_box_sets(
         job = cur.fetchone()
     if not job or not import_job_is_collection_import(job):
         raise NextApiError("Import job not found", 404)
+    require_own_import_job(actor, job)
     if job["status"] != "completed":
         raise NextApiError("Only completed import jobs can have their box sets removed", 409)
     result = job["result"] if isinstance(job.get("result"), dict) else {}
@@ -8680,6 +8718,7 @@ def rollback_import_job_records(
         row = cur.fetchone()
     if not row or not import_job_is_collection_import(row):
         raise NextApiError("Import job not found", 404)
+    require_own_import_job(actor, row)
     if row["status"] != "completed":
         raise NextApiError("Only completed import jobs can be rolled back", 409)
     result = row.get("result") or {}
@@ -15815,7 +15854,9 @@ def movie_container_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
     return links
 
 
-def movie_media_group_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
+def movie_media_group_entities(
+    conn, movie_id: UUID, actor: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
     if not table_exists(conn, "media_group_movies") or not table_exists(conn, "media_groups"):
         return []
     with conn.cursor() as cur:
@@ -15852,7 +15893,10 @@ def movie_media_group_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
             """,
             (movie_id,),
         )
-        return cur.fetchall()
+        groups = cur.fetchall()
+    if actor is None:
+        return groups
+    return [group for group in groups if actor_can_view_media_group(conn, actor, group["id"])]
 
 
 def movie_library_action_targets(conn, movie_id: UUID, actor: dict[str, Any]) -> dict[str, Any]:
@@ -15921,7 +15965,7 @@ def movie_library_action_targets(conn, movie_id: UUID, actor: dict[str, Any]) ->
     media_groups: list[dict[str, Any]] = []
     linked_group_ids = {group.get("id") for group in movie_media_group_entities(conn, movie_id)}
     if can_view_groups and table_exists(conn, "media_groups"):
-        for group in media_group_entities(conn, limit=1000):
+        for group in media_group_entities(conn, limit=1000, actor=actor):
             can_manage = can_manage_group_movies and can_manage_media_group_members(conn, group.get("id"), actor)
             media_groups.append(
                 {
@@ -18895,12 +18939,22 @@ def media_group_detail_entity(conn, group_id: UUID, actor: dict[str, Any] | None
     return group
 
 
-def digital_item_entities(conn, *, limit: int = 200, offset: int = 0) -> list[dict[str, Any]]:
+def digital_item_entities(
+    conn, *, limit: int = 200, offset: int = 0, actor: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
+    """The digital library. With `actor`, items matched to a film it cannot see are left out."""
     if not table_exists(conn, "digital_media_items") or not table_exists(conn, "digital_media_sources"):
         return []
+    scope_sql, scope_params = "", []
+    if actor is not None and not actor_collection_visibility_scope(actor)["all"]:
+        movie_where, scope_params = visible_movie_where_sql(conn, actor, "seen")
+        scope_sql = (
+            "WHERE (dm.movie_id IS NULL OR EXISTS "
+            f"(SELECT 1 FROM movies seen WHERE seen.id = dm.movie_id AND {movie_where}))"
+        )
     with conn.cursor() as cur:
         cur.execute(
-            """
+            f"""
             SELECT
                 dmi.id,
                 dmi.external_id,
@@ -18925,10 +18979,11 @@ def digital_item_entities(conn, *, limit: int = 200, offset: int = 0) -> list[di
             LEFT JOIN digital_media_matches dm ON dm.item_id = dmi.id
             LEFT JOIN movies m ON m.id = dm.movie_id
             LEFT JOIN series s ON s.id = dm.series_id
+            {scope_sql}
             ORDER BY dms.name, lower(dmi.title)
             LIMIT %s OFFSET %s
             """,
-            (limit, offset),
+            (*scope_params, limit, offset),
         )
         return cur.fetchall()
 
@@ -19641,7 +19696,9 @@ def movie_identity_debug_entity(conn, movie_id: UUID, movie: dict[str, Any]) -> 
     }
 
 
-def movie_detail_entity(conn, movie_id: UUID) -> dict[str, Any] | None:
+def movie_detail_entity(
+    conn, movie_id: UUID, actor: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
     movie = movie_entity(conn, movie_id)
     if not movie:
         return None
@@ -19686,7 +19743,7 @@ def movie_detail_entity(conn, movie_id: UUID) -> dict[str, Any] | None:
         # not the same as a single-disc release -- `technicalSpecs` above keeps
         # answering for both.
         "discs": movie_disc_entities(conn, movie_id),
-        "mediaGroups": movie_media_group_entities(conn, movie_id),
+        "mediaGroups": movie_media_group_entities(conn, movie_id, actor),
         "mediaAssets": entity_media_asset_entities(
             conn, "movie", movie_id, include_hidden=True
         ),
@@ -20017,7 +20074,7 @@ def refresh_person_metadata(
     actor: dict[str, Any] | None = None,
     force: bool = True,
 ) -> dict[str, Any]:
-    detail = person_detail_entity(conn, person_id)
+    detail = person_detail_entity(conn, person_id, actor=actor)
     if not detail:
         raise NextApiError("Person not found", 404)
     tmdb_id = detail.get("tmdbId") or ""
@@ -20276,7 +20333,7 @@ def refresh_person_metadata(
             current_app.logger.warning(
                 "Person profile media sync failed for %s", person_id, exc_info=True
             )
-        detail = person_detail_entity(conn, person_id) or preview_detail
+        detail = person_detail_entity(conn, person_id, actor=actor) or preview_detail
     else:
         if profile_urls:
             existing_media = preview_detail.get("personMedia") if isinstance(preview_detail.get("personMedia"), list) else []
@@ -28041,6 +28098,30 @@ def create_background_job(conn, *, job_type: str, payload: dict[str, Any]) -> di
     return job_row(row)
 
 
+def job_requester_scope(actor: dict[str, Any]) -> str | None:
+    """The requester id to limit job reads to, or None for whoever may see every job."""
+    if actor_has_permission(actor, "admin.view_jobs"):
+        return None
+    return str(actor.get("id") or "")
+
+
+def job_requested_by(row: dict[str, Any]) -> str:
+    payload = row.get("payload") if isinstance(row.get("payload"), dict) else {}
+    requester = payload.get("requestedBy") if isinstance(payload.get("requestedBy"), dict) else {}
+    return str(row.get("requested_by") or requester.get("id") or "")
+
+
+JOB_REQUESTER_SQL = "COALESCE(requested_by::text, payload->'requestedBy'->>'id') = %s"
+
+
+def require_own_import_job(actor: dict[str, Any], row: dict[str, Any]) -> None:
+    """An import is undone by whoever ran it, or by an owner or admin."""
+    if actor.get("role") in {"owner", "admin"}:
+        return
+    if not actor.get("id") or job_requested_by(row) != str(actor["id"]):
+        raise NextApiError("Only the person who ran this import may undo it", 403)
+
+
 def actor_job_payload(actor: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": str(actor.get("id")) if actor.get("id") else None,
@@ -28359,6 +28440,7 @@ def metadata_refresh_jobs(
     conn,
     *,
     movie_id: UUID | None = None,
+    requester_id: str | None = None,
     status: str = "",
     limit: int = 50,
 ) -> list[dict[str, Any]]:
@@ -28372,6 +28454,9 @@ def metadata_refresh_jobs(
     if status:
         clauses.append("status = %s")
         params.append(status)
+    if requester_id is not None:
+        clauses.append(JOB_REQUESTER_SQL)
+        params.append(requester_id)
     where = " AND ".join(clauses)
     with conn.cursor() as cur:
         cur.execute(
@@ -28398,7 +28483,7 @@ def metadata_refresh_jobs(
     return [job_row(row) for row in rows]
 
 
-def metadata_refresh_job_counts(conn, *, movie_id: UUID | None = None) -> dict[str, Any]:
+def metadata_refresh_job_counts(conn, *, movie_id: UUID | None = None, requester_id: str | None = None) -> dict[str, Any]:
     if not table_exists(conn, "background_jobs"):
         return {"total": 0, "byStatus": {}}
     clauses = ["job_type = %s"]
@@ -28406,6 +28491,9 @@ def metadata_refresh_job_counts(conn, *, movie_id: UUID | None = None) -> dict[s
     if movie_id:
         clauses.append("payload->>'movieId' = %s")
         params.append(str(movie_id))
+    if requester_id is not None:
+        clauses.append(JOB_REQUESTER_SQL)
+        params.append(requester_id)
     where = " AND ".join(clauses)
     with conn.cursor() as cur:
         cur.execute(
@@ -30291,6 +30379,8 @@ def register_routes(flask_app: Flask) -> None:
                     )
                     existing_member = cur.fetchone()
                     if existing_member and existing_member.get("role") == "owner" and role != "owner":
+                        if actor.get("role") not in {"owner", "admin"} and str(actor.get("id")) != str(user_uuid):
+                            raise NextApiError("Only admins can change the role of group owners", 403)
                         cur.execute(
                             """
                             SELECT COUNT(*)::int AS count
@@ -30680,6 +30770,8 @@ def register_routes(flask_app: Flask) -> None:
                     raise NextApiError("Media group not found", 404)
                 if not can_manage_media_group_members(conn, group_uuid, actor):
                     raise NextApiError("Media group manager access required", 403)
+                if operation == "add":
+                    require_visible_movie_ids(conn, actor, movie_ids)
                 with conn.cursor() as cur:
                     if operation == "remove":
                         cur.execute(
@@ -30865,6 +30957,10 @@ def register_routes(flask_app: Flask) -> None:
             if requested_type:
                 type_clause = " AND container_type=%s"
                 params.append(normalize_container_type(requested_type))
+            if not actor_collection_visibility_scope(actor)["all"]:
+                visible_where, visible_params = visible_container_where_sql(conn, actor, "containers")
+                type_clause += f" AND {visible_where}"
+                params.extend(visible_params)
             with conn.cursor() as cur:
                 cur.execute(
                     f"""
@@ -31233,6 +31329,7 @@ def register_routes(flask_app: Flask) -> None:
                     raise NextApiError("Media group not found", 404)
                 if not can_manage_media_group_members(conn, group_uuid, actor):
                     raise NextApiError("Media group manager access required", 403)
+                require_visible_movie_ids(conn, actor, [movie_uuid])
                 with conn.cursor() as cur:
                     actor_id = actor.get("id")
                     cur.execute(
@@ -34175,10 +34272,23 @@ def register_routes(flask_app: Flask) -> None:
         limit = parse_int_arg("limit", 200, minimum=1, maximum=1000)
         offset = parse_int_arg("offset", 0, minimum=0, maximum=9_000_000)
         with connect() as conn:
+            actor = require_any_next_permission(
+                conn,
+                (
+                    "digital_sources.view",
+                    "collection.view",
+                    "collection.view_own",
+                    "collection.view_group",
+                    "collection.view_all",
+                ),
+            )
+            manages_sources = actor_has_any_permission(actor, ("digital_sources.view", "digital_sources.manage"))
             return response(
                 {
                     "status": "ok",
-                    "items": digital_item_entities(conn, limit=limit, offset=offset),
+                    "items": digital_item_entities(
+                        conn, limit=limit, offset=offset, actor=None if manages_sources else actor
+                    ),
                     "limit": limit,
                     "offset": offset,
                 }
@@ -34187,6 +34297,7 @@ def register_routes(flask_app: Flask) -> None:
     @flask_app.get("/api/next/settings")
     def settings():
         with connect() as conn:
+            require_next_permission(conn, "admin.view_settings")
             if not table_exists(conn, "app_settings"):
                 return response({"status": "ok", "settings": []})
             with conn.cursor() as cur:
@@ -34443,7 +34554,7 @@ def register_routes(flask_app: Flask) -> None:
                     request_payload={"title": title, "barcode": payload["barcode"], "format": payload["format"]},
                     metadata={"barcode": payload["barcode"]},
                 )
-            detail = movie_detail_entity(conn, movie_id)
+            detail = movie_detail_entity(conn, movie_id, actor=actor)
         return response({"status": "ok", "detail": detail}, 201)
 
     @flask_app.get("/api/next/api/v1/movies/<movie_id>")
@@ -34453,7 +34564,7 @@ def register_routes(flask_app: Flask) -> None:
             actor = require_any_next_permission(conn, ("api.read", "mcp.tool.get_movie_details"))
             if not actor_can_view_movie(conn, actor, movie_uuid):
                 raise NextApiError("Movie not found", 404)
-            detail = movie_detail_entity(conn, movie_uuid)
+            detail = movie_detail_entity(conn, movie_uuid, actor=actor)
             audit_api_interaction(
                 conn,
                 actor,
@@ -34538,7 +34649,7 @@ def register_routes(flask_app: Flask) -> None:
                     )
                 except Exception as exc:
                     receiver_summary = {"status": "error", "error": str(exc)}
-            detail = movie_detail_entity(conn, movie_uuid)
+            detail = movie_detail_entity(conn, movie_uuid, actor=actor)
             capture_collection_value_snapshot(conn, actor)
         return response({"status": "ok", "detail": detail, "receivers": receiver_summary})
 
@@ -36154,7 +36265,7 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("Movie table is not available", 503)
             if not actor_can_view_movie(conn, actor, movie_uuid):
                 raise NextApiError("Movie not found", 404)
-            detail = movie_detail_entity(conn, movie_uuid)
+            detail = movie_detail_entity(conn, movie_uuid, actor=actor)
             if detail:
                 detail["userState"] = personal_movie_state(conn, movie_uuid, actor.get("id") if actor else None)
                 requests_for_movie = cover_requests_for_actor(conn, actor, movie_uuid=movie_uuid)
@@ -36268,7 +36379,7 @@ def register_routes(flask_app: Flask) -> None:
                                 "actor": actor_job_payload(actor),
                             },
                         )
-            detail = movie_detail_entity(conn, movie_uuid)
+            detail = movie_detail_entity(conn, movie_uuid, actor=actor)
             if receiver_proposal:
                 try:
                     receiver_summary = push_metadata_to_receivers(
@@ -38435,19 +38546,31 @@ def register_routes(flask_app: Flask) -> None:
             results: list[dict[str, Any]] = []
             if len(query) >= 1:
                 like = f"%{query.lower()}%"
+                # Outside owner and admin, only people who share a media group.
+                scope_sql, scope_params = "", ()
+                if actor.get("role") not in {"owner", "admin"}:
+                    if not table_exists(conn, "media_group_members"):
+                        return response({"status": "ok", "borrowers": []})
+                    scope_sql = """
+                          AND EXISTS (
+                              SELECT 1 FROM media_group_members mine
+                              JOIN media_group_members theirs ON theirs.group_id = mine.group_id
+                              WHERE mine.user_id = %s AND theirs.user_id = users.id
+                          )"""
+                    scope_params = (actor.get("id"),)
                 with conn.cursor() as cur:
                     cur.execute(
-                        """
+                        f"""
                         SELECT id, username, display_name
                         FROM users
                         WHERE (lower(username) LIKE %s OR lower(coalesce(display_name, '')) LIKE %s)
-                          AND id <> %s
+                          AND id <> %s{scope_sql}
                         ORDER BY
                             CASE WHEN lower(username) = %s THEN 0 ELSE 1 END,
                             lower(coalesce(display_name, username))
                         LIMIT %s
                         """,
-                        (like, like, actor.get("id"), query.lower(), limit),
+                        (like, like, actor.get("id"), *scope_params, query.lower(), limit),
                     )
                     rows = cur.fetchall()
                 results = [
@@ -40581,7 +40704,12 @@ def register_routes(flask_app: Flask) -> None:
             return False
         return True
 
-    def existing_movie_for_box_set_member(conn, member: dict[str, Any]) -> UUID | None:
+    def existing_movie_for_box_set_member(
+        conn, member: dict[str, Any], actor: dict[str, Any] | None = None
+    ) -> UUID | None:
+        def seen(movie_id: UUID) -> bool:
+            return actor is None or actor_can_view_movie(conn, actor, movie_id)
+
         barcode = clean_text(member.get("barcode"))
         title = clean_text(member.get("title") or member.get("originalTitle") or member.get("original_title"))
         year = clean_text(member.get("year"))
@@ -40589,7 +40717,7 @@ def register_routes(flask_app: Flask) -> None:
             if barcode:
                 cur.execute("SELECT id FROM movies WHERE barcode=%s", (barcode,))
                 row = cur.fetchone()
-                if row:
+                if row and seen(row["id"]):
                     return row["id"]
             identifiers = box_set_member_identifiers(member)
             if identifiers and table_exists(conn, "movie_identifiers"):
@@ -40605,7 +40733,7 @@ def register_routes(flask_app: Flask) -> None:
                         (provider, identifier),
                     )
                     for row in cur.fetchall():
-                        if existing_movie_row_matches_box_set_member(row, member):
+                        if existing_movie_row_matches_box_set_member(row, member) and seen(row["id"]):
                             return row["id"]
             if title and year:
                 cur.execute(
@@ -40623,7 +40751,7 @@ def register_routes(flask_app: Flask) -> None:
                     (title, title, title, year),
                 )
                 for row in cur.fetchall():
-                    if existing_movie_row_matches_box_set_member(row, member):
+                    if existing_movie_row_matches_box_set_member(row, member) and seen(row["id"]):
                         return row["id"]
         return None
 
@@ -40939,19 +41067,34 @@ def register_routes(flask_app: Flask) -> None:
             "backdrop_urls": proposal.get("backdrop_urls") or proposal.get("backdropUrls") or [],
         }
         existing_container = None
+        unchanged_container = None
+
+        def usable(candidate: dict[str, Any]) -> bool:
+            nonlocal unchanged_container
+            if actor_can_change_box_set(conn, actor, candidate):
+                return True
+            if unchanged_container is None and actor_can_view_container(conn, actor, candidate["id"]):
+                unchanged_container = candidate
+            return False
+
         if barcode:
             lock_box_set_barcode(conn, barcode)
         with conn.cursor() as cur:
             if barcode:
                 cur.execute(
-                    "SELECT id, metadata FROM containers WHERE container_type='box_set' AND barcode=%s LIMIT 1",
+                    """
+                    SELECT id, owner_id, metadata FROM containers
+                    WHERE container_type='box_set' AND barcode=%s
+                    ORDER BY created_at
+                    LIMIT 10
+                    """,
                     (barcode,),
                 )
-                existing_container = cur.fetchone()
+                existing_container = next((row for row in cur.fetchall() if usable(row)), None)
             if not existing_container and not barcode:
                 cur.execute(
                     """
-                    SELECT id, barcode, metadata
+                    SELECT id, owner_id, barcode, metadata
                     FROM containers
                     WHERE container_type='box_set'
                       AND lower(title)=lower(%s)
@@ -40965,9 +41108,18 @@ def register_routes(flask_app: Flask) -> None:
                         candidate,
                         incoming_barcode=barcode,
                         incoming_format=fallback_format,
-                    ):
+                    ) and usable(candidate):
                         existing_container = candidate
                         break
+        if not existing_container and unchanged_container:
+            # A set the caller may see but not change is answered as it stands.
+            detail = visible_box_set_detail(conn, unchanged_container["id"], actor)
+            return {
+                "container": detail,
+                "movies": (detail or {}).get("memberMovies") or [],
+                "containerCreated": False,
+                "unchanged": True,
+            }
         container_created = False
         if existing_container:
             container_uuid = existing_container["id"]
@@ -41037,8 +41189,15 @@ def register_routes(flask_app: Flask) -> None:
             "containerEnriched": 0 if container_created else 1,
         }
         if override_members:
+            delete_sql = "DELETE FROM container_movies WHERE container_id=%s"
+            delete_params: list[Any] = [container_uuid]
+            if not actor_collection_visibility_scope(actor)["all"]:
+                # Members the caller cannot see are not theirs to take out.
+                movie_where, movie_params = visible_movie_where_sql(conn, actor, "seen")
+                delete_sql += f" AND movie_id IN (SELECT seen.id FROM movies seen WHERE {movie_where})"
+                delete_params.extend(movie_params)
             with conn.cursor() as cur:
-                cur.execute("DELETE FROM container_movies WHERE container_id=%s", (container_uuid,))
+                cur.execute(delete_sql, tuple(delete_params))
                 decision_counts["memberLinksReplaced"] = max(int(cur.rowcount or 0), 0)
         for index, member in enumerate(members[:50], start=1):
             original_confidence = clean_text(member.get("memberConfidence") or member.get("member_confidence") or member_confidence)
@@ -41050,8 +41209,15 @@ def register_routes(flask_app: Flask) -> None:
                 actor=actor,
                 fallback_format=fallback_format,
             )
-            existing_id = existing_movie_for_box_set_member(conn, member)
+            existing_id = existing_movie_for_box_set_member(conn, member, actor)
             member_barcode = clean_text(member.get("barcode")) or synthetic_box_set_member_barcode(title, barcode, index)
+            if not existing_id and not actor_collection_visibility_scope(actor)["all"]:
+                # A barcode held by a film outside the caller's library cannot
+                # be taken, so the new copy goes without one.
+                holder_id = movie_id_for_barcode(conn, member_barcode)
+                holder = movie_entity(conn, holder_id) if holder_id else None
+                if holder and not sync_access.can_view_movie_row(sys.modules[__name__], conn, actor, holder):
+                    member_barcode = None
             payload = box_set_member_import_payload(
                 member,
                 box_set_title=title,
@@ -41079,9 +41245,12 @@ def register_routes(flask_app: Flask) -> None:
                 movie_id = upsert["entityId"]
                 import_action = "created"
                 decision_counts["created"] += 1
+            may_write = import_action == "created" or actor_can_edit_visible_movie(
+                conn, actor, movie_entity(conn, movie_id) or {"id": movie_id}
+            )
             applied = (
                 {"changed": False, "revision": 0, "applied": {}}
-                if is_demo_movie(conn, movie_id)
+                if not may_write or is_demo_movie(conn, movie_id)
                 else apply_metadata_proposal(conn, movie_id, box_set_member_metadata_proposal(member), actor=actor)
             )
             with conn.cursor() as cur:
@@ -41093,7 +41262,7 @@ def register_routes(flask_app: Flask) -> None:
                     """,
                     (container_uuid, movie_id, index),
                 )
-            detail = movie_detail_entity(conn, movie_id)
+            detail = movie_detail_entity(conn, movie_id, actor=actor)
             imported_movie = detail.get("movie") if detail else {"id": str(movie_id), "title": payload.get("title")}
             imported_movies.append(imported_movie)
             receiver_member = receiver_member_payload_from_raw(
@@ -41128,7 +41297,8 @@ def register_routes(flask_app: Flask) -> None:
                     "applied": applied,
                 }
             )
-            metadata_refresh_movie_ids.append(str(movie_id))
+            if may_write:
+                metadata_refresh_movie_ids.append(str(movie_id))
 
         queued_jobs = []
         if metadata_refresh_movie_ids:
@@ -41173,7 +41343,7 @@ def register_routes(flask_app: Flask) -> None:
         emit_container_change(conn, container_uuid, operation="upsert")
         emit_container_membership_change(conn, container_uuid)
         return {
-            "container": container_detail_entity(conn, container_uuid),
+            "container": visible_box_set_detail(conn, container_uuid, actor),
             "movies": imported_movies,
             "appliedMembers": applied_members,
             "receiverMembers": receiver_member_overrides,
@@ -41460,6 +41630,8 @@ def register_routes(flask_app: Flask) -> None:
                     ("containers.edit", "collection.edit_all", "collection.bulk_edit", "collection.import"),
                 ):
                     raise NextApiError("You do not have permission to edit this container", 403)
+                if not actor_can_view_container(conn, actor, target_container_uuid):
+                    raise NextApiError("Container not found", 404)
 
             if wants_box_set_import and barcode and not has_provided_box_set:
                 with conn.cursor() as cur:
@@ -41475,13 +41647,16 @@ def register_routes(flask_app: Flask) -> None:
                         WHERE container_type='box_set'
                           AND barcode IS NOT NULL
                           AND regexp_replace(barcode, '\\D', '', 'g') = ANY(%s)
-                        LIMIT 1
+                        LIMIT 10
                         """,
                         (scanned_barcode_forms(barcode),),
                     )
-                    existing_box_set = cur.fetchone()
+                    existing_box_set = next(
+                        (row for row in cur.fetchall() if actor_can_view_container(conn, actor, row["id"])),
+                        None,
+                    )
                 if existing_box_set:
-                    detail = container_detail_entity(conn, existing_box_set["id"])
+                    detail = visible_box_set_detail(conn, existing_box_set["id"], actor)
                     audit_event(
                         conn,
                         event_type="box_set.import_skipped",
@@ -41513,16 +41688,21 @@ def register_routes(flask_app: Flask) -> None:
                         WHERE barcode IS NOT NULL
                           AND deleted_at IS NULL
                           AND regexp_replace(barcode, '\\D', '', 'g') = ANY(%s)
-                        LIMIT 1
+                        LIMIT 10
                         """,
                         (scanned_barcode_forms(barcode),),
                     )
-                    existing = cur.fetchone()
+                    holders = cur.fetchall()
+                existing = next(
+                    (row for row in holders if actor_can_view_movie(conn, actor, row["id"])), None
+                )
+                if holders and not existing:
+                    raise NextApiError(BARCODE_TAKEN_MESSAGE, 409)
                 if existing:
                     link_result = None
                     if target_container_uuid:
                         link_result = link_movie_into_container(conn, target_container_uuid, existing["id"], actor=actor)
-                    detail = movie_detail_entity(conn, existing["id"])
+                    detail = movie_detail_entity(conn, existing["id"], actor=actor)
                     audit_event(
                         conn,
                         event_type="movie.import_skipped",
@@ -41679,7 +41859,7 @@ def register_routes(flask_app: Flask) -> None:
                     box_set_receiver_summary: dict[str, Any] = {"skipped": True, "reason": "no_receiver_payload"}
                     box_set_detail = box_set_import.get("container") if isinstance(box_set_import.get("container"), dict) else {}
                     imported_container = box_set_detail.get("container") if isinstance(box_set_detail.get("container"), dict) else {}
-                    if imported_container:
+                    if imported_container and not box_set_import.get("unchanged"):
                         receiver_payload = container_receiver_payload(
                             conn,
                             imported_container,
@@ -41721,7 +41901,7 @@ def register_routes(flask_app: Flask) -> None:
                             "status": "ok",
                             "state": box_set_state,
                             "movie": first_movie,
-                            "detail": movie_detail_entity(conn, first_movie.get("id")) if first_movie.get("id") else None,
+                            "detail": movie_detail_entity(conn, first_movie.get("id"), actor=actor) if first_movie.get("id") else None,
                             "boxSet": box_set_import.get("container"),
                             "movies": box_set_import.get("movies") or [],
                             "metadata": metadata_result,
@@ -41913,6 +42093,14 @@ def register_routes(flask_app: Flask) -> None:
                     }
                     import_title = reviewed["title"]
 
+                # The barcode can also come from the looked-up release.
+                holder_id = movie_id_for_barcode(conn, payload.get("barcode")) if payload.get("barcode") else None
+                holder = movie_entity(conn, holder_id) if holder_id else None
+                if holder and not sync_access.can_edit_movie(sys.modules[__name__], conn, actor, holder):
+                    owns_holder = actor.get("id") and str(holder.get("owner_id")) == str(actor["id"])
+                    if not owns_holder:
+                        raise NextApiError(BARCODE_TAKEN_MESSAGE, 409)
+
                 mutation_id = f"import-movie-{uuid.uuid4()}"
                 # A reviewed new edition must never adopt an existing row,
                 # even if a concurrent import claims the barcode first.
@@ -41940,7 +42128,7 @@ def register_routes(flask_app: Flask) -> None:
                     if demo_movie
                     else apply_metadata_proposal(conn, movie_id, proposal, actor=actor)
                 )
-                detail = movie_detail_entity(conn, movie_id)
+                detail = movie_detail_entity(conn, movie_id, actor=actor)
                 metadata_refresh_job = None if photo_review_mode else queue_movie_metadata_refresh_job(
                     conn,
                     movie_id,
@@ -42080,6 +42268,8 @@ def register_routes(flask_app: Flask) -> None:
             request.form.get("metadataSuggestions") or request.args.get("metadataSuggestions"),
             default=True,
         )
+        with connect() as conn:
+            require_next_permission(conn, "collection.import")
         upload_id = uuid.uuid4().hex
         upload_dir = import_upload_root() / upload_id
         upload_path, filename, size_bytes = store_import_upload(upload_dir)
@@ -42321,8 +42511,11 @@ def register_routes(flask_app: Flask) -> None:
             actor = require_any_next_permission(conn, ("metadata.refresh_one", "metadata.refresh_bulk", "admin.view_jobs"))
             if movie_id and not actor_has_permission(actor, "admin.view_jobs") and not actor_can_view_movie(conn, actor, movie_id):
                 raise NextApiError("Movie not found", 404)
-            jobs = metadata_refresh_jobs(conn, movie_id=movie_id, status=status, limit=limit)
-            counts = metadata_refresh_job_counts(conn, movie_id=movie_id)
+            requester_id = job_requester_scope(actor)
+            jobs = metadata_refresh_jobs(
+                conn, movie_id=movie_id, status=status, limit=limit, requester_id=requester_id
+            )
+            counts = metadata_refresh_job_counts(conn, movie_id=movie_id, requester_id=requester_id)
         return response({"status": "ok", "jobs": jobs, "counts": counts})
 
     @flask_app.get("/api/next/custom-fields")
@@ -42813,6 +43006,8 @@ def register_routes(flask_app: Flask) -> None:
             missing = [str(item) for item in movie_ids if item not in found_ids]
             if missing:
                 raise NextApiError(f"Movie not found: {', '.join(missing)}", 404)
+            if not dry_run:
+                require_editable_movie_ids(conn, actor, movie_ids)
             with conn.transaction():
                 jobs = [
                     create_background_job(
@@ -42878,6 +43073,8 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("Movie table is not available", 503)
             if not actor_can_view_movie(conn, actor, movie_uuid):
                 raise NextApiError("Movie not found", 404)
+            if not dry_run:
+                require_editable_movie_ids(conn, actor, [movie_uuid])
             # No enclosing transaction: refresh_movie_metadata commits the
             # applied proposal (movie rows + global sync_state lock) before the
             # receiver-plugin push and the person cascade run their network
@@ -42910,8 +43107,10 @@ def register_routes(flask_app: Flask) -> None:
         limit = parse_int_arg("limit", 25, minimum=1, maximum=100)
         status = (request.args.get("status") or "").strip()
         with connect() as conn:
-            require_any_next_permission(conn, ("metadata.refresh_one", "metadata.refresh_bulk", "admin.view_jobs"))
-            jobs = metadata_refresh_jobs(conn, movie_id=movie_uuid, status=status, limit=limit)
+            actor = require_any_next_permission(conn, ("metadata.refresh_one", "metadata.refresh_bulk", "admin.view_jobs"))
+            jobs = metadata_refresh_jobs(
+                conn, movie_id=movie_uuid, status=status, limit=limit, requester_id=job_requester_scope(actor)
+            )
         return response({"status": "ok", "movieId": str(movie_uuid), "jobs": jobs})
 
     @flask_app.post("/api/next/movies/<movie_id>/metadata/jobs")
@@ -42932,6 +43131,8 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("Movie table is not available", 503)
             if not actor_can_view_movie(conn, actor, movie_uuid):
                 raise NextApiError("Movie not found", 404)
+            if not dry_run:
+                require_editable_movie_ids(conn, actor, [movie_uuid])
             with conn.transaction():
                 job = create_background_job(
                     conn,
@@ -42970,7 +43171,7 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("Movie table is not available", 503)
             if not actor_can_view_movie(conn, actor, movie_uuid):
                 raise NextApiError("Movie not found", 404)
-            detail = movie_detail_entity(conn, movie_uuid)
+            detail = movie_detail_entity(conn, movie_uuid, actor=actor)
         if not detail:
             raise NextApiError("Movie not found", 404)
         return html_response(movie_detail_html(detail))
@@ -43074,6 +43275,8 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("Container table is not available", 503)
             if not actor_can_view_container(conn, actor, container_uuid):
                 raise NextApiError("Container not found", 404)
+            if not dry_run and not actor_can_edit_visible_container(conn, actor, container_uuid):
+                raise NextApiError("Permission required: collection.edit_all", 403)
             with conn.transaction():
                 result = refresh_container_metadata(conn, container_uuid, dry_run=dry_run, actor=actor)
                 receiver_summary: dict[str, Any] = {"skipped": True, "reason": "dry_run" if dry_run else "no_receiver_payload"}
@@ -43330,6 +43533,10 @@ def register_routes(flask_app: Flask) -> None:
             if entrypoint:
                 clauses.append("payload->>'entrypoint' = %s")
                 params.append(entrypoint)
+            requester_id = job_requester_scope(actor)
+            if requester_id is not None:
+                clauses.append(JOB_REQUESTER_SQL)
+                params.append(requester_id)
             where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
             with conn.cursor() as cur:
                 cur.execute(
@@ -43741,6 +43948,9 @@ def register_routes(flask_app: Flask) -> None:
     def migration_job(job_id: str):
         job_uuid = parse_uuid(job_id, "jobId")
         with connect() as conn:
+            actor = require_any_next_permission(
+                conn, ("admin.view_jobs", "collection.import", "admin.restore_functional")
+            )
             if not table_exists(conn, "background_jobs"):
                 raise NextApiError("Background job table is not available", 503)
             with conn.cursor() as cur:
@@ -43763,7 +43973,8 @@ def register_routes(flask_app: Flask) -> None:
                     (job_uuid, MIGRATION_JOB_TYPE),
                 )
                 row = cur.fetchone()
-        if not row:
+        requester_id = job_requester_scope(actor)
+        if not row or (requester_id is not None and job_requested_by(row) != requester_id):
             raise NextApiError("Migration job not found", 404)
         return response({"status": "ok", "job": job_row(row)})
 
@@ -43811,6 +44022,9 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("Job not found", 404)
         permissions = set(actor.get("permissions") or [])
         role = actor.get("role")
+        requester_id = job_requester_scope(actor)
+        if requester_id is not None and job_requested_by(row) != requester_id:
+            raise NextApiError("Job not found", 404)
         if role != "owner" and "admin.view_jobs" not in permissions:
             if row["job_type"] == PLUGIN_EXECUTION_JOB_TYPE:
                 plugin_job_permissions = {
