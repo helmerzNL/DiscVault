@@ -51,6 +51,7 @@ if __package__ and __package__ != "scripts":
         select_tmdb_identifier,
         title_year_identity_compatible,
     )
+    from .. import next_media_pins as media_pins
     from ..versioning import backend_version, build_sha
 elif __package__ == "scripts":  # pragma: no cover - gunicorn top-level imports
     from dedup_identity import (
@@ -58,6 +59,7 @@ elif __package__ == "scripts":  # pragma: no cover - gunicorn top-level imports
         select_tmdb_identifier,
         title_year_identity_compatible,
     )
+    import next_media_pins as media_pins
     from versioning import backend_version, build_sha
 else:  # pragma: no cover - exercised by the published-image CLI path
     backend_dir = Path(__file__).resolve().parents[1]
@@ -68,6 +70,7 @@ else:  # pragma: no cover - exercised by the published-image CLI path
         select_tmdb_identifier,
         title_year_identity_compatible,
     )
+    import next_media_pins as media_pins
     from versioning import backend_version, build_sha
 
 
@@ -1013,6 +1016,21 @@ def _insert_row(cur, table, row):
 
 def _merge_media(cur, winner, loser):
     """The loser's pictures, own photographs included; the winner keeps its primary one."""
+    # The loser's primary pictures the winner has nothing in place of.
+    cur.execute(
+        """
+        SELECT l.media_id, l.role FROM entity_media l
+        WHERE l.entity_type = 'movie' AND l.entity_id = %s AND l.is_primary AND l.deleted_at IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM entity_media w
+            WHERE w.entity_type = 'movie' AND w.entity_id = %s
+              AND w.role = l.role AND w.is_primary AND w.deleted_at IS NULL)
+        """,
+        (loser, winner),
+    )
+    retained = cur.fetchall()
+    for row in retained:
+        _transfer_pin(cur, row["media_id"], winner, loser)
     cur.execute(
         """
         DELETE FROM entity_media l
@@ -1034,6 +1052,28 @@ def _merge_media(cur, winner, loser):
         """,
         (winner, winner, loser),
     )
+    # A picture both had is kept through the winner's link, which takes the primary place.
+    for row in retained:
+        cur.execute(
+            """
+            UPDATE entity_media SET is_primary = true
+            WHERE entity_type = 'movie' AND entity_id = %s AND media_id = %s AND role = %s
+              AND deleted_at IS NULL
+            """,
+            (winner, row["media_id"], row["role"]),
+        )
+
+
+def _transfer_pin(cur, media_id, winner, loser):
+    cur.execute("SELECT metadata FROM media_assets WHERE id = %s FOR UPDATE", (media_id,))
+    metadata = dict((cur.fetchone() or {}).get("metadata") or {})
+    owners = metadata.get(media_pins.PIN_OWNERS_KEY)
+    if not isinstance(owners, list) or str(loser) not in owners:
+        return
+    metadata[media_pins.PIN_OWNERS_KEY] = media_pins.owners_with(
+        [owner for owner in owners if owner != str(loser)], winner
+    )
+    cur.execute("UPDATE media_assets SET metadata = %s WHERE id = %s", (json.dumps(metadata), media_id))
 
 
 def _merge_movie_columns(cur, winner, loser):

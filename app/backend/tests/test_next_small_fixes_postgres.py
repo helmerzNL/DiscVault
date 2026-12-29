@@ -4,10 +4,15 @@ Point `DATABASE_URL` at a database with every migration applied; without it thes
 skip.
 """
 
+import base64
+import hashlib
+import json
 import os
 import sys
+import threading
 import uuid
 from datetime import date, timedelta
+from unittest.mock import patch
 
 repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 if repo_root not in sys.path:
@@ -57,6 +62,56 @@ class SmallFixesTestCase(WizardCase):
         loan_id = first.get_json()["loan"]["id"]
         self.assert_status(self.call("post", f"/api/next/loans/{loan_id}/return", perms), 200)
         self.assert_status(self.call("post", url, perms, json={"borrowerName": "B"}), 201)
+
+    def test_two_people_cannot_lend_the_same_disc(self):
+        movie = self.make_movie()
+        perms = ("watchlist.manage", "collection.view", "collection.view_all")
+        url = f"/api/next/movies/{movie}/loans"
+        self.enable_loans()
+        self.assert_status(self.call("post", url, perms, json={"borrowerName": "A"}), 201)
+        with self.actor(user_id=self.other_id, permissions=perms):
+            self.assert_status(self.client.post(url, json={"borrowerName": "B"}), 409)
+
+    def test_each_legacy_passkey_attempt_verifies_its_own_challenge(self):
+        def encoded(raw):
+            return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+        stored = {"id": "cred", "role": "owner", "username": "o", "public_key": b"k", "sign_count": 0}
+        source = {"found": True, "readable": True, "sourceCounts": {"credentials": 1}}
+        challenges, tokens = [], []
+        self.addCleanup(
+            lambda: [
+                self.run_sql("DELETE FROM auth_challenges WHERE key=%s", key)
+                for key in [na.migration_legacy_challenge_key(c) for c in challenges]
+                + [na.migration_legacy_grant_key(t) for t in tokens]
+            ]
+        )
+        with patch.multiple(
+            na,
+            _passkey_access_valid=lambda: True,
+            migration_readiness=lambda conn: {"legacyData": source},
+            legacy_passkey_rows=lambda path: [stored],
+            _rp_id=lambda: "example.test",
+            _rp_origins=lambda: ["https://example.test"],
+            _verify_signature=lambda *args: None,
+            _check_authenticator_data=lambda *args, **kwargs: 1,
+        ):
+            for _ in range(2):
+                options = self.client.post("/api/next/migration/legacy-auth/options").get_json()["options"]
+                challenges.append(base64.urlsafe_b64decode(options["challenge"] + "=="))
+            for challenge in challenges:
+                client_data = {"type": "webauthn.get", "challenge": encoded(challenge), "origin": "https://example.test"}
+                assertion = {
+                    "clientDataJSON": encoded(json.dumps(client_data).encode()),
+                    "authenticatorData": encoded(hashlib.sha256(b"example.test").digest() + b"\x01\0\0\0\x01"),
+                    "signature": encoded(b"s"),
+                }
+                response = self.client.post(
+                    "/api/next/migration/legacy-auth/verify",
+                    json={"credential": {"id": "cred", "response": assertion}},
+                )
+                self.assert_status(response, 200)
+                tokens.append(response.get_json()["legacyMigrationToken"])
 
     def test_watch_count_passes_fifty(self):
         movie = self.make_movie()
@@ -141,26 +196,76 @@ class SmallFixesTestCase(WizardCase):
         row = self.run_sql("SELECT overview, start_year FROM series WHERE id=%s", series_id)[0]
         self.assertEqual((row["overview"], row["start_year"]), (None, "1999"))
 
-    def test_a_pin_belongs_to_the_film_that_set_it(self):
-        first, second = self.make_movie("a"), self.make_movie("b")
+    def shared_poster(self, movies, metadata=None):
         asset = self.run_sql(
             "INSERT INTO media_assets (id, kind, variant, storage_backend, storage_key, sha256, metadata)"
-            " VALUES (%s, 'poster', 'original', 'local', %s, %s, '{}') RETURNING id",
+            " VALUES (%s, 'poster', 'original', 'local', %s, %s, %s) RETURNING id",
             str(uuid.uuid4()),
             f"{self.prefix}/poster.jpg",
             uuid.uuid4().hex * 2,
+            json.dumps(metadata or {}),
         )[0]["id"]
         self.addCleanup(self.run_sql, "DELETE FROM media_assets WHERE id=%s", asset)
-        for movie in (first, second):
+        self.addCleanup(self.run_sql, "DELETE FROM entity_media WHERE media_id=%s", asset)
+        for movie in movies:
             self.run_sql(
                 "INSERT INTO entity_media (entity_type, entity_id, media_id, role, is_primary) "
                 "VALUES ('movie', %s, %s, 'poster', true)",
                 movie,
                 asset,
             )
+        return asset
 
-        def locked(movie):
-            return next_metadata.has_locked_primary_media(self.db, movie_id=uuid.UUID(movie), kind="poster")
+    def locked(self, movie):
+        return next_metadata.has_locked_primary_media(self.db, movie_id=uuid.UUID(movie), kind="poster")
+
+    def test_pins_set_at_the_same_time_are_both_kept(self):
+        first, second = self.make_movie("a"), self.make_movie("b")
+        self.shared_poster((first, second))
+        errors = []
+
+        def pin_second():
+            try:
+                with na.connect() as conn, conn.cursor() as cur:
+                    na.apply_movie_pin_marker_stores(cur, uuid.UUID(second), {"poster": True})
+            except Exception as exc:  # reported by the assertion below
+                errors.append(exc)
+
+        with na.connect() as conn:
+            with conn.cursor() as cur:
+                na.apply_movie_pin_marker_stores(cur, uuid.UUID(first), {"poster": True})
+            other = threading.Thread(target=pin_second)
+            other.start()
+            other.join(1)
+        other.join(10)
+        self.assertEqual(errors, [])
+        self.assertTrue(self.locked(first))
+        self.assertTrue(self.locked(second))
+
+    def test_releasing_the_last_pin_of_an_upload_does_not_pin_it_everywhere(self):
+        first, second = self.make_movie("a"), self.make_movie("b")
+        asset = self.shared_poster((first, second), {"source": "upload", "pinnedFor": [first]})
+        with self.db.cursor() as cur:
+            na.apply_movie_pin_marker_stores(cur, uuid.UUID(first), {"poster": False})
+        self.assertFalse(self.locked(first))
+        self.assertFalse(self.locked(second))
+        sha256 = self.run_sql("SELECT sha256 FROM media_assets WHERE id=%s", asset)[0]["sha256"]
+        with self.db.cursor() as cur:
+            self.assertEqual(na.stored_pin_owners(cur, "poster", sha256), [])
+
+    def test_an_unchanged_refresh_in_a_later_transaction_is_unchanged(self):
+        movie = uuid.UUID(self.make_movie())
+        proposal = {"identifiers": {"tmdb": uuid.uuid4().hex}, "movieUpdates": {"original_title": "Restated"}}
+        results = []
+        for _ in range(2):
+            with na.connect() as conn:
+                results.append(next_metadata.apply_metadata_proposal(conn, movie, proposal)["changed"])
+        self.assertEqual(results, [True, False])
+
+    def test_a_pin_belongs_to_the_film_that_set_it(self):
+        first, second = self.make_movie("a"), self.make_movie("b")
+        self.shared_poster((first, second))
+        locked = self.locked
 
         with self.db.cursor() as cur:
             na.apply_movie_pin_marker_stores(cur, uuid.UUID(first), {"poster": True})

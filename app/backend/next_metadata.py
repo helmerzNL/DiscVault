@@ -6825,6 +6825,11 @@ def _movie_state(conn, movie_uuid: UUID) -> dict[str, Any] | None:
     return state
 
 
+def _without_timestamp(state: dict[str, Any] | None) -> dict[str, Any] | None:
+    """``updatedAt`` is kept in the state to put back, not to compare."""
+    return None if state is None else {key: value for key, value in state.items() if key != "updatedAt"}
+
+
 def apply_metadata_proposal(
     conn,
     movie_id: UUID | str,
@@ -7230,7 +7235,7 @@ def apply_metadata_proposal(
         state_before is not None
         and not (genre_changed or film_origin_changed or applied_discs)
         and not (applied_series and applied_series.get("changed"))
-        and _movie_state(conn, movie_uuid) == state_before
+        and _without_timestamp(_movie_state(conn, movie_uuid)) == _without_timestamp(state_before)
     ):
         with conn.cursor() as cur:
             cur.execute("UPDATE movies SET updated_at=%s WHERE id=%s", (state_before["updatedAt"], movie_uuid))

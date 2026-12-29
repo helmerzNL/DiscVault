@@ -15145,6 +15145,7 @@ def apply_movie_pin_marker_stores(cur, movie_uuid: UUID, stated: dict[str, bool]
                 FROM media_assets ma JOIN entity_media em ON em.media_id = ma.id
                 WHERE em.entity_type='movie' AND em.entity_id=%s AND em.role=%s AND ma.kind=%s
                   AND em.is_primary=true AND em.deleted_at IS NULL
+                FOR UPDATE OF ma
                 """,
                 (movie_uuid, kind, kind),
             )
@@ -15183,22 +15184,26 @@ def release_movie_asset_pins(cur, movie_uuid: UUID, kinds: list[str]) -> None:
     """Drop this film's pin from its images, leaving another film's pin alone."""
     cur.execute(
         """
-        SELECT DISTINCT ma.id, ma.metadata
-        FROM media_assets ma JOIN entity_media em ON em.media_id = ma.id
-        WHERE em.entity_type='movie' AND em.entity_id=%s AND em.deleted_at IS NULL
-          AND ma.kind = ANY(%s) AND ma.metadata IS NOT NULL
+        SELECT ma.id, ma.metadata
+        FROM media_assets ma
+        WHERE ma.kind = ANY(%s) AND ma.metadata IS NOT NULL AND ma.id IN (
+            SELECT media_id FROM entity_media
+            WHERE entity_type='movie' AND entity_id=%s AND deleted_at IS NULL)
+        ORDER BY ma.id
+        FOR UPDATE
         """,
-        (movie_uuid, kinds),
+        (kinds, movie_uuid),
     )
     for row in cur.fetchall():
         metadata = dict(row["metadata"] or {})
+        if not (media_pins.pin_flagged(metadata) or media_pins.PIN_OWNERS_KEY in metadata):
+            continue
         others = [
             owner for owner in media_pins.pin_owners(cur, row["id"], metadata) if owner != str(movie_uuid)
         ]
-        if others:
-            metadata[media_pins.PIN_OWNERS_KEY] = others
-        else:
-            metadata.pop(media_pins.PIN_OWNERS_KEY, None)
+        # An empty list stays: without one, an upload's source reads as pinned everywhere.
+        metadata[media_pins.PIN_OWNERS_KEY] = others
+        if not others:
             for flag in media_pins.PIN_FLAGS:
                 metadata.pop(flag, None)
             if metadata.get("source") == _PIN_ONLY_SOURCE:
@@ -18165,14 +18170,11 @@ def personal_movie_loan_request_state(
     return state
 
 
-def refuse_second_active_loan(conn, user_id, movie_id) -> None:
+def refuse_second_active_loan(conn, movie_id) -> None:
     """Call inside the transaction that inserts the loan; the lock ends with it."""
     with conn.cursor() as cur:
-        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"loan:{user_id}:{movie_id}",))
-        cur.execute(
-            "SELECT id FROM loans WHERE user_id=%s AND movie_id=%s AND returned_at IS NULL LIMIT 1",
-            (user_id, movie_id),
-        )
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"loan:{movie_id}",))
+        cur.execute("SELECT id FROM loans WHERE movie_id=%s AND returned_at IS NULL LIMIT 1", (movie_id,))
         if cur.fetchone():
             raise NextApiError("This disc is already lent out. Mark it returned first.", 409)
 
@@ -18191,7 +18193,7 @@ def create_loan_from_request(conn, request_row: dict[str, Any], actor: dict[str,
     snapshot = request_row.get("snapshot") or {}
     return_by = request_row.get("return_by")
     created_by = (actor or {}).get("id") or owner_id
-    refuse_second_active_loan(conn, owner_id, movie_id)
+    refuse_second_active_loan(conn, movie_id)
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -20735,6 +20737,7 @@ def set_primary_movie_media_asset(
               AND em.deleted_at IS NULL
               AND em.hidden_at IS NULL
               AND ma.kind=%s
+            FOR UPDATE OF ma
             """,
             (movie_id, media_id, kind),
         )
@@ -21262,21 +21265,28 @@ def store_uploaded_poster_asset(
     )
 
 
-def stored_pin_owners(cur, kind: str, sha256: Any) -> list[str]:
-    """Pins already on the asset an upload of these bytes is about to overwrite."""
+def stored_pin_owners(cur, kind: str, sha256: Any) -> list[str] | None:
+    """Pins already on the asset an upload of these bytes is about to overwrite.
+
+    ``None`` when there is nothing to carry over; an empty list is an answer.
+    """
+    # The asset may not exist yet, so a row lock alone cannot hold off a second upload.
+    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"media-pins:{kind}:{sha256}",))
     cur.execute(
-        "SELECT id, metadata FROM media_assets WHERE kind=%s AND variant='original' AND sha256=%s",
+        "SELECT id, metadata FROM media_assets WHERE kind=%s AND variant='original' AND sha256=%s FOR UPDATE",
         (kind, sha256),
     )
     row = cur.fetchone()
-    if not row or not row.get("metadata"):
-        return []
-    return media_pins.pin_owners(cur, row["id"], row["metadata"])
+    metadata = (row or {}).get("metadata") or {}
+    if not (media_pins.pin_flagged(metadata) or media_pins.PIN_OWNERS_KEY in metadata):
+        return None
+    return media_pins.pin_owners(cur, row["id"], metadata)
 
 
-def keep_pin_owners(cur, media: Any, owners: list[str], entity_id: UUID, primary: bool) -> None:
-    if not isinstance(media, dict) or not (owners or primary):
+def keep_pin_owners(cur, media: Any, owners: list[str] | None, entity_id: UUID, primary: bool) -> None:
+    if not isinstance(media, dict) or (owners is None and not primary):
         return
+    owners = owners or []
     metadata = dict(media.get("metadata") or {})
     if owners:
         metadata.update({"lockedPrimary": True, "userSelectedPrimary": True})
@@ -21520,6 +21530,7 @@ def set_primary_entity_media_asset(
                 created_at
             FROM media_assets
             WHERE id=%s AND kind=%s
+            FOR UPDATE
             """,
             (media_id, kind),
         )
@@ -38700,7 +38711,7 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("Movie not found", 404)
             snapshot = personal_list_movie_snapshot(conn, movie_uuid)
             with conn.transaction():
-                refuse_second_active_loan(conn, user_id, movie_uuid)
+                refuse_second_active_loan(conn, movie_uuid)
                 with conn.cursor() as cur:
                     cur.execute(
                         """
@@ -44084,7 +44095,12 @@ def register_routes(flask_app: Flask) -> None:
             source = readiness["legacyData"]
             if not legacy_auth_required(source):
                 return response({"status": "ok", "required": False})
-            challenge = pop_migration_challenge(conn, MIGRATION_LEGACY_AUTH_CHALLENGE_KEY)
+            try:
+                submitted = json_lib.loads(_b64url_decode(credential["response"]["clientDataJSON"]))
+                submitted_challenge = _b64url_decode(submitted["challenge"])
+            except Exception as exc:
+                raise NextApiError("Invalid clientDataJSON", 400) from exc
+            challenge = pop_migration_challenge(conn, migration_legacy_challenge_key(submitted_challenge))
             if not challenge:
                 raise NextApiError("No pending legacy passkey challenge", 400)
             sqlite_db = Path(str(source.get("sqliteDb") or ""))

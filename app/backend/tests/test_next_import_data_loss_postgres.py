@@ -6,6 +6,7 @@ advisory locks that a fake cursor does not have.
 
 import os
 import unittest
+import json
 import uuid
 from unittest.mock import patch
 
@@ -219,6 +220,39 @@ class MergeTests(Fixtures):
             "SELECT 1 FROM sync_changes WHERE entity_id::text=%s AND operation='upsert'", (str(winner),)
         ).fetchone()
         self.assertIsNotNone(published)
+
+    def test_a_merge_moves_the_pin_with_the_picture(self):
+        winner, loser = self._movie(self.ann, "Pinned"), self._movie(self.ann, "Pinned")
+        other = self._movie(self.ann, "Other")
+        asset = self.db.execute(
+            "INSERT INTO media_assets (id, kind, variant, storage_backend, storage_key, sha256, metadata)"
+            " VALUES (%s, 'poster', 'original', 'local', %s, %s, %s) RETURNING id",
+            (
+                uuid.uuid4(),
+                f"{self.tag}/poster.jpg",
+                uuid.uuid4().hex * 2,
+                json.dumps({"lockedPrimary": True, "pinnedFor": [str(loser), str(other)]}),
+            ),
+        ).fetchone()["id"]
+        self.addCleanup(self._delete_asset, asset)
+        # The winner already has the picture, but not as its poster.
+        for movie_id, primary in ((winner, False), (loser, True)):
+            self.db.execute(
+                "INSERT INTO entity_media (entity_type, entity_id, media_id, role, is_primary) "
+                "VALUES ('movie', %s, %s, 'poster', %s)",
+                (movie_id, asset, primary),
+            )
+        report = {"groups": [{"winner": str(winner), "losers": [str(loser)]}]}
+        with connect() as conn:
+            merge.execute_merge(conn, report)
+        owners = self._row("media_assets", asset)["metadata"]["pinnedFor"]
+        self.assertEqual(owners, sorted([str(winner), str(other)]))
+        link = self.db.execute("SELECT is_primary FROM entity_media WHERE entity_id=%s", (winner,)).fetchone()
+        self.assertTrue(link["is_primary"])
+
+    def _delete_asset(self, asset):
+        self.db.execute("DELETE FROM entity_media WHERE media_id=%s", (asset,))
+        self.db.execute("DELETE FROM media_assets WHERE id=%s", (asset,))
 
     def test_vaults_of_two_people_with_one_name_stay_apart(self):
         vaults = [self._container(owner, "vault", "Kids") for owner in (self.ann, self.bob)]
