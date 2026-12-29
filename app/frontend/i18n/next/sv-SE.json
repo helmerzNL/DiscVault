@@ -3300,6 +3300,8 @@
   "appAdmin.pluginHealthDashboard": "Instrumentpanel för pluginhälsa",
   "appAdmin.pluginHealthDashboardHelp": "{count} körbara plugins",
   "appAdmin.pluginHealthOk": "Körmiljön är redo",
+  "appAdmin.pluginHttpPrivateNote": "Den här adressen använder http, så din åtkomsttoken skickas okrypterad över ditt lokala nätverk.",
+  "appAdmin.pluginHttpPublicWarning": "Varning: den här adressen använder http och finns inte i ditt lokala nätverk. Din åtkomsttoken skickas okrypterad. Använd https om servern stöder det.",
   "appAdmin.pluginImporters": "Importerare",
   "appAdmin.pluginJobsActive": "Aktiva jobb",
   "appAdmin.pluginReceivers": "Mottagare",

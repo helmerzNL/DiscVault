@@ -3300,6 +3300,8 @@
   "appAdmin.pluginHealthDashboard": "Panel de estado de plugins",
   "appAdmin.pluginHealthDashboardHelp": "{count} plugins ejecutables",
   "appAdmin.pluginHealthOk": "Entorno de ejecución listo",
+  "appAdmin.pluginHttpPrivateNote": "Esta dirección usa http, por lo que tu token de acceso viaja sin cifrar por tu red local.",
+  "appAdmin.pluginHttpPublicWarning": "Atención: esta dirección usa http y no está en tu red local. Tu token de acceso se envía sin cifrar. Usa https si tu servidor lo admite.",
   "appAdmin.pluginImporters": "Importadores",
   "appAdmin.pluginJobsActive": "Tareas activas",
   "appAdmin.pluginReceivers": "Receptores",

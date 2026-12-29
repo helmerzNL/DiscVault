@@ -3300,6 +3300,8 @@
   "appAdmin.pluginHealthDashboard": "Spraudņu stāvokļa panelis",
   "appAdmin.pluginHealthDashboardHelp": "Izpildāmie spraudņi: {count}",
   "appAdmin.pluginHealthOk": "Izpildlaiks gatavs",
+  "appAdmin.pluginHttpPrivateNote": "Šī adrese izmanto http, tāpēc piekļuves pilnvara jūsu lokālajā tīklā tiek pārsūtīta nešifrēta.",
+  "appAdmin.pluginHttpPublicWarning": "Brīdinājums: šī adrese izmanto http un neatrodas jūsu lokālajā tīklā. Piekļuves pilnvara tiek sūtīta nešifrēta. Izmantojiet https, ja serveris to atbalsta.",
   "appAdmin.pluginImporters": "Importētāji",
   "appAdmin.pluginJobsActive": "Aktīvie uzdevumi",
   "appAdmin.pluginReceivers": "Saņēmēji",

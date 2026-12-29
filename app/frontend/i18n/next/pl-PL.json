@@ -3300,6 +3300,8 @@
   "appAdmin.pluginHealthDashboard": "Panel kondycji wtyczek",
   "appAdmin.pluginHealthDashboardHelp": "Wtyczki wykonywalne: {count}",
   "appAdmin.pluginHealthOk": "Środowisko uruchomieniowe gotowe",
+  "appAdmin.pluginHttpPrivateNote": "Ten adres używa http, więc token dostępu jest przesyłany bez szyfrowania w Twojej sieci lokalnej.",
+  "appAdmin.pluginHttpPublicWarning": "Uwaga: ten adres używa http i nie znajduje się w Twojej sieci lokalnej. Token dostępu jest wysyłany bez szyfrowania. Użyj https, jeśli serwer to obsługuje.",
   "appAdmin.pluginImporters": "Importery",
   "appAdmin.pluginJobsActive": "Aktywne zadania",
   "appAdmin.pluginReceivers": "Odbiorcy",

@@ -35,7 +35,7 @@ def _configured(context):
 
 
 def _request_xml(url, token, timeout=12, **params):
-    response = requests.get(url, params={"X-Plex-Token": token, **params}, timeout=timeout)
+    response = requests.get(url, headers={"X-Plex-Token": token}, params=params, timeout=timeout)
     response.raise_for_status()
     return ET.fromstring(response.text)
 

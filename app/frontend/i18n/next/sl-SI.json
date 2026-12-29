@@ -3300,6 +3300,8 @@
   "appAdmin.pluginHealthDashboard": "Nadzorna plošča stanja vtičnikov",
   "appAdmin.pluginHealthDashboardHelp": "Izvršljivi vtičniki: {count}",
   "appAdmin.pluginHealthOk": "Izvajalno okolje je pripravljeno",
+  "appAdmin.pluginHttpPrivateNote": "Ta naslov uporablja http, zato dostopni žeton potuje po vašem lokalnem omrežju nešifriran.",
+  "appAdmin.pluginHttpPublicWarning": "Opozorilo: ta naslov uporablja http in ni v vašem lokalnem omrežju. Dostopni žeton se pošilja nešifrirano. Če strežnik to podpira, uporabite https.",
   "appAdmin.pluginImporters": "Uvozniki",
   "appAdmin.pluginJobsActive": "Aktivna opravila",
   "appAdmin.pluginReceivers": "Prejemniki",

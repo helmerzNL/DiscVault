@@ -3300,6 +3300,8 @@
   "appAdmin.pluginHealthDashboard": "Bővítmények állapot-irányítópultja",
   "appAdmin.pluginHealthDashboardHelp": "{count} futtatható bővítmény",
   "appAdmin.pluginHealthOk": "Futtatókörnyezet kész",
+  "appAdmin.pluginHttpPrivateNote": "Ez a cím http-t használ, ezért a hozzáférési token titkosítatlanul halad a helyi hálózaton.",
+  "appAdmin.pluginHttpPublicWarning": "Figyelem: ez a cím http-t használ, és nincs a helyi hálózatán. A hozzáférési token titkosítatlanul kerül elküldésre. Használjon https-t, ha a kiszolgáló támogatja.",
   "appAdmin.pluginImporters": "Importálók",
   "appAdmin.pluginJobsActive": "Aktív feladatok",
   "appAdmin.pluginReceivers": "Fogadók",

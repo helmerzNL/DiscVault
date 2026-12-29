@@ -174,7 +174,10 @@ try:
     from .next_backup import BACKUP_RESTORE_JOB_TYPE
     from .next_backup import BackupError as NextBackupError
     from .next_backup import backup_restore_plan
+    from .next_backup import SCOPE_USER_ACCOUNTS as BACKUP_SCOPE_USER_ACCOUNTS
+    from .next_backup import backup_includes_user_accounts
     from .next_backup import backup_storage_dir
+    from .next_backup import media_storage_path
     from .next_backup import export_functional_backup
     from .next_sync_snapshot import RETAIN_MAX_BODY_BYTES
     from .next_sync_snapshot import create_library_snapshot
@@ -538,7 +541,10 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_backup import BACKUP_RESTORE_JOB_TYPE
     from next_backup import BackupError as NextBackupError
     from next_backup import backup_restore_plan
+    from next_backup import SCOPE_USER_ACCOUNTS as BACKUP_SCOPE_USER_ACCOUNTS
+    from next_backup import backup_includes_user_accounts
     from next_backup import backup_storage_dir
+    from next_backup import media_storage_path
     from next_backup import export_functional_backup
     from next_sync_snapshot import RETAIN_MAX_BODY_BYTES
     from next_sync_snapshot import create_library_snapshot
@@ -6887,13 +6893,8 @@ def local_media_asset_path(storage_key: Any) -> Path | None:
     parts = [part for part in text.split("/") if part]
     if any(part == ".." for part in parts):
         return None
-    data_dir = legacy_data_dir().resolve()
-    candidate = (data_dir / Path(*parts)).resolve()
-    try:
-        candidate.relative_to(data_dir)
-    except ValueError:
-        return None
-    if not candidate.exists() or not candidate.is_file():
+    candidate = media_storage_path(legacy_data_dir(), "/".join(parts))
+    if candidate is None or not candidate.is_file():
         return None
     return candidate
 
@@ -11249,6 +11250,13 @@ def deny_api_token_actor(conn, actor: dict[str, Any], *, surface: str) -> None:
     except Exception:
         app.logger.error("Failed to persist the token permission-denied audit event")
     raise NextApiError(ADMIN_GATE_TOKEN_DENIAL, 403)
+
+
+def require_backup_account_sections_actor(conn) -> dict[str, Any]:
+    """Archives with account sections need admin.backup on an interactive session."""
+    actor = require_next_permission(conn, "admin.backup")
+    deny_api_token_actor(conn, actor, surface="administrative")
+    return actor
 
 
 def require_next_authenticated_user(conn) -> dict[str, Any]:
@@ -43839,6 +43847,8 @@ def register_routes(flask_app: Flask) -> None:
         output_path = backup_dir / file_name
         with connect() as conn:
             actor = require_any_next_permission(conn, ("collection.export_functional", "admin.backup"))
+            if scopes and BACKUP_SCOPE_USER_ACCOUNTS in scopes:
+                actor = require_backup_account_sections_actor(conn)
             summary = export_functional_backup(
                 conn,
                 output_path,
@@ -43910,6 +43920,9 @@ def register_routes(flask_app: Flask) -> None:
             # open to whoever may sync digital sources.
             if isinstance(body.get("backup"), dict):
                 actor = require_any_next_permission(conn, ("admin.backup",))
+                scopes = body["backup"].get("scopes") or load_scheduled_jobs_config(conn)["backup"]["scopes"]
+                if BACKUP_SCOPE_USER_ACCOUNTS in scopes:
+                    actor = require_backup_account_sections_actor(conn)
             # Only the sections sent are changed (save_config merges), so each
             # admin tab can save its own jobs without resetting the others.
             update: dict[str, Any] = {}
@@ -43976,6 +43989,8 @@ def register_routes(flask_app: Flask) -> None:
         output_path = backup_dir / file_name
         with connect() as conn:
             actor = require_any_next_permission(conn, ("collection.export_functional", "admin.backup"))
+            if scopes and BACKUP_SCOPE_USER_ACCOUNTS in scopes:
+                actor = require_backup_account_sections_actor(conn)
             summary = export_functional_backup(
                 conn,
                 output_path,
@@ -44051,6 +44066,9 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError(str(exc), 400) from exc
         if not path.exists() or not path.is_file():
             raise NextApiError("Backup file not found", 404)
+        if backup_includes_user_accounts(path):
+            with connect() as conn:
+                require_backup_account_sections_actor(conn)
         return send_file(
             path,
             mimetype="application/zip",

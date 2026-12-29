@@ -3300,6 +3300,8 @@
   "appAdmin.pluginHealthDashboard": "Tableau de bord de santé des plugins",
   "appAdmin.pluginHealthDashboardHelp": "{count} plugins exécutables",
   "appAdmin.pluginHealthOk": "Environnement d’exécution prêt",
+  "appAdmin.pluginHttpPrivateNote": "Cette adresse utilise http : votre jeton d’accès circule sans chiffrement sur votre réseau local.",
+  "appAdmin.pluginHttpPublicWarning": "Attention : cette adresse utilise http et ne se trouve pas sur votre réseau local. Votre jeton d’accès est envoyé sans chiffrement. Utilisez https si votre serveur le permet.",
   "appAdmin.pluginImporters": "Importeurs",
   "appAdmin.pluginJobsActive": "Tâches actives",
   "appAdmin.pluginReceivers": "Récepteurs",

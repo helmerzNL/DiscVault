@@ -3300,6 +3300,8 @@
   "appAdmin.pluginHealthDashboard": "プラグインヘルスダッシュボード",
   "appAdmin.pluginHealthDashboardHelp": "実行可能なプラグイン {count} 件",
   "appAdmin.pluginHealthOk": "ランタイム準備完了",
+  "appAdmin.pluginHttpPrivateNote": "このアドレスは http を使用しているため、アクセストークンはローカルネットワーク内を暗号化されずに送信されます。",
+  "appAdmin.pluginHttpPublicWarning": "警告: このアドレスは http を使用しており、ローカルネットワーク上にありません。アクセストークンは暗号化されずに送信されます。サーバーが対応していれば https を使用してください。",
   "appAdmin.pluginImporters": "インポーター",
   "appAdmin.pluginJobsActive": "アクティブなジョブ",
   "appAdmin.pluginReceivers": "受信先",

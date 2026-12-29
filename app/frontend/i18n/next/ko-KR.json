@@ -3300,6 +3300,8 @@
   "appAdmin.pluginHealthDashboard": "플러그인 상태 대시보드",
   "appAdmin.pluginHealthDashboardHelp": "실행 가능한 플러그인 {count}개",
   "appAdmin.pluginHealthOk": "런타임 준비됨",
+  "appAdmin.pluginHttpPrivateNote": "이 주소는 http를 사용하므로 액세스 토큰이 로컬 네트워크에서 암호화되지 않은 상태로 전송됩니다.",
+  "appAdmin.pluginHttpPublicWarning": "경고: 이 주소는 http를 사용하며 로컬 네트워크에 있지 않습니다. 액세스 토큰이 암호화되지 않은 상태로 전송됩니다. 서버가 지원하면 https를 사용하세요.",
   "appAdmin.pluginImporters": "가져오기 도구",
   "appAdmin.pluginJobsActive": "활성 작업",
   "appAdmin.pluginReceivers": "수신자",

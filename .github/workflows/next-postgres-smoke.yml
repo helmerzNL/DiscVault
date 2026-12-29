@@ -184,6 +184,7 @@ jobs:
           python -m tests.smoke
           tests.test_next_token_binding
           tests.test_next_plugin_authorization
+          tests.test_next_backup_security
 
       # Who may fetch a stored image, and what a header draws without one.
       # The authorization module had never been listed here: it imported
