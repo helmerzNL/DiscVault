@@ -18,6 +18,21 @@ from uuid import UUID
 from flask import jsonify, request
 
 
+def parse_duration_minutes(value: Any) -> int | None:
+    """Minutes from "109", "109 min", "1h 49m", "PT1H49M" or "1:49"."""
+    text = str(value if value is not None else "").strip()
+    clock = re.fullmatch(r"(\d{1,3}):([0-5]\d)(?::[0-5]\d)?", text)
+    if clock:
+        return int(clock.group(1)) * 60 + int(clock.group(2))
+    hours = re.search(
+        r"(\d{1,2})\s*(?:hours?|hrs?|h|uur|u)(?![a-z])\.?\s*(?:and\s+|en\s+)?(\d{1,2})?", text, re.IGNORECASE
+    )
+    if hours:
+        return int(hours.group(1)) * 60 + int(hours.group(2) or 0)
+    number = re.search(r"\d+", text)
+    return int(number.group(0)) if number else None
+
+
 class NextApiError(RuntimeError):
     """Expected API error with a caller-facing status code."""
 

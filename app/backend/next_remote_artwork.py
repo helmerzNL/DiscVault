@@ -336,7 +336,8 @@ def enqueue_remote_cache(conn: Any, media_id: Any) -> bool:
     """Queue the download of one asset, unless one is already waiting. Best effort:
     a queue that cannot be written must not fail the metadata write that asked."""
     try:
-        with conn.cursor() as cur:
+        # A savepoint: a failed statement must not abort the caller's transaction.
+        with conn.transaction(), conn.cursor() as cur:
             cur.execute(
                 """
                 SELECT 1 FROM background_jobs

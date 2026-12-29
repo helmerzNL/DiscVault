@@ -12,6 +12,11 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+try:  # pragma: no cover - import shape depends on runtime layout
+    from app.backend.next_common import parse_duration_minutes
+except ImportError:  # pragma: no cover - supports gunicorn next_app:app
+    from next_common import parse_duration_minutes
+
 
 SUPPORTED_EXTENSIONS = {".csv", ".tsv", ".json", ".xml"}
 CSV_DELIMITERS = ",;\t|"
@@ -513,19 +518,7 @@ def detect_box_set_title(title: Any, disc_count: int | None) -> str:
 
 
 def parse_runtime(value: Any) -> int | None:
-    raw = text(value)
-    # A runtime written with a colon is hours and minutes, whatever the source:
-    # `1:49` is 109 minutes. Reading the digits alone made it 149.
-    clock = re.fullmatch(r"(\d{1,3}):([0-5]\d)(?::[0-5]\d)?", raw)
-    if clock:
-        return int(clock.group(1)) * 60 + int(clock.group(2))
-    digits = "".join(ch for ch in raw if ch.isdigit())
-    if not digits:
-        return None
-    try:
-        return int(digits)
-    except ValueError:
-        return None
+    return parse_duration_minutes(text(value))
 
 
 def is_url(value: Any) -> bool:

@@ -91,8 +91,8 @@ class CacheKeyTests(unittest.TestCase):
         # Treating them as one question serves one configuration's answer for
         # another's.
         self.assertNotEqual(
-            self._key(context={"config": {"language": "en"}}),
-            self._key(context={"config": {"language": "nl"}}),
+            self._key(context={"settings": {"language": "en"}}),
+            self._key(context={"settings": {"language": "nl"}}),
         )
 
     def test_a_plugin_upgrade_invalidates_its_answers(self):
@@ -113,7 +113,7 @@ class CacheKeyTests(unittest.TestCase):
         # never the question that produced it.
         key = self._key(
             payload={"title": "a private search term"},
-            context={"config": {"apiKey": "super-secret"}},
+            context={"secrets": {"apiKey": "super-secret"}},
         )
         self.assertRegex(key, r"^[0-9a-f]{64}$")
         self.assertNotIn("private", key)

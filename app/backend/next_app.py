@@ -20351,7 +20351,7 @@ def refresh_person_metadata(
             award_groups = awards_result.get("awardGroups") or []
             awards_hit = bool(awards)
     except Exception:
-        current_app.logger.warning(
+        logging.getLogger(__name__).warning(
             "Person awards lookup failed for %s; keeping existing awards", person_id, exc_info=True
         )
         awards_status = "error"
@@ -20437,7 +20437,7 @@ def refresh_person_metadata(
         try:
             sync_person_profile_media(conn, person_id, profile_urls, provider_id=updates["source"])
         except Exception:
-            current_app.logger.warning(
+            logging.getLogger(__name__).warning(
                 "Person profile media sync failed for %s", person_id, exc_info=True
             )
         detail = person_detail_entity(conn, person_id, actor=actor) or preview_detail
