@@ -76,10 +76,18 @@ class PureRules(unittest.TestCase):
     def test_a_configured_database_outside_the_data_folder_still_imports(self):
         env = {"DISCVAULT_LEGACY_DATA_DIR": "/srv/dv", "DISCVAULT_LEGACY_SQLITE_DB": "/srv/old/discvault.db"}
         with patch.dict(os.environ, env):
+            legacy = next_app.LEGACY_IMPORT_PLUGIN_ID
             for allowed in ("/srv/old/discvault.db", "/srv/old"):
-                self.assertEqual(next_app.confined_import_source_path(allowed), allowed)
+                self.assertEqual(next_app.confined_import_source_path(allowed, legacy), allowed)
+                with self.assertRaises(next_app.NextApiError):
+                    next_app.confined_import_source_path(allowed, "import_clz_movies")
+                with self.assertRaises(next_app.NextApiError):
+                    next_app.confine_plugin_payload_paths(
+                        {"options": {"path": "", "sourcePath": allowed}},
+                        {"id": "import_clz_movies", "categories": ["import_source"]},
+                    )
             with self.assertRaises(next_app.NextApiError):
-                next_app.confined_import_source_path("/srv/old/other.db")
+                next_app.confined_import_source_path("/srv/old/other.db", legacy)
 
     def test_exported_text_is_never_a_formula(self):
         rows = [["=1+1", "@x", "-12", "Alien"]]

@@ -26,7 +26,7 @@ try:  # package import (Flask app factory)
         server_usable_image,
         supported_next_locales,
     )
-    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
+    from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS, SIGNED_OUT_CLEANUP_JS
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_app import (
         APP_PREFERENCE_DEFAULTS,
@@ -43,7 +43,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
         server_usable_image,
         supported_next_locales,
     )
-    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
+    from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS, SIGNED_OUT_CLEANUP_JS
 
 
 # Ship the parser with its callers in the cached shell, including on older workers.
@@ -22431,7 +22431,7 @@ def ui_preview_html(
       const list = Array.isArray(value) ? value : (value ? [value] : []);
       return list.map(labeller).filter(Boolean).join(", ");
     }
-    const DISCOVER_DETAIL_CACHE_KEY = "dv_next_discover_detail_cache_v1";
+""" + SIGNED_OUT_CLEANUP_JS + """
     const DISCOVER_DETAIL_TTL_MS = 15 * 60 * 1000;
     function loadDiscoverDetailCache() {
       try {
@@ -22459,21 +22459,12 @@ def ui_preview_html(
       }
       return item.detail || null;
     }
-    // Sign-out moves this on, in every tab of the browser: an answer asked for before
-    // it must not be kept after it.
-    const DISCOVER_DETAIL_EPOCH_KEY = "dv_next_discover_detail_epoch";
     function discoverDetailEpoch() {
       try {
         return localStorage.getItem(DISCOVER_DETAIL_EPOCH_KEY) || "";
       } catch (error) {
         return "";
       }
-    }
-    function discoverDetailCacheClear() {
-      try {
-        localStorage.setItem(DISCOVER_DETAIL_EPOCH_KEY, `${Date.now()}-${Math.random()}`);
-        localStorage.removeItem(DISCOVER_DETAIL_CACHE_KEY);
-      } catch (error) {}
     }
     function discoverDetailCacheSet(cacheKey, detail, epoch) {
       if (epoch !== discoverDetailEpoch()) return;
@@ -29320,21 +29311,7 @@ def ui_preview_html(
       }
       localStorage.removeItem("dv_next_token");
       // What was kept for this user leaves the browser with them.
-      try {
-        discoverDetailCacheClear();
-        const cacheNames = window.caches ? await caches.keys() : [];
-        await Promise.all(cacheNames.map(async (name) => {
-          if (name.endsWith("-api") || name.endsWith("-runtime")) return caches.delete(name);
-          if (!name.endsWith("-app")) return false;
-          // Cached pages carry the library too.
-          const cache = await caches.open(name);
-          for (const cached of await cache.keys()) {
-            const page = await cache.match(cached);
-            if (String(page?.headers.get("Content-Type") || "").includes("text/html")) await cache.delete(cached);
-          }
-          return true;
-        }));
-      } catch (error) {}
+      await forgetSignedInBrowserData();
       await refreshAppFlow();
     }
     function applyTranslations() {
