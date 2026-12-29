@@ -346,6 +346,49 @@ def redact_tombstone(api, conn, actor, result: dict[str, Any]) -> None:
         result["entity"] = {"id": entity.get("id"), "deleted_at": entity.get("deleted_at")}
 
 
+#: What a replayed answer keeps when its record may no longer be described: enough
+#: for the device to settle its queue and its id mapping.
+REPLAY_SAFE_KEYS = (
+    "clientMutationId",
+    "status",
+    "entityType",
+    "operation",
+    "entityId",
+    "clientEntityId",
+    "revision",
+)
+
+
+def redact_replay(api, conn, actor, result: dict[str, Any], *, owner_id: Any) -> None:
+    """Strip a stored answer unless this actor may still be told what is in it.
+
+    `owner_id` is the account the answer was stored for; answers stored before
+    that was recorded have none, and are judged on visibility alone.
+    """
+    same_account = owner_id is None or str(owner_id) == str((actor or {}).get("id"))
+    if same_account and _may_replay(api, conn, actor, result):
+        return
+    for key in [key for key in result if key not in REPLAY_SAFE_KEYS]:
+        del result[key]
+
+
+def _may_replay(api, conn, actor, result: dict[str, Any]) -> bool:
+    if sees_everything(api, actor):
+        return True
+    entity_id = api.parse_uuid(result.get("entityId"), "entityId")
+    if not entity_id:
+        return False
+    entity_type = str(result.get("entityType") or "")
+    # An own image answers with the movie or container it hangs on.
+    if entity_type in ("movie", "movieCustomValue", "ownImage"):
+        movie = api.movie_entity(conn, entity_id)
+        if movie:
+            return can_view_movie_row(api, conn, actor, movie)
+        if entity_type != "ownImage":
+            return False
+    return api.actor_can_view_container(conn, actor, entity_id)
+
+
 def republish_refused_delete(api, conn, actor, mutation: dict[str, Any]) -> None:
     """Send a record again after its delete was refused.
 
