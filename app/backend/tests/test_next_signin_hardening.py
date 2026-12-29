@@ -60,11 +60,15 @@ class DiscoverCacheAfterSignOut(unittest.TestCase):
             discoverDetailCacheSet("movie:1", {title: "late"}, before);
             const late = discoverDetailCacheGet("movie:1");
             discoverDetailCacheSet("movie:2", {title: "new"}, discoverDetailEpoch());
-            console.log(JSON.stringify([late, discoverDetailCacheGet("movie:2")]));
+            // A write that lost the race with another tab's sign-out.
+            const stale = loadDiscoverDetailCache();
+            stale["movie:3"] = {cachedAt: Date.now(), epoch: before, detail: {title: "raced"}};
+            saveDiscoverDetailCache(stale);
+            console.log(JSON.stringify([late, discoverDetailCacheGet("movie:2"), discoverDetailCacheGet("movie:3")]));
             """
         )
         output = subprocess.check_output(["node", "-e", script], text=True)
-        self.assertEqual(json.loads(output), [None, {"title": "new"}])
+        self.assertEqual(json.loads(output), [None, {"title": "new"}, None])
         self.assertIn("discoverDetailCacheSet(cacheKey, detail, epoch)", ui)
         self.assertIn("        discoverDetailCacheClear();\n", ui)
 

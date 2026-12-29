@@ -22449,7 +22449,8 @@ def ui_preview_html(
     function discoverDetailCacheGet(cacheKey) {
       const cache = loadDiscoverDetailCache();
       const item = cache[cacheKey];
-      if (!item || typeof item !== "object") return null;
+      // Another tab may have written it while this one signed out.
+      if (!item || typeof item !== "object" || item.epoch !== discoverDetailEpoch()) return null;
       const age = Date.now() - Number(item.cachedAt || 0);
       if (!Number.isFinite(age) || age > DISCOVER_DETAIL_TTL_MS) {
         delete cache[cacheKey];
@@ -22477,7 +22478,7 @@ def ui_preview_html(
     function discoverDetailCacheSet(cacheKey, detail, epoch) {
       if (epoch !== discoverDetailEpoch()) return;
       const cache = loadDiscoverDetailCache();
-      cache[cacheKey] = {cachedAt: Date.now(), detail};
+      cache[cacheKey] = {cachedAt: Date.now(), epoch, detail};
       saveDiscoverDetailCache(cache);
     }
 """ + PLUGIN_DISPLAY_NAME_JS + """
