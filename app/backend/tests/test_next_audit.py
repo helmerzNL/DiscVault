@@ -152,7 +152,7 @@ class NextAuditHelperTests(unittest.TestCase):
         self.assertEqual(details["source"], "X-Forwarded-For[0]")
 
     @mock.patch.dict(os.environ, {"DISCVAULT_TRUSTED_PROXIES": "private"}, clear=False)
-    def test_public_request_ip_prefers_discvault_forwarded_client_ip(self):
+    def test_a_client_chosen_header_does_not_outrank_the_forwarded_chain(self):
         app = Flask(__name__)
 
         with app.test_request_context(
@@ -163,9 +163,8 @@ class NextAuditHelperTests(unittest.TestCase):
             details = next_audit.request_ip_details()
             selected = next_audit.public_request_ip()
 
-        self.assertEqual(selected, "8.8.4.4")
-        self.assertEqual(details["ip"], "8.8.4.4")
-        self.assertEqual(details["source"], "X-DiscVault-Client-IP")
+        self.assertEqual(selected, "8.8.8.8")
+        self.assertEqual(details["source"], "X-Forwarded-For[0]")
 
     @mock.patch.dict(os.environ, {"DISCVAULT_TRUSTED_PROXIES": ""}, clear=False)
     def test_forwarded_client_ip_is_ignored_without_a_trusted_proxy(self):

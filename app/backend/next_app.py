@@ -210,8 +210,10 @@ try:
     from .next_auth import _b64url_encode
     from .next_auth import _make_challenge
     from .next_auth import _passkey_access_valid
+    from .next_auth import _check_authenticator_data
     from .next_auth import _parse_auth_data
     from .next_auth import _rp_id
+    from .next_auth import _configured_rp_origins
     from .next_auth import _rp_origins
     from .next_auth import _verify_signature
     from .next_oidc import validate_oidc_environment
@@ -578,8 +580,10 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_auth import _b64url_encode
     from next_auth import _make_challenge
     from next_auth import _passkey_access_valid
+    from next_auth import _check_authenticator_data
     from next_auth import _parse_auth_data
     from next_auth import _rp_id
+    from next_auth import _configured_rp_origins
     from next_auth import _rp_origins
     from next_auth import _verify_signature
     from next_oidc import validate_oidc_environment
@@ -1109,8 +1113,35 @@ def create_app() -> Flask:
     validate_oidc_environment()
     flask_app = Flask(__name__)
     CORS(flask_app, supports_credentials=True)
+    # Registered before CORS's own hook runs in reverse order, so it sees and
+    # removes the headers that hook added.
+    flask_app.after_request_funcs.setdefault(None, []).insert(0, withhold_open_cors)
     register_routes(flask_app)
     return flask_app
+
+def withhold_open_cors(result):
+    """With sign-in off, let only this server's configured origins read it."""
+
+    origin = str(request.headers.get("Origin") or "").strip().rstrip("/")
+    if not origin or "Access-Control-Allow-Origin" not in result.headers:
+        return result
+    if urlparse(origin).netloc.casefold() == request.host.casefold():
+        return result  # same origin: CORS does not come into it
+    # The MCP sign-in endpoints set their own, deliberately public, headers.
+    if request.path.startswith(("/.well-known/", "/oauth/")):
+        return result
+    if origin in {item.rstrip("/") for item in _configured_rp_origins()}:
+        return result
+    try:
+        with connect() as conn:
+            enabled = next_auth_effective_enabled(conn, table_exists)
+    except (NextApiError, psycopg.Error):
+        enabled = False
+    if not enabled:
+        for header in ("Access-Control-Allow-Origin", "Access-Control-Allow-Credentials"):
+            result.headers.pop(header, None)
+    return result
+
 
 def database_url() -> str:
     value = os.environ.get("DATABASE_URL", "").strip()
@@ -4476,6 +4507,42 @@ def import_source_payload_for_path(
     if column_mapping:
         payload["columnMapping"] = column_mapping
     return payload
+
+
+def confined_import_source_path(source_path: str) -> str:
+    """Return *source_path* normalised, refusing anything outside the data folder.
+
+    Normalised lexically, so a link the operator placed inside the folder keeps
+    working.
+    """
+
+    if not source_path:
+        return ""
+    root = os.path.abspath(legacy_data_dir())
+    candidate = os.path.normpath(os.path.join(root, os.path.expanduser(source_path)))
+    if candidate == root or candidate.startswith(os.path.join(root, "")):
+        return candidate
+    configured_db = os.environ.get("DISCVAULT_LEGACY_SQLITE_DB")
+    if configured_db:
+        database = os.path.abspath(os.path.expanduser(configured_db))
+        if candidate in {database, os.path.dirname(database)}:
+            return candidate
+    raise NextApiError("The source path must be inside the DiscVault data folder", 400)
+
+
+PLUGIN_PAYLOAD_PATH_KEYS = ("sourcePath", "source_path", "dataDir", "data_dir", "sqliteDb", "sqlite_db")
+
+
+def confine_plugin_payload_paths(payload: Any) -> None:
+    """Apply the data folder limit to a caller-supplied plugin payload, in place."""
+
+    if not isinstance(payload, dict):
+        return
+    for key, value in list(payload.items()):
+        if key in PLUGIN_PAYLOAD_PATH_KEYS and value:
+            payload[key] = confined_import_source_path(str(value))
+        elif isinstance(value, dict):
+            confine_plugin_payload_paths(value)
 
 
 def import_upload_root() -> Path:
@@ -29971,7 +30038,8 @@ def register_routes(flask_app: Flask) -> None:
     @flask_app.errorhandler(Exception)
     def handle_unexpected_error(error: Exception):  # pragma: no cover - Flask integration
         flask_app.logger.exception("Unhandled Next API error on %s", request.path)
-        return response({"status": "error", "error": str(error), "path": request.path}, 500)
+        # The detail is in the server log and may hold addresses or queries.
+        return response({"status": "error", "error": "Internal server error", "path": request.path}, 500)
 
     @flask_app.before_request
     def require_next_auth():
@@ -29998,6 +30066,21 @@ def register_routes(flask_app: Flask) -> None:
         )
 
 
+    def health_detail_allowed(conn) -> bool:
+        """Database and migration detail is for an administrator.
+
+        With sign-in off everyone already has that access. Anything that goes
+        wrong here only leaves the detail out; the probe itself must answer.
+        """
+
+        try:
+            if not next_auth_effective_enabled(conn, table_exists):
+                return True
+            require_next_admin_user(conn)
+        except (NextApiError, psycopg.Error):
+            return False
+        return True
+
     @flask_app.get("/api/next/health")
     def health():
         with connect() as conn:
@@ -30013,6 +30096,7 @@ def register_routes(flask_app: Flask) -> None:
                 )
                 db = cur.fetchone()
             migrations = migration_overview(conn)
+            detailed = health_detail_allowed(conn)
         # Read-only on purpose. This endpoint is the container health check,
         # fired every ten seconds; it used to run the artwork-trash purge here,
         # deleting rows and unlinking files on each probe. Under I/O load that
@@ -30022,17 +30106,15 @@ def register_routes(flask_app: Flask) -> None:
         # can the API reach a migrated database?
         migration_state = migrations["state"]
         is_ready = migration_state == "ready"
-        return response(
-            {
-                "status": "ok" if is_ready else "degraded",
-                "service": "discvault-next-api",
-                "version": build_version(),
-                "sha": build_sha(),
-                "database": db,
-                "migrations": migrations,
-            },
-            200 if is_ready else 503,
-        )
+        payload = {
+            "status": "ok" if is_ready else "degraded",
+            "service": "discvault-next-api",
+            "version": build_version(),
+            "migrations": {key: value for key, value in migrations.items() if key != "items"},
+        }
+        if detailed:
+            payload.update(sha=build_sha(), database=db, migrations=migrations)
+        return response(payload, 200 if is_ready else 503)
 
     @flask_app.get("/api/next/app/update-check")
     def app_update_check():
@@ -36003,6 +36085,7 @@ def register_routes(flask_app: Flask) -> None:
             if entrypoint == "sync_index":
                 raise NextApiError("Queue sync_index through the plugin jobs endpoint", 409)
             actor = require_plugin_action_permission(conn, plugin, entrypoint)
+            confine_plugin_payload_paths(payload)
             config = plugin_config_from_db(conn, plugin_id)
             if plugin_requires_config_for_entrypoint(plugin, config, entrypoint):
                 raise NextApiError("Plugin configuration is incomplete", 409)
@@ -36048,6 +36131,7 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("Plugin not found", 404)
             entrypoint, payload = validate_plugin_execution_request(plugin, body)
             actor = require_plugin_action_permission(conn, plugin, entrypoint)
+            confine_plugin_payload_paths(payload)
             config = plugin_config_from_db(conn, plugin_id)
             if plugin_requires_config_for_entrypoint(plugin, config, entrypoint):
                 raise NextApiError("Plugin configuration is incomplete", 409)
@@ -42235,9 +42319,10 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("importSourceId is required", 400)
         source_path = clean_text(body.get("sourcePath") or body.get("source_path") or body.get("path"))
         column_mapping = normalize_import_column_mapping(body.get("columnMapping") or body.get("column_mapping"))
-        payload = import_source_payload_for_path(plugin_id, source_path, column_mapping)
         with connect() as conn:
             actor = require_next_permission(conn, "collection.import")
+            source_path = confined_import_source_path(source_path)
+            payload = import_source_payload_for_path(plugin_id, source_path, column_mapping)
             result = inspect_import_source_selection(
                 conn,
                 plugin_id=plugin_id,
@@ -42354,9 +42439,10 @@ def register_routes(flask_app: Flask) -> None:
             "columnMapping": column_mapping,
             "importReview": import_review,
         }
-        inspect_payload = import_source_payload_for_path(plugin_id, source_path, column_mapping)
         with connect() as conn:
             actor = require_next_permission(conn, "collection.import")
+            source_path = options["sourcePath"] = confined_import_source_path(source_path)
+            inspect_payload = import_source_payload_for_path(plugin_id, source_path, column_mapping)
             plugin = import_source_plugin_by_id(conn, plugin_id)
             if not plugin:
                 raise NextApiError(f"Import source plugin is not available: {plugin_id}", 409)
@@ -43693,7 +43779,9 @@ def register_routes(flask_app: Flask) -> None:
                 signature = _b64url_decode(credential["response"]["signature"])
                 client_data_hash = hashlib.sha256(client_data_raw).digest()
                 _verify_signature(bytes(stored["public_key"]), auth_data, client_data_hash, signature)
-                _, _, new_sign_count = _parse_auth_data(auth_data)
+                new_sign_count = _check_authenticator_data(
+                    auth_data, stored_sign_count=int(stored.get("sign_count") or 0)
+                )
             except Exception as exc:
                 raise NextApiError(f"Legacy passkey verification failed: {exc}", 400) from exc
 
@@ -43742,6 +43830,7 @@ def register_routes(flask_app: Flask) -> None:
                     409,
                 )
             legacy = readiness["legacyData"]
+            source_path = confined_import_source_path(source_path)
             import_source_id = clean_text(
                 body.get("importSourceId")
                 or body.get("import_source_id")

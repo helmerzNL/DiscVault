@@ -50,6 +50,8 @@
   var EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
   var BEARER = /\b(bearer|basic)\s+[A-Za-z0-9._~+\/=-]{8,}/gi;
   var URL_QUERY = /(https?:\/\/[^\s?#]+)[?#][^\s]*/g;
+  var URL_HOST = /\b(https?|wss?):\/\/[^\s\/?#'"]+/g;
+  var IPV4 = /\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b/g;
   var KEYED = /\b(token|secret|password|passwd|api[_-]?key|apikey|authorization|cookie|session)\b(\s*[=:]\s*)[^\s,;&]+/gi;
   var UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
   var LONG_DIGITS = /\b\d{8,}\b/g;
@@ -64,6 +66,11 @@
     text = text.replace(KEYED, function (m, a, b) { return a + b + "***"; });
     text = text.replace(URL_QUERY, "$1?\u2026");
     text = text.replace(EMAIL, "<email>");
+    text = text.replace(URL_HOST, "$1://<server>");
+    text = text.replace(IPV4, "<server>");
+    // This server's own name can also appear on its own, outside a URL.
+    var host = root.location && root.location.hostname;
+    if (host && host !== "localhost") text = text.split(host).join("<server>");
     text = text.replace(UUID, "<id>");
     text = text.replace(LONG_DIGITS, "<number>");
     text = text.replace(LONG_TOKEN, "<token>");

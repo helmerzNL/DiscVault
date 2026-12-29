@@ -1275,8 +1275,19 @@ def run_plugin_entrypoint(
     except NotImplementedError as exc:
         result.update({"status": "error", "state": "not_implemented", "error": str(exc)})
     except Exception as exc:
-        result.update({"status": "error", "state": "runtime_error", "error": str(exc)})
+        result.update({"status": "error", "state": "runtime_error", "error": redact_error_text(exc)})
     return result
+
+
+_ERROR_URL_QUERY_RE = re.compile(r"(https?://[^\s?#'\"]+|with url: [^\s?#'\"]+)\?[^\s'\")]+")
+_ERROR_KEYED_RE = re.compile(r"(?i)\b(api[_-]?key|apikey|access[_-]?token|token|key)=[^\s&'\")]+")
+
+
+def redact_error_text(value: Any) -> str:
+    """Error text without request parameters, which can carry a source's key."""
+
+    text = _ERROR_URL_QUERY_RE.sub(r"\1?…", str(value))
+    return _ERROR_KEYED_RE.sub(r"\1=***", text)
 
 
 def plugin_attribution(manifest: dict[str, Any]) -> dict[str, Any] | None:

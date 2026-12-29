@@ -22,14 +22,14 @@ import requests as http_requests
 try:  # pragma: no cover - exercised indirectly by both layouts
     from .next_mcp_oauth import resolve_assertion_actor
     from .next_mcp_oauth_http import mcp_oauth_proxy_decision
-    from .next_audit import api_audit_metadata, audit_event, redact_sensitive_payload, request_ip_details
+    from .next_audit import api_audit_metadata, audit_event, redact_sensitive_payload, trusted_client_ip
     from .next_auth import next_auth_current_api_token_user
     from .next_common import parse_int_arg, response, table_exists
     from .next_import import clean_text
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_mcp_oauth import resolve_assertion_actor
     from next_mcp_oauth_http import mcp_oauth_proxy_decision
-    from next_audit import api_audit_metadata, audit_event, redact_sensitive_payload, request_ip_details
+    from next_audit import api_audit_metadata, audit_event, redact_sensitive_payload, trusted_client_ip
     from next_auth import next_auth_current_api_token_user
     from next_common import parse_int_arg, response, table_exists
     from next_import import clean_text
@@ -133,20 +133,6 @@ MCP_LOG_SENSITIVE_REPLACEMENTS = (
         r"\1=[REDACTED]",
     ),
 )
-MCP_FORWARD_HEADER_NAMES = (
-    "X-DiscVault-Client-IP",
-    "CF-Connecting-IP",
-    "True-Client-IP",
-    "Fastly-Client-IP",
-    "Fly-Client-IP",
-    "X-Azure-ClientIP",
-    "X-Real-IP",
-    "X-Client-IP",
-    "X-Cluster-Client-IP",
-    "X-Forwarded-For",
-    "X-Original-Forwarded-For",
-    "Forwarded",
-)
 
 
 def _next_app():
@@ -190,16 +176,15 @@ def mcp_public_ip_text(value: Any) -> str:
 
 
 def mcp_proxy_forward_headers() -> dict[str, str]:
-    forwarded: dict[str, str] = {}
-    for header in MCP_FORWARD_HEADER_NAMES:
-        value = mcp_log_text(request.headers.get(header), maximum=500)
-        if value:
-            forwarded[header] = value
-    public_ip = mcp_public_ip_text((request_ip_details() or {}).get("ip"))
-    if public_ip:
-        forwarded["X-DiscVault-Client-IP"] = public_ip
-        forwarded.setdefault("X-Real-IP", public_ip)
-        forwarded.setdefault("X-Forwarded-For", public_ip)
+    # Only the address this server resolved goes on. The MCP server calls back
+    # from inside the network, where what it forwards is believed, so a
+    # caller's own headers must not travel with it.
+    client = str(trusted_client_ip() or "").strip()
+    if not client:
+        return {}
+    forwarded = {"X-Forwarded-For": client, "X-Real-IP": client}
+    if mcp_public_ip_text(client):
+        forwarded["X-DiscVault-Client-IP"] = client
     return forwarded
 
 

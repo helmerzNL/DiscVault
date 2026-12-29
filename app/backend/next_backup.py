@@ -1443,6 +1443,10 @@ def adapt_value(spec: TableSpec, column: str, value: Any) -> Any:
     return value
 
 
+# An archive older than a revocation or a use must not undo it.
+KEEP_ONCE_SET = frozenset({("api_access_tokens", "revoked_at"), ("recovery_codes", "used_at")})
+
+
 def build_upsert_query(spec: TableSpec, *, columns: tuple[str, ...] | None = None):
     from psycopg import sql
 
@@ -1461,7 +1465,12 @@ def build_upsert_query(spec: TableSpec, *, columns: tuple[str, ...] | None = Non
             cols=sql.SQL(", ").join(sql.Identifier(col) for col in conflict),
         )
     assignments = [
-        sql.SQL("{col}=EXCLUDED.{col}").format(col=sql.Identifier(col)) for col in update_cols
+        sql.SQL("{col}=COALESCE({table}.{col}, EXCLUDED.{col})").format(
+            table=sql.Identifier(spec.name), col=sql.Identifier(col)
+        )
+        if (spec.name, col) in KEEP_ONCE_SET
+        else sql.SQL("{col}=EXCLUDED.{col}").format(col=sql.Identifier(col))
+        for col in update_cols
         if not (spec.name == "custom_field_definitions" and col == "applies_to")
     ]
     if spec.name == "custom_field_definitions" and "applies_to" in update_cols:

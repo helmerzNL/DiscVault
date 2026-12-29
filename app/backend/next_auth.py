@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import struct
+import time
 from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
@@ -565,8 +566,8 @@ def _request_host_is_local_ip() -> bool:
         return False
     if not _local_ip_address(request.remote_addr):
         return False
-    forwarded_for = str(request.headers.get("X-Forwarded-For") or "").split(",", 1)[0].strip()
-    return not forwarded_for or _local_ip_address(forwarded_for)
+    forwarded_for = str(request.headers.get("X-Forwarded-For") or "")
+    return all(_local_ip_address(hop) for hop in forwarded_for.split(",") if hop.strip())
 
 
 def _passkey_access_valid() -> bool:
@@ -881,6 +882,9 @@ def _create_token(user_id: str, username: str) -> str:
         {
             "sub": user_id,
             "usr": username,
+            # Sub-second issue time: what a session cut-off is compared against,
+            # and what keeps two sessions of one user distinct.
+            "sat": time.time(),
             "iat": _utcnow(),
             "exp": _utcnow() + timedelta(hours=24),
         },
@@ -894,6 +898,61 @@ def _verify_token(token: str) -> dict[str, Any] | None:
         return jwt.decode(token, _jwt_secret(), algorithms=["HS256"])
     except Exception:
         return None
+
+
+def _session_token_hash(token: str) -> str:
+    return hashlib.sha256(str(token or "").encode("utf-8")).hexdigest()
+
+
+def _session_actor(conn, token: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    """The active user behind a verified session token, unless it was ended."""
+
+    user_id = payload.get("sub")
+    if not user_id:
+        return None
+    query = """
+        SELECT id, username, display_name, first_name, last_name, status, created_at, updated_at
+        FROM users
+        WHERE id=%s AND status='active'
+    """
+    params: list[Any] = [user_id]
+    if _auth_table_exists(conn, "revoked_sessions"):
+        query += """
+          AND (sessions_valid_after IS NULL OR sessions_valid_after <= to_timestamp(%s))
+          AND NOT EXISTS (SELECT 1 FROM revoked_sessions r WHERE r.token_hash=%s)
+        """
+        params += [float(payload.get("sat") or payload.get("iat") or 0), _session_token_hash(token)]
+    with conn.cursor() as cur:
+        cur.execute(query, params)
+        actor = cur.fetchone()
+    return dict(actor) if actor else None
+
+
+def next_revoke_session_token(conn, token: str) -> None:
+    """End one signed-in session before its token expires."""
+
+    payload = _verify_token(token) if token else None
+    if not payload or not _auth_table_exists(conn, "revoked_sessions"):
+        return
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM revoked_sessions WHERE expires_at < now()")
+        cur.execute(
+            """
+            INSERT INTO revoked_sessions (token_hash, expires_at)
+            VALUES (%s, to_timestamp(%s))
+            ON CONFLICT (token_hash) DO NOTHING
+            """,
+            (_session_token_hash(token), float(payload.get("exp") or 0)),
+        )
+
+
+def next_end_user_sessions(conn, user_id: Any) -> None:
+    """End every session of one user that was issued before now."""
+
+    if not _auth_table_exists(conn, "revoked_sessions"):
+        return
+    with conn.cursor() as cur:
+        cur.execute("UPDATE users SET sessions_valid_after=to_timestamp(%s) WHERE id=%s", (time.time(), user_id))
 
 
 def next_create_api_token_value() -> str:
@@ -1191,61 +1250,37 @@ def next_auth_current_user(conn) -> dict[str, Any] | None:
     if remembered is not None:
         return dict(remembered)
 
-    payload = _current_user_payload()
-    user_id = payload.get("sub") if payload else None
-    if not user_id:
-        assertion = _bearer_mcp_assertion()
-        if assertion:
-            # An AI app's OAuth grant, carried by the /mcp proxy. The OAuth
-            # access token itself (dvoa_) is not recognised here at all.
-            actor = _resolve_mcp_assertion(conn, assertion)
+    # A browser can still send an ended token next to a newer cookie, so each
+    # credential is tried rather than only the first that carries a signature.
+    for token in (_bearer_token(), _session_cookie_token()):
+        payload = _verify_token(token) if token else None
+        if payload:
+            actor = _session_actor(conn, token, payload)
             if actor is not None:
                 _remember_request_actor(actor)
                 return dict(actor)
-            return None
-        api_token = _bearer_api_token()
-        if api_token:
-            actor = next_auth_current_api_token_user(conn, api_token)
-            if actor is not None:
-                _remember_request_actor(actor)
-                return dict(actor)
+    assertion = _bearer_mcp_assertion()
+    if assertion:
+        # An AI app's OAuth grant, carried by the /mcp proxy. The OAuth
+        # access token itself (dvoa_) is not recognised here at all.
+        actor = _resolve_mcp_assertion(conn, assertion)
+        if actor is not None:
+            _remember_request_actor(actor)
+            return dict(actor)
         return None
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT id, username, display_name, first_name, last_name, status, created_at, updated_at
-            FROM users
-            WHERE id=%s AND status='active'
-            """,
-            (user_id,),
-        )
-        actor = cur.fetchone()
-    if actor is None:
-        return None
-    _remember_request_actor(actor)
-    return dict(actor)
+    api_token = _bearer_api_token()
+    if api_token:
+        actor = next_auth_current_api_token_user(conn, api_token)
+        if actor is not None:
+            _remember_request_actor(actor)
+            return dict(actor)
+    return None
 
 
 def next_auth_current_session_user(conn) -> dict[str, Any] | None:
     token = _session_cookie_token()
-    if not token:
-        return None
-    payload = _verify_token(token)
-    user_id = payload.get("sub") if payload else None
-    if not user_id:
-        return None
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT id, username, display_name, first_name, last_name, status,
-                   created_at, updated_at
-            FROM users
-            WHERE id=%s AND status='active'
-            """,
-            (user_id,),
-        )
-        actor = cur.fetchone()
-    return dict(actor) if actor else None
+    payload = _verify_token(token) if token else None
+    return _session_actor(conn, token, payload) if payload else None
 
 
 def next_auth_is_token_actor(actor: dict[str, Any] | None) -> bool:
@@ -1490,6 +1525,28 @@ def _parse_auth_data(auth_data: bytes) -> tuple[bytes, int, int]:
     flags = auth_data[32]
     sign_count = struct.unpack(">I", auth_data[33:37])[0]
     return rp_id_hash, flags, sign_count
+
+
+def _check_authenticator_data(
+    auth_data: bytes, *, require_user_verification: bool = False, stored_sign_count: int = 0
+) -> int:
+    """Check the presence/verification flags and the counter; return the new counter.
+
+    User verification is demanded only where the ceremony asked for it as
+    required. A counter of 0 means the authenticator does not count (synced
+    passkeys), so it is compared only when both sides have one.
+    """
+
+    if len(auth_data) < 37:
+        raise ValueError("Authenticator data is too short")
+    _, flags, sign_count = _parse_auth_data(auth_data)
+    if not flags & 0x01:
+        raise ValueError("User presence was not confirmed")
+    if require_user_verification and not flags & 0x04:
+        raise ValueError("User verification was not performed")
+    if sign_count and stored_sign_count and sign_count <= int(stored_sign_count):
+        raise ValueError("Signature counter did not advance")
+    return sign_count
 
 
 def _verify_signature(public_key_bytes: bytes, auth_data: bytes, client_data_hash: bytes, signature: bytes) -> None:
@@ -2047,11 +2104,15 @@ def register_next_auth_routes(
         return bool(row["passkey_registration_allowed"]) if row else True
 
     def request_ip_address() -> str:
-        return (
-            request.headers.get("X-Forwarded-For", request.remote_addr or "")
-            .split(",", 1)[0]
-            .strip()
-        )
+        # Forwarded headers count only as far as DISCVAULT_TRUSTED_PROXIES says.
+        return trusted_client_ip()
+
+    def password_attempt_is_throttled(identity_failures: int, ip_failures: int) -> bool:
+        # Behind a proxy nobody configured, every caller shares one address, so
+        # the address ceiling is the loose shared one there.
+        if attempt_is_throttled(identity_failures, ip_failures if _throttle_address_is_per_client() else 0):
+            return True
+        return not _throttle_address_is_per_client() and ip_only_attempt_is_throttled(ip_failures)
 
     def issue_legacy_flow(
         conn,
@@ -3045,6 +3106,7 @@ def register_next_auth_routes(
         challenge_key: str,
         expected_user_id: UUID | str,
         credential: dict[str, Any],
+        require_user_verification: bool = False,
     ) -> dict[str, Any]:
         credential_id = str(credential.get("id") or "")
         if not credential_id:
@@ -3089,7 +3151,11 @@ def register_next_auth_routes(
             if auth_data[:32] != expected_rp_hash:
                 raise ValueError("RP ID hash mismatch")
             _verify_signature(bytes(stored["public_key"]), auth_data, client_data_hash, signature)
-            _, _, new_sign_count = _parse_auth_data(auth_data)
+            new_sign_count = _check_authenticator_data(
+                auth_data,
+                require_user_verification=require_user_verification,
+                stored_sign_count=int(stored.get("sign_count") or 0),
+            )
         except Exception as exc:
             raise next_api_error(f"Verification failed: {exc}", 400) from exc
 
@@ -3422,6 +3488,7 @@ def register_next_auth_routes(
                 expected_rp_hash = hashlib.sha256(_rp_id().encode("utf-8")).digest()
                 if auth_data[:32] != expected_rp_hash:
                     raise ValueError("RP ID hash mismatch")
+                _check_authenticator_data(auth_data)
                 credential_id_b64 = _b64url_encode(credential_id)
             except Exception as exc:
                 raise next_api_error(f"Verification failed: {exc}", 400) from exc
@@ -3939,7 +4006,7 @@ def register_next_auth_routes(
             require_legacy_enabled(conn)
             with nullcontext():
                 identity_failures, ip_failures, identity_hash, ip_hash = recent_legacy_attempts(conn, username)
-                if attempt_is_throttled(identity_failures, ip_failures):
+                if password_attempt_is_throttled(identity_failures, ip_failures):
                     record_legacy_attempt(conn, identity_hash, ip_hash, succeeded=False)
                     conn.commit()
                     raise next_api_error("Invalid username or password", 401)
@@ -4100,6 +4167,7 @@ def register_next_auth_routes(
                         """,
                         (hash_password(new_password), PASSWORD_HASH_VERSION, user["id"]),
                     )
+                next_end_user_sessions(conn, user["id"])
                 audit_event(
                     conn,
                     event_type="auth.legacy_password_changed",
@@ -4121,7 +4189,9 @@ def register_next_auth_routes(
                         credential=credential,
                         context=context,
                     )
-        return response({"status": "ok", "stage": "complete"})
+        # Every other session has ended; the one that made the change goes on.
+        token = _create_token(str(user["id"]), user["username"])
+        return cookie_response({"status": "ok", "stage": "complete", "token": token}, token)
 
     @route("/api/next/auth/legacy/me", "/api/auth/legacy/me", methods=["GET"])
     def legacy_me():
@@ -4178,7 +4248,7 @@ def register_next_auth_routes(
                 identity_failures, ip_failures, identity_hash, ip_hash = recent_legacy_attempts(
                     conn, user["username"]
                 )
-                if attempt_is_throttled(identity_failures, ip_failures):
+                if password_attempt_is_throttled(identity_failures, ip_failures):
                     record_legacy_attempt(conn, identity_hash, ip_hash, succeeded=False)
                     conn.commit()
                     raise next_api_error("Current password is invalid", 401)
@@ -4820,7 +4890,8 @@ def register_next_auth_routes(
                 if auth_data[:32] != expected_rp_hash:
                     raise ValueError("RP ID hash mismatch")
                 _verify_signature(bytes(stored["public_key"]), auth_data, client_data_hash, signature)
-                _, _, new_sign_count = _parse_auth_data(auth_data)
+                # The counter is compared below, where a regression is also logged.
+                new_sign_count = _check_authenticator_data(auth_data)
             except Exception as exc:
                 record_scoped_attempt(identity_hash, ip_hash, succeeded=False)
                 raise next_api_error(f"Verification failed: {exc}", 400) from exc
@@ -5163,6 +5234,16 @@ def register_next_auth_routes(
 
     @route("/api/next/auth/logout", "/api/auth/logout", methods=["POST"])
     def auth_logout():
+        tokens = [token for token in (_bearer_token(), _session_cookie_token()) if _verify_token(token)]
+        if tokens:
+            try:
+                with connect() as conn:
+                    with conn.transaction():
+                        for token in tokens:
+                            next_revoke_session_token(conn, token)
+            except PsycopgError:
+                # The cookie is cleared either way; the token still expires.
+                app.logger.warning("Session could not be revoked at sign-out", exc_info=True)
         return clear_cookie_response({"status": "ok", "authenticated": False})
 
     @route("/api/next/auth/owner/transfer/options", "/api/auth/owner/transfer/options", methods=["POST"])
@@ -5583,6 +5664,7 @@ def register_next_auth_routes(
                 stored = verify_step_up_assertion(
                     conn,
                     challenge_key=f"legacy_enable:{admin['id']}",
+                    require_user_verification=True,
                     expected_user_id=admin["id"],
                     credential=body.get("credential") or {},
                 )
@@ -5922,6 +6004,8 @@ def register_next_auth_routes(
                         cur.execute("DELETE FROM legacy_mfa_recovery_codes WHERE user_id=%s", (user_uuid,))
                         cur.execute("DELETE FROM legacy_totp_credentials WHERE user_id=%s", (user_uuid,))
                         cur.execute("DELETE FROM legacy_password_credentials WHERE user_id=%s", (user_uuid,))
+                        if str(user_uuid) != str(admin.get("id")):
+                            next_end_user_sessions(conn, user_uuid)
                     audit_event(
                         conn,
                         event_type="auth.legacy_credential_removed",
@@ -5986,6 +6070,8 @@ def register_next_auth_routes(
                             ),
                         )
                         cur.execute("DELETE FROM legacy_auth_flows WHERE user_id=%s", (user_uuid,))
+                        if str(user_uuid) != str(admin.get("id")):
+                            next_end_user_sessions(conn, user_uuid)
                         if not mfa_required:
                             cur.execute("DELETE FROM legacy_mfa_recovery_codes WHERE user_id=%s", (user_uuid,))
                             cur.execute("DELETE FROM legacy_totp_credentials WHERE user_id=%s", (user_uuid,))
