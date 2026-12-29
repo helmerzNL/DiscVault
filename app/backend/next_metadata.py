@@ -44,6 +44,7 @@ try:
     from .next_origin import normalize_film_origin
     from .next_common import table_exists as _shared_table_exists
     from .next_common import parse_duration_minutes
+    from . import next_media_pins as media_pins
     from .next_movievault_v2 import MOVIEVAULT_V2_PLUGIN_ID
     from .next_movievault_v2 import movievault_v2_plugin_context
     from . import next_cover_requests
@@ -72,6 +73,7 @@ except ImportError:  # pragma: no cover - supports direct module execution
     from next_origin import normalize_film_origin
     from next_common import table_exists as _shared_table_exists
     from next_common import parse_duration_minutes
+    import next_media_pins as media_pins
     from next_movievault_v2 import MOVIEVAULT_V2_PLUGIN_ID
     from next_movievault_v2 import movievault_v2_plugin_context
     import next_cover_requests
@@ -6075,13 +6077,7 @@ def apply_primary_media_update(
             return None
         current_metadata = current.get("metadata") if isinstance(current, dict) else (current[3] if current else {})
         current_metadata = current_metadata if isinstance(current_metadata, dict) else {}
-        if current and (
-            current_metadata.get("lockedPrimary")
-            or current_metadata.get("locked_primary")
-            or current_metadata.get("userSelectedPrimary")
-            or current_metadata.get("user_selected_primary")
-            or current_metadata.get("source") in {"upload", "user_upload", "manual_selection"}
-        ):
+        if current and media_pins.pinned_for(current_metadata, movie_id):
             linked = link_media_option(
                 conn,
                 entity_type=entity_type,
@@ -6295,13 +6291,7 @@ def has_locked_primary_media(conn, *, movie_id: UUID, kind: str) -> bool:
         row = cur.fetchone()
     metadata = row.get("metadata") if isinstance(row, dict) and row else {}
     metadata = metadata if isinstance(metadata, dict) else {}
-    return bool(
-        metadata.get("lockedPrimary")
-        or metadata.get("locked_primary")
-        or metadata.get("userSelectedPrimary")
-        or metadata.get("user_selected_primary")
-        or metadata.get("source") in {"upload", "user_upload", "manual_selection"}
-    )
+    return media_pins.pinned_for(metadata, movie_id)
 
 
 def link_media_option(

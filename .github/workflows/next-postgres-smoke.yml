@@ -499,6 +499,9 @@ jobs:
       - name: Show migration status
         run: python next_database.py status
 
+      - name: Test small display, validation and counting fixes
+        run: python -m tests.smoke tests.test_next_small_fixes tests.test_next_small_fixes_postgres
+
       - name: Rehearse upgrade and worker restore in disposable databases
         env:
           DISCVAULT_TEST_CREATE_DATABASES: "1"

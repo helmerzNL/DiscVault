@@ -9,6 +9,8 @@ same names from ``next_app``).
 
 from __future__ import annotations
 
+import json
+
 import re
 from datetime import date, datetime
 from decimal import Decimal
@@ -168,6 +170,16 @@ def parse_uuid(value: Any, field_name: str) -> UUID | None:
         return UUID(str(value))
     except ValueError as exc:
         raise NextApiError(f"Invalid UUID for {field_name}", 400) from exc
+
+
+def script_json(value: Any) -> str:
+    """JSON that is safe inside a ``<script>`` element.
+
+    HTML entities are not decoded there, so ``html.escape`` would change the
+    data. JSON's own unicode escapes keep ``</script>`` impossible instead.
+    """
+    text = json.dumps(value, separators=(",", ":"))
+    return text.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
 
 
 def parse_bool_value(value: Any, *, default: bool = False) -> bool:

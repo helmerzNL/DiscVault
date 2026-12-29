@@ -19,6 +19,7 @@ import io
 import itertools
 import json as json_lib
 import logging
+import math
 import mimetypes
 import os
 import re
@@ -258,6 +259,7 @@ try:
     from .next_common import count_table
     from .next_common import json_ready
     from .next_common import parse_bool_value
+    from . import next_media_pins as media_pins
     from .next_common import physical_format_label
     from .next_common import physical_media_format_key
     from .next_common import physical_media_formats_compatible
@@ -628,6 +630,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_common import count_table
     from next_common import json_ready
     from next_common import parse_bool_value
+    import next_media_pins as media_pins
     from next_common import physical_format_label
     from next_common import physical_media_format_key
     from next_common import physical_media_formats_compatible
@@ -931,6 +934,8 @@ MAX_SCAN_LABEL_LENGTH = 40
 # below is a guard against a typo turning into an unbounded disk, not a policy.
 DEFAULT_SCAN_LIMIT_PER_ENTITY = 10
 MAX_SCAN_LIMIT_PER_ENTITY = 200
+# Box-sets, collections and vaults shown by the web app, which does not page them.
+CONTAINER_LIST_LIMIT = 10000
 
 WISHLIST_POSTER_ASSET_SNAPSHOT_KEY = "_localPosterAssetId"
 NOTIFICATION_PREF_DEFAULTS: dict[str, bool] = {
@@ -1948,6 +1953,11 @@ def migration_legacy_token_from_request() -> str:
 def migration_legacy_grant_key(token: str) -> str:
     digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
     return f"{MIGRATION_LEGACY_AUTH_GRANT_PREFIX}{digest}"
+
+
+def migration_legacy_challenge_key(challenge: bytes) -> str:
+    """One row per attempt, so a second tab does not overwrite the first one's challenge."""
+    return f"{MIGRATION_LEGACY_AUTH_CHALLENGE_KEY}:{hashlib.sha256(challenge).hexdigest()}"
 
 
 def store_migration_challenge(conn, key: str, challenge: bytes, *, seconds: int = 300) -> None:
@@ -5821,6 +5831,8 @@ def normalize_movie_rating_score(value: Any) -> Decimal:
         score = Decimal(str(value).strip())
     except (InvalidOperation, ValueError):
         raise NextApiError("score must be a number between 0.5 and 10 in steps of 0.5", 400)
+    if not score.is_finite():
+        raise NextApiError("score must be a number between 0.5 and 10 in steps of 0.5", 400)
     if score < MOVIE_RATING_MIN or score > MOVIE_RATING_MAX:
         raise NextApiError("score must be between 0.5 and 10", 400)
     if (score / MOVIE_RATING_STEP) % 1 != 0:
@@ -6325,7 +6337,7 @@ def fold_container_member_poster(row: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
-def collection_container_preview_entities(conn, *, limit: int = 200, actor: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+def collection_container_preview_entities(conn, *, limit: int = CONTAINER_LIST_LIMIT, actor: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     if not table_exists(conn, "containers"):
         return []
     visibility_where, visibility_params = visible_container_where_sql(conn, actor, "c") if actor else ("TRUE", [])
@@ -13840,6 +13852,18 @@ def parse_optional_date(value: Any, field_name: str) -> date | None:
         raise NextApiError(f"{field_name} must use YYYY-MM-DD", 400) from exc
 
 
+def checked_timestamp_text(value: Any, field_name: str) -> str | None:
+    """A client-supplied ISO 8601 date or time, refused here rather than by the database."""
+    text = clean_text(value)
+    if not text:
+        return text
+    try:
+        datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise NextApiError(f"{field_name} must be an ISO 8601 date or time", 400) from exc
+    return text
+
+
 def storage_optional_date(value: Any) -> date | None:
     text = clean_text(value)
     if not text or re.fullmatch(r"\d{4}", text):
@@ -13929,6 +13953,8 @@ def movie_estimated_value(body: dict[str, Any], existing: dict[str, Any]) -> Dec
     try:
         value = Decimal(normalized)
     except InvalidOperation:
+        raise NextApiError("estimatedValue must be a number", 400)
+    if not value.is_finite():
         raise NextApiError("estimatedValue must be a number", 400)
     return value.quantize(Decimal("0.01"))
 
@@ -15072,6 +15098,21 @@ def apply_movie_pin_marker_stores(cur, movie_uuid: UUID, stated: dict[str, bool]
         if pinned:
             cur.execute(
                 """
+                SELECT ma.id, ma.metadata
+                FROM media_assets ma JOIN entity_media em ON em.media_id = ma.id
+                WHERE em.entity_type='movie' AND em.entity_id=%s AND em.role=%s AND ma.kind=%s
+                  AND em.is_primary=true AND em.deleted_at IS NULL
+                """,
+                (movie_uuid, kind, kind),
+            )
+            for row in cur.fetchall():
+                owners = media_pins.pin_owners(cur, row["id"], row["metadata"] or {})
+                cur.execute(
+                    "UPDATE media_assets SET metadata = COALESCE(metadata, '{}'::jsonb) || %s WHERE id=%s",
+                    (Jsonb({media_pins.PIN_OWNERS_KEY: media_pins.owners_with(owners, movie_uuid)}), row["id"]),
+                )
+            cur.execute(
+                """
                 UPDATE media_assets ma
                 SET metadata = COALESCE(ma.metadata, '{}'::jsonb) || %s
                 FROM entity_media em
@@ -15091,31 +15132,35 @@ def apply_movie_pin_marker_stores(cur, movie_uuid: UUID, stated: dict[str, bool]
                 ),
             )
             continue
-        cur.execute(
-            """
-            UPDATE media_assets ma
-            SET metadata = CASE
-                    WHEN ma.metadata->>'source' = %s
-                        THEN (ma.metadata - %s::text[]) - 'source'
-                    ELSE ma.metadata - %s::text[]
-                END
-            FROM entity_media em
-            WHERE em.media_id = ma.id
-              AND em.entity_type='movie'
-              AND em.entity_id=%s
-              AND em.deleted_at IS NULL
-              AND ma.kind=%s
-              AND ma.metadata IS NOT NULL
-            """,
-            (
-                _PIN_ONLY_SOURCE,
-                list(_PRIMARY_PIN_FLAGS),
-                list(_PRIMARY_PIN_FLAGS),
-                movie_uuid,
-                kind,
-            ),
-        )
+        release_movie_asset_pins(cur, movie_uuid, [kind])
         restore_source_default_artwork(cur, movie_uuid, kind)
+
+
+def release_movie_asset_pins(cur, movie_uuid: UUID, kinds: list[str]) -> None:
+    """Drop this film's pin from its images, leaving another film's pin alone."""
+    cur.execute(
+        """
+        SELECT DISTINCT ma.id, ma.metadata
+        FROM media_assets ma JOIN entity_media em ON em.media_id = ma.id
+        WHERE em.entity_type='movie' AND em.entity_id=%s AND em.deleted_at IS NULL
+          AND ma.kind = ANY(%s) AND ma.metadata IS NOT NULL
+        """,
+        (movie_uuid, kinds),
+    )
+    for row in cur.fetchall():
+        metadata = dict(row["metadata"] or {})
+        others = [
+            owner for owner in media_pins.pin_owners(cur, row["id"], metadata) if owner != str(movie_uuid)
+        ]
+        if others:
+            metadata[media_pins.PIN_OWNERS_KEY] = others
+        else:
+            metadata.pop(media_pins.PIN_OWNERS_KEY, None)
+            for flag in media_pins.PIN_FLAGS:
+                metadata.pop(flag, None)
+            if metadata.get("source") == _PIN_ONLY_SOURCE:
+                metadata.pop("source")
+        cur.execute("UPDATE media_assets SET metadata=%s WHERE id=%s", (Jsonb(json_ready(metadata)), row["id"]))
 
 
 def restore_source_default_artwork(cur, movie_uuid: UUID, kind: str) -> dict[str, Any] | None:
@@ -15250,30 +15295,7 @@ def sync_movie_artwork_pin(cur, movie_uuid: UUID, locks: list[str]) -> dict[str,
     )
     unlocked = [kind for kind, value in wanted.items() if not value]
     if unlocked:
-        cur.execute(
-            """
-            UPDATE media_assets ma
-            SET metadata = CASE
-                    WHEN ma.metadata->>'source' = %s
-                        THEN (ma.metadata - %s::text[]) - 'source'
-                    ELSE ma.metadata - %s::text[]
-                END
-            FROM entity_media em
-            WHERE em.media_id = ma.id
-              AND em.entity_type='movie'
-              AND em.entity_id=%s
-              AND em.deleted_at IS NULL
-              AND ma.kind = ANY(%s)
-              AND ma.metadata IS NOT NULL
-            """,
-            (
-                _PIN_ONLY_SOURCE,
-                list(_PRIMARY_PIN_FLAGS),
-                list(_PRIMARY_PIN_FLAGS),
-                movie_uuid,
-                unlocked,
-            ),
-        )
+        release_movie_asset_pins(cur, movie_uuid, unlocked)
         # Only a kind that was actually pinned hands its primary place back. A
         # caller that never mentioned artwork -- the public field-lock route,
         # say -- must not be able to move somebody's poster as a side effect.
@@ -16658,14 +16680,14 @@ def personal_list_snapshot_match_movie(conn, snapshot: dict[str, Any]) -> UUID |
                     SELECT id
                     FROM movies
                     WHERE lower(title)=lower(%s) AND deleted_at IS NULL
-                    ORDER BY updated_at DESC
-                    LIMIT 1
+                    LIMIT 2
                     """,
                     (title,),
                 )
-            row = cur.fetchone()
-            if row:
-                return row["id"]
+            # Without a year, a title two films share says nothing about which one.
+            rows = cur.fetchall()
+            if rows and (year or len(rows) == 1):
+                return rows[0]["id"]
     return None
 
 
@@ -16874,7 +16896,15 @@ def personal_movie_state(conn, movie_id: UUID, user_id: UUID | str | None) -> di
             )
             rows = cur.fetchall()
         state["history"] = rows
-        state["watchCount"] = len(rows)
+        watch_count = len(rows)
+        if watch_count >= 50:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT COUNT(*)::int AS count FROM watch_history WHERE user_id=%s AND movie_id=%s",
+                    (user_id, movie_id),
+                )
+                watch_count = int((cur.fetchone() or {}).get("count") or 0)
+        state["watchCount"] = watch_count
         state["lastWatched"] = rows[0].get("watched_at") if rows else None
     if table_exists(conn, "movie_tags") and table_exists(conn, "tags"):
         with conn.cursor() as cur:
@@ -18092,6 +18122,18 @@ def personal_movie_loan_request_state(
     return state
 
 
+def refuse_second_active_loan(conn, user_id, movie_id) -> None:
+    """Call inside the transaction that inserts the loan; the lock ends with it."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"loan:{user_id}:{movie_id}",))
+        cur.execute(
+            "SELECT id FROM loans WHERE user_id=%s AND movie_id=%s AND returned_at IS NULL LIMIT 1",
+            (user_id, movie_id),
+        )
+        if cur.fetchone():
+            raise NextApiError("This disc is already lent out. Mark it returned first.", 409)
+
+
 def create_loan_from_request(conn, request_row: dict[str, Any], actor: dict[str, Any] | None) -> UUID | None:
     """Materialize an outbound loan from an approved borrow request.
 
@@ -18106,6 +18148,7 @@ def create_loan_from_request(conn, request_row: dict[str, Any], actor: dict[str,
     snapshot = request_row.get("snapshot") or {}
     return_by = request_row.get("return_by")
     created_by = (actor or {}).get("id") or owner_id
+    refuse_second_active_loan(conn, owner_id, movie_id)
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -20686,6 +20729,8 @@ def set_primary_movie_media_asset(
         )
         media_metadata = media.get("metadata") if isinstance(media, dict) else {}
         media_metadata = media_metadata if isinstance(media_metadata, dict) else {}
+        owners = media_pins.pin_owners(cur, media_id, media_metadata)
+        media_metadata[media_pins.PIN_OWNERS_KEY] = media_pins.owners_with(owners, movie_id)
         media_metadata.update(
             {
                 "lockedPrimary": True,
@@ -21174,6 +21219,29 @@ def store_uploaded_poster_asset(
     )
 
 
+def stored_pin_owners(cur, kind: str, sha256: Any) -> list[str]:
+    """Pins already on the asset an upload of these bytes is about to overwrite."""
+    cur.execute(
+        "SELECT id, metadata FROM media_assets WHERE kind=%s AND variant='original' AND sha256=%s",
+        (kind, sha256),
+    )
+    row = cur.fetchone()
+    if not row or not row.get("metadata"):
+        return []
+    return media_pins.pin_owners(cur, row["id"], row["metadata"])
+
+
+def keep_pin_owners(cur, media: Any, owners: list[str], entity_id: UUID, primary: bool) -> None:
+    if not isinstance(media, dict) or not (owners or primary):
+        return
+    metadata = dict(media.get("metadata") or {})
+    if owners:
+        metadata.update({"lockedPrimary": True, "userSelectedPrimary": True})
+    metadata[media_pins.PIN_OWNERS_KEY] = media_pins.owners_with(owners, entity_id) if primary else owners
+    media["metadata"] = metadata
+    cur.execute("UPDATE media_assets SET metadata=%s WHERE id=%s", (Jsonb(json_ready(metadata)), media.get("id")))
+
+
 def create_uploaded_movie_media_asset(
     conn,
     *,
@@ -21194,6 +21262,7 @@ def create_uploaded_movie_media_asset(
         if not storage_key:
             raise NextApiError("Uploaded artwork did not produce a storage key", 500)
         media_id = media_asset_uuid(storage_key)
+        pinned_owners = stored_pin_owners(cur, kind, upload_info.get("sha256"))
         cur.execute(
             """
             INSERT INTO media_assets (
@@ -21261,6 +21330,7 @@ def create_uploaded_movie_media_asset(
             ),
         )
         media = cur.fetchone()
+        keep_pin_owners(cur, media, pinned_owners, movie_id, primary)
 
         if kind == "backdrop":
             # Uploading it again is choosing it again.
@@ -21458,6 +21528,8 @@ def set_primary_entity_media_asset(
         )
         media_metadata = media.get("metadata") if isinstance(media, dict) else {}
         media_metadata = media_metadata if isinstance(media_metadata, dict) else {}
+        owners = media_pins.pin_owners(cur, media_id, media_metadata)
+        media_metadata[media_pins.PIN_OWNERS_KEY] = media_pins.owners_with(owners, entity_id)
         media_metadata.update(
             {
                 "lockedPrimary": True,
@@ -21525,6 +21597,7 @@ def create_uploaded_entity_media_asset(
         if not storage_key:
             raise NextApiError("Uploaded artwork did not produce a storage key", 500)
         media_id = media_asset_uuid(storage_key)
+        pinned_owners = stored_pin_owners(cur, kind, upload_info.get("sha256"))
         cur.execute(
             """
             INSERT INTO media_assets (
@@ -21589,6 +21662,7 @@ def create_uploaded_entity_media_asset(
             ),
         )
         media = cur.fetchone()
+        keep_pin_owners(cur, media, pinned_owners, entity_id, primary)
         if entity_type == "movie" and kind == "backdrop":
             # Uploading a removed image again is choosing it again.
             update_removed_backdrops(cur, entity_id, remove=media_asset_backdrop_urls(media))
@@ -29175,8 +29249,19 @@ def admin_operations_container_summary(conn) -> dict[str, Any]:
             """
         )
         counts_by_type = {str(row["container_type"] or "unknown"): int(row["count"] or 0) for row in cur.fetchall()}
-    empty_box_sets = sum(1 for item in items if item.get("containerType") == "box_set" and int(item.get("memberCount") or 0) <= 0)
-    missing_box_barcodes = sum(1 for item in items if item.get("containerType") == "box_set" and not clean_text(item.get("barcode")))
+    with conn.cursor() as cur:
+        member_count = member_expr.strip()
+        cur.execute(
+            f"""
+            SELECT COUNT(*) FILTER (WHERE {member_count} <= 0)::int AS empty,
+                   COUNT(*) FILTER (WHERE COALESCE(TRIM(c.barcode), '') = '')::int AS no_barcode
+            FROM containers c
+            WHERE c.container_type = 'box_set' AND c.deleted_at IS NULL
+            """
+        )
+        box_counts = cur.fetchone() or {}
+    empty_box_sets = int(box_counts.get("empty") or 0)
+    missing_box_barcodes = int(box_counts.get("no_barcode") or 0)
     return {
         "counts": {
             "byType": counts_by_type,
@@ -30673,7 +30758,15 @@ def register_routes(flask_app: Flask) -> None:
                 if existing_invite:
                     invite_uuid = existing_invite["id"]
             with conn.transaction():
-                if not existing_invite:
+                if existing_invite:
+                    # The newest invitation states the role the manager means now.
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "UPDATE media_group_invites SET metadata = COALESCE(metadata, '{}'::jsonb) || %s, "
+                            "inviter_id=%s WHERE id=%s",
+                            (Jsonb({"role": role}), actor.get("id"), invite_uuid),
+                        )
+                else:
                     with conn.cursor() as cur:
                         cur.execute(
                             """
@@ -30793,7 +30886,7 @@ def register_routes(flask_app: Flask) -> None:
                         """
                         INSERT INTO media_group_members (group_id, user_id, role, created_at)
                         VALUES (%s, %s, %s, now())
-                        ON CONFLICT (group_id, user_id) DO UPDATE SET role=EXCLUDED.role
+                        ON CONFLICT (group_id, user_id) DO NOTHING
                         """,
                         (group_uuid, actor["id"], role),
                     )
@@ -31713,6 +31806,12 @@ def register_routes(flask_app: Flask) -> None:
         series_uuid = parse_uuid(series_id, "series id")
         body = request.get_json(silent=True) or {}
         payload = series_payload(body, require_title=False)
+        # An explicit "" empties the column; an absent or null field keeps it.
+        clearable = {"original_title": "originalTitle", "start_year": "startYear", "end_year": "endYear", "overview": "overview"}
+        cleared = {
+            column: any(isinstance(body.get(key), str) and not body[key].strip() for key in (column, alias))
+            for column, alias in clearable.items()
+        }
         with connect() as conn:
             actor = require_next_permission(conn, "containers.edit")
             if not series_tables_available(conn):
@@ -31728,19 +31827,23 @@ def register_routes(flask_app: Flask) -> None:
                         UPDATE series
                         SET title=COALESCE(%s, title),
                             sort_title=COALESCE(%s, sort_title),
-                            original_title=COALESCE(%s, original_title),
-                            start_year=COALESCE(%s, start_year),
-                            end_year=COALESCE(%s, end_year),
-                            overview=COALESCE(%s, overview),
+                            original_title=CASE WHEN %s THEN NULL ELSE COALESCE(%s, original_title) END,
+                            start_year=CASE WHEN %s THEN NULL ELSE COALESCE(%s, start_year) END,
+                            end_year=CASE WHEN %s THEN NULL ELSE COALESCE(%s, end_year) END,
+                            overview=CASE WHEN %s THEN NULL ELSE COALESCE(%s, overview) END,
                             updated_at=now()
                         WHERE id=%s
                         """,
                         (
                             payload["title"],
                             payload["sort_title"],
+                            cleared["original_title"],
                             payload["original_title"],
+                            cleared["start_year"],
                             payload["start_year"],
+                            cleared["end_year"],
                             payload["end_year"],
+                            cleared["overview"],
                             payload["overview"],
                             series_uuid,
                         ),
@@ -32186,7 +32289,7 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Watched request body must be an object", 400)
-        watched_at = clean_text(body.get("watchedAt", body.get("watched_at"))) or (
+        watched_at = checked_timestamp_text(body.get("watchedAt", body.get("watched_at")), "watchedAt") or (
             datetime.utcnow().isoformat(timespec="seconds") + "Z"
         )
         with connect() as conn:
@@ -32454,7 +32557,7 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Watched request body must be an object", 400)
-        watched_at = clean_text(body.get("watchedAt", body.get("watched_at"))) or (
+        watched_at = checked_timestamp_text(body.get("watchedAt", body.get("watched_at")), "watchedAt") or (
             datetime.utcnow().isoformat(timespec="seconds") + "Z"
         )
         with connect() as conn:
@@ -33594,7 +33697,7 @@ def register_routes(flask_app: Flask) -> None:
             target = alias.get(key)
             if not target:
                 continue
-            updates[target] = bool(value)
+            updates[target] = parse_bool_value(value)
         if not updates:
             raise NextApiError("No poster/backdrop lock values provided", 400)
         with connect() as conn:
@@ -35057,6 +35160,19 @@ def register_routes(flask_app: Flask) -> None:
             receiver_summary: dict[str, Any] = {"skipped": True, "reason": "no_receiver_fields_changed"}
             with conn.transaction():
                 with conn.cursor() as cur:
+                    if (
+                        existing.get("container_type") == "box_set"
+                        and payload["barcode"]
+                        and payload["barcode"] != existing.get("barcode")
+                    ):
+                        lock_box_set_barcode(conn, payload["barcode"])
+                        cur.execute(
+                            "SELECT id FROM containers WHERE container_type='box_set' AND barcode=%s "
+                            "AND id<>%s AND deleted_at IS NULL LIMIT 1",
+                            (payload["barcode"], container_uuid),
+                        )
+                        if cur.fetchone():
+                            raise NextApiError("A box-set with this barcode already exists", 409)
                     cur.execute(
                         """
                         UPDATE containers
@@ -35920,7 +36036,7 @@ def register_routes(flask_app: Flask) -> None:
         if not has_enabled and not has_order:
             raise NextApiError("Supply enabled and/or orderIndex", 400)
 
-        enabled = bool(body.get("enabled")) if has_enabled else None
+        enabled = parse_bool_value(body.get("enabled")) if has_enabled else None
         order_value = body.get("orderIndex", body.get("order_index"))
         order_index = None
         if has_order:
@@ -36279,7 +36395,7 @@ def register_routes(flask_app: Flask) -> None:
             # A deliberate re-index (repair) rather than an ordinary sync. Read
             # from the request body, not the plugin payload, so it does not depend
             # on the plugin manifest declaring the key.
-            force_full = bool(body.get("forceFull"))
+            force_full = parse_bool_value(body.get("forceFull"))
             duplicate = False
             with conn.transaction():
                 job = None
@@ -37101,7 +37217,7 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Watched request body must be an object", 400)
-        watched_at = clean_text(body.get("watchedAt", body.get("watched_at"))) or (datetime.utcnow().isoformat(timespec="seconds") + "Z")
+        watched_at = checked_timestamp_text(body.get("watchedAt", body.get("watched_at")), "watchedAt") or (datetime.utcnow().isoformat(timespec="seconds") + "Z")
         with connect() as conn:
             actor = require_next_permission(conn, "watchlist.manage")
             if not table_exists(conn, "watch_history"):
@@ -37555,6 +37671,8 @@ def register_routes(flask_app: Flask) -> None:
                 else:
                     try:
                         tp_val = float(raw_tp)
+                        if not math.isfinite(tp_val):
+                            raise NextApiError("Target price must be a number", 400)
                         if tp_val < 0:
                             raise NextApiError("Target price must be non-negative", 400)
                         alert_fields["target_price"] = tp_val
@@ -38518,7 +38636,7 @@ def register_routes(flask_app: Flask) -> None:
         borrower_uuid = parse_uuid(borrower_ref, "borrowerUserId") if borrower_ref else None
         if not borrower_name and borrower_uuid is None:
             raise NextApiError("Provide borrowerName or borrowerUserId", 400)
-        due_at = clean_text(body.get("dueAt") or body.get("due_at"))
+        due_at = checked_timestamp_text(body.get("dueAt") or body.get("due_at"), "dueAt")
         note = clean_text(body.get("note"))
         with connect() as conn:
             actor = require_next_permission(conn, "watchlist.manage")
@@ -38531,6 +38649,7 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("Movie not found", 404)
             snapshot = personal_list_movie_snapshot(conn, movie_uuid)
             with conn.transaction():
+                refuse_second_active_loan(conn, user_id, movie_uuid)
                 with conn.cursor() as cur:
                     cur.execute(
                         """
@@ -38705,9 +38824,9 @@ def register_routes(flask_app: Flask) -> None:
                 borrower_ref = clean_text(body.get("borrowerUserId") or body.get("borrower_user_id"))
                 borrower_uuid = parse_uuid(borrower_ref, "borrowerUserId") if borrower_ref else None
             if "dueAt" in body or "due_at" in body:
-                due_at = clean_text(body.get("dueAt") or body.get("due_at")) or None
+                due_at = checked_timestamp_text(body.get("dueAt") or body.get("due_at"), "dueAt") or None
             if "loanedAt" in body or "loaned_at" in body:
-                loaned_raw = clean_text(body.get("loanedAt") or body.get("loaned_at"))
+                loaned_raw = checked_timestamp_text(body.get("loanedAt") or body.get("loaned_at"), "loanedAt")
                 if loaned_raw:
                     loaned_at = loaned_raw
             if "note" in body:
@@ -39156,7 +39275,7 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("Request body must be an object", 400)
         if "enabled" not in body:
             raise NextApiError("An 'enabled' boolean is required", 400)
-        enabled = bool(body.get("enabled"))
+        enabled = parse_bool_value(body.get("enabled"))
         with connect() as conn:
             actor = require_next_permission(conn, "security.manage_loans_system")
             with conn.transaction():
@@ -39773,7 +39892,7 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Person metadata refresh body must be an object", 400)
-        dry_run = bool(body.get("dryRun", body.get("dry_run", False)))
+        dry_run = parse_bool_value(body.get("dryRun", body.get("dry_run")))
         force = parse_bool_value(body.get("force"), default=True)
         with connect() as conn:
             actor = require_next_permission(conn, "metadata.refresh_one")
@@ -39803,7 +39922,7 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Filmography refresh body must be an object", 400)
-        dry_run = bool(body.get("dryRun", body.get("dry_run", False)))
+        dry_run = parse_bool_value(body.get("dryRun", body.get("dry_run")))
         force = parse_bool_value(body.get("force"), default=True)
         with connect() as conn:
             actor = require_next_permission(conn, "metadata.refresh_one")
@@ -43485,7 +43604,7 @@ def register_routes(flask_app: Flask) -> None:
                     ) poster ON true
                     {where}
                     ORDER BY c.container_type, lower(c.title)
-                    LIMIT 200
+                    LIMIT {CONTAINER_LIST_LIMIT}
                     """,
                     params,
                 )
@@ -43879,7 +43998,7 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("No legacy passkeys are available for migration approval.", 409)
             challenge = _make_challenge()
             with conn.transaction():
-                store_migration_challenge(conn, MIGRATION_LEGACY_AUTH_CHALLENGE_KEY, challenge)
+                store_migration_challenge(conn, migration_legacy_challenge_key(challenge), challenge)
         return response(
             {
                 "status": "ok",
@@ -44407,52 +44526,60 @@ def register_routes(flask_app: Flask) -> None:
                 include_personal_lists = "personal_lists" in scopes
         scope_label = "with-personal-lists" if include_personal_lists else "movies-groups"
         file_name = f"discvault-next-{scope_label}-{datetime.utcnow().strftime('%Y%m%d-%H%M%S')}.zip"
-        output_path = backup_dir / file_name
-        with connect() as conn:
-            actor = require_any_next_permission(conn, ("collection.export_functional", "admin.backup"))
-            if scopes and BACKUP_SCOPE_USER_ACCOUNTS in scopes:
-                actor = require_backup_account_sections_actor(conn)
-            summary = export_functional_backup(
-                conn,
+        # Only the download's own copy: it goes to a scratch directory and is
+        # removed once opened for sending. Stored backups are not touched.
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        scratch_dir = Path(tempfile.mkdtemp(prefix="export-", dir=backup_dir))
+        output_path = scratch_dir / file_name
+        try:
+            with connect() as conn:
+                actor = require_any_next_permission(conn, ("collection.export_functional", "admin.backup"))
+                if scopes and BACKUP_SCOPE_USER_ACCOUNTS in scopes:
+                    actor = require_backup_account_sections_actor(conn)
+                summary = export_functional_backup(
+                    conn,
+                    output_path,
+                    data_dir=data_dir,
+                    scopes=scopes,
+                    include_personal_lists=include_personal_lists,
+                    generator={
+                        "service": "DiscVault Next",
+                        "version": build_version(),
+                        "sha": build_sha(),
+                        "description": (
+                            "Movie collection, people, containers, group links, watchlist and watched history"
+                            if include_personal_lists
+                            else "Movie collection, people, containers and group links"
+                        ),
+                    },
+                    requested_by=actor,
+                )
+                audit_event(
+                    conn,
+                    event_type="backup.exported",
+                    category="backup",
+                    actor=actor,
+                    target_type="backup",
+                    target_id=file_name,
+                    summary="Exported functional collection backup",
+                    metadata={
+                        "fileName": file_name,
+                        "sha256": summary.get("sha256"),
+                        "scope": "functional_collection",
+                        "scopes": summary.get("manifest", {}).get("scopes"),
+                        "includePersonalLists": include_personal_lists,
+                    },
+                )
+            result = send_file(
                 output_path,
-                data_dir=data_dir,
-                scopes=scopes,
-                include_personal_lists=include_personal_lists,
-                generator={
-                    "service": "DiscVault Next",
-                    "version": build_version(),
-                    "sha": build_sha(),
-                    "description": (
-                        "Movie collection, people, containers, group links, watchlist and watched history"
-                        if include_personal_lists
-                        else "Movie collection, people, containers and group links"
-                    ),
-                },
-                requested_by=actor,
+                mimetype="application/zip",
+                as_attachment=True,
+                download_name=file_name,
+                conditional=False,
             )
-            audit_event(
-                conn,
-                event_type="backup.exported",
-                category="backup",
-                actor=actor,
-                target_type="backup",
-                target_id=file_name,
-                summary="Exported functional collection backup",
-                metadata={
-                    "fileName": file_name,
-                    "sha256": summary.get("sha256"),
-                    "scope": "functional_collection",
-                    "scopes": summary.get("manifest", {}).get("scopes"),
-                    "includePersonalLists": include_personal_lists,
-                },
-            )
-        result = send_file(
-            output_path,
-            mimetype="application/zip",
-            as_attachment=True,
-            download_name=file_name,
-            conditional=False,
-        )
+        finally:
+            # The response already holds the file open.
+            shutil.rmtree(scratch_dir, ignore_errors=True)
         result.headers["X-DiscVault-Backup-Sha256"] = summary["sha256"]
         result.headers["X-DiscVault-Backup-Scope"] = "functional_collection"
         return result

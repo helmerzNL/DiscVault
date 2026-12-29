@@ -26,6 +26,7 @@ try:  # package import (Flask app factory)
         server_usable_image,
         supported_next_locales,
     )
+    from .next_common import script_json
     from .next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_app import (
@@ -43,6 +44,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
         server_usable_image,
         supported_next_locales,
     )
+    from next_common import script_json
     from next_views_shared_js import PLUGIN_DISPLAY_NAME_JS, PLUGIN_HTTP_NOTE_JS
 
 
@@ -176,7 +178,7 @@ def ui_preview_html(
     if not preferences.get("collectors_mode"):
         containers = []
     app_mode_json = "true" if app_mode else "false"
-    initial_movie_json = html_lib.escape(json_lib.dumps(initial_movie_id or ""), quote=False)
+    initial_movie_json = script_json(initial_movie_id or "")
     featured = movies[0] if movies else {}
     featured_backdrop = server_usable_image(featured.get("backdrop_url"))
     featured_poster = server_usable_image(featured.get("poster_url"))
@@ -193,8 +195,8 @@ def ui_preview_html(
         if featured_backdrop
         else '<img class="hero-backdrop hidden" id="heroBackdrop" alt="">'
     )
-    initial_state_json = html_lib.escape(json_lib.dumps(json_ready(snapshot), separators=(",", ":")), quote=False)
-    locales_json = html_lib.escape(json_lib.dumps(supported_next_locales(), separators=(",", ":")), quote=False)
+    initial_state_json = script_json(json_ready(snapshot))
+    locales_json = script_json(supported_next_locales())
     movie_cards = ui_preview_movie_cards(movies)
     container_cards = ui_preview_container_cards(containers)
     build = snapshot.get("build") or {}
@@ -28036,7 +28038,8 @@ def ui_preview_html(
           body: JSON.stringify({entityType, entityId, mediaId})
         });
         await refreshAppAdminMetadataJobs();
-        if (activeDetailPayload || activeContainerPayload) await refreshCurrentDetail();
+        const restoredTarget = detailArtworkEntity(entityType);
+        if (String(restoredTarget.activeId() || "") === String(entityId)) await reloadDetailAfterArtwork(restoredTarget, entityId);
         setAppAdminMessage("appAdminMetadataMessage", tNext("appAdmin.artworkRestored", "Artwork restored."), "good");
       } catch (error) {
         setAppAdminMessage("appAdminMetadataMessage", error.message || String(error), "bad");
@@ -57253,25 +57256,6 @@ def ui_preview_html(
       if (!node) return;
       const supported = "serviceWorker" in navigator;
       const online = navigator.onLine !== false;
-      const offlineQueue = (() => {
-        try {
-          const raw = window.localStorage.getItem("dv_next_offline_queue") || window.localStorage.getItem("discvault_offline_queue") || "[]";
-          const parsed = JSON.parse(raw);
-          return Array.isArray(parsed) ? parsed.length : 0;
-        } catch (_) {
-          return 0;
-        }
-      })();
-      const queueTypes = (() => {
-        try {
-          const raw = window.localStorage.getItem("dv_next_offline_queue") || window.localStorage.getItem("discvault_offline_queue") || "[]";
-          const parsed = JSON.parse(raw);
-          if (!Array.isArray(parsed)) return [];
-          return [...new Set(parsed.map((item) => String(item?.type || item?.method || item?.url || "change")).filter(Boolean))].slice(0, 4);
-        } catch (_) {
-          return [];
-        }
-      })();
       const installed = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches;
       const lastSync = localStorage.getItem("dv_next_last_successful_sync") || localStorage.getItem("discvault_last_sync") || "";
       const renderRows = (cacheCount = null) => {
@@ -57292,10 +57276,6 @@ def ui_preview_html(
             <span>${escapeHtml(cacheText)}</span>
           </div>
           <div class="offline-status-row">
-            <strong>${escapeHtml(tNext("profile.offlineQueue", "Offline queue"))}</strong>
-            <span>${escapeHtml(tNext("profile.offlineQueueCount", "{count} pending changes").replace("{count}", String(offlineQueue)))}</span>
-          </div>
-          <div class="offline-status-row">
             <strong>${escapeHtml(tNext("profile.pwaInstallMode", "PWA mode"))}</strong>
             <span>${escapeHtml(installed ? tNext("profile.pwaStandalone", "Installed app window") : tNext("profile.pwaBrowser", "Browser tab"))}</span>
           </div>
@@ -57303,13 +57283,8 @@ def ui_preview_html(
             <strong>${escapeHtml(tNext("profile.offlineSyncV2", "Offline/PWA Sync v2"))}</strong>
             <span>${escapeHtml([
               tNext("profile.cachedReads", "cached reads"),
-              tNext("profile.queuedWrites", "queued writes"),
               tNext("profile.backendGuard", "backend guard")
             ].join(" / "))}</span>
-          </div>
-          <div class="offline-status-row">
-            <strong>${escapeHtml(tNext("profile.offlineQueueTypes", "Queued actions"))}</strong>
-            <span>${escapeHtml(queueTypes.length ? queueTypes.join(" / ") : tNext("profile.offlineQueueEmpty", "No queued actions"))}</span>
           </div>
           <div class="offline-status-row">
             <strong>${escapeHtml(tNext("profile.lastSuccessfulSync", "Last successful sync"))}</strong>
@@ -59795,7 +59770,7 @@ def ui_preview_html(
         const metadataButton = event.target.closest("[data-import-metadata-refresh]");
         const metadataJobButton = event.target.closest("[data-import-metadata-refresh-job]");
         if (containerButton) openAppContainerDetail(containerButton.dataset.importOpenContainer);
-        if (movieButton) openMovieDetail(movieButton.dataset.openMovie);
+        if (movieButton) openAppMovieDetail(movieButton.dataset.openMovie);
         if (rollbackButton) rollbackImportJob(rollbackButton.dataset.importRollback);
         const removeBoxSetsButton = event.target.closest("[data-import-remove-box-sets]");
         if (removeBoxSetsButton) removeImportBoxSets(removeBoxSetsButton.dataset.importRemoveBoxSets);
@@ -59809,7 +59784,7 @@ def ui_preview_html(
         const metadataButton = event.target.closest("[data-import-metadata-refresh]");
         const metadataJobButton = event.target.closest("[data-import-metadata-refresh-job]");
         if (containerButton) openAppContainerDetail(containerButton.dataset.importOpenContainer);
-        if (movieButton) openMovieDetail(movieButton.dataset.openMovie);
+        if (movieButton) openAppMovieDetail(movieButton.dataset.openMovie);
         if (rollbackButton) rollbackImportJob(rollbackButton.dataset.importRollback);
         const removeBoxSetsButton = event.target.closest("[data-import-remove-box-sets]");
         if (removeBoxSetsButton) removeImportBoxSets(removeBoxSetsButton.dataset.importRemoveBoxSets);
@@ -59998,7 +59973,7 @@ def ui_preview_html(
           return;
         }
         if (movieButton) {
-          openMovieDetail(movieButton.dataset.openMovie);
+          openAppMovieDetail(movieButton.dataset.openMovie);
           return;
         }
         if (metadataButton) queueImportMovieMetadataRefresh(metadataButton.dataset.importMetadataRefresh);
