@@ -2925,6 +2925,16 @@ def save_import_checkpoint(conn, job_id: Any, movies: list[str], containers: set
         )
 
 
+def begin_import_row(conn) -> None:
+    """Open the row's transaction.
+
+    The ``transaction()`` around the writes is then a savepoint, so the row is
+    committed together with its checkpoint and never without it.
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1")
+
+
 def persist_collection_import(
     plugin_id: str, result: dict[str, Any], actor: dict[str, Any] | None, *, job_id: Any = None
 ) -> dict[str, Any]:
@@ -2992,6 +3002,7 @@ def persist_collection_import(
                         }
                     )
                 if box_set_detection and isinstance(box_set_detection.get("proposal"), dict):
+                    begin_import_row(conn)
                     with conn.transaction():
                         box_set_result = persist_import_box_set_item(
                             conn,
@@ -3127,6 +3138,7 @@ def persist_collection_import(
                         }
                     )
                     continue
+                begin_import_row(conn)
                 with conn.transaction():
                     movie_id, was_created = upsert_import_movie(conn, plugin_id, item, actor=actor)
                     # Fill-only, and never fatal: see fill_movie_custom_values.

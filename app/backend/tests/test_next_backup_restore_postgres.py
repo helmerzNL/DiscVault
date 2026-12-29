@@ -274,6 +274,22 @@ class BackupRestoreRoundTripTests(MigratedDatabase):
         self.assertTrue(metadata["lockedPrimary"])
         self.assertEqual(metadata["pinnedFor"], sorted([str(self.movie), str(other)]))
 
+    def test_a_picture_held_under_another_id_stays_unpinned(self):
+        self.seed()
+        sha = hashlib.sha256(self.photo).hexdigest()
+        unpinned = json.dumps({"source": "upload", "pinnedFor": []})
+        self.conn.execute("UPDATE media_assets SET metadata=%s", (unpinned,))
+        self.export()
+        self.conn.execute("DELETE FROM media_assets")
+        current = self.one(
+            "INSERT INTO media_assets (kind, variant, storage_key, sha256)"
+            " VALUES ('scan','original','media/scan.jpg',%s) RETURNING id",
+            sha,
+        )
+        self.restore(mode="merge")
+        self.assertEqual(self.one("SELECT id FROM media_assets"), current)
+        self.assertEqual(self.one("SELECT metadata FROM media_assets")["pinnedFor"], [])
+
     def downgrade_archive(self):
         """Rewrite the archive as an earlier version made it."""
         old = self.root / "old.zip"

@@ -1909,10 +1909,13 @@ def restored_asset_metadata(
             metadata["lockedPrimary"] = True
         metadata[media_pins.PIN_OWNERS_KEY] = owners
     else:
-        metadata.pop(media_pins.PIN_OWNERS_KEY, None)
         if media_pins.pin_flagged(current) and not media_pins.pin_flagged(archived):
             for flag in media_pins.PIN_FLAGS:
                 metadata.pop(flag, None)
+        # An empty list means "pinned for no title"; without it an upload is
+        # read as an old pin that holds for every title.
+        if isinstance(metadata.get(media_pins.PIN_OWNERS_KEY), list):
+            metadata[media_pins.PIN_OWNERS_KEY] = []
     return metadata
 
 

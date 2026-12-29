@@ -174,6 +174,23 @@ class ImportTests(Fixtures):
         ).fetchone()["n"]
         self.assertEqual(count, 2)
 
+    def test_a_row_is_not_kept_without_its_checkpoint(self):
+        rows = {
+            "film": {"title": f"Lone {self.tag}"},
+            "box set": {"title": f"Trio {self.tag}", "itemType": "box_set", "boxSetTitle": f"Trio {self.tag}",
+                        "boxSetMembers": [{"title": f"Third {self.tag}"}]},
+        }
+        for label, item in rows.items():
+            with self.subTest(label):
+                with patch.object(worker, "save_import_checkpoint", side_effect=RuntimeError("worker died")):
+                    with self.assertRaises(RuntimeError):
+                        self._import(self._actor(self.ann), [item])
+                for table in ("movies", "containers"):
+                    count = self.db.execute(
+                        f"SELECT count(*) AS n FROM {table} WHERE title LIKE %s", (f"%{self.tag}%",)
+                    ).fetchone()["n"]
+                    self.assertEqual(count, 0, table)
+
     def test_rows_past_the_limit_are_reported(self):
         items = [{"title": f"Row {n} {self.tag}"} for n in range(3)]
         with patch.object(worker, "IMPORT_ROW_LIMIT", 2):
