@@ -1,0 +1,36 @@
+{
+  "version": "27.1.41",
+  "date": "2026-12-29",
+  "entries": [
+    {
+      "type": "new",
+      "en": "The sign-in screen now warns you when you enter a password or recovery code over an unencrypted connection.",
+      "nl": "Het inlogscherm waarschuwt nu als je een wachtwoord of herstelcode invoert via een onversleutelde verbinding."
+    },
+    {
+      "type": "improved",
+      "en": "Restoring a backup now places media files only in the media folders.",
+      "nl": "Terugzetten van een back-up plaatst mediabestanden nu alleen nog in de mediamappen."
+    },
+    {
+      "type": "improved",
+      "en": "Backups that include user accounts now need the backup administration permission and a signed-in session.",
+      "nl": "Voor back-ups met gebruikersaccounts is nu het recht om back-ups te beheren nodig, via een aangemelde sessie."
+    },
+    {
+      "type": "improved",
+      "en": "A Plex or Jellyfin address using http now shows a note, and the Plex token is no longer sent as part of the address.",
+      "nl": "Bij een Plex- of Jellyfin-adres met http zie je nu een melding, en het Plex-token wordt niet meer in het adres meegestuurd."
+    },
+    {
+      "type": "improved",
+      "en": "Passkeys, recovery codes and API tokens can now only be managed while you are signed in yourself. A passkey can only be added to your own account.",
+      "nl": "Passkeys, herstelcodes en API-tokens beheer je nu alleen als je zelf bent ingelogd. Een passkey toevoegen kan alleen voor je eigen account."
+    },
+    {
+      "type": "fix",
+      "en": "Syncing with the apps now follows the same permissions and visibility as the website.",
+      "nl": "Synchroniseren met de apps volgt nu dezelfde rechten en zichtbaarheid als de website."
+    }
+  ]
+}
