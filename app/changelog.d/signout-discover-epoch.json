@@ -1,0 +1,9 @@
+{
+  "entries": [
+    {
+      "type": "fix",
+      "en": "Discover details cached before you signed out are not shown again afterwards.",
+      "nl": "Ontdekken-informatie van vóór het uitloggen wordt daarna niet meer getoond."
+    }
+  ]
+}
