@@ -502,7 +502,7 @@ jobs:
       - name: Rehearse upgrade and worker restore in disposable databases
         env:
           DISCVAULT_TEST_CREATE_DATABASES: "1"
-        run: python -m tests.smoke tests.test_next_worker_restore
+        run: python -m tests.smoke tests.test_next_worker_restore tests.test_next_backup_restore_postgres
 
       # AI apps: OAuth 2.1 for the MCP endpoint. Listed by hand like the rest.
       # The ceiling test pins the destructive tool set; the other two need the
