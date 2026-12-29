@@ -123,3 +123,34 @@ PLUGIN_HTTP_NOTE_JS = """    function pluginHttpHostKind(value) {
       note.hidden = !text;
       note.style.color = kind === "public" ? "var(--warning, #b8860b)" : "";
     }"""
+
+
+#: What the browser keeps for a signed-in user, and how it leaves with them.
+#: Every page that ends a session calls these, not only the shell.
+SIGNED_OUT_CLEANUP_JS = """    const DISCOVER_DETAIL_CACHE_KEY = "dv_next_discover_detail_cache_v1";
+    // Sign-out moves this on, in every tab of the browser: an answer asked for before
+    // it must not be kept after it.
+    const DISCOVER_DETAIL_EPOCH_KEY = "dv_next_discover_detail_epoch";
+    function discoverDetailCacheClear() {
+      try {
+        localStorage.setItem(DISCOVER_DETAIL_EPOCH_KEY, `${Date.now()}-${Math.random()}`);
+        localStorage.removeItem(DISCOVER_DETAIL_CACHE_KEY);
+      } catch (error) {}
+    }
+    async function forgetSignedInBrowserData() {
+      try {
+        discoverDetailCacheClear();
+        const cacheNames = window.caches ? await caches.keys() : [];
+        await Promise.all(cacheNames.map(async (name) => {
+          if (name.endsWith("-api") || name.endsWith("-runtime")) return caches.delete(name);
+          if (!name.endsWith("-app")) return false;
+          // Cached pages carry the library too.
+          const cache = await caches.open(name);
+          for (const cached of await cache.keys()) {
+            const page = await cache.match(cached);
+            if (String(page?.headers.get("Content-Type") || "").includes("text/html")) await cache.delete(cached);
+          }
+          return true;
+        }));
+      } catch (error) {}
+    }"""

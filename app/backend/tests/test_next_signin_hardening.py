@@ -23,6 +23,8 @@ for path in (REPO_ROOT, BACKEND):
     if path not in sys.path:
         sys.path.insert(0, path)
 
+from next_views_shared_js import SIGNED_OUT_CLEANUP_JS  # noqa: E402
+
 os.environ.setdefault("JWT_SECRET", "unit-test-secret-not-for-production")
 
 try:
@@ -47,8 +49,8 @@ class DiscoverCacheAfterSignOut(unittest.TestCase):
     def test_an_answer_asked_for_before_sign_out_is_not_kept(self):
         with open(os.path.join(BACKEND, "next_views_ui.py"), encoding="utf-8") as handle:
             ui = handle.read()
-        start = ui.index("const DISCOVER_DETAIL_CACHE_KEY")
-        functions = ui[start : ui.index('""" + PLUGIN_DISPLAY_NAME_JS', start)]
+        start = ui.index("const DISCOVER_DETAIL_TTL_MS")
+        functions = SIGNED_OUT_CLEANUP_JS + "\n" + ui[start : ui.index('""" + PLUGIN_DISPLAY_NAME_JS', start)]
         script = (
             "const store = new Map();\n"
             "const localStorage = {getItem: (k) => store.has(k) ? store.get(k) : null,"
@@ -70,7 +72,13 @@ class DiscoverCacheAfterSignOut(unittest.TestCase):
         output = subprocess.check_output(["node", "-e", script], text=True)
         self.assertEqual(json.loads(output), [None, {"title": "new"}, None])
         self.assertIn("discoverDetailCacheSet(cacheKey, detail, epoch)", ui)
-        self.assertIn("        discoverDetailCacheClear();\n", ui)
+
+    def test_every_page_that_signs_out_forgets_the_user(self):
+        for page in ("next_views_ui.py", "next_views_collection.py", "next_views_migration.py"):
+            with open(os.path.join(BACKEND, page), encoding="utf-8") as handle:
+                source = handle.read()
+            self.assertIn('""" + SIGNED_OUT_CLEANUP_JS + """', source, page)
+            self.assertIn("await forgetSignedInBrowserData();", source, page)
 
 
 class SignInScreenNotice(unittest.TestCase):
