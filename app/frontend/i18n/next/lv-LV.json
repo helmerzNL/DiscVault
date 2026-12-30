@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "{row}. rinda: {title}",
   "importWizard.rowListTitle": "Rādīt šīs rindas",
   "importWizard.rowReasonDuplicate": "Tāda pati kā {other}. rinda",
+  "importWizard.rowReasonIdOtherFilm": "Tam ir jūsu bibliotēkas nosaukuma „{other}” identifikators, bet tas ir cits nosaukums, tāpēc nav ar to apvienots",
+  "importWizard.rowReasonIdRenamed": "Uzskatīts par jūsu bibliotēkas „{other}” ar jaunu nosaukumu: tas pats identifikators failā, cits nosaukums",
   "importWizard.rowReasonSharedBarcode": "Importēts bez svītrkoda, jo citai rindai ir tāds pats",
   "importWizard.rowReasonWishlist": "Jūsu vēlmju sarakstā",
   "importWizard.runningHelp": "Lielai kolekcijai tas var aizņemt dažas minūtes. Varat pamest šo lapu: imports turpināsies, un jūs to atradīsiet sadaļā “Vēsture”.",

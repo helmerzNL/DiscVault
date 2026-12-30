@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "Ligne {row} : {title}",
   "importWizard.rowListTitle": "Afficher ces lignes",
   "importWizard.rowReasonDuplicate": "Identique à la ligne {other}",
+  "importWizard.rowReasonIdOtherFilm": "A l’identifiant de « {other} » dans votre bibliothèque mais c’est un autre titre ; il n’a donc pas été fusionné avec lui",
+  "importWizard.rowReasonIdRenamed": "Considéré comme « {other} » de votre bibliothèque sous un nouveau titre : même identifiant dans le fichier, autre titre",
   "importWizard.rowReasonSharedBarcode": "Importé sans son code-barres, car une autre ligne a le même",
   "importWizard.rowReasonWishlist": "Dans votre liste de souhaits",
   "importWizard.runningHelp": "Cela peut prendre quelques minutes pour une grande collection. Vous pouvez quitter cette page : l'import continue et vous le retrouverez dans Historique.",

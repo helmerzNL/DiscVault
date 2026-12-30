@@ -244,6 +244,75 @@ class ImportTests(Fixtures):
         # One of the importer's own, beside the other user's that was left alone.
         self.assertEqual(sorted(str(row["owner_id"]) for row in found), sorted([str(self.ann), str(self.bob)]))
 
+    def test_a_file_id_that_now_carries_another_film_does_not_touch_the_first(self):
+        actor = self._actor(self.ann)
+        key = f"n1-{self.tag}"
+        self._import(actor, [{"externalId": key, "title": f"Alien {self.tag}", "year": "1979", "format": "DVD"}])
+
+        # A second file numbers its rows the same way.
+        summary = self._import(
+            actor,
+            [{"externalId": key, "title": f"Heat {self.tag}", "year": "1995", "format": "Blu-ray",
+              "barcode": f"H{self.tag}", "sourceRow": 3}],
+        )
+
+        self.assertEqual((summary["created"], summary["updated"], summary["errors"]), (1, 0, []))
+        self.assertEqual(
+            [(film["title"], film["barcode"]) for film in self._films()],
+            [(f"Alien {self.tag}", None), (f"Heat {self.tag}", f"H{self.tag}")],
+        )
+        self.assertEqual(
+            [(entry["reason"], entry["row"], entry["otherTitle"]) for entry in summary["rowReport"]],
+            [("id_other_film", 3, f"Alien {self.tag}")],
+        )
+        self.assertIn("import_id_match_check", [warning["code"] for warning in summary["warnings"]])
+
+    def test_a_film_renamed_in_the_file_is_still_the_same_film_and_is_reported(self):
+        actor = self._actor(self.ann)
+        key = f"n2-{self.tag}"
+        self._import(actor, [{"externalId": key, "title": f"Leon {self.tag}", "year": "1994", "format": "DVD"}])
+
+        summary = self._import(
+            actor,
+            [{"externalId": key, "title": f"The Professional {self.tag}", "year": "1994", "format": "DVD",
+              "edition": "Director's Cut", "sourceRow": 2}],
+        )
+
+        self.assertEqual((summary["created"], summary["updated"], summary["errors"]), (0, 1, []))
+        # Fill, not overwrite: the title the library has stays, the empty edition is filled.
+        self.assertEqual(
+            [(film["title"], film["edition"]) for film in self._films()],
+            [(f"Leon {self.tag}", "Director's Cut")],
+        )
+        self.assertEqual(
+            [(entry["reason"], entry["row"], entry["otherTitle"]) for entry in summary["rowReport"]],
+            [("id_title_differs", 2, f"Leon {self.tag}")],
+        )
+
+    def test_the_same_title_under_the_same_file_id_is_matched_without_a_notice(self):
+        actor = self._actor(self.ann)
+        key = f"n3-{self.tag}"
+        self._import(actor, [{"externalId": key, "title": f"Ronin {self.tag}", "year": "1998"}])
+
+        summary = self._import(actor, [{"externalId": key, "title": f"RONIN  {self.tag}", "year": "1999"}])
+
+        self.assertEqual((summary["created"], summary["updated"], summary["rowReport"]), (0, 1, []))
+
+    def test_a_film_whose_id_went_to_another_is_still_found_by_its_barcode(self):
+        actor = self._actor(self.ann)
+        self._import(actor, [
+            {"externalId": f"n4-{self.tag}", "title": f"Alien {self.tag}", "year": "1979"},
+            {"externalId": f"n5-{self.tag}", "title": f"Heat {self.tag}", "year": "1995", "barcode": f"K{self.tag}"},
+        ])
+
+        # The collection was renumbered: Heat now has the id Alien had.
+        summary = self._import(
+            actor, [{"externalId": f"n4-{self.tag}", "title": f"Heat {self.tag}", "year": "1995", "barcode": f"K{self.tag}"}]
+        )
+
+        self.assertEqual((summary["created"], summary["updated"]), (0, 1))
+        self.assertEqual(len(self._films()), 2)
+
     def test_rows_the_plugin_left_out_are_named_in_the_report(self):
         result = {
             "status": "ok", "sourcePath": self.tag,

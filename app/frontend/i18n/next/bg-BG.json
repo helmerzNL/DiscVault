@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "Ред {row}: {title}",
   "importWizard.rowListTitle": "Покажи тези редове",
   "importWizard.rowReasonDuplicate": "Същото като ред {other}",
+  "importWizard.rowReasonIdOtherFilm": "Има идентификатора на „{other}“ от библиотеката ви, но е друго заглавие, затова не е обединено с него",
+  "importWizard.rowReasonIdRenamed": "Прието за „{other}“ от библиотеката ви с ново заглавие: същият идентификатор във файла, друго заглавие",
   "importWizard.rowReasonSharedBarcode": "Импортирано без баркод, защото друг ред има същия",
   "importWizard.rowReasonWishlist": "В списъка ви с желания",
   "importWizard.runningHelp": "При голяма колекция това може да отнеме няколко минути. Можете да напуснете тази страница: импортирането продължава и ще го намерите в „История“.",

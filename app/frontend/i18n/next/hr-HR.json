@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "Redak {row}: {title}",
   "importWizard.rowListTitle": "Prikaži ove retke",
   "importWizard.rowReasonDuplicate": "Isto kao redak {other}",
+  "importWizard.rowReasonIdOtherFilm": "Ima id naslova „{other}” iz vaše knjižnice, ali je drugi naslov pa nije spojen s njim",
+  "importWizard.rowReasonIdRenamed": "Uzeto kao „{other}” iz vaše knjižnice s novim naslovom: isti id u datoteci, drugi naslov",
   "importWizard.rowReasonSharedBarcode": "Uvezeno bez barkoda jer drugi redak ima isti",
   "importWizard.rowReasonWishlist": "Na vašem popisu želja",
   "importWizard.runningHelp": "Za veliku zbirku ovo može potrajati nekoliko minuta. Možete napustiti ovu stranicu: uvoz se nastavlja, a naći ćete ga pod Povijest.",

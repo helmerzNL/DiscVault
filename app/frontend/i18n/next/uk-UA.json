@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "Рядок {row}: {title}",
   "importWizard.rowListTitle": "Показати ці рядки",
   "importWizard.rowReasonDuplicate": "Те саме, що рядок {other}",
+  "importWizard.rowReasonIdOtherFilm": "Має ідентифікатор «{other}» з вашої бібліотеки, але це інша назва, тому її не об’єднано з нею",
+  "importWizard.rowReasonIdRenamed": "Вважається «{other}» з вашої бібліотеки під новою назвою: той самий ідентифікатор у файлі, інша назва",
   "importWizard.rowReasonSharedBarcode": "Імпортовано без штрихкоду, бо інший рядок має такий самий",
   "importWizard.rowReasonWishlist": "У вашому списку бажань",
   "importWizard.runningHelp": "Для великої колекції це може тривати кілька хвилин. Можна залишити цю сторінку: імпорт триватиме, і ви знайдете його в розділі «Історія».",

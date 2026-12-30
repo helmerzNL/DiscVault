@@ -16,6 +16,7 @@ import re
 import signal
 import sys
 import time
+import unicodedata
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -1815,8 +1816,58 @@ def import_belongs_to_other(owner_id: Any, importer_id: Any) -> bool:
     return bool(owner_id and importer_id and str(owner_id) != str(importer_id))
 
 
+def import_match_title_key(value: Any) -> str:
+    return re.sub(r"[^0-9a-z]+", "", unicodedata.normalize("NFKD", clean_text(value) or "").casefold())
+
+
+def import_id_match_verdict(item: dict[str, Any], film: dict[str, Any]) -> str:
+    """Whether the film that holds a row's file id is the film the row describes.
+
+    The id is the row's number in somebody's export. It is the same film when a
+    person re-exports their collection, and another film when a second file
+    numbers its rows the same way. So the id alone decides nothing:
+
+    - ``same``: a title of the row is a title of the film, or one of the two
+      is the other with a tail ("... 4K").
+    - ``renamed``: the titles differ, and year, format and barcode do not
+      contradict. Taken as the same film, and reported.
+    - ``other``: the titles differ and the year, the format or the barcode does
+      too. Not this film; the caller looks further and reports it.
+    """
+    row_titles = {import_match_title_key(item.get(key)) for key in ("title", "originalTitle", "original_title")} - {""}
+    film_titles = {import_match_title_key(film.get(key)) for key in ("title", "original_title")} - {""}
+    if not row_titles or not film_titles or row_titles & film_titles:
+        return "same"
+    # "Bohemian Rhapsody" and "Bohemian Rhapsody 4K": one title carrying a
+    # format or edition tail the other does not is the same title.
+    if any(
+        len(shorter) >= 3 and longer.startswith(shorter)
+        for row_title in row_titles
+        for film_title in film_titles
+        for shorter, longer in (sorted((row_title, film_title), key=len),)
+    ):
+        return "same"
+    row_year = clean_text(item.get("year")) or import_year(item.get("releaseDate") or item.get("release_date"))
+    film_year = clean_text(film.get("year"))
+    if row_year and film_year and row_year != film_year:
+        return "other"
+    if not physical_media_formats_compatible(film.get("format"), item.get("format")):
+        return "other"
+    row_barcode = clean_text(item.get("barcode"))
+    film_barcode = clean_text(film.get("barcode"))
+    if row_barcode and film_barcode and row_barcode != film_barcode:
+        return "other"
+    return "renamed"
+
+
 def import_movie_existing_id(
-    conn, item: dict[str, Any], *, public_id: str = "", owner_id: Any = None, exclude_ids: Any = None
+    conn,
+    item: dict[str, Any],
+    *,
+    public_id: str = "",
+    owner_id: Any = None,
+    exclude_ids: Any = None,
+    notes: dict[str, Any] | None = None,
 ) -> UUID | None:
     """The live film an import row describes, the importer's own before others'.
 
@@ -1846,12 +1897,23 @@ def import_movie_existing_id(
         public_id = clean_text(public_id)
         if public_id:
             cur.execute(
-                "SELECT id, owner_id FROM movies WHERE public_id=%s AND deleted_at IS NULL LIMIT 1",
+                """
+                SELECT id, owner_id, title, original_title, year, format, barcode
+                FROM movies WHERE public_id=%s AND deleted_at IS NULL LIMIT 1
+                """,
                 (public_id,),
             )
             row = cur.fetchone()
             if row and not import_belongs_to_other(row.get("owner_id"), owner_id):
-                return row["id"]
+                verdict = import_id_match_verdict(item, row)
+                if verdict != "other":
+                    if verdict == "renamed" and notes is not None:
+                        notes["idMatchTitleDiffers"] = clean_text(row.get("title")) or "-"
+                    return row["id"]
+                # Another film holds this id. The ladder below may still find
+                # the row's own film; either way the row says what happened.
+                if notes is not None:
+                    notes["idHeldByOtherFilm"] = clean_text(row.get("title")) or "-"
 
         def barcode_candidates() -> list[dict[str, Any]]:
             cur.execute("SELECT id FROM movies WHERE barcode=%s AND deleted_at IS NULL LIMIT 1", (barcode,))
@@ -2592,7 +2654,8 @@ def upsert_import_movie(
     `import_movie_existing_id`. `notes` receives what the caller must report:
     `sameRecordAsEarlierRow` when the row's own address is a film an earlier
     row wrote (two rows with one id), `barcodeLeftOut` when its barcode is on
-    such a film and so cannot be written a second time.
+    such a film and so cannot be written a second time, and the two outcomes
+    of `import_id_match_verdict` that a person should see.
     """
     from next_app import clamp_disc_count
 
@@ -2608,7 +2671,7 @@ def upsert_import_movie(
     owner_id = actor_or_instance_owner_id(conn, actor)
     excluded = set(exclude_ids or ())
     existing_id = import_movie_existing_id(
-        conn, item, public_id=proposed_public_id, owner_id=owner_id, exclude_ids=excluded
+        conn, item, public_id=proposed_public_id, owner_id=owner_id, exclude_ids=excluded, notes=notes
     )
     if existing_id and existing_id in excluded and notes is not None:
         notes["sameRecordAsEarlierRow"] = True
@@ -3303,6 +3366,8 @@ def persist_collection_import(
                 for reason, note in (
                     ("same_id_as_earlier_row", row_notes.get("sameRecordAsEarlierRow")),
                     ("shared_barcode", row_notes.get("barcodeLeftOut")),
+                    ("id_title_differs", row_notes.get("idMatchTitleDiffers")),
+                    ("id_other_film", row_notes.get("idHeldByOtherFilm")),
                 ):
                     if note:
                         row_report.append(
@@ -3311,6 +3376,7 @@ def persist_collection_import(
                                 "row": item.get("sourceRow") or index,
                                 "title": clean_text(item.get("title")),
                                 "id": str(movie_id),
+                                **({"otherTitle": note} if reason.startswith("id_") else {}),
                             }
                         )
                 imported += 1
@@ -3430,6 +3496,22 @@ def persist_collection_import(
                     "and were imported without it; a barcode can only belong to one title."
                 ),
                 "items": [entry for entry in row_report if entry.get("reason") == "shared_barcode"][:20],
+            },
+        ]
+    id_checks = row_report_counts.get("id_title_differs", 0) + row_report_counts.get("id_other_film", 0)
+    if id_checks:
+        warnings = [
+            *warnings,
+            {
+                "code": "import_id_match_check",
+                "message": (
+                    f"{id_checks} row(s) carry the id of a title an earlier import made, under another title. "
+                    f"{row_report_counts.get('id_title_differs', 0)} were taken as that title renamed, "
+                    f"{row_report_counts.get('id_other_film', 0)} as another title. The report lists each row."
+                ),
+                "items": [
+                    entry for entry in row_report if entry.get("reason") in ("id_title_differs", "id_other_film")
+                ][:20],
             },
         ]
     rows_not_imported = max(total_items - IMPORT_ROW_LIMIT, 0)

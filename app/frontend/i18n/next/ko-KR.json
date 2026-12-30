@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "{row}행: {title}",
   "importWizard.rowListTitle": "이 행 보기",
   "importWizard.rowReasonDuplicate": "{other}행과 동일",
+  "importWizard.rowReasonIdOtherFilm": "라이브러리의 \"{other}\"와 같은 ID이지만 다른 타이틀이므로 합치지 않았습니다",
+  "importWizard.rowReasonIdRenamed": "라이브러리의 \"{other}\"의 제목이 바뀐 것으로 처리했습니다(파일의 ID는 같고 제목이 다름)",
   "importWizard.rowReasonSharedBarcode": "다른 행에 같은 바코드가 있어 바코드 없이 가져왔습니다",
   "importWizard.rowReasonWishlist": "위시리스트에 있음",
   "importWizard.runningHelp": "컬렉션이 크면 몇 분 걸릴 수 있습니다. 이 페이지를 떠나도 가져오기는 계속되며, 기록에서 확인할 수 있습니다.",

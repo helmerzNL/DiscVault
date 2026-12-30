@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "Rivi {row}: {title}",
   "importWizard.rowListTitle": "Näytä nämä rivit",
   "importWizard.rowReasonDuplicate": "Sama kuin rivi {other}",
+  "importWizard.rowReasonIdOtherFilm": "Sillä on sama tunniste kuin kirjastosi nimikkeellä ”{other}”, mutta se on eri nimike, joten sitä ei yhdistetty siihen",
+  "importWizard.rowReasonIdRenamed": "Käsitelty kirjastosi nimikkeenä ”{other}” uudella nimellä: sama tunniste tiedostossa, eri nimi",
   "importWizard.rowReasonSharedBarcode": "Tuotu ilman viivakoodia, koska toisella rivillä on sama",
   "importWizard.rowReasonWishlist": "Toivelistallasi",
   "importWizard.runningHelp": "Suuren kokoelman kohdalla tämä voi kestää muutaman minuutin. Voit poistua sivulta: tuonti jatkuu, ja löydät sen kohdasta Historia.",

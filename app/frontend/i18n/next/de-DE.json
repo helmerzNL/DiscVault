@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "Zeile {row}: {title}",
   "importWizard.rowListTitle": "Diese Zeilen anzeigen",
   "importWizard.rowReasonDuplicate": "Wie Zeile {other}",
+  "importWizard.rowReasonIdOtherFilm": "Hat die ID von „{other}“ in deiner Bibliothek, ist aber ein anderer Titel und wurde daher nicht damit zusammengeführt",
+  "importWizard.rowReasonIdRenamed": "Als „{other}“ aus deiner Bibliothek mit neuem Titel behandelt: gleiche ID in der Datei, anderer Titel",
   "importWizard.rowReasonSharedBarcode": "Ohne Barcode importiert, weil eine andere Zeile denselben hat",
   "importWizard.rowReasonWishlist": "Auf deiner Wunschliste",
   "importWizard.runningHelp": "Bei einer großen Sammlung kann das ein paar Minuten dauern. Du kannst diese Seite verlassen: Der Import läuft weiter, und du findest ihn unter Verlauf.",

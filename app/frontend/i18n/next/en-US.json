@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "Row {row}: {title}",
   "importWizard.rowListTitle": "Show these rows",
   "importWizard.rowReasonDuplicate": "Same as row {other}",
+  "importWizard.rowReasonIdOtherFilm": "Has the id of “{other}” in your library but is another title, so it was not merged with it",
+  "importWizard.rowReasonIdRenamed": "Taken as “{other}” in your library under a new title: same id in the file, another title",
   "importWizard.rowReasonSharedBarcode": "Imported without its barcode, because another row has the same one",
   "importWizard.rowReasonWishlist": "On your wishlist",
   "importWizard.runningHelp": "This can take a few minutes for a large collection. You can leave this page: the import continues, and you will find it under History.",

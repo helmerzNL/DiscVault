@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "Rad {row}: {title}",
   "importWizard.rowListTitle": "Vis disse radene",
   "importWizard.rowReasonDuplicate": "Samme som rad {other}",
+  "importWizard.rowReasonIdOtherFilm": "Har samme id som «{other}» i biblioteket ditt, men er en annen tittel, så den ble ikke slått sammen med den",
+  "importWizard.rowReasonIdRenamed": "Behandlet som «{other}» fra biblioteket ditt med ny tittel: samme id i filen, en annen tittel",
   "importWizard.rowReasonSharedBarcode": "Importert uten strekkode, fordi en annen rad har den samme",
   "importWizard.rowReasonWishlist": "På ønskelisten din",
   "importWizard.runningHelp": "Dette kan ta noen minutter for en stor samling. Du kan forlate siden: importen fortsetter, og du finner den under Historikk.",

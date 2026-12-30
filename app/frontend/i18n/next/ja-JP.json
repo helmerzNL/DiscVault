@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "{row} 行目: {title}",
   "importWizard.rowListTitle": "これらの行を表示",
   "importWizard.rowReasonDuplicate": "{other} 行目と同じ",
+  "importWizard.rowReasonIdOtherFilm": "ライブラリの「{other}」と同じ ID ですが別のタイトルのため、統合しませんでした",
+  "importWizard.rowReasonIdRenamed": "ライブラリの「{other}」が改名されたものとして扱いました（ファイル内の ID は同じ、タイトルが異なる）",
   "importWizard.rowReasonSharedBarcode": "他の行に同じバーコードがあるため、バーコードなしでインポートしました",
   "importWizard.rowReasonWishlist": "ウィッシュリスト内",
   "importWizard.runningHelp": "コレクションが大きい場合は数分かかることがあります。このページを離れてもインポートは続き、「履歴」で確認できます。",

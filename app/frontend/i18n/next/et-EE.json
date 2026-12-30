@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "Rida {row}: {title}",
   "importWizard.rowListTitle": "Näita neid ridu",
   "importWizard.rowReasonDuplicate": "Sama mis rida {other}",
+  "importWizard.rowReasonIdOtherFilm": "Sellel on sinu kogus oleva pealkirja „{other}“ tunnus, kuid see on teine pealkiri, seega neid ei ühendatud",
+  "importWizard.rowReasonIdRenamed": "Käsitletud sinu kogu pealkirjana „{other}“ uue nimega: sama tunnus failis, teine pealkiri",
   "importWizard.rowReasonSharedBarcode": "Imporditud ilma vöötkoodita, sest teisel real on sama",
   "importWizard.rowReasonWishlist": "Sinu soovinimekirjas",
   "importWizard.runningHelp": "Suure kogu puhul võib see võtta mõne minuti. Võid sellelt lehelt lahkuda: importimine jätkub ja leiad selle jaotisest Ajalugu.",
