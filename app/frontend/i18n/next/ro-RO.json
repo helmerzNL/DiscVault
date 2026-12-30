@@ -3785,5 +3785,17 @@
   "castEdit.job.composer": "Muzică",
   "castEdit.job.camera": "Imagine",
   "castEdit.job.editing": "Montaj",
-  "castEdit.job.producer": "Producție"
+  "castEdit.job.producer": "Producție",
+  "movieDetail.editAllOnOnePage": "Totul pe o pagină",
+  "movieDetail.editShortcutsHint": "Tastatură: Ctrl+S salvează, Alt+1 până la 5 sare la o secțiune, Ctrl+Enter adaugă o pistă, Ctrl+D duplică rândul, Ctrl+Delete îl elimină, Alt+L blochează câmpul.",
+  "movieDetail.subtitleQuickAdd": "Tastați limbi, Enter adaugă (de ex. en, nl sdh)",
+  "movieDetail.audioTrackQuickAdd": "Tastați o pistă, Enter adaugă (de ex. en dts-hd ma 5.1 atmos)",
+  "movieDetail.trackQuickUnknown": "Nerecunoscut: {text}",
+  "movieDetail.trackDuplicate": "Duplică rândul",
+  "movieDetail.discDuplicate": "Duplică discul",
+  "movieDetail.copySpecs": "Copiază din altă ediție",
+  "movieDetail.copySpecsSearch": "Căutați după titlu în biblioteca dvs.",
+  "movieDetail.copySpecsDone": "Specificații copiate din {title}. Nimic nu este salvat până nu salvați.",
+  "movieDetail.copySpecsNone": "Nicio ediție potrivită",
+  "movieDetail.copySpecsEmpty": "{title} nu are detalii audio, video sau de disc de copiat."
 }

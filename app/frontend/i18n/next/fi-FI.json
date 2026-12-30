@@ -3785,5 +3785,17 @@
   "castEdit.job.composer": "Säveltäjä",
   "castEdit.job.camera": "Kuvaus",
   "castEdit.job.editing": "Leikkaus",
-  "castEdit.job.producer": "Tuottaja"
+  "castEdit.job.producer": "Tuottaja",
+  "movieDetail.editAllOnOnePage": "Kaikki yhdellä sivulla",
+  "movieDetail.editShortcutsHint": "Näppäimistö: Ctrl+S tallentaa, Alt+1–5 siirtyy osioon, Ctrl+Enter lisää raidan, Ctrl+D monistaa rivin, Ctrl+Delete poistaa sen, Alt+L lukitsee kentän.",
+  "movieDetail.subtitleQuickAdd": "Kirjoita kielet, Enter lisää (esim. en, nl sdh)",
+  "movieDetail.audioTrackQuickAdd": "Kirjoita raita, Enter lisää (esim. en dts-hd ma 5.1 atmos)",
+  "movieDetail.trackQuickUnknown": "Ei tunnistettu: {text}",
+  "movieDetail.trackDuplicate": "Monista rivi",
+  "movieDetail.discDuplicate": "Monista levy",
+  "movieDetail.copySpecs": "Kopioi toisesta julkaisusta",
+  "movieDetail.copySpecsSearch": "Hae kirjastostasi nimellä",
+  "movieDetail.copySpecsDone": "Tiedot kopioitu julkaisusta {title}. Mitään ei tallenneta ennen kuin tallennat.",
+  "movieDetail.copySpecsNone": "Ei vastaavia julkaisuja",
+  "movieDetail.copySpecsEmpty": "Julkaisussa {title} ei ole kopioitavia ääni-, kuva- tai levytietoja."
 }

@@ -3785,5 +3785,17 @@
   "castEdit.job.composer": "Muzyka",
   "castEdit.job.camera": "Zdjęcia",
   "castEdit.job.editing": "Montaż",
-  "castEdit.job.producer": "Produkcja"
+  "castEdit.job.producer": "Produkcja",
+  "movieDetail.editAllOnOnePage": "Wszystko na jednej stronie",
+  "movieDetail.editShortcutsHint": "Klawiatura: Ctrl+S zapisuje, Alt+1 do 5 przechodzi do sekcji, Ctrl+Enter dodaje ścieżkę, Ctrl+D duplikuje wiersz, Ctrl+Delete go usuwa, Alt+L blokuje pole.",
+  "movieDetail.subtitleQuickAdd": "Wpisz języki, Enter dodaje (np. en, nl sdh)",
+  "movieDetail.audioTrackQuickAdd": "Wpisz ścieżkę, Enter dodaje (np. en dts-hd ma 5.1 atmos)",
+  "movieDetail.trackQuickUnknown": "Nie rozpoznano: {text}",
+  "movieDetail.trackDuplicate": "Duplikuj wiersz",
+  "movieDetail.discDuplicate": "Duplikuj płytę",
+  "movieDetail.copySpecs": "Skopiuj z innego wydania",
+  "movieDetail.copySpecsSearch": "Szukaj tytułu w swojej bibliotece",
+  "movieDetail.copySpecsDone": "Skopiowano specyfikacje z {title}. Nic nie zostanie zapisane, dopóki nie zapiszesz.",
+  "movieDetail.copySpecsNone": "Brak pasujących wydań",
+  "movieDetail.copySpecsEmpty": "{title} nie ma danych audio, wideo ani płyt do skopiowania."
 }

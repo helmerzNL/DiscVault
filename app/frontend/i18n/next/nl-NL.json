@@ -3785,5 +3785,17 @@
   "castEdit.job.composer": "Componist",
   "castEdit.job.camera": "Camera",
   "castEdit.job.editing": "Montage",
-  "castEdit.job.producer": "Producent"
+  "castEdit.job.producer": "Producent",
+  "movieDetail.editAllOnOnePage": "Alles op één pagina",
+  "movieDetail.editShortcutsHint": "Toetsenbord: Ctrl+S slaat op, Alt+1 t/m 5 springt naar een onderdeel, Ctrl+Enter voegt een spoor toe, Ctrl+D dupliceert de rij, Ctrl+Delete verwijdert hem, Alt+L vergrendelt het veld.",
+  "movieDetail.subtitleQuickAdd": "Typ talen, Enter voegt toe (bijv. en, nl sdh)",
+  "movieDetail.audioTrackQuickAdd": "Typ een spoor, Enter voegt toe (bijv. en dts-hd ma 5.1 atmos)",
+  "movieDetail.trackQuickUnknown": "Niet herkend: {text}",
+  "movieDetail.trackDuplicate": "Rij dupliceren",
+  "movieDetail.discDuplicate": "Schijfje dupliceren",
+  "movieDetail.copySpecs": "Overnemen van een andere uitgave",
+  "movieDetail.copySpecsSearch": "Zoek op titel in je bibliotheek",
+  "movieDetail.copySpecsDone": "Specificaties overgenomen van {title}. Er wordt niets opgeslagen tot je opslaat.",
+  "movieDetail.copySpecsNone": "Geen uitgaven gevonden",
+  "movieDetail.copySpecsEmpty": "{title} heeft geen audio-, video- of schijfgegevens om over te nemen."
 }

@@ -8562,7 +8562,7 @@ def ui_preview_html(
     }
     .movie-edit-track-row {
       display: grid;
-      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 1.2fr) auto;
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 1.2fr) auto auto;
       gap: 6px;
       align-items: center;
       padding: 8px;
@@ -8571,7 +8571,63 @@ def ui_preview_html(
       background: color-mix(in srgb, var(--bg-solid) 60%, transparent);
     }
     .movie-edit-track-row.movie-edit-subtitle-row {
-      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) auto;
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) auto auto;
+    }
+    .movie-edit-track-quick {
+      width: 100%;
+    }
+    .movie-edit-track-quick[aria-invalid="true"] {
+      border-color: var(--red);
+    }
+    .movie-edit-track-quick-status {
+      color: var(--red);
+      font-size: 0.85rem;
+    }
+    .movie-edit-disc-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .movie-edit-shortcuts {
+      margin-top: 4px;
+    }
+    .movie-edit-one-page-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .movie-edit-copy-specs {
+      display: grid;
+      gap: 6px;
+      margin-bottom: 12px;
+      justify-items: start;
+    }
+    .movie-edit-copy-specs-panel {
+      display: grid;
+      gap: 6px;
+      width: 100%;
+    }
+    .movie-edit-copy-specs-results {
+      display: grid;
+      gap: 4px;
+    }
+    .movie-edit-copy-specs-results button {
+      text-align: left;
+    }
+    /* "All on one page": every section that has a tab is shown, in order, and
+       the menu on the left becomes a jump list. The Series section follows its
+       tab, which is hidden on a film. `!important` because `.hidden` carries it. */
+    .movie-edit-layout.movie-edit-one-page [data-detail-panel-group="movieEditSections"].hidden {
+      display: block !important;
+    }
+    .movie-edit-layout.movie-edit-one-page:has(#movieEditTabSeries.hidden) #movieEditSectionSeries {
+      display: none !important;
+    }
+    .movie-edit-layout.movie-edit-one-page .movie-edit-sections > .detail-subsection + .detail-subsection {
+      margin-top: 22px;
     }
     .movie-edit-track-row select {
       min-width: 0;
@@ -8582,7 +8638,8 @@ def ui_preview_html(
     .movie-edit-track-row[data-legacy-text]:not([data-legacy-text=""]) {
       border-left: 3px solid var(--accent, #d09a2c);
     }
-    .movie-edit-track-remove {
+    .movie-edit-track-remove,
+    .movie-edit-track-duplicate {
       width: 30px;
       height: 30px;
       display: inline-grid;
@@ -8595,6 +8652,9 @@ def ui_preview_html(
       font-size: 1rem;
       line-height: 1;
       padding: 0;
+    }
+    .movie-edit-track-duplicate:hover {
+      color: var(--text);
     }
     .movie-edit-track-remove:hover {
       color: var(--red);
@@ -18187,9 +18247,15 @@ def ui_preview_html(
               <div>
                 <h3 data-next-i18n="movieDetail.editDetails">Edit details</h3>
                 <p data-next-i18n="movieDetail.editDetailsHelp">All details of this release, grouped into sections. Changes are only stored when you save.</p>
+                <p class="hint movie-edit-shortcuts" data-next-i18n="movieDetail.editShortcutsHint">Keyboard: Ctrl+S saves, Alt+1 to 5 jumps to a section, Ctrl+Enter adds a track, Ctrl+D duplicates the row, Ctrl+Delete removes it, Alt+L locks the field.</p>
               </div>
+              <label class="movie-edit-one-page-toggle">
+                <input type="checkbox" id="movieEditOnePageToggle">
+                <span data-next-i18n="movieDetail.editAllOnOnePage">All on one page</span>
+              </label>
             </div>
             <form class="profile-form movie-edit-layout" id="movieEditForm">
+              <datalist id="movieEditLanguageList"></datalist>
               <nav class="detail-submenu movie-edit-nav" role="tablist" aria-label="Edit details" data-next-i18n-aria="movieDetail.editDetails">
                 <button type="button" class="active" id="movieEditTabRelease" role="tab" aria-controls="movieEditSectionRelease" aria-selected="true" data-detail-tab="movieEditSections" data-detail-panel="movieEditSectionRelease" aria-label="Release" title="Release" data-next-i18n-aria="movieDetail.release" data-next-i18n-title="movieDetail.release">""" + nav_icon("edit_release") + """<span class="profile-tab-label" data-next-i18n="movieDetail.release">Release</span></button>
                 <button type="button" class="hidden" id="movieEditTabSeries" role="tab" aria-controls="movieEditSectionSeries" aria-selected="false" data-detail-tab="movieEditSections" data-detail-panel="movieEditSectionSeries" aria-label="Series" title="Series" data-next-i18n-aria="movieDetail.series" data-next-i18n-title="movieDetail.series">""" + nav_icon("edit_series") + """<span class="profile-tab-label" data-next-i18n="movieDetail.series">Series</span></button>
@@ -18353,6 +18419,18 @@ def ui_preview_html(
                 <div class="detail-subsection hidden" id="movieEditReleaseTechnicalSection" role="tabpanel" aria-labelledby="movieEditTabTechnical" data-detail-panel-group="movieEditSections">
                   <h4 class="detail-subsection-title" data-next-i18n="movieDetail.audioVideo">Audio &amp; Video</h4>
                   <p class="hint hidden" id="movieEditReleaseTechnicalDerived" data-next-i18n="movieDetail.technicalDerivedFromDiscs">These values now come from the discs below. Edit them there.</p>
+                  <!-- Most of a collector's typing is the same specifications
+                       again: the Blu-ray in a 4K combo, the next season of a
+                       series, a re-release. This fills the form from a release
+                       already in the library; nothing is stored until Save. -->
+                  <div class="movie-edit-copy-specs">
+                    <button type="button" class="ghost-button" id="movieEditCopySpecs" aria-expanded="false" aria-controls="movieEditCopySpecsPanel" data-next-i18n="movieDetail.copySpecs">Copy from another release</button>
+                    <div class="movie-edit-copy-specs-panel hidden" id="movieEditCopySpecsPanel">
+                      <input id="movieEditCopySpecsSearch" autocomplete="off" maxlength="200" data-next-i18n-placeholder="movieDetail.copySpecsSearch" data-next-i18n-aria="movieDetail.copySpecsSearch" aria-label="Search your library by title" placeholder="Search your library by title">
+                      <div class="movie-edit-copy-specs-results" id="movieEditCopySpecsResults"></div>
+                    </div>
+                    <p class="hint" id="movieEditCopySpecsStatus" role="status" aria-live="polite"></p>
+                  </div>
                   <div class="movie-edit-grid" id="movieEditReleaseTechnicalGrid">
                     <label for="movieEditVideoResolution" data-derived-from-discs="video_resolution">
                       <span data-next-i18n="movieDetail.videoResolution">Resolution</span>
@@ -18397,11 +18475,13 @@ def ui_preview_html(
                     <div id="movieEditAudioTracks" class="movie-edit-track-editor wide" data-lock-container="self" data-derived-from-discs="audio_tracks">
                       <span data-lock-anchor data-next-i18n="movieDetail.audio">Audio</span>
                       <div class="movie-edit-track-rows" id="movieEditAudioTrackRows"></div>
+                      <input class="movie-edit-track-quick" data-track-quick="audioTracks" list="movieEditLanguageList" autocomplete="off" maxlength="300" data-next-i18n-placeholder="movieDetail.audioTrackQuickAdd" data-next-i18n-aria="movieDetail.audioTrackQuickAdd" aria-label="Type a track, Enter adds (e.g. en dts-hd ma 5.1 atmos)" placeholder="Type a track, Enter adds (e.g. en dts-hd ma 5.1 atmos)">
                       <button type="button" class="ghost-button movie-edit-track-add" id="movieEditAudioTrackAdd" data-next-i18n="movieDetail.audioTrackAdd">Add audio track</button>
                     </div>
                     <div id="movieEditSubtitles" class="movie-edit-track-editor wide" data-lock-container="self" data-derived-from-discs="subtitles">
                       <span data-lock-anchor data-next-i18n="movieDetail.subtitles">Subtitles</span>
                       <div class="movie-edit-track-rows" id="movieEditSubtitleRows"></div>
+                      <input class="movie-edit-track-quick" data-track-quick="subtitles" list="movieEditLanguageList" autocomplete="off" maxlength="300" data-next-i18n-placeholder="movieDetail.subtitleQuickAdd" data-next-i18n-aria="movieDetail.subtitleQuickAdd" aria-label="Type languages, Enter adds (e.g. en, nl sdh)" placeholder="Type languages, Enter adds (e.g. en, nl sdh)">
                       <button type="button" class="ghost-button movie-edit-track-add" id="movieEditSubtitleAdd" data-next-i18n="movieDetail.subtitleAdd">Add subtitle</button>
                     </div>
                   </div>
@@ -22168,7 +22248,13 @@ def ui_preview_html(
     const DISC_ROLE_VALUES = ["feature", "bonus", "feature_and_bonus"];
     // A starter list only. Any code stored on a movie that is not here is
     // injected into its select on the fly, so nothing becomes unselectable.
-    const TRACK_LANGUAGE_VALUES = ["en", "nl", "de", "fr", "es", "it", "pt", "pl", "cs", "da", "fi", "no", "sv", "hu", "ro", "tr", "el", "uk", "ru", "ja", "ko", "zh", "hi", "ar", "he", "th", "is", "ca"];
+    // The first 28 are the ones a European disc usually carries, kept in front
+    // so type-ahead lands on them ("du" is Dutch, not Dzongkha). The rest is
+    // ISO 639-1 plus the regional variants disc sleeves actually print. The
+    // server never had a list: it takes any BCP-47 tag (TRACK_LANGUAGE_PATTERN).
+    const TRACK_LANGUAGE_VALUES = ["en", "nl", "de", "fr", "es", "it", "pt", "pl", "cs", "da", "fi", "no", "sv", "hu", "ro", "tr", "el", "uk", "ru", "ja", "ko", "zh", "hi", "ar", "he", "th", "is", "ca",
+      "pt-br", "es-419", "fr-ca", "nl-be", "yue", "cmn", "zh-hans", "zh-hant",
+      "af", "am", "az", "be", "bg", "bn", "bs", "cy", "et", "eu", "fa", "fo", "fy", "ga", "gd", "gl", "gu", "hr", "hy", "id", "ka", "kk", "km", "kn", "ku", "ky", "la", "lb", "lo", "lt", "lv", "mi", "mk", "ml", "mn", "mr", "ms", "mt", "my", "nb", "ne", "nn", "pa", "ps", "si", "sk", "sl", "sq", "sr", "sw", "ta", "te", "tg", "tl", "ur", "uz", "vi", "yi", "zu"];
 
     function camelKey(value) {
       return String(value || "").replace(/_([a-z0-9])/g, (_match, chr) => chr.toUpperCase());
@@ -35056,6 +35142,10 @@ def ui_preview_html(
           btn = document.createElement("button");
           btn.type = "button";
           btn.className = "movie-edit-lock";
+          // Out of the Tab order: a lock per field doubled the stops between
+          // two inputs. Alt+L (movie-edit-speed.js) toggles the lock of the
+          // field that has focus, so the keyboard keeps a way to it.
+          btn.tabIndex = -1;
           btn.dataset.lockField = field;
           btn.addEventListener("click", () => toggleMovieEditLock(field, btn));
           const head = movieEditLockAnchor(container);
@@ -35081,6 +35171,20 @@ def ui_preview_html(
         return `<option value="${escapeHtml(value)}"${value === chosen ? " selected" : ""}>${escapeHtml(label || value)}</option>`;
       }).join("")}</select>`;
     }
+    // Duplicate and remove sit outside the Tab order (Ctrl+D and Ctrl+Delete
+    // reach them from inside the row), so Tab walks the values only.
+    function trackDuplicateButtonHtml() {
+      const label = escapeHtml(tNext("movieDetail.trackDuplicate", "Duplicate row"));
+      return `<button type="button" class="movie-edit-track-duplicate" tabindex="-1" aria-label="${label}" title="${label}">&#x29C9;</button>`;
+    }
+    function trackQuickAddHtml(kind) {
+      const key = kind === "subtitles" ? "movieDetail.subtitleQuickAdd" : "movieDetail.audioTrackQuickAdd";
+      const fallback = kind === "subtitles"
+        ? "Type languages, Enter adds (e.g. en, nl sdh)"
+        : "Type a track, Enter adds (e.g. en dts-hd ma 5.1 atmos)";
+      const label = escapeHtml(tNext(key, fallback));
+      return `<input class="movie-edit-track-quick" data-track-quick="${kind}" list="movieEditLanguageList" autocomplete="off" maxlength="300" aria-label="${label}" placeholder="${label}">`;
+    }
     function audioTrackRowHtml(track) {
       const entry = typeof track === "string" ? (guessAudioTrack(track) || {}) : (track || {});
       const legacy = typeof track === "string" ? track : "";
@@ -35090,7 +35194,8 @@ def ui_preview_html(
         ${trackSelectHtml("codec", AUDIO_TRACK_CODEC_VALUES, entry.codec, audioCodecLabel, {allowEmpty: true, emptyLabel: tNext("movieDetail.audioTrackCodec", "Audio codec")})}
         ${trackSelectHtml("channels", AUDIO_TRACK_CHANNEL_VALUES, entry.channels, null, {allowEmpty: true})}
         ${trackSelectHtml("immersiveFormat", AUDIO_TRACK_IMMERSIVE_VALUES, entry.immersiveFormat, immersiveLabel, {allowEmpty: true})}
-        <button type="button" class="movie-edit-track-remove" aria-label="${escapeHtml(tNext("movieDetail.audioTrackRemove", "Remove audio track"))}">&times;</button>
+        ${trackDuplicateButtonHtml()}
+        <button type="button" class="movie-edit-track-remove" tabindex="-1" aria-label="${escapeHtml(tNext("movieDetail.audioTrackRemove", "Remove audio track"))}">&times;</button>
       </div>`;
     }
     function subtitleRowHtml(subtitle) {
@@ -35099,7 +35204,8 @@ def ui_preview_html(
       return `<div class="movie-edit-track-row movie-edit-subtitle-row" data-legacy-text="${escapeHtml(legacy)}" data-guess="" title="${escapeHtml(legacy)}">
         ${trackSelectHtml("languageCode", TRACK_LANGUAGE_VALUES, entry.languageCode, languageWithCode, {allowEmpty: true, emptyLabel: tNext("movieDetail.subtitleLanguage", "Subtitle language")})}
         ${trackSelectHtml("subtitleType", SUBTITLE_TYPE_VALUES, entry.subtitleType || "full", subtitleTypeLabel)}
-        <button type="button" class="movie-edit-track-remove" aria-label="${escapeHtml(tNext("movieDetail.subtitleRemove", "Remove subtitle"))}">&times;</button>
+        ${trackDuplicateButtonHtml()}
+        <button type="button" class="movie-edit-track-remove" tabindex="-1" aria-label="${escapeHtml(tNext("movieDetail.subtitleRemove", "Remove subtitle"))}">&times;</button>
       </div>`;
     }
     function audioTrackSignatureOf(entry) {
@@ -35299,7 +35405,8 @@ def ui_preview_html(
         <div class="movie-edit-disc-head">
           <div><span class="movie-edit-disc-number">${escapeHtml(heading || tNext("movieDetail.discNumber", "Disc {number}").replace("{number}", index + 1))}</span>
             ${badge ? `<span class="tag blue">${escapeHtml(badge)}</span>` : ""}</div>
-          ${onlyFields ? "" : `<button type="button" class="movie-edit-track-remove movie-edit-disc-remove" aria-label="${escapeHtml(tNext("movieDetail.discRemove", "Remove disc"))}">&times;</button>`}
+          ${onlyFields ? "" : `<span class="movie-edit-disc-actions"><button type="button" class="ghost-button movie-edit-disc-duplicate" tabindex="-1">${escapeHtml(tNext("movieDetail.discDuplicate", "Duplicate disc"))}</button>
+          <button type="button" class="movie-edit-track-remove movie-edit-disc-remove" tabindex="-1" aria-label="${escapeHtml(tNext("movieDetail.discRemove", "Remove disc"))}">&times;</button></span>`}
         </div>
         <div class="movie-edit-grid">
           ${field("discType", `<label>
@@ -35332,11 +35439,13 @@ def ui_preview_html(
           ${field("audioTracks", `<div class="movie-edit-track-editor wide" data-disc-tracks="audioTracks">
             <span>${escapeHtml(tNext("movieDetail.audio", "Audio"))}</span>
             <div class="movie-edit-track-rows">${(entry.audioTracks || []).map(audioTrackRowHtml).join("")}</div>
+            ${trackQuickAddHtml("audioTracks")}
             <button type="button" class="ghost-button movie-edit-track-add" data-disc-track-add="audioTracks">${escapeHtml(tNext("movieDetail.audioTrackAdd", "Add audio track"))}</button>
           </div>`)}
           ${field("subtitles", `<div class="movie-edit-track-editor wide" data-disc-tracks="subtitles">
             <span>${escapeHtml(tNext("movieDetail.subtitles", "Subtitles"))}</span>
             <div class="movie-edit-track-rows">${(entry.subtitles || []).map(subtitleRowHtml).join("")}</div>
+            ${trackQuickAddHtml("subtitles")}
             <button type="button" class="ghost-button movie-edit-track-add" data-disc-track-add="subtitles">${escapeHtml(tNext("movieDetail.subtitleAdd", "Add subtitle"))}</button>
           </div>`)}
           ${showSeasons ? discSeasonPickerHtml(entry) : ""}
@@ -54311,6 +54420,65 @@ def ui_preview_html(
       }
       renderLibrary();
     }
+    // What movie-edit-speed.js needs from this closure: the row builders and
+    // the two operations that have to go through the form's own collectors.
+    async function copyMovieEditSpecsFrom(movieId) {
+      const payload = await authApiJson(`/api/next/movies/${encodeURIComponent(movieId)}`);
+      const detail = payload.detail || payload;
+      const source = detail.movie || {};
+      const metadata = source.metadata || {};
+      const specs = detail.technicalSpecs || {};
+      const list = (key) => {
+        const value = specs[key];
+        if (Array.isArray(value) && value.length) return value;
+        return Array.isArray(metadata[key]) ? metadata[key] : [];
+      };
+      // Ids and episode ticks belong to the release they came from: a copied
+      // disc is a new disc, and its seasons are another show's.
+      const discs = (Array.isArray(detail.discs) ? detail.discs : []).map((disc) => {
+        const copy = JSON.parse(JSON.stringify(disc));
+        delete copy.id;
+        delete copy.seasonIds;
+        delete copy.episodeIds;
+        return copy;
+      });
+      const resolution = valueText(specs.video_resolution || metadata.video_resolution);
+      const ratios = valueText(specs.screen_ratios || metadata.screen_ratios);
+      const title = source.title || "";
+      const empty = !discs.length && !resolution && !ratios
+        && !["hdr", "video_codecs", "regions", "audio_tracks", "subtitles"].some((key) => list(key).length);
+      if (empty) return {title, empty: true};
+      const set = (id, value) => { const input = document.getElementById(id); if (input) input.value = value; };
+      set("movieEditVideoResolution", resolution);
+      set("movieEditScreenRatio", ratios);
+      fillMovieEditCheckboxGroup("movieEditHdr", list("hdr"));
+      fillMovieEditCheckboxGroup("movieEditVideoCodecs", list("video_codecs"));
+      fillMovieEditCheckboxGroup("movieEditRegions", list("regions"));
+      fillMovieEditAudioTracks(list("audio_tracks"));
+      fillMovieEditSubtitles(list("subtitles"));
+      renderMovieEditDiscs(discs);
+      if (discs.length) set("movieEditDiscCount", String(discs.length));
+      return {title, empty: false, discs: discs.length};
+    }
+    window.DiscVaultMovieEdit = {
+      t: (key, fallback) => tNext(key, fallback),
+      languages: () => TRACK_LANGUAGE_VALUES.slice(),
+      languageLabel: (code) => languageLabel(code),
+      audioTrackRowHtml: (entry) => audioTrackRowHtml(entry || {}),
+      subtitleRowHtml: (entry) => subtitleRowHtml(entry || {}),
+      activeMovieId: () => activeDetailMovieId,
+      activateSection: (panelId) => activateDetailTab("movieEditSections", panelId),
+      duplicateDisc: (index) => {
+        const discs = collectMovieEditDiscs();
+        if (!discs[index]) return false;
+        const copy = JSON.parse(JSON.stringify(discs[index]));
+        delete copy.id;
+        discs.splice(index + 1, 0, copy);
+        renderMovieEditDiscs(discs);
+        return true;
+      },
+      copySpecsFrom: (movieId) => copyMovieEditSpecsFrom(movieId)
+    };
     // The only coupling problem-report.js has to this closure.
     window.DiscVaultApp = {
       t: (key, fallback) => tNext(key, fallback),
@@ -60634,6 +60802,7 @@ def ui_preview_html(
   <script src="/api/next/app/js/own-image-case-frames.js" defer></script>
   <script src="/api/next/app/js/problem-report.js" defer></script>
   <script src="/api/next/app/js/whatsnew.js" defer></script>
+  <script src="/api/next/app/js/movie-edit-speed.js" defer></script>
 </body>
 </html>
 """

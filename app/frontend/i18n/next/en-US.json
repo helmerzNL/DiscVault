@@ -3785,5 +3785,17 @@
   "castEdit.job.composer": "Composer",
   "castEdit.job.camera": "Cinematography",
   "castEdit.job.editing": "Editing",
-  "castEdit.job.producer": "Producer"
+  "castEdit.job.producer": "Producer",
+  "movieDetail.editAllOnOnePage": "All on one page",
+  "movieDetail.editShortcutsHint": "Keyboard: Ctrl+S saves, Alt+1 to 5 jumps to a section, Ctrl+Enter adds a track, Ctrl+D duplicates the row, Ctrl+Delete removes it, Alt+L locks the field.",
+  "movieDetail.subtitleQuickAdd": "Type languages, Enter adds (e.g. en, nl sdh)",
+  "movieDetail.audioTrackQuickAdd": "Type a track, Enter adds (e.g. en dts-hd ma 5.1 atmos)",
+  "movieDetail.trackQuickUnknown": "Not recognised: {text}",
+  "movieDetail.trackDuplicate": "Duplicate row",
+  "movieDetail.discDuplicate": "Duplicate disc",
+  "movieDetail.copySpecs": "Copy from another release",
+  "movieDetail.copySpecsSearch": "Search your library by title",
+  "movieDetail.copySpecsDone": "Specifications copied from {title}. Nothing is stored until you save.",
+  "movieDetail.copySpecsNone": "No matching releases",
+  "movieDetail.copySpecsEmpty": "{title} has no audio, video or disc details to copy."
 }

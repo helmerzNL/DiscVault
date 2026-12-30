@@ -28,6 +28,7 @@ NEXT_SCRIPT_ASSETS = {
     "own-image-case-frames.js",
     "problem-report.js",
     "whatsnew.js",
+    "movie-edit-speed.js",
 }
 
 NEXT_SCRIPT_URL_PREFIX = "/api/next/app/js"

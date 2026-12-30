@@ -3785,5 +3785,17 @@
   "castEdit.job.composer": "Μουσική",
   "castEdit.job.camera": "Φωτογραφία",
   "castEdit.job.editing": "Μοντάζ",
-  "castEdit.job.producer": "Παραγωγή"
+  "castEdit.job.producer": "Παραγωγή",
+  "movieDetail.editAllOnOnePage": "Όλα σε μία σελίδα",
+  "movieDetail.editShortcutsHint": "Πληκτρολόγιο: Ctrl+S αποθήκευση, Alt+1 έως 5 μετάβαση σε ενότητα, Ctrl+Enter προσθήκη κομματιού, Ctrl+D διπλασιασμός γραμμής, Ctrl+Delete αφαίρεση, Alt+L κλείδωμα πεδίου.",
+  "movieDetail.subtitleQuickAdd": "Πληκτρολογήστε γλώσσες, το Enter προσθέτει (π.χ. en, nl sdh)",
+  "movieDetail.audioTrackQuickAdd": "Πληκτρολογήστε ένα κομμάτι, το Enter προσθέτει (π.χ. en dts-hd ma 5.1 atmos)",
+  "movieDetail.trackQuickUnknown": "Δεν αναγνωρίστηκε: {text}",
+  "movieDetail.trackDuplicate": "Διπλασιασμός γραμμής",
+  "movieDetail.discDuplicate": "Διπλασιασμός δίσκου",
+  "movieDetail.copySpecs": "Αντιγραφή από άλλη έκδοση",
+  "movieDetail.copySpecsSearch": "Αναζήτηση τίτλου στη βιβλιοθήκη σας",
+  "movieDetail.copySpecsDone": "Οι προδιαγραφές αντιγράφηκαν από {title}. Τίποτα δεν αποθηκεύεται μέχρι να αποθηκεύσετε.",
+  "movieDetail.copySpecsNone": "Δεν βρέθηκαν εκδόσεις",
+  "movieDetail.copySpecsEmpty": "Η έκδοση {title} δεν έχει στοιχεία ήχου, εικόνας ή δίσκων για αντιγραφή."
 }

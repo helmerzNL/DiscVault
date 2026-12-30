@@ -3785,5 +3785,17 @@
   "castEdit.job.composer": "음악",
   "castEdit.job.camera": "촬영",
   "castEdit.job.editing": "편집",
-  "castEdit.job.producer": "제작"
+  "castEdit.job.producer": "제작",
+  "movieDetail.editAllOnOnePage": "한 페이지에 모두 표시",
+  "movieDetail.editShortcutsHint": "키보드: Ctrl+S 저장, Alt+1~5 섹션 이동, Ctrl+Enter 트랙 추가, Ctrl+D 행 복제, Ctrl+Delete 행 삭제, Alt+L 필드 잠금.",
+  "movieDetail.subtitleQuickAdd": "언어를 입력하고 Enter로 추가(예: en, nl sdh)",
+  "movieDetail.audioTrackQuickAdd": "트랙을 입력하고 Enter로 추가(예: en dts-hd ma 5.1 atmos)",
+  "movieDetail.trackQuickUnknown": "인식할 수 없음: {text}",
+  "movieDetail.trackDuplicate": "행 복제",
+  "movieDetail.discDuplicate": "디스크 복제",
+  "movieDetail.copySpecs": "다른 릴리스에서 복사",
+  "movieDetail.copySpecsSearch": "라이브러리에서 제목으로 검색",
+  "movieDetail.copySpecsDone": "{title}에서 사양을 복사했습니다. 저장하기 전에는 아무것도 저장되지 않습니다.",
+  "movieDetail.copySpecsNone": "일치하는 릴리스 없음",
+  "movieDetail.copySpecsEmpty": "{title}에는 복사할 오디오, 비디오 또는 디스크 정보가 없습니다."
 }

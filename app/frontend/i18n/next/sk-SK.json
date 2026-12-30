@@ -3785,5 +3785,17 @@
   "castEdit.job.composer": "Hudba",
   "castEdit.job.camera": "Kamera",
   "castEdit.job.editing": "Strih",
-  "castEdit.job.producer": "Produkcia"
+  "castEdit.job.producer": "Produkcia",
+  "movieDetail.editAllOnOnePage": "Všetko na jednej stránke",
+  "movieDetail.editShortcutsHint": "Klávesnica: Ctrl+S uloží, Alt+1 až 5 prejde na sekciu, Ctrl+Enter pridá stopu, Ctrl+D zduplikuje riadok, Ctrl+Delete ho odstráni, Alt+L zamkne pole.",
+  "movieDetail.subtitleQuickAdd": "Napíšte jazyky, Enter pridá (napr. en, nl sdh)",
+  "movieDetail.audioTrackQuickAdd": "Napíšte stopu, Enter pridá (napr. en dts-hd ma 5.1 atmos)",
+  "movieDetail.trackQuickUnknown": "Nerozpoznané: {text}",
+  "movieDetail.trackDuplicate": "Duplikovať riadok",
+  "movieDetail.discDuplicate": "Duplikovať disk",
+  "movieDetail.copySpecs": "Skopírovať z iného vydania",
+  "movieDetail.copySpecsSearch": "Hľadajte v knižnici podľa názvu",
+  "movieDetail.copySpecsDone": "Špecifikácie skopírované z {title}. Nič sa neuloží, kým neuložíte.",
+  "movieDetail.copySpecsNone": "Žiadne zodpovedajúce vydania",
+  "movieDetail.copySpecsEmpty": "{title} nemá žiadne údaje o zvuku, obraze ani diskoch na skopírovanie."
 }
