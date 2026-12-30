@@ -43249,6 +43249,7 @@ def ui_preview_html(
         leftOutBoxSets: 0,
         leftOutByHand: 0,
         wishlist: Number(sourceCounts.wishlist || 0),
+        notInCollection: Number(sourceCounts.notInCollection || 0),
         rowsWithoutTitle: Number(sourceCounts.rowsWithoutTitle || 0),
         duplicateRows: Number(sourceCounts.duplicateRows || 0),
         barcodesDropped: Number(sourceCounts.barcodesDropped || 0),
@@ -43306,6 +43307,7 @@ def ui_preview_html(
         if (count > 0) notes.push(importWizardText(key, fallback, {count: formatNumber(count), limit: formatNumber(IMPORT_WIZARD_ROW_LIMIT)}));
       };
       add(model.wishlist, "importWizard.noteWishlist", "On your wishlist, so not imported as films you own: {count}");
+      add(model.notInCollection, "importWizard.reasonNotInCollection", "Marked in the file as not in your collection: {count}");
       add(model.rowsWithoutTitle + model.missingTitle, "importWizard.noteNoTitle", "Rows without a title, skipped: {count}");
       add(model.duplicateRows, "importWizard.noteDuplicates", "Rows that are in the file more than once, imported once: {count}");
       add(model.barcodesDropped, "importWizard.noteBarcodes", "Barcodes damaged by a spreadsheet program, left empty: {count}");
@@ -43329,7 +43331,7 @@ def ui_preview_html(
           <span>${escapeHtml(label)}</span>
         </div>
       `;
-      const notImported = model.wishlist + model.rowsWithoutTitle + model.missingTitle + model.overLimit;
+      const notImported = model.wishlist + model.notInCollection + model.rowsWithoutTitle + model.missingTitle + model.overLimit;
       const notes = importWizardNotes(model);
       summary.innerHTML = `
         <p class="import-source-meta">${escapeHtml([source ? source.name : "", upload.fileName || importCenter.sourcePath || ""].filter(Boolean).join(" · "))}</p>
@@ -43463,6 +43465,7 @@ def ui_preview_html(
         [leftOut.boxSets, "importWizard.reasonBoxSets", "Possible box sets: {count}"],
         [leftOut.byHand, "importWizard.reasonByHand", "Skipped by you: {count}"],
         [leftOut.wishlist, "importWizard.reasonWishlist", "On your wishlist: {count}"],
+        [leftOut.notInCollection, "importWizard.reasonNotInCollection", "Marked in the file as not in your collection: {count}"],
         [leftOut.noTitle, "importWizard.reasonNoTitle", "Rows without a title: {count}"],
         [leftOut.duplicates, "importWizard.noteDuplicates", "Rows that are in the file more than once, imported once: {count}"],
         [leftOut.overLimit, "importWizard.reasonLimit", "Beyond the limit of {limit} rows per file: {count}"]
@@ -43486,6 +43489,7 @@ def ui_preview_html(
           return tNext("importWizard.rowReasonSharedBarcode", "Imported without its barcode, because another row has the same one");
         }
         if (entry.reason === "wishlist") return tNext("importWizard.rowReasonWishlist", "On your wishlist");
+        if (entry.reason === "not_in_collection") return tNext("importWizard.rowReasonNotInCollection", "Marked in the file as not in your collection");
         if (entry.reason === "id_title_differs") {
           return importWizardText("importWizard.rowReasonIdRenamed", "Taken as “{other}” in your library under a new title: same id in the file, another title", {other: entry.otherTitle || ""});
         }
@@ -43494,6 +43498,21 @@ def ui_preview_html(
         }
         return "";
       };
+      // What the file said about the copies themselves, and was kept: the
+      // purchase, the specifications, the owner's tags, viewings and fields.
+      const copyData = persistence.copyData || {};
+      const wishlistAdded = Number((persistence.wishlist || {}).added || 0);
+      const kept = [
+        [copyData.purchase, "importWizard.keptPurchase", "Purchase date, price or shop: {count} titles"],
+        [copyData.technical, "importWizard.keptTechnical", "Audio, subtitles and other specifications: {count} titles"],
+        [copyData.notes, "importWizard.keptNotes", "Notes: {count} titles"],
+        [copyData.tags, "importWizard.keptTags", "Tags on titles: {count}"],
+        [copyData.watched, "importWizard.keptWatched", "Dates you watched a title: {count}"],
+        [persistence.customFieldsCreated, "importWizard.keptCustomFields", "Fields of your own, created from the file: {count}"],
+        [persistence.customFieldsNotAllowed, "importWizard.keptCustomFieldsNotAllowed", "Fields of your own that were not created, because only an owner or administrator can add fields: {count}"],
+        [wishlistAdded, "importWizard.keptWishlist", "Added to your wishlist: {count}"]
+      ].filter(([count]) => Number(count || 0) > 0)
+        .map(([count, key, fallback]) => importWizardText(key, fallback, {count: formatNumber(count)}));
       const sharedBarcodeRows = Number((persistence.rowReportCounts || {}).shared_barcode || 0);
       const rolledBack = importJobRollback(job).status === "completed";
       const emptyBoxSetList = Array.isArray(persistence.emptyBoxSets) ? persistence.emptyBoxSets : [];
@@ -43517,6 +43536,7 @@ def ui_preview_html(
           ${tile(leftOutTotal, tNext("importWizard.resultLeftOut", "Left out"))}
           ${errors.length ? tile(errors.length, tNext("importWizard.resultProblems", "Problems"), "bad") : ""}
         </div>
+        ${kept.length && !rolledBack ? `<div><p class="import-source-meta">${escapeHtml(tNext("importWizard.keptTitle", "Also taken from your file:"))}</p><ul class="import-wizard-notes">${kept.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul></div>` : ""}
         ${reasons.length ? `<div><p class="import-source-meta">${escapeHtml(tNext("importWizard.leftOutTitle", "Left out:"))}</p><ul class="import-wizard-notes">${reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join("")}</ul></div>` : ""}
         ${sharedBarcodeRows ? `<p class="import-source-meta" data-import-wizard-shared-barcodes>${escapeHtml(importWizardText("importWizard.noteSharedBarcode", "Titles that share a barcode with another row, imported without it: {count}", {count: formatNumber(sharedBarcodeRows)}))}</p>` : ""}
         ${rowReport.length ? `
@@ -46423,6 +46443,7 @@ def ui_preview_html(
           boxSets: model.leftOutBoxSets,
           byHand: model.leftOutByHand,
           wishlist: model.wishlist,
+          notInCollection: model.notInCollection,
           noTitle: model.rowsWithoutTitle + model.missingTitle,
           duplicates: model.duplicateRows,
           overLimit: model.overLimit
