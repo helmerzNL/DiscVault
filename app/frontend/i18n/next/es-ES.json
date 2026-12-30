@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "Fila {row}: {title}",
   "importWizard.rowListTitle": "Mostrar estas filas",
   "importWizard.rowReasonDuplicate": "Igual que la fila {other}",
+  "importWizard.rowReasonIdOtherFilm": "Tiene el id de «{other}» en tu biblioteca pero es otro título, así que no se ha fusionado con él",
+  "importWizard.rowReasonIdRenamed": "Tratado como «{other}» de tu biblioteca con un título nuevo: mismo id en el archivo, otro título",
   "importWizard.rowReasonSharedBarcode": "Importado sin su código de barras, porque otra fila tiene el mismo",
   "importWizard.rowReasonWishlist": "En tu lista de deseos",
   "importWizard.runningHelp": "Con una colección grande puede tardar unos minutos. Puedes salir de esta página: la importación continúa y la encontrarás en Historial.",

@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "Rândul {row}: {title}",
   "importWizard.rowListTitle": "Arată aceste rânduri",
   "importWizard.rowReasonDuplicate": "La fel ca rândul {other}",
+  "importWizard.rowReasonIdOtherFilm": "Are id-ul titlului „{other}” din biblioteca ta, dar este alt titlu, așa că nu a fost unit cu acesta",
+  "importWizard.rowReasonIdRenamed": "Tratat ca „{other}” din biblioteca ta cu un titlu nou: același id în fișier, alt titlu",
   "importWizard.rowReasonSharedBarcode": "Importat fără codul de bare, deoarece alt rând îl are pe același",
   "importWizard.rowReasonWishlist": "Pe lista ta de dorințe",
   "importWizard.runningHelp": "La o colecție mare poate dura câteva minute. Poți părăsi această pagină: importul continuă și îl găsești la Istoric.",

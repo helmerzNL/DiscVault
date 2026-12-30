@@ -51,6 +51,27 @@ class MigrationReviewCountsTests(unittest.TestCase):
         self.assertEqual(len(limits), 1, limits)
 
 
+class ImportRowReasonTextTests(unittest.TestCase):
+    """The page script is a Python string, so a `\\"` written in it reaches the browser as a bare quote."""
+
+    def test_the_quoted_title_does_not_end_the_script_string(self):
+        import ast
+
+        with open(NEXT_VIEWS_UI_PATH, encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+        emitted = [
+            node.value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and "rowReasonIdRenamed" in node.value
+        ]
+        self.assertTrue(emitted)
+        for script in emitted:
+            # As the browser gets it: the fallback text is one string literal.
+            self.assertIn('"Taken as “{other}” in your library under a new title', script)
+            self.assertIn('"Has the id of “{other}” in your library but is another title', script)
+            self.assertIn('data-import-wizard-row-report${rowReport.some(', script)
+
+
 class NextImportCenterUiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

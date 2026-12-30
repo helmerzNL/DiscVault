@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "第 {row} 列：{title}",
   "importWizard.rowListTitle": "顯示這些列",
   "importWizard.rowReasonDuplicate": "與第 {other} 列相同",
+  "importWizard.rowReasonIdOtherFilm": "與資料庫中的「{other}」具有相同的 ID，但屬於另一部作品，因此未與其合併",
+  "importWizard.rowReasonIdRenamed": "視為資料庫中的「{other}」已改名：檔案中的 ID 相同，標題不同",
   "importWizard.rowReasonSharedBarcode": "匯入時未帶條碼，因為另一列有相同的條碼",
   "importWizard.rowReasonWishlist": "在你的願望清單中",
   "importWizard.runningHelp": "收藏較大時可能需要幾分鐘。你可以離開此頁面：匯入會繼續進行，之後可在「歷史記錄」中查看。",

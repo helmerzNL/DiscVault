@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "Linha {row}: {title}",
   "importWizard.rowListTitle": "Mostrar estas linhas",
   "importWizard.rowReasonDuplicate": "Igual à linha {other}",
+  "importWizard.rowReasonIdOtherFilm": "Tem o id de «{other}» na sua biblioteca, mas é outro título, por isso não foi unido a ele",
+  "importWizard.rowReasonIdRenamed": "Tratado como «{other}» da sua biblioteca com um novo título: mesmo id no ficheiro, outro título",
   "importWizard.rowReasonSharedBarcode": "Importado sem o código de barras, porque outra linha tem o mesmo",
   "importWizard.rowReasonWishlist": "Na sua lista de desejos",
   "importWizard.runningHelp": "Com uma coleção grande, isto pode demorar alguns minutos. Podes sair desta página: a importação continua e vais encontrá-la em Histórico.",

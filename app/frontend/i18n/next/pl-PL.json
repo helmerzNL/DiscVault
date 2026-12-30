@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "Wiersz {row}: {title}",
   "importWizard.rowListTitle": "Pokaż te wiersze",
   "importWizard.rowReasonDuplicate": "Taki sam jak wiersz {other}",
+  "importWizard.rowReasonIdOtherFilm": "Ma identyfikator tytułu „{other}” z twojej biblioteki, ale to inny tytuł, więc nie został z nim połączony",
+  "importWizard.rowReasonIdRenamed": "Uznano za „{other}” z twojej biblioteki pod nowym tytułem: ten sam identyfikator w pliku, inny tytuł",
   "importWizard.rowReasonSharedBarcode": "Zaimportowano bez kodu kreskowego, bo inny wiersz ma ten sam",
   "importWizard.rowReasonWishlist": "Na twojej liście życzeń",
   "importWizard.runningHelp": "W przypadku dużej kolekcji może to potrwać kilka minut. Możesz opuścić tę stronę: import będzie trwał dalej, a znajdziesz go w zakładce Historia.",

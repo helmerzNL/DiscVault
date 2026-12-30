@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "Satır {row}: {title}",
   "importWizard.rowListTitle": "Bu satırları göster",
   "importWizard.rowReasonDuplicate": "{other}. satırla aynı",
+  "importWizard.rowReasonIdOtherFilm": "Kitaplığınızdaki \"{other}\" ile aynı kimliğe sahip ama başka bir başlık, bu yüzden onunla birleştirilmedi",
+  "importWizard.rowReasonIdRenamed": "Kitaplığınızdaki \"{other}\" yeni bir adla kabul edildi: dosyada aynı kimlik, farklı başlık",
   "importWizard.rowReasonSharedBarcode": "Başka bir satırda aynısı olduğu için barkodsuz içe aktarıldı",
   "importWizard.rowReasonWishlist": "İstek listenizde",
   "importWizard.runningHelp": "Büyük bir koleksiyonda bu işlem birkaç dakika sürebilir. Bu sayfadan ayrılabilirsiniz: içe aktarma devam eder ve onu Geçmiş bölümünde bulursunuz.",

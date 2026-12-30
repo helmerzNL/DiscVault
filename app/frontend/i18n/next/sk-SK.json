@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "Riadok {row}: {title}",
   "importWizard.rowListTitle": "Zobraziť tieto riadky",
   "importWizard.rowReasonDuplicate": "Rovnaké ako riadok {other}",
+  "importWizard.rowReasonIdOtherFilm": "Má id titulu „{other}“ z vašej knižnice, ale je to iný titul, preto s ním nebol zlúčený",
+  "importWizard.rowReasonIdRenamed": "Brané ako „{other}“ z vašej knižnice s novým názvom: rovnaké id v súbore, iný názov",
   "importWizard.rowReasonSharedBarcode": "Importované bez čiarového kódu, pretože iný riadok má rovnaký",
   "importWizard.rowReasonWishlist": "Vo vašom zozname želaní",
   "importWizard.runningHelp": "Pri veľkej kolekcii to môže trvať niekoľko minút. Stránku môžeš opustiť: import pokračuje a nájdeš ho v časti História.",

@@ -43255,7 +43255,13 @@ def ui_preview_html(
       // Every row the import left out or changed, by row number, so a person
       // can find it in their own file. The counts above are complete; this
       // list is what the server kept of it.
-      const rowReport = Array.isArray(persistence.rowReport) ? persistence.rowReport : [];
+      // The rows a person should look at come first: the list is cut at 500.
+      // With such a row the list opens by itself, so the doubt is not hidden.
+      const rowReportRank = (entry) => (String(entry.reason || "").startsWith("id_") ? 0 : 1);
+      const rowReport = (Array.isArray(persistence.rowReport) ? persistence.rowReport : [])
+        .map((entry, index) => ({entry, index}))
+        .sort((left, right) => rowReportRank(left.entry) - rowReportRank(right.entry) || left.index - right.index)
+        .map((pair) => pair.entry);
       const rowReasonText = (entry) => {
         if (entry.reason === "duplicate" && entry.sameAsRow) {
           return importWizardText("importWizard.rowReasonDuplicate", "Same as row {other}", {other: formatNumber(entry.sameAsRow)});
@@ -43264,6 +43270,12 @@ def ui_preview_html(
           return tNext("importWizard.rowReasonSharedBarcode", "Imported without its barcode, because another row has the same one");
         }
         if (entry.reason === "wishlist") return tNext("importWizard.rowReasonWishlist", "On your wishlist");
+        if (entry.reason === "id_title_differs") {
+          return importWizardText("importWizard.rowReasonIdRenamed", "Taken as “{other}” in your library under a new title: same id in the file, another title", {other: entry.otherTitle || ""});
+        }
+        if (entry.reason === "id_other_film") {
+          return importWizardText("importWizard.rowReasonIdOtherFilm", "Has the id of “{other}” in your library but is another title, so it was not merged with it", {other: entry.otherTitle || ""});
+        }
         return "";
       };
       const sharedBarcodeRows = Number((persistence.rowReportCounts || {}).shared_barcode || 0);
@@ -43292,7 +43304,7 @@ def ui_preview_html(
         ${reasons.length ? `<div><p class="import-source-meta">${escapeHtml(tNext("importWizard.leftOutTitle", "Left out:"))}</p><ul class="import-wizard-notes">${reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join("")}</ul></div>` : ""}
         ${sharedBarcodeRows ? `<p class="import-source-meta" data-import-wizard-shared-barcodes>${escapeHtml(importWizardText("importWizard.noteSharedBarcode", "Titles that share a barcode with another row, imported without it: {count}", {count: formatNumber(sharedBarcodeRows)}))}</p>` : ""}
         ${rowReport.length ? `
-          <details class="import-wizard-details" data-import-wizard-row-report>
+          <details class="import-wizard-details" data-import-wizard-row-report${rowReport.some((entry) => rowReportRank(entry) === 0) ? " open" : ""}>
             <summary>${escapeHtml(tNext("importWizard.rowListTitle", "Show these rows"))}</summary>
             <ul class="import-wizard-notes">${rowReport.slice(0, 500).map((entry) => `<li><strong>${escapeHtml(importWizardText("importWizard.rowLine", "Row {row}: {title}", {row: formatNumber(entry.row || 0), title: entry.title || tNext("common.untitled", "Untitled")}))}</strong> <span class="import-source-meta">${escapeHtml(rowReasonText(entry))}</span></li>`).join("")}</ul>
           </details>

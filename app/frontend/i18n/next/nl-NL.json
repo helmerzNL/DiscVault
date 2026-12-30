@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "Rij {row}: {title}",
   "importWizard.rowListTitle": "Toon deze rijen",
   "importWizard.rowReasonDuplicate": "Hetzelfde als rij {other}",
+  "importWizard.rowReasonIdOtherFilm": "Heeft het id van \"{other}\" in je bibliotheek maar is een andere titel, dus niet ermee samengevoegd",
+  "importWizard.rowReasonIdRenamed": "Gezien als \"{other}\" uit je bibliotheek met een nieuwe titel: zelfde id in het bestand, andere titel",
   "importWizard.rowReasonSharedBarcode": "Zonder barcode geïmporteerd, omdat een andere rij dezelfde heeft",
   "importWizard.rowReasonWishlist": "Op je verlanglijst",
   "importWizard.runningHelp": "Bij een grote collectie kan dit een paar minuten duren. Je kunt deze pagina verlaten: de import gaat door en je vindt hem terug onder Geschiedenis.",

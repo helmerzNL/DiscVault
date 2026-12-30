@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "Γραμμή {row}: {title}",
   "importWizard.rowListTitle": "Εμφάνιση αυτών των γραμμών",
   "importWizard.rowReasonDuplicate": "Ίδιο με τη γραμμή {other}",
+  "importWizard.rowReasonIdOtherFilm": "Έχει το αναγνωριστικό του «{other}» στη βιβλιοθήκη σας αλλά είναι άλλος τίτλος, οπότε δεν συγχωνεύτηκε με αυτόν",
+  "importWizard.rowReasonIdRenamed": "Θεωρήθηκε το «{other}» της βιβλιοθήκης σας με νέο τίτλο: ίδιο αναγνωριστικό στο αρχείο, άλλος τίτλος",
   "importWizard.rowReasonSharedBarcode": "Εισήχθη χωρίς το barcode του, επειδή άλλη γραμμή έχει το ίδιο",
   "importWizard.rowReasonWishlist": "Στη λίστα επιθυμιών σας",
   "importWizard.runningHelp": "Για μια μεγάλη συλλογή μπορεί να χρειαστούν μερικά λεπτά. Μπορείτε να φύγετε από αυτή τη σελίδα: η εισαγωγή συνεχίζεται και θα τη βρείτε στο Ιστορικό.",

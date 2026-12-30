@@ -3656,6 +3656,8 @@
   "importWizard.rowLine": "{row}. sor: {title}",
   "importWizard.rowListTitle": "Sorok megjelenítése",
   "importWizard.rowReasonDuplicate": "Megegyezik a(z) {other}. sorral",
+  "importWizard.rowReasonIdOtherFilm": "A könyvtáradban lévő „{other}” azonosítóját viseli, de másik cím, ezért nem lett vele összevonva",
+  "importWizard.rowReasonIdRenamed": "A könyvtáradban lévő „{other}” új címmel: azonos azonosító a fájlban, más cím",
   "importWizard.rowReasonSharedBarcode": "Vonalkód nélkül importálva, mert egy másik sorban ugyanez szerepel",
   "importWizard.rowReasonWishlist": "A kívánságlistádon",
   "importWizard.runningHelp": "Nagy gyűjtemény esetén ez eltarthat néhány percig. Nyugodtan elhagyhatod az oldalt: az importálás folytatódik, és az Előzmények alatt megtalálod.",
