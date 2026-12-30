@@ -2347,6 +2347,8 @@
   "preferences.showFeaturedHero": "Afișează previzualizarea recomandată",
   "preferences.showFeaturedHeroHelp": "Afișează un film evidențiat mare în partea de sus a paginii principale.",
   "preferences.showLocalTitle": "Titlul filmului în limba locală",
+  "preferences.showMovieBackdrop": "Fundal pe pagina filmului",
+  "preferences.showMovieBackdropHelp": "Afișează imaginea de fundal în spatele titlului. Dezactivat, antetul este simplu. Imaginea rămâne disponibilă în Medii.",
   "preferences.showLocalTitleHelp": "Afișează titlul filmului în limba aplicației când este disponibil. Dacă este dezactivat, se afișează întotdeauna titlul original.",
   "preferences.showMetadataJobs": "Afișează sarcinile de metadate",
   "preferences.showMetadataJobsHelp": "Afișează indicatorul compact pentru joburile de metadate în bibliotecă. Dezactivează pentru a ascunde activitatea de reîmprospătare în afara Admin.",

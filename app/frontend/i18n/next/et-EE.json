@@ -2347,6 +2347,8 @@
   "preferences.showFeaturedHero": "Kuva esiletõstetud eelvaade",
   "preferences.showFeaturedHeroHelp": "Kuvab avalehe ülaosas suure esiletõstetud filmi.",
   "preferences.showLocalTitle": "Filmi pealkiri rakenduse keeles",
+  "preferences.showMovieBackdrop": "Taust filmilehel",
+  "preferences.showMovieBackdropHelp": "Kuvab pealkirja taga taustapilti. Väljalülitatuna on päis lihtne. Pilt jääb alles jaotisse Meedia.",
   "preferences.showLocalTitleHelp": "Kuvab filmi pealkirja rakenduse keeles, kui see on saadaval. Väljalülitatuna kuvatakse alati algne pealkiri.",
   "preferences.showMetadataJobs": "Kuva metaandmetööde tegevus",
   "preferences.showMetadataJobsHelp": "Kuvab teegis kompaktse metaandmetööde indikaatori. Lülita välja, et värskendustegevus oleks väljaspool Haldust peidetud.",

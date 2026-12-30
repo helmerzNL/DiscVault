@@ -2347,6 +2347,8 @@
   "preferences.showFeaturedHero": "Kiemelt előnézet megjelenítése",
   "preferences.showFeaturedHeroHelp": "Nagy kiemelt filmet jelenít meg a kezdőlap tetején.",
   "preferences.showLocalTitle": "Helyi nyelvű filmcím",
+  "preferences.showMovieBackdrop": "Háttérkép a filmoldalon",
+  "preferences.showMovieBackdropHelp": "A cím mögött megjeleníti a háttérképet. Kikapcsolva letisztult a fejléc. A kép a Média részben elérhető marad.",
   "preferences.showLocalTitleHelp": "Ha elérhető, az alkalmazás nyelvén jeleníti meg a filmcímet. Kikapcsolva mindig az eredeti cím látszik.",
   "preferences.showMetadataJobs": "Metaadat-feladatok megjelenítése",
   "preferences.showMetadataJobsHelp": "Megjeleníti a tömör metaadatfeladat-jelzőt a könyvtárban. Kapcsold ki, ha a frissítési aktivitást csak az Admin felületen szeretnéd látni.",

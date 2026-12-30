@@ -9187,7 +9187,7 @@ def ui_preview_html(
       display: none;
     }
     /* Room above the poster for Back and the title actions, which float. */
-    #movieDetailPage.movie-specs-view .movie-detail-hero {
+    #movieDetailPage .movie-detail-hero.is-flat {
       min-height: 0;
       padding-top: 76px;
     }
@@ -38818,8 +38818,8 @@ def ui_preview_html(
       const specs = detail.technicalSpecs || {};
       const poster = mediaAssetImage(detail.mediaAssets, "poster") || usableImage(movie.poster_url || metadata.poster_url || metadata.posterUrl || metadata.poster);
       const specsView = syncMovieDetailView();
-      // The specifications view starts with the facts: no backdrop above them.
-      const backdrop = specsView ? "" : mediaAssetImage(detail.mediaAssets, "backdrop") || usableImage(movie.backdrop_url || metadata.backdrop_url || metadata.backdropUrl || metadata.backdrop);
+      // Optional, and off unless asked for. The picture itself stays under Media.
+      const backdrop = preferences.show_movie_backdrop !== true ? "" : mediaAssetImage(detail.mediaAssets, "backdrop") || usableImage(movie.backdrop_url || metadata.backdrop_url || metadata.backdropUrl || metadata.backdrop);
       const title = movieDisplayTitle(movie) || tNext("common.untitled", "Untitled");
       setBackdropImage(document.getElementById("movieDetailBackdrop"), backdrop);
       const movieHeroNode = document.getElementById("movieDetailHero");
@@ -55670,6 +55670,7 @@ def ui_preview_html(
         items: [
           ["show_auto_videos", "preferences.showAutoVideos", "preferences.showAutoVideosHelp"],
           ["show_local_title", "preferences.showLocalTitle", "preferences.showLocalTitleHelp"],
+          ["show_movie_backdrop", "preferences.showMovieBackdrop", "preferences.showMovieBackdropHelp"],
           ["rating_country", "preferences.ratingCountry", "preferences.ratingCountryHelp"],
           ["show_extended_people_pages", "preferences.showExtendedPeoplePages", "preferences.showExtendedPeoplePagesHelp"]
         ]

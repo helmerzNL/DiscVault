@@ -2347,6 +2347,8 @@
   "preferences.showFeaturedHero": "Nayta nostettu esikatselu",
   "preferences.showFeaturedHeroHelp": "Nayttaa suuren nostetun elokuvan etusivun ylaosassa.",
   "preferences.showLocalTitle": "Elokuvan nimi paikallisella kielella",
+  "preferences.showMovieBackdrop": "Taustakuva elokuvasivulla",
+  "preferences.showMovieBackdropHelp": "Näyttää taustakuvan nimen takana. Pois päältä yläosa on pelkistetty. Kuva löytyy edelleen Media-osiosta.",
   "preferences.showLocalTitleHelp": "Nayttaa elokuvan nimen appin kielella, kun se on saatavilla. Pois paalta nayttaa aina alkuperaisen nimen.",
   "preferences.showMetadataJobs": "Nayta metatietotehtavat",
   "preferences.showMetadataJobsHelp": "Nayttaa kompaktin metatietotehtavien ilmaisimen kirjastossa. Poista kaytosta, jos haluat piilottaa paivitystoiminnan Adminin ulkopuolella.",

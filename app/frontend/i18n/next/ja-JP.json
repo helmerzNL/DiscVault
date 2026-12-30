@@ -2347,6 +2347,8 @@
   "preferences.showFeaturedHero": "注目プレビューを表示",
   "preferences.showFeaturedHeroHelp": "ホームページ上部に大きな注目映画を表示します。",
   "preferences.showLocalTitle": "アプリ言語の映画タイトル",
+  "preferences.showMovieBackdrop": "映画ページの背景",
+  "preferences.showMovieBackdropHelp": "タイトルの後ろに背景画像を表示します。オフにするとシンプルなヘッダーになります。画像はメディアから引き続き確認できます。",
   "preferences.showLocalTitleHelp": "利用可能な場合、アプリの言語で映画タイトルを表示します。オフにすると常に原題を表示します。",
   "preferences.showMetadataJobs": "メタデータジョブの活動を表示",
   "preferences.showMetadataJobsHelp": "ライブラリにコンパクトなメタデータジョブインジケーターを表示します。管理画面以外で更新活動を隠すにはオフにします。",

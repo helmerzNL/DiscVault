@@ -2347,6 +2347,8 @@
   "preferences.showFeaturedHero": "Mostrar destaque em pre-visualizacao",
   "preferences.showFeaturedHeroHelp": "Mostra um filme em destaque grande no topo da pagina inicial.",
   "preferences.showLocalTitle": "Titulo do filme no idioma local",
+  "preferences.showMovieBackdrop": "Fundo na página do filme",
+  "preferences.showMovieBackdropHelp": "Mostra a imagem de fundo atrás do título. Desativado, o cabeçalho fica simples. A imagem continua disponível em Media.",
   "preferences.showLocalTitleHelp": "Mostra o titulo do filme no idioma da app quando disponivel. Desativado mostra sempre o titulo original.",
   "preferences.showMetadataJobs": "Mostrar atividade de metadados",
   "preferences.showMetadataJobsHelp": "Mostra o indicador compacto de tarefas de metadados na biblioteca. Desative para ocultar a atividade fora do Admin.",

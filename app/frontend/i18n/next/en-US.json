@@ -2347,6 +2347,8 @@
   "preferences.showFeaturedHero": "Show featured preview",
   "preferences.showFeaturedHeroHelp": "Shows a large featured movie at the top of the home page.",
   "preferences.showLocalTitle": "Local language movie title",
+  "preferences.showMovieBackdrop": "Backdrop on the film page",
+  "preferences.showMovieBackdropHelp": "Shows the backdrop behind the title. Off gives a plain header. The picture stays available under Media.",
   "preferences.showLocalTitleHelp": "Shows the movie title in the app language when available. Off always shows the original title.",
   "preferences.showMetadataJobs": "Show metadata job activity",
   "preferences.showMetadataJobsHelp": "Shows the compact metadata job indicator in the library. Turn off to keep refresh activity hidden outside Admin.",

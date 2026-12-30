@@ -82,6 +82,14 @@ class SpecViewWiringTests(unittest.TestCase):
         with self.assertRaises(next_preferences.NextApiError):
             next_preferences.validate_app_preference("movie_detail_view", "clz")
 
+    def test_the_backdrop_is_a_choice_and_off_by_default(self):
+        self.assertIs(next_preferences.APP_PREFERENCE_DEFAULTS["show_movie_backdrop"], False)
+        self.assertIn("show_movie_backdrop", next_preferences.APP_BOOLEAN_PREFERENCES)
+        self.assertIn("show_movie_backdrop", next_preferences.APP_PREFERENCE_SECTIONS["library"])
+        # A snapshot from an older server says nothing, and nothing means off.
+        self.assertIn('preferences.show_movie_backdrop !== true ? ""', UI)
+        self.assertIn('["show_movie_backdrop", "preferences.showMovieBackdrop", "preferences.showMovieBackdropHelp"]', UI)
+
     def test_without_the_script_the_tabs_stay(self):
         self.assertIn('preferences.movie_detail_view === "specs" && !!window.DiscVaultSpecView', UI)
 

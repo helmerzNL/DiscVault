@@ -120,7 +120,28 @@ def main():
         switch = page.locator(".movie-detail-view-switch")
         expect(page.locator("#movieDetailReleasePanel")).to_be_visible()
         expect(specs).to_be_hidden()
+        backdrop = page.locator("#movieDetailBackdrop")
+        expect(backdrop).to_be_hidden()
         shot("tabs-desktop")
+
+        # The backdrop is asked for in the preferences, and then shows in both views.
+        for style in ("classic", "modern"):
+            page.evaluate("style => document.querySelector(`[data-ui-style-choice='${style}']`).click()", style)
+            for on in (True, False):
+                page.evaluate("on => updatePreference('show_movie_backdrop', on)", on)
+                (expect(backdrop).to_be_visible if on else expect(backdrop).to_be_hidden)()
+                for name, width in (("desktop", 1360), ("telefoon", 390)):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    shot(f"tabs-{style}-backdrop-{'aan' if on else 'uit'}-{name}")
+                    if on:
+                        page.evaluate("preferences.movie_detail_view = 'specs'; renderMovieDetail(activeDetailPayload)")
+                        expect(backdrop).to_be_visible()
+                        shot(f"specs-{style}-backdrop-aan-{name}")
+                        page.evaluate("preferences.movie_detail_view = 'tabs'; renderMovieDetail(activeDetailPayload)")
+        assert saved == [{"show_movie_backdrop": True}, {"show_movie_backdrop": False}] * 2, saved
+        saved.clear()
+        page.set_viewport_size({"width": 1360, "height": 1000})
+        page.evaluate("document.querySelector(`[data-ui-style-choice='classic']`).click()")
 
         switch.get_by_role("button", name="Specificaties").click()
         expect(specs).to_be_visible()

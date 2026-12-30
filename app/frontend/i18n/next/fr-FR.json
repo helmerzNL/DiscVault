@@ -2347,6 +2347,8 @@
   "preferences.showFeaturedHero": "Afficher la selection mise en avant",
   "preferences.showFeaturedHeroHelp": "Affiche un grand film mis en avant en haut de la page d accueil.",
   "preferences.showLocalTitle": "Titre du film dans la langue locale",
+  "preferences.showMovieBackdrop": "Arrière-plan sur la page du film",
+  "preferences.showMovieBackdropHelp": "Affiche l’image d’arrière-plan derrière le titre. Désactivé, l’en-tête reste sobre. L’image reste disponible sous Médias.",
   "preferences.showLocalTitleHelp": "Affiche le titre du film dans la langue de l app lorsque disponible. Desactive affiche toujours le titre original.",
   "preferences.showMetadataJobs": "Afficher les taches metadata",
   "preferences.showMetadataJobsHelp": "Affiche l indicateur compact des taches metadata dans la bibliotheque. Desactivez-le pour masquer cette activite hors Admin.",

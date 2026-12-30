@@ -2347,6 +2347,8 @@
   "preferences.showFeaturedHero": "Prikaži izpostavljeni predogled",
   "preferences.showFeaturedHeroHelp": "Na vrhu domače strani prikaže velik izpostavljen film.",
   "preferences.showLocalTitle": "Naslov filma v jeziku aplikacije",
+  "preferences.showMovieBackdrop": "Ozadje na strani filma",
+  "preferences.showMovieBackdropHelp": "Prikaže sliko ozadja za naslovom. Če je izklopljeno, je glava preprosta. Slika ostane na voljo v razdelku Mediji.",
   "preferences.showLocalTitleHelp": "Prikaže naslov filma v jeziku aplikacije, ko je na voljo. Če je izklopljeno, je vedno prikazan izvirni naslov.",
   "preferences.showMetadataJobs": "Prikaži dejavnost opravil metapodatkov",
   "preferences.showMetadataJobsHelp": "V knjižnici prikaže kompakten indikator opravil metapodatkov. Izklopite, če želite dejavnost osveževanja skriti zunaj Skrbništva.",

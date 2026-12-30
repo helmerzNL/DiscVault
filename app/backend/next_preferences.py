@@ -29,6 +29,8 @@ APP_PREFERENCE_DEFAULTS: dict[str, Any] = {
     # How the film page lays out its facts: three tabs, or all of them at once.
     # Its own choice rather than a third interface style, so it works in both.
     "movie_detail_view": "tabs",
+    # Off: the film page starts with the film, not with a picture behind its title.
+    "show_movie_backdrop": False,
     "show_featured_hero": True,
     "show_collection_search": True,
     "show_auto_videos": True,
@@ -78,6 +80,7 @@ APP_BOOLEAN_PREFERENCES = {
     "show_collection_search",
     "show_auto_videos",
     "show_local_title",
+    "show_movie_backdrop",
     "show_extended_people_pages",
     "film_series_enabled",
     "suggest_duplicate_vaults",
@@ -110,6 +113,7 @@ APP_PREFERENCE_SECTIONS: dict[str, tuple[str, ...]] = {
         "show_collection_search",
         "show_auto_videos",
         "show_local_title",
+        "show_movie_backdrop",
         "show_extended_people_pages",
         "film_series_enabled",
         "suggest_duplicate_vaults",

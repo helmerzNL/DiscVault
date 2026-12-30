@@ -2347,6 +2347,8 @@
   "preferences.showFeaturedHero": "Pokaż wyróżniony podgląd",
   "preferences.showFeaturedHeroHelp": "Pokazuje duży, polecany film na górze strony głównej.",
   "preferences.showLocalTitle": "Lokalny tytuł filmu",
+  "preferences.showMovieBackdrop": "Tło na stronie filmu",
+  "preferences.showMovieBackdropHelp": "Pokazuje obraz tła za tytułem. Wyłączone daje prosty nagłówek. Obraz pozostaje dostępny w sekcji Media.",
   "preferences.showLocalTitleHelp": "Pokazuje tytuł filmu w języku aplikacji, jeśli jest dostępny. Wyłączone zawsze pokazuje oryginalny tytuł.",
   "preferences.showMetadataJobs": "Pokaż zadania metadanych",
   "preferences.showMetadataJobsHelp": "Pokazuje wskaźnik zadania kompaktowych metadanych w bibliotece. Wyłącz, aby ukryć aktywność odświeżania poza administratorem.",

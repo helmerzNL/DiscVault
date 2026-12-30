@@ -2347,6 +2347,8 @@
   "preferences.showFeaturedHero": "显示精选预览",
   "preferences.showFeaturedHeroHelp": "在首页顶部显示一部大型精选电影。",
   "preferences.showLocalTitle": "应用语言的电影标题",
+  "preferences.showMovieBackdrop": "影片页面背景图",
+  "preferences.showMovieBackdropHelp": "在标题后方显示背景图。关闭后页眉更简洁。图片仍可在“媒体”中查看。",
   "preferences.showLocalTitleHelp": "可用时以应用语言显示电影标题。关闭后始终显示原始标题。",
   "preferences.showMetadataJobs": "显示元数据任务活动",
   "preferences.showMetadataJobsHelp": "在片库中显示紧凑的元数据任务指示器。关闭后可在管理之外隐藏刷新活动。",

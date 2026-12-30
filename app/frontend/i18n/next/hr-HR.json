@@ -2347,6 +2347,8 @@
   "preferences.showFeaturedHero": "Prikaži istaknuti pretpregled",
   "preferences.showFeaturedHeroHelp": "Prikazuje veliki istaknuti film na vrhu početne stranice.",
   "preferences.showLocalTitle": "Naslov filma na jeziku aplikacije",
+  "preferences.showMovieBackdrop": "Pozadina na stranici filma",
+  "preferences.showMovieBackdropHelp": "Prikazuje sliku pozadine iza naslova. Isključeno daje jednostavno zaglavlje. Slika ostaje dostupna u odjeljku Medijski sadržaji.",
   "preferences.showLocalTitleHelp": "Prikazuje naslov filma na jeziku aplikacije kada je dostupan. Isključeno uvijek prikazuje izvorni naslov.",
   "preferences.showMetadataJobs": "Prikaži aktivnost zadataka metapodataka",
   "preferences.showMetadataJobsHelp": "Prikazuje sažeti indikator zadataka metapodataka u biblioteci. Isključite da biste sakrili aktivnost osvježavanja izvan Administracije.",

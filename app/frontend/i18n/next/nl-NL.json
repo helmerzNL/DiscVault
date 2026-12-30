@@ -2345,6 +2345,8 @@
   "preferences.showFeaturedHero": "Uitgelichte preview tonen",
   "preferences.showFeaturedHeroHelp": "Toont een grote uitgelichte film bovenaan de homepage.",
   "preferences.showLocalTitle": "Lokale taal voor filmtitel",
+  "preferences.showMovieBackdrop": "Backdrop op de filmpagina",
+  "preferences.showMovieBackdropHelp": "Toont de backdrop achter de titel. Uitgeschakeld krijg je een rustige kop. De afbeelding blijft te vinden onder Media.",
   "preferences.showLocalTitleHelp": "Toon de filmtitel in de taal van de app wanneer beschikbaar. Uitgeschakeld toont altijd de originele titel.",
   "preferences.showMetadataJobs": "Metadatataken tonen",
   "preferences.showMetadataJobsHelp": "Toont de compacte metadatataken-indicator in de bibliotheek. Zet dit uit om vernieuwactiviteit buiten Beheer verborgen te houden.",

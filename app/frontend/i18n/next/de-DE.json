@@ -2347,6 +2347,8 @@
   "preferences.showFeaturedHero": "Empfohlene Vorschau anzeigen",
   "preferences.showFeaturedHeroHelp": "Zeigt oben auf der Startseite einen großen empfohlenen Film.",
   "preferences.showLocalTitle": "Filmtitel in lokaler Sprache",
+  "preferences.showMovieBackdrop": "Hintergrundbild auf der Filmseite",
+  "preferences.showMovieBackdropHelp": "Zeigt das Hintergrundbild hinter dem Titel. Aus ergibt einen schlichten Kopfbereich. Das Bild bleibt unter Medien verfügbar.",
   "preferences.showLocalTitleHelp": "Zeigt den Filmtitel in der App-Sprache, wenn verfügbar. Aus zeigt immer den Originaltitel.",
   "preferences.showMetadataJobs": "Metadatenjob-Aktivität anzeigen",
   "preferences.showMetadataJobsHelp": "Zeigt den kompakten Metadatenjob-Hinweis in der Bibliothek. Deaktivieren, um Aktualisierungsaktivität außerhalb von Admin auszublenden.",

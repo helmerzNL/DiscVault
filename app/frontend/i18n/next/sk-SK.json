@@ -2347,6 +2347,8 @@
   "preferences.showFeaturedHero": "Zobraziť odporúčaný náhľad",
   "preferences.showFeaturedHeroHelp": "Zobrazuje veľký odporúčaný film v hornej časti domovskej stránky.",
   "preferences.showLocalTitle": "Miestny názov filmu",
+  "preferences.showMovieBackdrop": "Pozadie na stránke filmu",
+  "preferences.showMovieBackdropHelp": "Zobrazuje obrázok pozadia za názvom. Vypnuté znamená jednoduchú hlavičku. Obrázok zostáva dostupný v časti Médiá.",
   "preferences.showLocalTitleHelp": "Zobrazuje názov filmu v jazyku aplikácie, ak je k dispozícii. Vypnuté vždy zobrazí pôvodný názov.",
   "preferences.showMetadataJobs": "Zobraziť úlohy metadát",
   "preferences.showMetadataJobsHelp": "Zobrazuje indikátor úlohy kompaktných metadát v knižnici. Vypnite, aby bola aktivita obnovenia skrytá mimo správcu.",

@@ -2347,6 +2347,8 @@
   "preferences.showFeaturedHero": "Visa utvald forhandsvisning",
   "preferences.showFeaturedHeroHelp": "Visar en stor utvald film overst pa startsidan.",
   "preferences.showLocalTitle": "Filmtitel pa lokalt sprak",
+  "preferences.showMovieBackdrop": "Bakgrund på filmsidan",
+  "preferences.showMovieBackdropHelp": "Visar bakgrundsbilden bakom titeln. Av ger ett enkelt sidhuvud. Bilden finns kvar under Media.",
   "preferences.showLocalTitleHelp": "Visar filmtiteln pa appens sprak nar den finns. Av visar alltid originaltiteln.",
   "preferences.showMetadataJobs": "Visa metadatajobbaktivitet",
   "preferences.showMetadataJobsHelp": "Visar den kompakta indikatorn for metadatajobb i biblioteket. Stang av for att d�lja uppdateringsaktivitet utanfor Admin.",

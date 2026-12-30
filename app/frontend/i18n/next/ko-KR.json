@@ -2347,6 +2347,8 @@
   "preferences.showFeaturedHero": "추천 미리보기 표시",
   "preferences.showFeaturedHeroHelp": "홈 페이지 상단에 큰 추천 영화를 표시합니다.",
   "preferences.showLocalTitle": "앱 언어의 영화 제목",
+  "preferences.showMovieBackdrop": "영화 페이지 배경",
+  "preferences.showMovieBackdropHelp": "제목 뒤에 배경 이미지를 표시합니다. 끄면 머리글이 단순해집니다. 이미지는 미디어에서 계속 볼 수 있습니다.",
   "preferences.showLocalTitleHelp": "사용 가능한 경우 앱 언어로 영화 제목을 표시합니다. 끄면 항상 원제목을 표시합니다.",
   "preferences.showMetadataJobs": "메타데이터 작업 활동 표시",
   "preferences.showMetadataJobsHelp": "라이브러리에 간단한 메타데이터 작업 표시기를 보여줍니다. 관리 화면 밖에서 새로 고침 활동을 숨기려면 끄세요.",
