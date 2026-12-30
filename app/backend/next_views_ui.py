@@ -1690,6 +1690,175 @@ def ui_preview_html(
       min-width: 190px;
       max-width: min(280px, 100%);
     }
+    .filter-builder-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--bg-elevated) 76%, transparent);
+    }
+    .filter-builder-strip.active { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+    .filter-builder-strip p {
+      flex: 1 1 260px;
+      min-width: 0;
+      max-height: 6em;
+      margin: 0;
+      overflow-y: auto;
+      color: var(--muted);
+      font-size: .85rem;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+    .filter-builder-strip.active p { color: var(--text); }
+    .filter-builder-dialog {
+      width: min(960px, calc(100vw - 24px));
+      height: min(860px, calc(100dvh - 24px));
+      max-width: none;
+      max-height: none;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: var(--bg-solid);
+      color: var(--text);
+      box-shadow: var(--shadow-strong);
+      overflow: hidden;
+    }
+    .filter-builder-dialog[open] { display: flex; flex-direction: column; }
+    .filter-builder-dialog::backdrop { background: rgba(0,0,0,.5); }
+    .filter-builder-head,
+    .filter-builder-foot {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 18px;
+    }
+    .filter-builder-head { justify-content: space-between; border-bottom: 1px solid var(--line); }
+    .filter-builder-head h2 { margin: 0; font-size: 1.15rem; outline: none; }
+    .filter-builder-foot { flex-wrap: wrap; border-top: 1px solid var(--line); }
+    .filter-builder-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px; }
+    .filter-builder-count { flex: 1 1 180px; margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .filter-builder-count.bad { color: var(--danger, #d64545); }
+    .filter-builder-save { display: flex; gap: 8px; flex: 1 1 340px; min-width: 0; }
+    .filter-builder-save input { flex: 1 1 auto; }
+    .filter-builder-dialog input,
+    .filter-builder-dialog select {
+      width: 100%;
+      min-width: 0;
+      max-width: none;
+      min-height: 38px;
+      box-sizing: border-box;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--bg-elevated);
+      color: var(--text);
+      font: inherit;
+      font-size: .9rem;
+      padding: 0 10px;
+    }
+    .filter-builder-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .filter-builder-group.nested {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--accent) 5%, transparent);
+    }
+    .filter-builder-group.nested.match-none { background: color-mix(in srgb, var(--danger, #d64545) 6%, transparent); }
+    .filter-builder-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .filter-builder-group-head > select { width: auto; max-width: 100%; font-weight: 700; }
+    .filter-builder-row {
+      display: grid;
+      grid-template-columns: minmax(150px, 1.1fr) minmax(130px, .8fr) minmax(0, 1.6fr) auto;
+      gap: 8px;
+      align-items: start;
+    }
+    .filter-builder-row.incomplete .filter-builder-value :is(input, select) { border-color: var(--danger, #d64545); }
+    .filter-builder-value { min-width: 0; }
+    .filter-builder-range { display: flex; align-items: center; gap: 6px; }
+    .filter-builder-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+    .filter-builder-choices select { flex: 1 1 150px; width: auto; }
+    .filter-builder-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 100%;
+      min-height: 38px;
+      padding: 0 8px 0 12px;
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+      color: var(--text);
+      font: inherit;
+      font-size: .88rem;
+      cursor: pointer;
+    }
+    .filter-builder-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .filter-builder-chip svg,
+    .filter-builder-icon svg { flex: 0 0 auto; width: 18px; height: 18px; fill: currentColor; }
+    .filter-builder-chip svg { width: 14px; height: 14px; opacity: .7; }
+    .filter-builder-tools { display: flex; align-items: center; gap: 2px; }
+    .filter-builder-icon {
+      display: inline-grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .filter-builder-link {
+      min-height: 38px;
+      padding: 0 8px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: .82rem;
+      cursor: pointer;
+    }
+    .filter-builder-icon:hover,
+    .filter-builder-link:hover { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+    .filter-builder-dialog :is(button, input, select):focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 1px; }
+    .filter-builder-glue { padding-left: 2px; color: var(--muted); font-size: .74rem; font-weight: 800; }
+    .filter-builder-empty { margin: 0; color: var(--muted); font-size: .9rem; }
+    .filter-builder-add { display: flex; flex-wrap: wrap; gap: 8px; }
+    @media (max-width: 720px) {
+      .filter-builder-dialog { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
+      .filter-builder-head { padding: max(12px, env(safe-area-inset-top)) 14px 10px; }
+      .filter-builder-foot { padding: 10px 14px max(12px, env(safe-area-inset-bottom)); }
+      .filter-builder-body { padding: 14px; }
+      .filter-builder-dialog input,
+      .filter-builder-dialog select { min-height: 44px; font-size: 16px; }
+      .filter-builder-strip .button-row { display: flex; flex: 1 1 100%; flex-wrap: nowrap; }
+      .filter-builder-strip .button-row button,
+      .filter-builder-add button { flex: 1 1 0; width: auto; min-height: 44px; }
+      .filter-builder-save button { flex: 0 0 auto; width: auto; min-height: 44px; }
+      .filter-builder-group.nested { padding: 8px; }
+      .filter-builder-group-head { flex-wrap: wrap; }
+      .filter-builder-group-head > select { flex: 1 1 230px; }
+      .filter-builder-group-head > .filter-builder-tools { flex: 1 0 auto; justify-content: flex-end; }
+      .filter-builder-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        padding: 10px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--bg-solid);
+      }
+      .filter-builder-row > .filter-builder-tools { grid-column: 2; grid-row: 1; }
+      .filter-builder-row > .filter-builder-op,
+      .filter-builder-row > .filter-builder-value { grid-column: 1 / -1; }
+      .filter-builder-value:empty { display: none; }
+      .filter-builder-icon, .filter-builder-chip, .filter-builder-link { min-height: 44px; }
+      .filter-builder-count, .filter-builder-save { flex-basis: 100%; }
+      .filter-builder-foot > .primary-button { flex: 1 1 100%; min-height: 44px; }
+    }
     .advanced-search-count {
       min-height: 24px;
       display: inline-flex;
@@ -17191,6 +17360,13 @@ def ui_preview_html(
             </div>
             <span class="advanced-search-count hidden" id="advancedSearchActiveCount"></span>
           </div>
+          <div class="filter-builder-strip" id="filterBuilderStrip">
+            <p id="filterBuilderSummary"></p>
+            <div class="button-row compact">
+              <button type="button" class="secondary-button compact-button hidden" id="filterBuilderRemoveButton" data-next-i18n="common.clear">Clear</button>
+              <button type="button" class="secondary-button compact-button" id="filterBuilderOpenButton">Build a filter</button>
+            </div>
+          </div>
           <div class="library-adaptive-grid advanced-search-groups">
             <details class="library-adaptive-group advanced-search-group release" data-library-adaptive-group data-library-advanced-group="release">
               <summary>
@@ -23412,7 +23588,12 @@ def ui_preview_html(
     async function authApiJson(url, options) {
       const incoming = options || {};
       const headers = Object.assign({}, incoming.headers || {}, authHeaders(incoming.headers || {}));
-      return apiJson(url, Object.assign({}, incoming, {headers}));
+      const payload = await apiJson(url, Object.assign({}, incoming, {headers}));
+      // Whatever was saved may decide which films a built filter matches.
+      if ((incoming.method || "GET").toUpperCase() !== "GET" && !/\\/collection\\/(rules|smart-filters)\\b/.test(String(url))) {
+        window.DiscVaultFilterBuilder?.markStale();
+      }
+      return payload;
     }
     function base64urlToBuffer(base64url) {
       let text = String(base64url || "").replace(/-/g, "+").replace(/_/g, "/");
@@ -30392,7 +30573,9 @@ def ui_preview_html(
         // One entry per constrained custom field, keyed by field key. An empty
         // object is "no custom constraint" and is what every filter saved before
         // custom fields existed normalizes to.
-        custom: {}
+        custom: {},
+        // The tree made in the filter builder (filter-builder.js), or null.
+        rules: null
       };
     }
     function normalizeAdvancedSearch(value) {
@@ -30433,8 +30616,26 @@ def ui_preview_html(
         // library as though everything matched. The values are kept as given and
         // resolved at match time, so an archived field keeps filtering and a
         // field that never existed simply matches nothing.
-        custom: normalizeCustomFilters(source.custom)
+        custom: normalizeCustomFilters(source.custom),
+        // Kept whole, and as the same object: the match set is looked up by it
+        // for every film. What it says is checked by the server, which answers
+        // "nothing" for a field that is gone rather than leaving it out.
+        rules: Array.isArray(source.rules?.rules) && source.rules.rules.length ? source.rules : null
       };
+    }
+    function filterRuleConditionCount(node) {
+      return Array.isArray(node?.rules)
+        ? node.rules.reduce((total, child) => total + filterRuleConditionCount(child), 0)
+        : 1;
+    }
+    function movieMatchesFilterRules(movie, rules) {
+      // Before filter-builder.js is there nothing matches yet; it draws again.
+      const builder = window.DiscVaultFilterBuilder;
+      return Boolean(builder) && builder.matchingIds(rules).has(String(movie?.id || ""));
+    }
+    function libraryEmptyText() {
+      const status = advancedSearch.rules && window.DiscVaultFilterBuilder?.statusText(advancedSearch.rules);
+      return status || tNext("collection.emptyMovies", "No movies match the current filter.");
     }
     function effectiveAdvancedSearchFilters(options = {}) {
       const filters = normalizeAdvancedSearch(advancedSearch);
@@ -30468,6 +30669,7 @@ def ui_preview_html(
       // Each constrained field counts once, so the badge matches what the user
       // actually set rather than counting "custom fields" as one thing.
       count += Object.keys(normalized.custom || {}).length;
+      if (normalized.rules) count += filterRuleConditionCount(normalized.rules);
       return count;
     }
     function setAdvancedControlValue(id, value) {
@@ -30501,7 +30703,9 @@ def ui_preview_html(
         location: document.getElementById("advancedLocationFilter")?.value || "any",
         originCountry: document.getElementById("advancedOriginCountry")?.value || "any",
         originalLanguage: document.getElementById("advancedOriginLanguage")?.value || "any",
-        custom: readCustomFilterControls()
+        custom: readCustomFilterControls(),
+        // Built in its own dialog, so there is no control here to read it from.
+        rules: advancedSearch.rules
       });
     }
     // The rows are generated from the definitions, so this is a DOM scan rather
@@ -30723,6 +30927,7 @@ def ui_preview_html(
       setAdvancedControlValue("advancedTagMatch", advancedSearch.tagMatch);
       setAdvancedControlValue("advancedContainerType", advancedSearch.itemType);
       renderCustomFilterControls();
+      window.DiscVaultFilterBuilder?.renderSummary(advancedSearch.rules);
       populateOriginFilterSelect(
         "advancedOriginCountry",
         collectionOriginCountryOptionValues(),
@@ -30800,14 +31005,19 @@ def ui_preview_html(
       persistAdvancedSearch();
       renderCollectionSurface();
     }
-    function saveSmartFilter() {
-      const filters = Array.isArray(smartFilters) ? smartFilters : [];
+    async function saveSmartFilter() {
       const nextFilters = normalizeAdvancedSearch(readAdvancedSearchControls());
       if (!advancedSearchActiveCount(nextFilters)) return;
       const name = window.prompt(tNext("collection.smartFilterNamePrompt", "Name this smart filter"));
       if (!name || !String(name).trim()) return;
-      const id = `smart_${Date.now()}_${Math.random().toString(16).slice(2)}`;
-      smartFilters = [...filters, {id, name: String(name).trim(), filters: nextFilters}].slice(-24);
+      const builder = window.DiscVaultFilterBuilder;
+      const id = builder.newId();
+      try {
+        await builder.saveSmartFilter({id, name: String(name).trim(), filters: nextFilters});
+      } catch (error) {
+        window.alert(tNext("rules.saveFailed", "Your smart filters were not changed: {error}").replace("{error}", error.message || String(error)));
+        return;
+      }
       advancedSearch = nextFilters;
       activeSmartFilterId = id;
       persistAdvancedSearch();
@@ -30826,9 +31036,14 @@ def ui_preview_html(
       persistAdvancedSearch();
       renderCollectionSurface();
     }
-    function deleteSmartFilter() {
+    async function deleteSmartFilter() {
       if (!activeSmartFilterId) return;
-      smartFilters = (Array.isArray(smartFilters) ? smartFilters : []).filter((filter) => String(filter.id || "") !== String(activeSmartFilterId));
+      try {
+        await window.DiscVaultFilterBuilder.deleteSmartFilter(activeSmartFilterId);
+      } catch (error) {
+        window.alert(tNext("rules.saveFailed", "Your smart filters were not changed: {error}").replace("{error}", error.message || String(error)));
+        return;
+      }
       activeSmartFilterId = "";
       persistAdvancedSearch();
       renderCollectionSurface();
@@ -31449,6 +31664,7 @@ def ui_preview_html(
         : selected.some((id) => assigned.has(id));
     }
     function movieMatchesAdvancedSearch(movie, filters = effectiveAdvancedSearchFilters(), customKeys) {
+      if (filters.rules && !movieMatchesFilterRules(movie, filters.rules)) return false;
       const year = movieYearNumber(movie);
       const yearFrom = Number.parseInt(filters.yearFrom || "0", 10) || 0;
       const yearTo = Number.parseInt(filters.yearTo || "0", 10) || 0;
@@ -31633,7 +31849,7 @@ def ui_preview_html(
       return true;
     }
     function advancedSearchNeedsMemberMovie(filters) {
-      return Boolean(filters.yearFrom || filters.yearTo || ["with", "without"].includes(filters.scoreAvailability) || scoreBoundNumber(filters.scoreFrom) !== null || scoreBoundNumber(filters.scoreTo) !== null || voteFloorNumber(filters.minVotes) !== null || filters.crew || ["plex", "jellyfin", "digital", "none"].includes(filters.digital) || ["watchlist", "watched", "unlisted", "onloan", "tagged", "rated", "unrated"].includes(filters.personal) || normalizeTagSelection(Array.isArray(filters.tags) ? filters.tags : filters.tag).length || filters.originCountry !== "any" || filters.originalLanguage !== "any");
+      return Boolean(filters.rules || filters.yearFrom || filters.yearTo || ["with", "without"].includes(filters.scoreAvailability) || scoreBoundNumber(filters.scoreFrom) !== null || scoreBoundNumber(filters.scoreTo) !== null || voteFloorNumber(filters.minVotes) !== null || filters.crew || ["plex", "jellyfin", "digital", "none"].includes(filters.digital) || ["watchlist", "watched", "unlisted", "onloan", "tagged", "rated", "unrated"].includes(filters.personal) || normalizeTagSelection(Array.isArray(filters.tags) ? filters.tags : filters.tag).length || filters.originCountry !== "any" || filters.originalLanguage !== "any");
     }
     function entityLocationId(entity) {
       return String(entity?.location_id || entity?.location?.id || "");
@@ -54657,6 +54873,53 @@ def ui_preview_html(
       // behind the form still shows the old name until the next save.
       purchaseChanged() {}
     };
+    // What filter-builder.js needs from this page.
+    const FILTER_VALUE_LABELS = {
+      genre: genreLabel,
+      region: regionLabel,
+      language: languageLabel,
+      format: formatFilterLabel,
+      mediaType: (value) => value === "SHOW" ? tNext("collection.typeTvShow", "TV Show") : tNext("collection.typeMovie", "Movie"),
+      discRegion: discRegionLabel,
+      carrier: carrierTypeLabel,
+      steelbook: steelbookFormatLabel,
+      outerPackaging: outerPackagingLabel,
+      finish: finishLabel,
+      hdr: hdrFormatLabel,
+      videoCodec: videoCodecLabel,
+      audioCodec: audioCodecLabel,
+      immersive: immersiveLabel,
+      subtitleType: subtitleTypeLabel,
+      containerType: containerTypeLabel
+    };
+    window.DiscVaultFilterHost = {
+      t: tNext,
+      api: authApiJson,
+      locale: () => localeState.locale,
+      formatNumber,
+      formatDate: formatPurchaseDate,
+      valueLabel: (kind, value) => FILTER_VALUE_LABELS[kind]?.(value) || "",
+      render: renderCollectionSurface,
+      smartFilters: () => (Array.isArray(smartFilters) ? smartFilters : []),
+      setSmartFilters: (list) => {
+        smartFilters = list;
+        if (!list.some((filter) => String(filter.id || "") === activeSmartFilterId)) activeSmartFilterId = "";
+        persistAdvancedSearch();
+        syncAdvancedSearchControls();
+      },
+      filtersWith: (rules) => normalizeAdvancedSearch({...readAdvancedSearchControls(), rules}),
+      applyRules: (rules, smartFilterId) => {
+        advancedSearch = normalizeAdvancedSearch({...readAdvancedSearchControls(), rules});
+        activeSmartFilterId = smartFilterId;
+        persistAdvancedSearch();
+        renderCollectionSurface();
+      },
+      ready: () => {
+        if (appMode && state.user?.id) window.DiscVaultFilterBuilder.syncSmartFilters(state.user.id);
+        if (advancedSearch.rules) renderCollectionSurface();
+        else syncAdvancedSearchControls();
+      }
+    };
     window.DiscVaultMovieEdit = {
       t: (key, fallback) => tNext(key, fallback),
       languages: () => TRACK_LANGUAGE_VALUES.slice(),
@@ -54864,7 +55127,7 @@ def ui_preview_html(
                     )).join("")
               ) + libraryRenderSentinelHtml(displayItems.length)
             )
-          : `<div class="preview-empty">${escapeHtml(tNext("collection.emptyMovies", "No movies match the current filter."))}</div>`;
+          : `<div class="preview-empty">${escapeHtml(libraryEmptyText())}</div>`;
       }
       syncLibraryWall(rail);
       bindCollectionCardInteractions(document.getElementById("libraryView") || document);
@@ -57535,7 +57798,10 @@ def ui_preview_html(
     async function loadAppSnapshot() {
       const payload = await apiJson("/api/next/app/snapshot", {headers: authHeaders()});
       if (state.user?.id !== payload.snapshot?.user?.id) resetDetailNavigation();
+      const newUser = state.user?.id !== payload.snapshot?.user?.id;
       state = payload.snapshot || {};
+      window.DiscVaultFilterBuilder?.markStale();
+      if (newUser) window.DiscVaultFilterBuilder?.syncSmartFilters(state.user?.id);
       priceDisplay = state.priceDisplay || {};
       movies = state.movies || [];
       librarySnapshotEpoch += 1;
@@ -59274,6 +59540,8 @@ def ui_preview_html(
       document.getElementById("advancedScoreAvailability")?.addEventListener("change", () => syncScoreAvailabilityControls(readAdvancedSearchControls()));
       document.getElementById("advancedSearchApplyButton")?.addEventListener("click", applyAdvancedSearchFromControls);
       document.getElementById("advancedSearchResetButton")?.addEventListener("click", resetAdvancedSearch);
+      document.getElementById("filterBuilderOpenButton")?.addEventListener("click", () => window.DiscVaultFilterBuilder?.open(advancedSearch.rules, activeSmartFilterId));
+      document.getElementById("filterBuilderRemoveButton")?.addEventListener("click", () => window.DiscVaultFilterHost.applyRules(null, ""));
       document.getElementById("advancedSearchSaveButton")?.addEventListener("click", saveSmartFilter);
       document.getElementById("advancedSearchDeleteButton")?.addEventListener("click", deleteSmartFilter);
       document.getElementById("smartFilterSelect")?.addEventListener("change", (event) => applySmartFilter(event.target.value || ""));
@@ -61001,6 +61269,7 @@ def ui_preview_html(
   <script src="/api/next/app/js/whatsnew.js" defer></script>
   <script src="/api/next/app/js/movie-edit-speed.js" defer></script>
   <script src="/api/next/app/js/movie-purchase.js" defer></script>
+  <script src="/api/next/app/js/filter-builder.js" defer></script>
 </body>
 </html>
 """

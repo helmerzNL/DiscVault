@@ -40,6 +40,7 @@ const movieScoreLabel = () => 'Score';
 let libraryRenderLimit = 120;
 let libraryMoviesHasMore = false;
 let libraryMovieTotal = 250;
+let advancedSearch = {};
 let movies = [];
 '''
         result = subprocess.run([shutil.which('node'), '-e', script + body], cwd=ROOT, capture_output=True, text=True, timeout=30)
