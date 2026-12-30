@@ -7,10 +7,11 @@ whichever row Postgres happened to return first, applied no format check, and
 matched against any provider identifier a plugin returned - not just the two
 (`tmdb`/`imdb`) the writer ever persists or queries. Worse, the preview never
 saw its own earlier items: a batch importing "Alien" twice previewed two
-creates, because the writer's real 447-vs-460 discrepancy (#791) traces to
-the second "Alien" landing as an update against the first the writer had
-already inserted, one connection, sequentially - a fact the preview's
-per-item DB-only query could never observe.
+creates while the writer put the second on top of the first (#791).
+
+That in-batch merge is gone on both sides since #1048: two rows of one file
+are two discs, so a row never matches a film an earlier row of the same run
+wrote, and a library film is matched by one row only.
 
 Both sides now call the shared `resolve_import_identity_match` in
 next_common.py. These tests reproduce the batch shapes that used to diverge:
@@ -101,11 +102,12 @@ def _movie(id_, title, year, barcode="", format_="", order=0) -> dict:
 
 
 class ImportPreviewMatchesWriterTests(unittest.TestCase):
-    def test_duplicate_rows_in_one_batch_are_not_both_previewed_as_creates(self):
-        """The direct #791 reproduction: importing the same film twice in one
-        batch must preview one create and one existing-match, matching what
-        the writer does when it inserts the first and then finds it for the
-        second - not two creates, which is where 460-vs-447 came from."""
+    def test_two_rows_of_one_batch_never_match_each_other(self):
+        """Two rows of one file are two discs. The plugin drops a row that is
+        the same row twice before it gets here, so what arrives alike differs
+        in something the identity does not read (an edition, a season). The
+        writer no longer puts the second on top of the first, and the preview
+        no longer calls it already owned (#1048; this replaces the #791 rule)."""
         conn = FakeConn(movies=[])
         items = [
             {"title": "Alien", "year": "1979", "barcode": ""},
@@ -114,22 +116,31 @@ class ImportPreviewMatchesWriterTests(unittest.TestCase):
 
         conflicts = next_app.import_source_conflicts(conn, items)
 
-        self.assertEqual([c["state"] for c in conflicts], ["new", "existing"])
-        self.assertEqual(conflicts[1]["match"]["reason"], "title_year")
-        self.assertTrue(str(conflicts[1]["match"]["id"]).startswith("pending-"))
+        self.assertEqual([c["state"] for c in conflicts], ["new", "new"])
 
-    def test_in_batch_duplicates_with_compatible_formats_still_merge(self):
-        """A blank/compatible format on the second item must not block the
-        in-batch match - only a genuinely different, recognised format does."""
-        conn = FakeConn(movies=[])
+    def test_a_library_film_is_matched_by_one_row_only(self):
+        """The library holds one "Alien"; the file lists two. The first row is
+        that film, the second is another disc - not the same film again."""
+        conn = FakeConn(movies=[_movie("77777777-7777-7777-7777-777777777777", "Alien", "1979")])
         items = [
-            {"title": "Aliens", "year": "1986", "format": "Blu-ray"},
-            {"title": "Aliens", "year": "1986", "format": ""},
+            {"title": "Alien", "year": "1979", "barcode": ""},
+            {"title": "Alien", "year": "1979", "barcode": ""},
         ]
 
         conflicts = next_app.import_source_conflicts(conn, items)
 
-        self.assertEqual([c["state"] for c in conflicts], ["new", "existing"])
+        self.assertEqual([c["state"] for c in conflicts], ["existing", "new"])
+
+    def test_a_barcode_held_by_a_claimed_film_does_not_match_again(self):
+        conn = FakeConn(movies=[_movie("88888888-8888-8888-8888-888888888888", "Alien", "1979", barcode="111")])
+        items = [
+            {"title": "Alien", "year": "1979", "barcode": "111"},
+            {"title": "Aliens", "year": "1986", "barcode": "111"},
+        ]
+
+        conflicts = next_app.import_source_conflicts(conn, items)
+
+        self.assertEqual([c["state"] for c in conflicts], ["existing", "new"])
 
     def test_in_batch_duplicates_with_incompatible_formats_stay_separate(self):
         """A DVD copy of a film already claimed as Blu-ray in this same batch
@@ -200,11 +211,7 @@ class ImportPreviewMatchesWriterTests(unittest.TestCase):
         self.assertEqual(conflicts[1]["state"], "new")
         self.assertIsNone(conflicts[1]["match"])
 
-    def test_a_later_row_prefers_the_batchs_own_row_over_a_format_incompatible_database_row(self):
-        """A database row with an incompatible format must not block item 1
-        from also being previewed against item 2's own (compatible) pending
-        entry - the format filter applies per-candidate, not per-title+year,
-        exactly as `best_format_compatible_match` does for the writer."""
+    def test_a_format_incompatible_database_row_is_no_match_for_either_row(self):
         conn = FakeConn(movies=[_movie("55555555-5555-5555-5555-555555555555", "Predator", "1987", format_="DVD")])
         items = [
             {"title": "Predator", "year": "1987", "format": "Blu-ray"},
@@ -213,13 +220,7 @@ class ImportPreviewMatchesWriterTests(unittest.TestCase):
 
         conflicts = next_app.import_source_conflicts(conn, items)
 
-        # Item 1's Blu-ray does not fit the existing DVD row, so it previews
-        # as its own create - the same "different edition" outcome the
-        # writer reaches for a real Blu-ray import against a DVD-only row.
-        self.assertEqual(conflicts[0]["state"], "new")
-        # Item 2 then attaches to item 1's own pending Blu-ray entry instead.
-        self.assertEqual(conflicts[1]["state"], "existing")
-        self.assertTrue(str(conflicts[1]["match"]["id"]).startswith("pending-"))
+        self.assertEqual([c["state"] for c in conflicts], ["new", "new"])
 
     def test_a_shared_series_provider_id_does_not_match_the_wrong_season(self):
         """A shared TMDb/IMDb id can identify a whole TV series, so a

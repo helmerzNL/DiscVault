@@ -301,6 +301,13 @@ def physical_media_format_key(value: Any) -> str:
     return text
 
 
+#: Rows of one file an import takes. The writer stops there and says so, the
+#: preview classifies up to it, and both import screens state the same number.
+#: Measured at this size: writing takes about seven minutes and the preview
+#: under five seconds, both growing in step with the file.
+IMPORT_ROW_LIMIT = 50000
+
+
 def physical_media_formats_compatible(candidate: Any, expected: Any) -> bool:
     """Whether a candidate row's format may stand in for the imported item's.
 

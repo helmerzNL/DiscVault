@@ -55,7 +55,7 @@ class FakeCursor:
             self._pending = [{"id": movie_id}] if movie_id else []
             return
         if "FROM movies WHERE barcode" in flat:
-            (barcode,) = params
+            barcode = params[0]
             self._pending = [{"id": m["id"]} for m in self.movies if m.get("barcode") == barcode][:1]
             return
         if "FROM movie_identifiers" in flat:

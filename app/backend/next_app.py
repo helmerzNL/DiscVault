@@ -266,6 +266,7 @@ try:
     from .next_common import physical_media_formats_compatible
     from .next_common import import_writer_identifiers
     from .next_common import resolve_import_identity_match
+    from .next_common import IMPORT_ROW_LIMIT
     from .next_common import parse_int_arg
     from .next_common import parse_uuid
     from .next_common import parse_uuid_list
@@ -638,6 +639,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_common import physical_media_formats_compatible
     from next_common import import_writer_identifiers
     from next_common import resolve_import_identity_match
+    from next_common import IMPORT_ROW_LIMIT
     from next_common import parse_int_arg
     from next_common import parse_uuid
     from next_common import parse_uuid_list
@@ -3184,22 +3186,23 @@ def import_source_conflicts(conn, items: list[dict[str, Any]], *, limit: int = 5
     find that row - same barcode/identifier/title+year precedence, same
     format-compatibility filter, same tmdb/imdb-only identifier scope.
 
-    The one thing a plain shared query cannot give it for free: the writer
-    processes a batch as a sequence of writes on one connection, so item 7 in
-    a batch can match the row item 3 just inserted. This preview never
-    writes, so it keeps an in-memory pool of every earlier item's own
-    barcode/identifiers/title+year and treats a pool hit as if it were the
-    most-recently-touched real row - which is exactly the role that row would
-    play once the writer had actually created or updated it (see #791).
+    Two rows of one file are two discs (collection-import-normalization.md,
+    section 15). The writer therefore never lets a row match a film that an
+    earlier row of the same run wrote, and neither does this preview: a
+    library film an earlier row matched is `claimed` and no longer a candidate,
+    and a row never matches another row. Before, a later row "matched" the
+    earlier one and was shown as already owned, while the writer put it on top
+    of that row's film (helmerzNL/DiscVault#1048).
     """
     if not table_exists(conn, "movies"):
         return []
     conflicts: list[dict[str, Any]] = []
     identifiers_available = table_exists(conn, "movie_identifiers")
 
-    pool_by_barcode: dict[str, dict[str, Any]] = {}
-    pool_by_identifier: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    pool_by_title_year: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    claimed: set[str] = set()
+
+    def unclaimed(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [row for row in rows if str(row.get("id")) not in claimed]
 
     with conn.cursor() as cur:
         for index, item in enumerate(items[:limit], start=1):
@@ -3212,23 +3215,15 @@ def import_source_conflicts(conn, items: list[dict[str, Any]], *, limit: int = 5
             identifiers = import_writer_identifiers(item)
 
             def barcode_candidates(_barcode: str = barcode) -> list[dict[str, Any]]:
-                pooled = pool_by_barcode.get(_barcode)
-                if pooled:
-                    return [pooled]
                 cur.execute(
                     "SELECT id, title, year, barcode, format FROM movies WHERE barcode=%s AND deleted_at IS NULL LIMIT 1",
                     (_barcode,),
                 )
-                return cur.fetchall()
+                return unclaimed(cur.fetchall())
 
-            def identifier_candidates(
-                provider: str,
-                identifier: str,
-                _pool: dict[tuple[str, str], list[dict[str, Any]]] = pool_by_identifier,
-            ) -> list[dict[str, Any]]:
-                pooled = list(reversed(_pool.get((provider, identifier), [])))
+            def identifier_candidates(provider: str, identifier: str) -> list[dict[str, Any]]:
                 if not identifiers_available:
-                    return pooled
+                    return []
                 cur.execute(
                     """
                     SELECT m.id, m.title, m.year, m.barcode, m.format
@@ -3240,14 +3235,9 @@ def import_source_conflicts(conn, items: list[dict[str, Any]], *, limit: int = 5
                     """,
                     (provider, identifier),
                 )
-                return pooled + cur.fetchall()
+                return unclaimed(cur.fetchall())
 
-            def title_year_candidates(
-                match_title: str,
-                match_year: str,
-                _pool: dict[tuple[str, str], list[dict[str, Any]]] = pool_by_title_year,
-            ) -> list[dict[str, Any]]:
-                pooled = list(reversed(_pool.get((match_title.casefold(), match_year), [])))
+            def title_year_candidates(match_title: str, match_year: str) -> list[dict[str, Any]]:
                 cur.execute(
                     """
                     SELECT id, title, year, barcode, format
@@ -3257,7 +3247,7 @@ def import_source_conflicts(conn, items: list[dict[str, Any]], *, limit: int = 5
                     """,
                     (match_title, match_year),
                 )
-                return pooled + cur.fetchall()
+                return unclaimed(cur.fetchall())
 
             result = resolve_import_identity_match(
                 barcode=barcode,
@@ -3292,26 +3282,8 @@ def import_source_conflicts(conn, items: list[dict[str, Any]], *, limit: int = 5
                 }
             )
 
-            # This item is about to be created or updated, so a later item in
-            # the same batch that shares its identity must see it - the same
-            # visibility the writer gets for free from processing the batch
-            # sequentially on one connection. A synthetic "pending-N" id is
-            # enough: this pool only ever feeds the classification above, and
-            # a match's `id` is a display fallback, never a navigable link.
-            pool_row = {
-                "id": f"pending-{index}",
-                "title": title,
-                "year": year,
-                "barcode": barcode,
-                "format": item_format,
-            }
-            if barcode:
-                pool_by_barcode[barcode] = pool_row
-            for provider, identifier in identifiers.items():
-                if identifier:
-                    pool_by_identifier.setdefault((provider, identifier), []).append(pool_row)
-            if title and year:
-                pool_by_title_year.setdefault((title.casefold(), year), []).append(pool_row)
+            if match:
+                claimed.add(match["id"])
 
     return conflicts
 
@@ -3347,6 +3319,9 @@ def import_source_item_container_specs(item: dict[str, Any]) -> list[dict[str, A
                         "boxSetProposal": item.get("boxSetProposal") if isinstance(item.get("boxSetProposal"), dict) else {},
                     }
                 )
+            elif container_type == "box_set" and clean_text(item.get("boxSetBarcode")):
+                # Same rule as the writer's `import_item_container_specs`.
+                spec["barcode"] = clean_text(item.get("boxSetBarcode"))
             specs.append(spec)
     for raw in item.get("containers") or []:
         if not isinstance(raw, dict):
@@ -3963,7 +3938,7 @@ def import_source_action_preview(
     include_metadata_suggestions: bool = True,
     metadata_suggestion_limit: int = 200,
 ) -> dict[str, Any]:
-    conflicts = import_source_conflicts(conn, items, limit=min(len(items), 5000))
+    conflicts = import_source_conflicts(conn, items, limit=min(len(items), IMPORT_ROW_LIMIT))
     conflict_by_index = {item["index"]: item for item in conflicts}
     review_queue = import_source_review_queue(
         plugin_id=plugin_id,

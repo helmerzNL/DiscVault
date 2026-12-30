@@ -34,6 +34,7 @@ try:
     from .next_common import physical_media_formats_compatible
     from .next_common import import_writer_identifiers
     from .next_common import resolve_import_identity_match
+    from .next_common import IMPORT_ROW_LIMIT
     from .next_ownership import actor_or_instance_owner_id
     from .next_movievault_v2 import MOVIEVAULT_V2_PLUGIN_ID
     from .next_movievault_v2 import movievault_v2_plugin_context
@@ -114,6 +115,7 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_common import physical_media_formats_compatible
     from next_common import import_writer_identifiers
     from next_common import resolve_import_identity_match
+    from next_common import IMPORT_ROW_LIMIT
     from next_ownership import actor_or_instance_owner_id
     from next_movievault_v2 import MOVIEVAULT_V2_PLUGIN_ID
     from next_movievault_v2 import movievault_v2_plugin_context
@@ -1814,14 +1816,26 @@ def import_belongs_to_other(owner_id: Any, importer_id: Any) -> bool:
 
 
 def import_movie_existing_id(
-    conn, item: dict[str, Any], *, public_id: str = "", owner_id: Any = None
+    conn, item: dict[str, Any], *, public_id: str = "", owner_id: Any = None, exclude_ids: Any = None
 ) -> UUID | None:
     """The live film an import row describes, the importer's own before others'.
 
     A deleted film never matches: adding it again makes a new record
     (sync-contract §7). `public_id` is only the address of an earlier import of
     the same file, so it counts for the importer's own films alone.
+
+    `exclude_ids` are the films other rows of this same import already wrote.
+    Two rows of one file are two discs, so a row never matches one of those on
+    barcode, identifier or title: it would land on the other row's film and
+    the file would be one film short without anything saying so. `public_id`
+    is exempt, because it is this row's own address.
     """
+    excluded = set(exclude_ids or ())
+
+    def not_excluded(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        # Filtered here, not in SQL: the set grows with every row of the run.
+        return [row for row in rows if row["id"] not in excluded] if excluded else rows
+
     barcode = clean_text(item.get("barcode")) or ""
     item_format = clean_text(item.get("format")) or ""
     title = clean_text(item.get("title")) or ""
@@ -1841,7 +1855,7 @@ def import_movie_existing_id(
 
         def barcode_candidates() -> list[dict[str, Any]]:
             cur.execute("SELECT id FROM movies WHERE barcode=%s AND deleted_at IS NULL LIMIT 1", (barcode,))
-            return cur.fetchall()
+            return not_excluded(cur.fetchall())
 
         def identifier_candidates(provider: str, identifier: str) -> list[dict[str, Any]]:
             if not table_exists(conn, "movie_identifiers"):
@@ -1857,7 +1871,7 @@ def import_movie_existing_id(
                 """,
                 (provider, identifier, owner_id),
             )
-            return cur.fetchall()
+            return not_excluded(cur.fetchall())
 
         def title_year_candidates(match_title: str, match_year: str) -> list[dict[str, Any]]:
             cur.execute(
@@ -1869,7 +1883,7 @@ def import_movie_existing_id(
                 """,
                 (match_title, match_year, owner_id),
             )
-            return cur.fetchall()
+            return not_excluded(cur.fetchall())
 
         match = resolve_import_identity_match(
             barcode=barcode,
@@ -2031,6 +2045,10 @@ def import_item_container_specs(item: dict[str, Any]) -> list[dict[str, Any]]:
                         "boxSetProposal": item.get("boxSetProposal") if isinstance(item.get("boxSetProposal"), dict) else {},
                     }
                 )
+            elif container_type == "box_set" and clean_text(item.get("boxSetBarcode")):
+                # The barcode the films of this set shared in the file: it is
+                # the box's, so a scan finds the set (normalization, section 15).
+                spec["barcode"] = clean_text(item.get("boxSetBarcode"))
             specs.append(spec)
     for raw in item.get("containers") or []:
         if not isinstance(raw, dict):
@@ -2361,6 +2379,25 @@ def upsert_import_container(
                 if not existing_barcode and existing_format and physical_media_formats_compatible(existing_format, incoming_format):
                     container_id = row["id"]
                     break
+        elif container_type != "box_set":
+            # A collection has no barcode and no format to be told apart by, so
+            # its title is what it is. The derived id below holds the file's
+            # path, and an uploaded file gets a new folder every time: without
+            # this, importing the same file again made every collection twice.
+            cur.execute(
+                """
+                SELECT id
+                FROM containers
+                WHERE container_type=%s AND lower(title)=lower(%s) AND deleted_at IS NULL
+                  AND (owner_id IS NULL OR owner_id IS NOT DISTINCT FROM %s)
+                ORDER BY (owner_id IS NOT DISTINCT FROM %s) DESC, created_at
+                LIMIT 1
+                """,
+                (container_type, title, owner_id, owner_id),
+            )
+            row = cur.fetchone()
+            if row:
+                container_id = row["id"]
         derived_id = container_id
         for attempt in range(2, 101):
             cur.execute("SELECT owner_id, deleted_at FROM containers WHERE id=%s", (container_id,))
@@ -2541,8 +2578,22 @@ def release_deleted_codes(conn, item: dict[str, Any]) -> None:
 
 
 def upsert_import_movie(
-    conn, plugin_id: str, item: dict[str, Any], *, actor: dict[str, Any] | None = None
+    conn,
+    plugin_id: str,
+    item: dict[str, Any],
+    *,
+    actor: dict[str, Any] | None = None,
+    exclude_ids: Any = None,
+    notes: dict[str, Any] | None = None,
 ) -> tuple[UUID, bool]:
+    """Write one import row as a film.
+
+    `exclude_ids`: films other rows of this import wrote; see
+    `import_movie_existing_id`. `notes` receives what the caller must report:
+    `sameRecordAsEarlierRow` when the row's own address is a film an earlier
+    row wrote (two rows with one id), `barcodeLeftOut` when its barcode is on
+    such a film and so cannot be written a second time.
+    """
     from next_app import clamp_disc_count
 
     title = clean_text(item.get("title"))
@@ -2555,7 +2606,23 @@ def upsert_import_movie(
     seed = f"{plugin_id}:{external_id or title}:{year}:{clean_text(item.get('barcode'))}"
     proposed_public_id = source_public_id(f"import-{plugin_id}", external_id or seed, fallback=seed)
     owner_id = actor_or_instance_owner_id(conn, actor)
-    existing_id = import_movie_existing_id(conn, item, public_id=proposed_public_id, owner_id=owner_id)
+    excluded = set(exclude_ids or ())
+    existing_id = import_movie_existing_id(
+        conn, item, public_id=proposed_public_id, owner_id=owner_id, exclude_ids=excluded
+    )
+    if existing_id and existing_id in excluded and notes is not None:
+        notes["sameRecordAsEarlierRow"] = True
+    row_barcode = clean_text(item.get("barcode"))
+    if row_barcode and excluded:
+        # `movies.barcode` is unique. A film of this import holds the code, the
+        # row is another disc, so the row is written without it and reported.
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM movies WHERE barcode=%s AND deleted_at IS NULL", (row_barcode,))
+            holder = cur.fetchone()
+        if holder and holder["id"] in excluded and holder["id"] != existing_id:
+            item = {**item, "barcode": ""}
+            if notes is not None:
+                notes["barcodeLeftOut"] = row_barcode
     if existing_id:
         with conn.cursor() as cur:
             cur.execute("SELECT owner_id FROM movies WHERE id=%s", (existing_id,))
@@ -2892,36 +2959,55 @@ def queue_import_metadata_refresh_jobs(
     return queued_ids
 
 
-#: Rows of one file the writer takes; the import wizard states the same number.
-IMPORT_ROW_LIMIT = 5000
+#: Reasons a row of the file is not a title of its own after the import, and
+#: how the report words each.
+IMPORT_ROW_REPORT_NOT_IMPORTED = {
+    "duplicate": "in the file more than once",
+    "no_title": "without a title",
+    "wishlist": "on the wishlist",
+    "same_id_as_earlier_row": "with the id of an earlier row",
+}
+IMPORT_ROW_REPORT_LIMIT = 2000
 
 
 def import_checkpoint(conn, job_id: Any) -> dict[str, list[str]]:
     """What an earlier, interrupted run of this import job already created."""
-    checkpoint: dict[str, Any] = {}
+    movies: list[str] = []
+    containers: list[str] = []
     if job_id:
         with conn.cursor() as cur:
+            # Where a job interrupted before `import_job_records` existed kept it.
             cur.execute("SELECT result FROM background_jobs WHERE id=%s", (job_id,))
             row = cur.fetchone() or {}
-        checkpoint = (row.get("result") or {}).get("importCheckpoint") or {}
-    return {
-        "movies": list(checkpoint.get("movies") or []),
-        "containers": list(checkpoint.get("containers") or []),
-    }
+            legacy = (row.get("result") or {}).get("importCheckpoint") or {}
+            movies.extend(legacy.get("movies") or [])
+            containers.extend(legacy.get("containers") or [])
+            if table_exists(conn, "import_job_records"):
+                cur.execute("SELECT record_type, record_id FROM import_job_records WHERE job_id=%s", (job_id,))
+                for record in cur.fetchall():
+                    (movies if record["record_type"] == "movie" else containers).append(str(record["record_id"]))
+    return {"movies": list(dict.fromkeys(movies)), "containers": list(dict.fromkeys(containers))}
 
 
 def save_import_checkpoint(conn, job_id: Any, movies: list[str], containers: set[UUID]) -> None:
+    """Add the records a row created to the job's checkpoint.
+
+    Only what is new is passed and written: one insert per created record, so
+    the cost of a row does not grow with the rows before it.
+    """
     if not job_id:
         return
-    checkpoint = {"movies": movies, "containers": sorted(str(value) for value in containers)}
+    records = [("movie", str(value)) for value in movies] + [("container", str(value)) for value in containers]
+    if not records:
+        return
     with conn.cursor() as cur:
-        cur.execute(
+        cur.executemany(
             """
-            UPDATE background_jobs
-            SET result=COALESCE(result, '{}'::jsonb) || jsonb_build_object('importCheckpoint', %s::jsonb)
-            WHERE id=%s
+            INSERT INTO import_job_records (job_id, record_type, record_id)
+            VALUES (%s, %s, %s)
+            ON CONFLICT DO NOTHING
             """,
-            (Jsonb(checkpoint), job_id),
+            [(job_id, record_type, record_id) for record_type, record_id in records],
         )
 
 
@@ -2976,6 +3062,14 @@ def persist_collection_import(
         # thousands of rows and the definitions cannot change mid-transaction.
         custom_field_defs = custom_field_definition_rows(conn)
         skipped_other_owner: list[dict[str, Any]] = []
+        # Films the rows of this run wrote. A later row never matches one of
+        # them: two rows of one file are two discs (normalization, section 15).
+        written_by_this_run: set[UUID] = set()
+        # Rows that did not become a film of their own, or lost a value, with
+        # the reason. Starts with what the plugin left out while reading.
+        row_report: list[dict[str, Any]] = [
+            entry for entry in (result.get("rowReport") or []) if isinstance(entry, dict)
+        ]
         custom_values_filled = 0
         custom_value_skips: dict[str, int] = {}
         # Every row is committed on its own, so an interrupted run keeps what it
@@ -2984,10 +3078,16 @@ def persist_collection_import(
         checkpoint = import_checkpoint(conn, job_id)
         resumed_movies = set(checkpoint["movies"])
         resumed_containers = set(checkpoint["containers"])
+        # What the checkpoint already holds, so a row adds only what is new.
+        created_movie_id_set: set[str] = set()
+        checkpointed_movies = set(resumed_movies)
+        checkpointed_containers = {UUID(value) for value in resumed_containers}
         conn.commit()
         for index, item in enumerate(items[:IMPORT_ROW_LIMIT], start=1):
             if not isinstance(item, dict):
                 continue
+            row_first_movie = len(imported_movie_ids)
+            row_first_created = len(created_movie_ids)
             try:
                 box_set_detection = reviewed_box_set_detection(item) or detect_import_item_box_set(
                     conn, item, actor
@@ -3140,7 +3240,10 @@ def persist_collection_import(
                     continue
                 begin_import_row(conn)
                 with conn.transaction():
-                    movie_id, was_created = upsert_import_movie(conn, plugin_id, item, actor=actor)
+                    row_notes: dict[str, Any] = {}
+                    movie_id, was_created = upsert_import_movie(
+                        conn, plugin_id, item, actor=actor, exclude_ids=written_by_this_run, notes=row_notes
+                    )
                     # Fill-only, and never fatal: see fill_movie_custom_values.
                     # A column mapped to a field that has since been archived,
                     # or a cell the field's type refuses, is counted and
@@ -3196,6 +3299,20 @@ def persist_collection_import(
                                 sort_order=index,
                             ):
                                 local_container_links += 1
+                written_by_this_run.add(movie_id)
+                for reason, note in (
+                    ("same_id_as_earlier_row", row_notes.get("sameRecordAsEarlierRow")),
+                    ("shared_barcode", row_notes.get("barcodeLeftOut")),
+                ):
+                    if note:
+                        row_report.append(
+                            {
+                                "reason": reason,
+                                "row": item.get("sourceRow") or index,
+                                "title": clean_text(item.get("title")),
+                                "id": str(movie_id),
+                            }
+                        )
                 imported += 1
                 created += 1 if was_created else 0
                 updated += 0 if was_created else 1
@@ -3225,20 +3342,25 @@ def persist_collection_import(
                 for container_id in list(container_cache.values()):
                     if str(container_id) in resumed_containers:
                         container_created.add(container_id)
-                created_movie_ids.extend(
-                    movie_id
-                    for movie_id in imported_movie_ids
-                    if movie_id in resumed_movies and movie_id not in created_movie_ids
-                )
+                # Only this row's films: looking at every earlier row again made
+                # an import slower with the square of its length.
+                created_movie_id_set.update(created_movie_ids[row_first_created:])
+                for movie_id in imported_movie_ids[row_first_movie:]:
+                    if movie_id in resumed_movies and movie_id not in created_movie_id_set:
+                        created_movie_ids.append(movie_id)
+                        created_movie_id_set.add(movie_id)
                 status = getattr(getattr(conn, "info", None), "transaction_status", None)
                 if getattr(status, "name", "") == "INERROR":
                     conn.rollback()
-                save_import_checkpoint(
-                    conn,
-                    job_id,
-                    list(dict.fromkeys([*checkpoint["movies"], *created_movie_ids])),
-                    container_created | {UUID(value) for value in resumed_containers},
-                )
+                new_movies = [
+                    movie_id
+                    for movie_id in dict.fromkeys(created_movie_ids[row_first_created:])
+                    if movie_id not in checkpointed_movies
+                ]
+                new_containers = container_created - checkpointed_containers
+                save_import_checkpoint(conn, job_id, new_movies, new_containers)
+                checkpointed_movies.update(new_movies)
+                checkpointed_containers.update(new_containers)
                 conn.commit()
         metadata_job_ids = queue_import_metadata_refresh_jobs(
             conn,
@@ -3271,6 +3393,45 @@ def persist_collection_import(
                 "items": skipped_other_owner[:20],
             },
         ]
+    row_report_counts: dict[str, int] = {}
+    for entry in row_report:
+        reason = clean_text(entry.get("reason")) or "other"
+        row_report_counts[reason] = row_report_counts.get(reason, 0) + 1
+    # The plugin's counts are complete where its list is capped.
+    plugin_counts = result.get("counts") if isinstance(result.get("counts"), dict) else {}
+    for reason, key in (("duplicate", "duplicateRows"), ("no_title", "rowsWithoutTitle"), ("wishlist", "wishlist")):
+        if plugin_counts.get(key):
+            row_report_counts[reason] = max(row_report_counts.get(reason, 0), int(plugin_counts.get(key) or 0))
+    left_out = sum(row_report_counts.get(reason, 0) for reason in IMPORT_ROW_REPORT_NOT_IMPORTED)
+    if left_out:
+        warnings = [
+            *warnings,
+            {
+                "code": "import_rows_left_out",
+                "message": (
+                    f"{left_out} row(s) of the file did not become a title of their own: "
+                    + ", ".join(
+                        f"{row_report_counts[reason]} {label}"
+                        for reason, label in IMPORT_ROW_REPORT_NOT_IMPORTED.items()
+                        if row_report_counts.get(reason)
+                    )
+                    + ". The report lists each row."
+                ),
+                "items": [entry for entry in row_report if entry.get("reason") in IMPORT_ROW_REPORT_NOT_IMPORTED][:20],
+            },
+        ]
+    if row_report_counts.get("shared_barcode"):
+        warnings = [
+            *warnings,
+            {
+                "code": "import_shared_barcode",
+                "message": (
+                    f"{row_report_counts['shared_barcode']} title(s) share a barcode with another row of the file "
+                    "and were imported without it; a barcode can only belong to one title."
+                ),
+                "items": [entry for entry in row_report if entry.get("reason") == "shared_barcode"][:20],
+            },
+        ]
     rows_not_imported = max(total_items - IMPORT_ROW_LIMIT, 0)
     if rows_not_imported:
         warnings = [
@@ -3288,6 +3449,10 @@ def persist_collection_import(
         "sourcePath": result.get("sourcePath"),
         "items": total_items,
         "rowsNotImported": rows_not_imported,
+        # Every row that did not become a title of its own or lost a value,
+        # by reason and by row, so nothing an import leaves out is silent.
+        "rowReportCounts": row_report_counts,
+        "rowReport": row_report[:IMPORT_ROW_REPORT_LIMIT],
         "skippedOtherOwner": len(skipped_other_owner),
         "imported": imported,
         "created": created,

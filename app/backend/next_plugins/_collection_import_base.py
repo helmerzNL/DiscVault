@@ -6,6 +6,7 @@ import csv
 import hashlib
 import json
 import os
+import functools
 import re
 import xml.etree.ElementTree as ET
 from datetime import date
@@ -270,15 +271,27 @@ def _sniff_csv_dialect(sample: str) -> type[csv.Dialect]:
 _ALIAS_COLLAPSE_RE = re.compile(r"[^a-z0-9]")
 
 
+@functools.lru_cache(maxsize=8192)
+def _collapse_text(value: str) -> str:
+    return _ALIAS_COLLAPSE_RE.sub("", value.casefold())
+
+
+@functools.lru_cache(maxsize=8192)
+def _fold_text(value: str) -> str:
+    return value.strip().casefold()
+
+
 def _collapse_key(value: Any) -> str:
-    return _ALIAS_COLLAPSE_RE.sub("", str(value).casefold())
+    # Column names and aliases repeat on every row of a file, so the folding
+    # is remembered: on a large file it was most of the reading time.
+    return _collapse_text(value if isinstance(value, str) else str(value))
 
 
 def first_value(row: dict[str, Any], aliases: tuple[str, ...]) -> Any:
     if not isinstance(row, dict):
         return ""
     direct = {str(key): value for key, value in row.items()}
-    folded = {str(key).strip().casefold(): value for key, value in row.items()}
+    folded = {_fold_text(str(key)): value for key, value in row.items()}
     # An XML element name cannot contain a space, so a multi-word alias like
     # "Disc Count" or "Nr Discs" can never match a tag like <nrdiscs> through
     # the fold above alone. Collapsing both sides to alphanumerics-only makes
@@ -288,7 +301,7 @@ def first_value(row: dict[str, Any], aliases: tuple[str, ...]) -> Any:
     for alias in aliases:
         if alias in direct and direct[alias] not in (None, "", [], {}):
             return direct[alias]
-        folded_value = folded.get(alias.casefold())
+        folded_value = folded.get(_fold_text(alias))
         if folded_value not in (None, "", [], {}):
             return folded_value
         collapsed_value = collapsed.get(_collapse_key(alias))
@@ -298,6 +311,11 @@ def first_value(row: dict[str, Any], aliases: tuple[str, ...]) -> Any:
 
 
 def merge_aliases(field: str, aliases: tuple[str, ...] | list[str] | None) -> tuple[str, ...]:
+    return _merged_aliases(field, tuple(aliases or ()))
+
+
+@functools.lru_cache(maxsize=4096)
+def _merged_aliases(field: str, aliases: tuple[str, ...]) -> tuple[str, ...]:
     values: list[str] = []
     for alias in tuple(aliases or ()) + COMMON_ALIASES.get(field, ()):
         value = text(alias)
@@ -720,11 +738,10 @@ class CollectionImportPlugin:
         if field in self.exclusive_alias_fields:
             return tuple(text(alias) for alias in self.aliases.get(field, ()) if text(alias))
         excluded = self.excluded_aliases.get(field) or frozenset()
-        return tuple(
-            alias
-            for alias in merge_aliases(field, self.aliases.get(field, ()))
-            if _collapse_key(alias) not in excluded
-        )
+        merged = merge_aliases(field, self.aliases.get(field, ()))
+        if not excluded:
+            return merged
+        return tuple(alias for alias in merged if _collapse_key(alias) not in excluded)
 
     def row_is_not_owned(self, row: dict[str, Any]) -> bool:
         """True for a wishlist row: something the owner wants, not something owned."""
@@ -951,8 +968,12 @@ class CollectionImportPlugin:
         else:
             year = parse_year(raw_year) or parse_year(raw_release_date)
             edition_release_date = ""
+        file_id = text(mapped_value(row, aliases["externalId"], column_mapping.get("externalId")))
         movie = {
-            "externalId": text(mapped_value(row, aliases["externalId"], column_mapping.get("externalId"))) or f"{source_file.name}:{index}",
+            "externalId": file_id or f"{source_file.name}:{index}",
+            # Bookkeeping: an id the file wrote names an entry of the owner's;
+            # one made up from the row number names nothing.
+            "externalIdSource": "column" if file_id else "row",
             "title": title,
             "sourceTitle": source_title if source_title != title else "",
             "originalTitle": text(mapped_value(row, aliases["originalTitle"], column_mapping.get("originalTitle"))),
@@ -1106,17 +1127,22 @@ class CollectionImportPlugin:
         files = self.files(source_path)
         columns: list[str] = []
         seen_columns: set[str] = set()
-        seen: set[tuple[str, str, str]] = set()
+        # The first row with each identity, for the report: "the same as row 12".
+        seen: dict[tuple[str, ...], dict[str, Any]] = {}
         # Rows the file holds that do not become films, by reason. A report that
         # says "done" while rows were left out is the failure this product has
-        # hit before, so every row that is dropped here is counted.
+        # hit before, so every row that is dropped here is counted -- and named,
+        # in `last_row_report`, so a person can find it in their own file.
         self.last_skipped = {"notOwned": 0, "noTitle": 0, "duplicate": 0}
+        self.last_row_report: list[dict[str, Any]] = []
+        self.last_shared_barcodes = {"toBoxSet": 0, "leftOut": 0}
         for path in files:
             try:
                 rows = self.read_rows(path)
             except Exception as exc:
                 warnings.append(f"{path}: {exc}")
                 continue
+            title_aliases = self.field_aliases("title")
             for index, row in enumerate(rows, start=1):
                 for key in row.keys():
                     column = text(key)
@@ -1125,34 +1151,160 @@ class CollectionImportPlugin:
                         columns.append(column)
                 if self.row_is_not_owned(row):
                     self.last_skipped["notOwned"] += 1
+                    self.report_row(
+                        "wishlist", path, index, text(mapped_value(row, title_aliases, (column_mapping or {}).get("title")))
+                    )
                     continue
                 item = self.normalize_row(row, path, index, column_mapping)
                 if not item:
                     self.last_skipped["noTitle"] += 1
+                    self.report_row("no_title", path, index, "")
                     continue
-                key = (
-                    text(item.get("barcode")),
-                    text(item.get("imdbId") or item.get("tmdbId")),
-                    f"{text(item.get('title')).casefold()}:{text(item.get('year'))}",
-                    # A film owned on DVD and on Blu-ray is two discs.
-                    text(item.get("format")).casefold(),
-                )
-                if key in seen:
+                key = self.row_identity(item)
+                first = seen.get(key)
+                if first is not None:
                     self.last_skipped["duplicate"] += 1
+                    self.report_row("duplicate", path, index, text(item.get("title")), same_as=first)
                     continue
-                seen.add(key)
+                seen[key] = {"file": path.name, "row": index}
+                item["sourceRow"] = index
                 items.append(item)
+        self.resolve_shared_barcodes(items)
         return items, warnings, files, columns
+
+    #: Rows named in a report. The counts beside it are always complete.
+    ROW_REPORT_LIMIT = 2000
+
+    def report_row(
+        self,
+        reason: str,
+        path: Path,
+        index: int,
+        title: str,
+        *,
+        same_as: dict[str, Any] | None = None,
+    ) -> None:
+        if len(self.last_row_report) >= self.ROW_REPORT_LIMIT:
+            return
+        entry: dict[str, Any] = {"reason": reason, "file": path.name, "row": index, "title": title}
+        if same_as:
+            entry["sameAsRow"] = same_as.get("row")
+            if same_as.get("file") != path.name:
+                entry["sameAsFile"] = same_as.get("file")
+        self.last_row_report.append(entry)
+
+    @staticmethod
+    def row_identity(item: dict[str, Any]) -> tuple[str, ...]:
+        """What makes two rows of a file the same row.
+
+        Every row of an export is something on the owner's shelf, so two rows
+        are one only when nothing tells them apart. With a barcode, the product
+        is the identity: the same barcode, title, year and format twice is the
+        same disc listed twice. Without one, an id the file gave the row or a
+        different edition (`Season 1`, `Season 2`) makes it another disc, which
+        is how a series without barcodes lost every season but its first
+        (helmerzNL/DiscVault#1048).
+        """
+        barcode = text(item.get("barcode"))
+        key = (
+            barcode,
+            text(item.get("imdbId") or item.get("tmdbId")),
+            f"{text(item.get('title')).casefold()}:{text(item.get('year'))}",
+            # A film owned on DVD and on Blu-ray is two discs.
+            text(item.get("format")).casefold(),
+        )
+        if barcode:
+            return key
+        if item.get("externalIdSource") == "column":
+            return (*key, f"id:{text(item.get('externalId'))}")
+        return (*key, f"edition:{text(item.get('edition')).casefold()}")
+
+    def resolve_shared_barcodes(self, items: list[dict[str, Any]]) -> None:
+        """One barcode is one thing a scanner can find; decide which.
+
+        Some apps (CLZ) list every film of a box set as its own row and give
+        each the barcode on the box. A film's barcode is unique in DiscVault,
+        so written as they stand the second film would land on the first and
+        the set would hold one film.
+
+        Where the rows name one box set, the barcode is the set's: it moves to
+        `boxSetBarcode` and the films carry none. Anywhere else the first row
+        (or the row that is the box set) keeps it and the others lose it. No
+        row is dropped either way, and both are counted.
+        """
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for item in items:
+            barcode = text(item.get("barcode"))
+            if barcode:
+                groups.setdefault(barcode, []).append(item)
+        for barcode, group in groups.items():
+            if len(group) < 2:
+                continue
+            containers = [item for item in group if item.get("isBoxSet") is True]
+            named = {text(item.get("boxSetTitle")).casefold() for item in group}
+            if not containers and len(named) == 1 and "" not in named:
+                for item in group:
+                    self.drop_item_barcode(item, barcode)
+                    item["boxSetBarcode"] = barcode
+                    item["barcodeShared"] = "box_set"
+                self.last_shared_barcodes["toBoxSet"] += len(group)
+                continue
+            keeper = containers[0] if containers else group[0]
+            for item in group:
+                if item is keeper:
+                    continue
+                self.drop_item_barcode(item, barcode)
+                item["barcodeShared"] = "left_out"
+                self.last_shared_barcodes["leftOut"] += 1
+                if len(self.last_row_report) < self.ROW_REPORT_LIMIT:
+                    self.last_row_report.append(
+                        {
+                            "reason": "shared_barcode",
+                            "file": Path(text(item.get("sourceFile"))).name,
+                            "row": item.get("sourceRow"),
+                            "title": text(item.get("title")),
+                            "sameAsRow": keeper.get("sourceRow"),
+                        }
+                    )
+
+    @staticmethod
+    def drop_item_barcode(item: dict[str, Any], barcode: str) -> None:
+        item.pop("barcode", None)
+        digits = "".join(character for character in barcode if character.isdigit())
+        kept = [
+            entry
+            for entry in item.get("productIdentifiers") or []
+            if "".join(character for character in text(entry.get("value")) if character.isdigit()) != digits
+            or entry.get("type") not in SCANNABLE_IDENTIFIER_TYPES
+        ]
+        if kept:
+            item["productIdentifiers"] = kept
+        else:
+            item.pop("productIdentifiers", None)
+        # A row that is a box set itself carries the barcode on its container
+        # and its proposal too; a second box set may not claim it either.
+        for holder in [*(item.get("containers") or []), item.get("boxSetProposal")]:
+            if isinstance(holder, dict) and text(holder.get("barcode")) == barcode:
+                holder.pop("barcode", None)
 
     def report_counts(self, items: list[dict[str, Any]]) -> dict[str, int]:
         """What the import report must be able to say about this file."""
         skipped = getattr(self, "last_skipped", {}) or {}
         return {
+            # The collections and box sets the rows name. `boxSets` beside it
+            # counts only rows that are a box set themselves, which is zero for
+            # a file that lists every film of a set as its own row.
+            "collections": len({text(item.get("collectionTitle")).casefold() for item in items} - {""}),
+            "namedBoxSets": len({text(item.get("boxSetTitle")).casefold() for item in items} - {""}),
             "wishlist": int(skipped.get("notOwned") or 0),
             "rowsWithoutTitle": int(skipped.get("noTitle") or 0),
             "duplicateRows": int(skipped.get("duplicate") or 0),
             "formatFromDefault": sum(1 for item in items if item.get("formatSource") in {"default", "none"}),
             "barcodesDropped": sum(1 for item in items if item.get("barcodeDropped")),
+            # Barcodes several rows shared: moved to the box set the rows name,
+            # or kept on one row and left off the others.
+            "barcodesMovedToBoxSet": int((getattr(self, "last_shared_barcodes", {}) or {}).get("toBoxSet") or 0),
+            "barcodesSharedLeftOut": int((getattr(self, "last_shared_barcodes", {}) or {}).get("leftOut") or 0),
             "withoutBarcode": sum(1 for item in items if not item.get("barcode")),
         }
 
@@ -1289,6 +1441,7 @@ class CollectionImportPlugin:
                 "importMediaReferences": True,
             },
             "sample": items[:5],
+            "rowReport": list(getattr(self, "last_row_report", []) or [])[:200],
             "mapping": {
                 "availableColumns": columns,
                 "detected": detected_mapping,
@@ -1377,6 +1530,7 @@ class CollectionImportPlugin:
                 "boxSets": sum(1 for item in items if item.get("itemType") == "box_set" or item.get("isBoxSet") is True),
                 **self.report_counts(items),
             },
+            "rowReport": list(getattr(self, "last_row_report", []) or []),
             "mapping": {
                 "availableColumns": columns,
                 "effective": self.column_mapping(payload),
