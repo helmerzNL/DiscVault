@@ -43,6 +43,12 @@ SOURCE = {
         "boxSet": ("Box Set", "BoxSet", "Boxset", "Set"),
         "vault": ("Vault", "Vault Title", "Version Group", "Edition Group"),
     },
+    # CLZ keeps what the owner wants in the same list as what the owner has,
+    # told apart by the collection status. A wish goes to the wishlist.
+    "notOwned": {
+        "aliases": ("Collection Status", "Status"),
+        "values": ("On Wish List", "On Order", "Wish List"),
+    },
     "recognition": {
         "fileNameHints": ("clz", "collectorz", "movie collector", "clz movies"),
         "columnHints": (

@@ -107,7 +107,9 @@ try:
     from .next_movievault_v2_posters import run_poster_cache_job
     from .next_movievault_v2_posters import run_poster_cleanup
     from .next_installation_count import schedule_check as schedule_installation_count_check
+    from . import next_import_copy_data
 except ImportError:  # pragma: no cover - supports python next_worker.py
+    import next_import_copy_data
     from next_import import ImportError as NextImportError
     from next_import import NextImporter
     from next_import import clean_text
@@ -3028,6 +3030,7 @@ IMPORT_ROW_REPORT_NOT_IMPORTED = {
     "duplicate": "in the file more than once",
     "no_title": "without a title",
     "wishlist": "on the wishlist",
+    "not_in_collection": "marked as not in the collection",
     "same_id_as_earlier_row": "with the id of an earlier row",
 }
 IMPORT_ROW_REPORT_LIMIT = 2000
@@ -3135,6 +3138,15 @@ def persist_collection_import(
         ]
         custom_values_filled = 0
         custom_value_skips: dict[str, int] = {}
+        # What the file says about the owner's copies, and the fields the owner
+        # defined in the app the file came from (next_import_copy_data).
+        copy_data_user_id = actor_or_instance_owner_id(conn, actor)
+        copy_data_counts: dict[str, int] = {}
+        custom_field_mapping, custom_field_counts = next_import_copy_data.ensure_import_custom_fields(
+            conn, result.get("customFieldDefinitions"), actor
+        )
+        if custom_field_counts.get("created") or custom_field_counts.get("optionsAdded"):
+            custom_field_defs = custom_field_definition_rows(conn)
         # Every row is committed on its own, so an interrupted run keeps what it
         # wrote. A rerun finds those rows again; the checkpoint remembers which
         # of them this import created, for the report and for undoing it.
@@ -3314,12 +3326,26 @@ def persist_collection_import(
                     filled, skip_reasons = fill_movie_custom_values(
                         conn,
                         movie_id,
-                        item.get("customFields") or item.get("custom_fields"),
+                        next_import_copy_data.remap_import_custom_values(
+                            item.get("customFields") or item.get("custom_fields"), custom_field_mapping
+                        ),
                         fields=custom_field_defs,
                     )
                     custom_values_filled += filled
                     for reason in skip_reasons:
                         custom_value_skips[reason] = custom_value_skips.get(reason, 0) + 1
+                    # In a savepoint of its own: a value the database refuses
+                    # costs that value, not the film.
+                    try:
+                        with conn.transaction():
+                            row_copy_counts = next_import_copy_data.fill_import_copy_data(
+                                conn, movie_id, item, user_id=copy_data_user_id, was_created=was_created
+                            )
+                    except Exception:
+                        row_copy_counts = {"failed": 1}
+                    for name, count in row_copy_counts.items():
+                        if count:
+                            copy_data_counts[name] = copy_data_counts.get(name, 0) + int(count)
                     if table_exists(conn, "containers"):
                         for spec in import_item_container_specs(item):
                             key = import_container_release_key(
@@ -3428,6 +3454,10 @@ def persist_collection_import(
                 checkpointed_movies.update(new_movies)
                 checkpointed_containers.update(new_containers)
                 conn.commit()
+        wishlist_counts = next_import_copy_data.import_wishlist_items(
+            conn, result.get("wishlistItems"), user_id=copy_data_user_id, plugin_id=plugin_id
+        )
+        conn.commit()
         metadata_job_ids = queue_import_metadata_refresh_jobs(
             conn,
             imported_movie_ids,
@@ -3465,7 +3495,12 @@ def persist_collection_import(
         row_report_counts[reason] = row_report_counts.get(reason, 0) + 1
     # The plugin's counts are complete where its list is capped.
     plugin_counts = result.get("counts") if isinstance(result.get("counts"), dict) else {}
-    for reason, key in (("duplicate", "duplicateRows"), ("no_title", "rowsWithoutTitle"), ("wishlist", "wishlist")):
+    for reason, key in (
+        ("duplicate", "duplicateRows"),
+        ("no_title", "rowsWithoutTitle"),
+        ("wishlist", "wishlist"),
+        ("not_in_collection", "notInCollection"),
+    ):
         if plugin_counts.get(key):
             row_report_counts[reason] = max(row_report_counts.get(reason, 0), int(plugin_counts.get(key) or 0))
     left_out = sum(row_report_counts.get(reason, 0) for reason in IMPORT_ROW_REPORT_NOT_IMPORTED)
@@ -3559,6 +3594,16 @@ def persist_collection_import(
         # Reported even when zero, because a mapped column that filled nothing
         # and a column nobody mapped look identical from the outside otherwise.
         "customFieldValuesFilled": custom_values_filled,
+        # What the file said about the owner's copies, by kind, and the wishes
+        # it held. Zero is reported too: silence would read as "not looked at".
+        "copyData": {
+            name: int(copy_data_counts.get(name) or 0)
+            for name in ("purchase", "notes", "technical", "tags", "watched", "rating", "failed")
+        },
+        "wishlist": wishlist_counts,
+        "customFieldsCreated": int(custom_field_counts.get("created") or 0),
+        "customFieldsMatched": int(custom_field_counts.get("matched") or 0),
+        "customFieldsNotAllowed": int(custom_field_counts.get("notAllowed") or 0),
         "customFieldValuesSkipped": [
             {"reason": reason, "rows": count}
             for reason, count in sorted(custom_value_skips.items(), key=lambda pair: -pair[1])
