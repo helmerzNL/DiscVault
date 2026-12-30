@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Pood",
   "stats.spendingFilms": "Filme",
   "stats.spendingAmount": "Kulutatud",
-  "stats.spendingPeriod": "Periood"
+  "stats.spendingPeriod": "Periood",
+  "movieDetail.viewTabs": "Vahekaardid",
+  "movieDetail.viewSpecs": "Tehnilised andmed",
+  "movieDetail.specsFilm": "Film",
+  "movieDetail.specsMine": "Minu eksemplar",
+  "preferences.movieDetailView": "Filmilehe paigutus",
+  "preferences.movieDetailViewHelp": "Vahekaardid või kõik tehnilised andmed ja kohandatud väljad korraga kahes veerus."
 }

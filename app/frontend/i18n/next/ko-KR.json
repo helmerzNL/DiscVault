@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "상점",
   "stats.spendingFilms": "영화 수",
   "stats.spendingAmount": "지출",
-  "stats.spendingPeriod": "기간"
+  "stats.spendingPeriod": "기간",
+  "movieDetail.viewTabs": "탭",
+  "movieDetail.viewSpecs": "사양",
+  "movieDetail.specsFilm": "영화",
+  "movieDetail.specsMine": "내 소장본",
+  "preferences.movieDetailView": "영화 페이지 레이아웃",
+  "preferences.movieDetailViewHelp": "탭으로 보거나 모든 사양과 사용자 지정 필드를 두 열로 한 번에 봅니다."
 }

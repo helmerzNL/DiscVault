@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Winkel",
   "stats.spendingFilms": "Films",
   "stats.spendingAmount": "Uitgegeven",
-  "stats.spendingPeriod": "Periode"
+  "stats.spendingPeriod": "Periode",
+  "movieDetail.viewTabs": "Tabbladen",
+  "movieDetail.viewSpecs": "Specificaties",
+  "movieDetail.specsFilm": "Film",
+  "movieDetail.specsMine": "Mijn exemplaar",
+  "preferences.movieDetailView": "Indeling van de filmpagina",
+  "preferences.movieDetailViewHelp": "Tabbladen, of alle specificaties en eigen velden tegelijk in twee kolommen."
 }

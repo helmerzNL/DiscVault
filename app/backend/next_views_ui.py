@@ -9149,6 +9149,153 @@ def ui_preview_html(
     .movie-detail-section-tabs {
       justify-self: start;
     }
+    /* The film page in the specifications view (movie-spec-view.js): the facts
+       of the three tabs as label/value pairs on one page. Works in Classic and
+       Modern alike, so it uses the shared tokens only. */
+    .movie-detail-view-row {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      min-width: 0;
+    }
+    .movie-detail-view-switch {
+      margin-left: auto;
+    }
+    .movie-detail-view-switch button {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .movie-detail-view-switch button.active {
+      background: color-mix(in srgb, var(--accent) 16%, var(--bg-solid));
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+    }
+    .movie-detail-view-switch svg {
+      width: 17px;
+      height: 17px;
+      fill: currentColor;
+      flex: 0 0 auto;
+    }
+    .movie-specs-view .movie-detail-section-tabs,
+    .movie-specs-view #movieDetailReleasePanel,
+    .movie-specs-view #movieDetailTechnicalPanel,
+    .movie-specs-view #movieDetailCollectorsPanel,
+    .movie-specs-view #movieDetailLinksCard,
+    .movie-specs-view #modernLocations {
+      display: none;
+    }
+    /* Room above the poster for Back and the title actions, which float. */
+    #movieDetailPage.movie-specs-view .movie-detail-hero {
+      min-height: 0;
+      padding-top: 76px;
+    }
+    .movie-specs {
+      grid-column: 1 / -1;
+      display: grid;
+      gap: 16px;
+      align-items: start;
+      min-width: 0;
+    }
+    .spec-main,
+    .spec-side {
+      display: grid;
+      gap: 22px;
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--bg-elevated);
+      box-shadow: var(--shadow-soft);
+      padding: 16px;
+      container-type: inline-size;
+    }
+    .spec-section h4,
+    .spec-part h5 {
+      margin: 0 0 6px;
+      font-size: 1rem;
+    }
+    .spec-part h5 {
+      margin-top: 14px;
+      font-size: .88rem;
+    }
+    .spec-section > h4 + .spec-part h5 {
+      margin-top: 0;
+    }
+    .spec-list {
+      margin: 0;
+      column-gap: 32px;
+    }
+    .spec-row {
+      display: grid;
+      grid-template-columns: minmax(100px, 36%) minmax(0, 1fr);
+      gap: 12px;
+      align-items: baseline;
+      break-inside: avoid;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--line);
+      font-size: .9rem;
+      line-height: 1.45;
+    }
+    .spec-row dt {
+      color: var(--muted);
+      hyphens: auto;
+      overflow-wrap: anywhere;
+    }
+    .spec-row dd {
+      margin: 0;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      font-variant-numeric: tabular-nums;
+    }
+    .spec-row .spec-text {
+      white-space: pre-line;
+    }
+    .spec-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .spec-chips li {
+      padding: 1px 8px;
+      border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+      border-radius: 6px;
+      background: color-mix(in srgb, var(--accent) 9%, transparent);
+      font-size: .84rem;
+    }
+    .spec-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .spec-links:not(:first-child) {
+      margin-top: 10px;
+    }
+    .spec-side .spec-row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+    .spec-side .spec-row:last-child {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+    @container (min-width: 680px) {
+      .spec-main .spec-list {
+        columns: 2;
+      }
+    }
+    @media (min-width: 1061px) {
+      .movie-specs:has(.spec-side) {
+        grid-template-columns: 240px minmax(0, 1fr);
+      }
+      .spec-side {
+        grid-column: 1;
+        grid-row: 1;
+      }
+    }
     .responsive-grid-item.is-overflow-item {
       display: none !important;
     }
@@ -15727,6 +15874,32 @@ def ui_preview_html(
         line-height: 1.52;
         scrollbar-gutter: auto;
       }
+      .movie-detail-view-switch {
+        display: flex;
+        width: 100%;
+      }
+      .movie-detail-view-switch button {
+        flex: 1 1 0;
+        justify-content: center;
+        min-height: 44px;
+      }
+      /* Without a backdrop there is no picture to keep the text readable
+         against: the hero follows the theme and needs no room for one. Modern
+         has its own rules for this. */
+      html:not([data-ui-style="modern"]) #movieDetailPage .movie-detail-hero.is-flat {
+        padding-top: 0;
+        background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 12%, var(--panel)), var(--bg-solid));
+      }
+      html:not([data-ui-style="modern"]) #movieDetailPage .movie-detail-hero.is-flat::before {
+        background: none;
+      }
+      html:not([data-ui-style="modern"]) #movieDetailPage .movie-detail-hero.is-flat .movie-detail-summary {
+        align-items: start;
+        margin-top: 68px;
+      }
+      html:not([data-ui-style="modern"]) #movieDetailPage .movie-detail-hero.is-flat .movie-detail-overview {
+        color: var(--muted);
+      }
       #movieDetailPage .movie-detail-back,
       #movieDetailPage .movie-detail-icon-action {
         width: 42px;
@@ -18745,12 +18918,19 @@ def ui_preview_html(
               </div>
             </form>
           </div>
-          <nav class="detail-submenu movie-detail-section-tabs" role="tablist" aria-label="Title details" data-next-i18n-aria="movieDetail.titleDetails">
-            <button type="button" class="active" id="movieDetailReleaseTab" role="tab" aria-controls="movieDetailReleasePanel" aria-selected="true" data-detail-tab="movieSections" data-detail-panel="movieDetailReleasePanel" data-next-i18n="movieDetail.release">Release</button>
-            <button type="button" id="movieDetailTechnicalTab" role="tab" aria-controls="movieDetailTechnicalPanel" aria-selected="false" data-detail-tab="movieSections" data-detail-panel="movieDetailTechnicalPanel" data-next-i18n="movieDetail.technical">Technical</button>
-            <button type="button" id="movieDetailCollectorsTab" role="tab" aria-controls="movieDetailCollectorsPanel" aria-selected="false" data-detail-tab="movieSections" data-detail-panel="movieDetailCollectorsPanel" data-next-i18n="movieDetail.collectors">Collectors</button>
-            <button type="button" id="movieDetailHistoryTab" role="tab" aria-controls="movieDetailHistoryPanel" aria-selected="false" data-detail-tab="movieSections" data-detail-panel="movieDetailHistoryPanel" data-next-i18n="movieDetail.history">History</button>
-          </nav>
+          <div class="movie-detail-view-row">
+            <nav class="detail-submenu movie-detail-section-tabs" role="tablist" aria-label="Title details" data-next-i18n-aria="movieDetail.titleDetails">
+              <button type="button" class="active" id="movieDetailReleaseTab" role="tab" aria-controls="movieDetailReleasePanel" aria-selected="true" data-detail-tab="movieSections" data-detail-panel="movieDetailReleasePanel" data-next-i18n="movieDetail.release">Release</button>
+              <button type="button" id="movieDetailTechnicalTab" role="tab" aria-controls="movieDetailTechnicalPanel" aria-selected="false" data-detail-tab="movieSections" data-detail-panel="movieDetailTechnicalPanel" data-next-i18n="movieDetail.technical">Technical</button>
+              <button type="button" id="movieDetailCollectorsTab" role="tab" aria-controls="movieDetailCollectorsPanel" aria-selected="false" data-detail-tab="movieSections" data-detail-panel="movieDetailCollectorsPanel" data-next-i18n="movieDetail.collectors">Collectors</button>
+              <button type="button" id="movieDetailHistoryTab" role="tab" aria-controls="movieDetailHistoryPanel" aria-selected="false" data-detail-tab="movieSections" data-detail-panel="movieDetailHistoryPanel" data-next-i18n="movieDetail.history">History</button>
+            </nav>
+            <div class="segmented movie-detail-view-switch" role="group" aria-label="Film page layout" data-next-i18n-aria="preferences.movieDetailView">
+              <button type="button" data-movie-detail-view-choice="tabs" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5H9V9H21V19H3V5M11 5H15V7H11V5M17 5H21V7H17V5Z"></path></svg><span data-next-i18n="movieDetail.viewTabs">Tabs</span></button>
+              <button type="button" data-movie-detail-view-choice="specs" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5H6V7H3V5M8 5H11V7H8V5M13 5H16V7H13V5M18 5H21V7H18V5M3 11H6V13H3V11M8 11H11V13H8V11M13 11H16V13H13V11M18 11H21V13H18V11M3 17H6V19H3V17M8 17H11V19H8V17M13 17H16V19H13V17M18 17H21V19H18V17Z"></path></svg><span data-next-i18n="movieDetail.viewSpecs">Specifications</span></button>
+            </div>
+          </div>
+          <div class="movie-specs hidden" id="movieDetailSpecs"></div>
           <div class="detail-card full detail-subpanel movie-detail-section-panel" id="movieDetailReleasePanel" role="tabpanel" aria-labelledby="movieDetailReleaseTab" data-detail-panel-group="movieSections">
             <h3 data-next-i18n="movieDetail.release">Release</h3>
             <div class="detail-fields" id="movieDetailRelease"></div>
@@ -19932,6 +20112,16 @@ def ui_preview_html(
                             <button type="button" class="accent-swatch" data-accent-choice="crimson" data-accent-swatch="#D62F3C" aria-label="Crimson" data-next-i18n-aria="accent.crimson" title="Crimson"><span class="accent-swatch-dot" style="background:#D62F3C"></span></button>
                             <button type="button" class="accent-swatch" data-accent-choice="magenta" data-accent-swatch="#C93384" aria-label="Magenta" data-next-i18n-aria="accent.magenta" title="Magenta"><span class="accent-swatch-dot" style="background:#C93384"></span></button>
                             <button type="button" class="accent-swatch" data-accent-choice="ember" data-accent-swatch="#A76400" aria-label="Ember" data-next-i18n-aria="accent.ember" title="Ember"><span class="accent-swatch-dot" style="background:#A76400"></span></button>
+                          </div>
+                        </div>
+                        <div class="preference-control-row">
+                          <span>
+                            <strong data-next-i18n="preferences.movieDetailView">Film page layout</strong>
+                            <span data-next-i18n="preferences.movieDetailViewHelp">Tabs, or every specification and custom field at once in two columns.</span>
+                          </span>
+                          <div class="segmented" role="group" aria-label="Film page layout" data-next-i18n-aria="preferences.movieDetailView">
+                            <button type="button" data-movie-detail-view-choice="tabs" aria-pressed="true"><span data-next-i18n="movieDetail.viewTabs">Tabs</span></button>
+                            <button type="button" data-movie-detail-view-choice="specs" aria-pressed="false"><span data-next-i18n="movieDetail.viewSpecs">Specifications</span></button>
                           </div>
                         </div>
                       </div>
@@ -38488,6 +38678,135 @@ def ui_preview_html(
       panel.appendChild(actions);
       (sendable.length ? send : cancel).focus();
     }
+    // Which of the two layouts the film page is in. Falls back to the tabs when
+    // the layout script did not load, so the facts are never missing.
+    function syncMovieDetailView() {
+      const specs = preferences.movie_detail_view === "specs" && !!window.DiscVaultSpecView;
+      const page = document.getElementById("movieDetailPage");
+      if (page) {
+        // Back to tabs: the history panel may still be the open one (debug).
+        if (!specs && page.classList.contains("movie-specs-view")) {
+          activateDetailTab("movieSections", "movieDetailReleasePanel");
+        }
+        page.classList.toggle("movie-specs-view", specs);
+      }
+      document.getElementById("movieDetailSpecs")?.classList.toggle("hidden", !specs);
+      document.querySelectorAll("[data-movie-detail-view-choice]").forEach((button) => {
+        const active = (button.dataset.movieDetailViewChoice === "specs") === specs;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-pressed", String(active));
+      });
+      return specs;
+    }
+    function specList(value, labeller = String) {
+      const list = Array.isArray(value) ? value : (value ? [value] : []);
+      return list.map((item) => labeller(item)).filter(Boolean);
+    }
+    // Everything the three tabs say, in one model for movie-spec-view.js.
+    // `shown` carries what renderMovieDetail already worked out for the tabs.
+    function renderMovieDetailSpecs(detail, shown) {
+      const host = document.getElementById("movieDetailSpecs");
+      if (!host) return;
+      const movie = detail.movie || {};
+      const metadata = movie.metadata || {};
+      const specs = detail.technicalSpecs || {};
+      const spec = (key) => (specs[key] && specs[key].length ? specs[key] : metadata[key]);
+      const purchase = detail.purchase || {};
+      const series = detail.series || null;
+      const discs = Array.isArray(detail.discs) ? detail.discs : [];
+      const pictureFields = (source) => [
+        [tNext("movieDetail.videoResolution", "Resolution"), specList(source.resolution)],
+        [tNext("movieDetail.hdr", "HDR"), specList(source.hdr, hdrFormatLabel)],
+        [tNext("movieDetail.videoCodecs", "Video codec"), specList(source.codecs, videoCodecLabel)],
+        [tNext("movieDetail.screenRatio", "Screen ratio"), specList(source.ratios)],
+        [tNext("movieDetail.regions", "Regions"), specList(source.regions, discRegionLabel)],
+        [tNext("movieDetail.audio", "Audio"), specList(source.audio, audioTrackLabel)],
+        [tNext("movieDetail.subtitles", "Subtitles"), specList(source.subtitles, subtitleLabel)]
+      ];
+      const discFields = (disc) => [
+        ...pictureFields({
+          resolution: disc.videoResolution, hdr: disc.hdr, codecs: disc.videoCodecs, ratios: disc.screenRatios,
+          regions: disc.regions, audio: disc.audioTracks, subtitles: disc.subtitles
+        }),
+        [tNext("movieDetail.discContent", "On this disc"), discSeasonSummaryText(disc)],
+        [tNext("movieDetail.fieldNotes", "Notes"), disc.notes]
+      ];
+      // The release-level values are the union of the discs, so they are listed
+      // per disc instead of twice. See MOVIE_DERIVED_RELEASE_FIELDS.
+      const picture = discs.length === 1 ? discFields(discs[0]) : discs.length ? [] : pictureFields({
+        resolution: spec("video_resolution"), hdr: spec("hdr"), codecs: spec("video_codecs"), ratios: spec("screen_ratios"),
+        regions: spec("regions"), audio: spec("audio_tracks"), subtitles: spec("subtitles")
+      });
+      const customValues = customValueMap(movie);
+      const originLanguage = movieOriginLanguageValue(movie);
+      const linksHtml = movieExternalLinkChipsHtml(detail.identifiers);
+      const digitalHtml = movieDigitalLinkCards(detail).join("");
+      const otherIds = (detail.identifiers || []).filter((item) => item && !["IMDb", "TMDb"].includes(movieIdentifierServiceLabel(item)));
+      host.innerHTML = window.DiscVaultSpecView.html({
+        main: [
+          {title: tNext("movieDetail.specsFilm", "Film"), fields: [
+            [tNext("movieDetail.originalTitle", "Original title"), movie.original_title],
+            [tNext("movieDetail.genre", "Genre"), movieGenreValues(movie).map(genreLabel)],
+            [tNext("movieDetail.director", "Director"), specList(metadata.director)],
+            [tNext("movieDetail.studios", "Studios"), specList(metadata.studios)],
+            [tNext("movieDetail.runtime", "Runtime"), formatRuntimeDetail(movie.runtime_minutes)],
+            [tNext("movieDetail.contentRating", "Content rating"), shown.contentRating],
+            [tNext("movieDetail.originCountry", "Country of origin"), movieOriginCountryValues(movie).map(regionLabel)],
+            [tNext("movieDetail.originalLanguage", "Original language"), originLanguage !== "any" ? languageLabel(originLanguage) : ""],
+            [tNext("movieDetail.series", "Series"), series?.title],
+            [tNext("movieDetail.seasons", "Seasons"), (series?.seasons || []).map((season) => season.title || String(season.seasonNumber))]
+          ]},
+          {title: tNext("movieDetail.release", "Release"), fields: [
+            [tNext("movieDetail.releaseTitle", "Release title"), movie.release_title],
+            [tNext("movieDetail.format", "Format"), specList(physicalFormatLabel(movie.format || specs.format || metadata.format))],
+            [tNext("movieDetail.edition", "Edition"), movie.edition],
+            [tNext("movieDetail.barcode", "Barcode"), movie.barcode],
+            [tNext("movieDetail.releaseDate", "Release date"), movie.release_date],
+            [tNext("movieDetail.releaseCountry", "Release country"), movie.country],
+            [tNext("movieDetail.language", "Language"), movie.language],
+            [tNext("movieDetail.distributor", "Distributor"), specList(metadata.distributor)],
+            [tNext("movieDetail.carrierType", "Case type"), shown.carrier],
+            [tNext("movieDetail.outerPackaging", "Outer packaging"), specList(shown.outer, outerPackagingLabel)],
+            [tNext("movieDetail.finishes", "Finish"), specList(shown.finishes, finishLabel)],
+            [tNext("movieDetail.discCount", "Number of discs"), movie.disc_count || (discs.length > 1 ? discs.length : "")]
+          ]},
+          {title: tNext("movieDetail.audioVideo", "Audio & Video"), fields: picture,
+            parts: discs.length > 1 ? discs.map((disc, index) => ({title: discHeadingText(disc, index), fields: discFields(disc)})) : []},
+          // An archived field keeps its row while it has a value, as in the tab.
+          {title: tNext("movieDetail.customFields", "Custom fields"), fields: customFieldDefinitions().map((field) => [
+            field.name || field.key, customValueDisplay(field, customValues.get(String(field.key)))
+          ])},
+          {title: tNext("movieDetail.links", "Links"),
+            fields: [
+              ...otherIds.map((item) => [`${item.provider_id || ""} ${item.identifier_type || ""}`.trim(), item.identifier]),
+              ...shown.debugFields
+            ],
+            html: linksHtml || digitalHtml ? `<div class="spec-links">${linksHtml}${digitalHtml}</div>` : ""}
+        ],
+        side: [
+          {title: tNext("movieDetail.specsMine", "My copy"), fields: [
+            [tNext("purchase.date", "Purchase date"), formatPurchaseDate(purchase.date)],
+            [tNext("purchase.price", "Price paid"), formatEstimatedValue(purchase.price, purchase.currency)],
+            [tNext("purchase.place", "Bought at"), (purchase.place || {}).name],
+            [tNext("movieDetail.estimatedValue", "Estimated value"), shown.estimatedValue],
+            [tNext("movieDetail.location", "Location"), shown.location],
+            [tNext("locations.assign", "Storage location"), shown.storage],
+            [tNext("movieDetail.partOfCollection", "Part of collection"), shown.containers],
+            [tNext("movieDetail.fieldNotes", "Notes"), movie.notes]
+          ]}
+        ]
+      }, tNext("movieDetail.noData", "No data imported yet."));
+      bindContainerDetailLinks("movieDetailSpecs");
+    }
+    function movieDigitalLinkCards(detail) {
+      const items = (detail.digitalItems || []).filter(Boolean);
+      const counts = items.reduce((totals, item) => {
+        const key = digitalPlaybackServiceKey(item) || "digital";
+        totals[key] = (totals[key] || 0) + 1;
+        return totals;
+      }, {});
+      return items.map((item) => digitalPlaybackLinkCard(item, counts[digitalPlaybackServiceKey(item) || "digital"] || 1));
+    }
     function renderMovieDetail(detail) {
       activeDetailPayload = detail;
       const movie = detail.movie || {};
@@ -38498,7 +38817,9 @@ def ui_preview_html(
       const metadata = movie.metadata || {};
       const specs = detail.technicalSpecs || {};
       const poster = mediaAssetImage(detail.mediaAssets, "poster") || usableImage(movie.poster_url || metadata.poster_url || metadata.posterUrl || metadata.poster);
-      const backdrop = mediaAssetImage(detail.mediaAssets, "backdrop") || usableImage(movie.backdrop_url || metadata.backdrop_url || metadata.backdropUrl || metadata.backdrop);
+      const specsView = syncMovieDetailView();
+      // The specifications view starts with the facts: no backdrop above them.
+      const backdrop = specsView ? "" : mediaAssetImage(detail.mediaAssets, "backdrop") || usableImage(movie.backdrop_url || metadata.backdrop_url || metadata.backdropUrl || metadata.backdrop);
       const title = movieDisplayTitle(movie) || tNext("common.untitled", "Untitled");
       setBackdropImage(document.getElementById("movieDetailBackdrop"), backdrop);
       const movieHeroNode = document.getElementById("movieDetailHero");
@@ -38528,6 +38849,18 @@ def ui_preview_html(
       fillMovieEditForm(detail);
       renderMovieListState(detail);
       const mvIds = movieVaultExternalIds(movie, metadata, detail.identifiers);
+      const movieIdRow = [
+        tNext("movieDetail.movieId", "Movie ID"),
+        mvIds.movieId
+          ? mvIds.movieId
+          : tNext("movieDetail.movieIdLocalOnly", "Not linked to MovieVault (local id {id})").replace("{id}", movie.id || "-")
+      ];
+      const releaseIdRow = [
+        tNext("movieDetail.releaseId", "Release ID"),
+        mvIds.releaseId
+          ? mvIds.releaseId
+          : tNext("movieDetail.releaseIdLocalOnly", "Not linked to MovieVault (local id {id})").replace("{id}", movie.public_id || "-")
+      ];
       const releaseContainers = shownContainers(detail.containers).filter((container) => container.title);
       const releaseContainerText = releaseContainers.map((container) => container.title).join(", ");
       const releaseContainerHtml = containerLinksHtml(releaseContainers);
@@ -38574,12 +38907,7 @@ def ui_preview_html(
         [tNext("movieDetail.studios", "Studios"), metadata.studios],
         [tNext("movieDetail.contentRating", "Content rating"), {text: contentRating, html: contentRatingValueHtml(contentRatingInfo)}],
         ...(appDebugMode
-          ? [[
-              tNext("movieDetail.movieId", "Movie ID"),
-              mvIds.movieId
-                ? mvIds.movieId
-                : tNext("movieDetail.movieIdLocalOnly", "Not linked to MovieVault (local id {id})").replace("{id}", movie.id || "-")
-            ]]
+          ? [movieIdRow]
           : [])
       ]);
       // Once the release names its discs, the release-level row is a *derivation*
@@ -38610,6 +38938,13 @@ def ui_preview_html(
         ? movie.location.pathLabel || movie.location.name || ""
         : "";
       const storageLocationHtml = storageLocationLabel ? locationRouteLinkHtml(movie.location, storageLocationLabel) : "";
+      // A member of a box-set shows why it has no value of its own rather
+      // than an empty cell that reads like missing data.
+      const estimatedValueText = detail.estimatedValueLocked
+          ? ((detail.estimatedValueLockedBy || {}).title
+              ? tNext("movieDetail.estimatedValueLockedBy", "Managed by box-set {title}").replace("{title}", detail.estimatedValueLockedBy.title)
+              : tNext("movieDetail.estimatedValueLocked", "Managed by the box-set this film belongs to"))
+          : formatEstimatedValue(movie.estimated_value, movie.estimated_value_currency);
       const collectorsFields = [
         [tNext("movieDetail.edition", "Edition"), movie.edition],
         [tNext("movieDetail.carrierType", "Case type"), releaseCarrierText],
@@ -38622,13 +38957,7 @@ def ui_preview_html(
         [tNext("movieDetail.distributor", "Distributor"), metadata.distributor],
         [
           tNext("movieDetail.estimatedValue", "Estimated value"),
-          // A member of a box-set shows why it has no value of its own rather
-          // than an empty cell that reads like missing data.
-          detail.estimatedValueLocked
-            ? ((detail.estimatedValueLockedBy || {}).title
-                ? tNext("movieDetail.estimatedValueLockedBy", "Managed by box-set {title}").replace("{title}", detail.estimatedValueLockedBy.title)
-                : tNext("movieDetail.estimatedValueLocked", "Managed by the box-set this film belongs to"))
-            : formatEstimatedValue(movie.estimated_value, movie.estimated_value_currency)
+          estimatedValueText
         ],
         [tNext("purchase.date", "Purchase date"), formatPurchaseDate((detail.purchase || {}).date)],
         [tNext("purchase.price", "Price paid"), formatEstimatedValue((detail.purchase || {}).price, (detail.purchase || {}).currency)],
@@ -38640,12 +38969,7 @@ def ui_preview_html(
         // there is no upstream release -- that absence is the answer to "why
         // is there nothing to correct".
         ...(appDebugMode
-          ? [[
-              tNext("movieDetail.releaseId", "Release ID"),
-              mvIds.releaseId
-                ? mvIds.releaseId
-                : tNext("movieDetail.releaseIdLocalOnly", "Not linked to MovieVault (local id {id})").replace("{id}", movie.public_id || "-")
-            ]]
+          ? [releaseIdRow]
           : [])
       ];
       document.getElementById("movieDetailTechnical").innerHTML = detailFieldRows(audioVideoFields);
@@ -38664,6 +38988,19 @@ def ui_preview_html(
       document.getElementById("movieDetailCollectors").innerHTML = detailFieldRows(collectorsFields);
       renderMovieDetailCustomFields(detail);
       bindContainerDetailLinks("movieDetailCollectors");
+      if (specsView) {
+        renderMovieDetailSpecs(detail, {
+          contentRating: contentRatingInfo.unknown ? "" : {text: contentRating, html: contentRatingValueHtml(contentRatingInfo)},
+          carrier: releaseCarrierText,
+          outer: releaseOuter,
+          finishes: releaseFinishes,
+          location: releaseLocationText,
+          storage: storageLocationHtml ? {text: storageLocationLabel, html: storageLocationHtml} : storageLocationLabel,
+          containers: releaseContainerText ? {text: releaseContainerText, html: releaseContainerHtml} : "",
+          estimatedValue: estimatedValueText,
+          debugFields: appDebugMode ? [movieIdRow, releaseIdRow] : []
+        });
+      }
       renderMovieMetadataCompare(detail);
       // The change history is a diagnostic surface, like the debug cards below
       // it: it answers "what rewrote this" when something looks wrong, which is
@@ -38673,6 +39010,11 @@ def ui_preview_html(
       const historyTab = document.getElementById("movieDetailHistoryTab");
       const historyPanel = document.getElementById("movieDetailHistoryPanel");
       if (historyTab) historyTab.classList.toggle("hidden", !appDebugMode);
+      // The specifications view has no tabs to open the history from, so debug
+      // mode shows it underneath.
+      if (specsView && appDebugMode && historyPanel?.classList.contains("hidden")) {
+        activateDetailTab("movieSections", "movieDetailHistoryPanel");
+      }
       if (historyPanel && !appDebugMode && !historyPanel.classList.contains("hidden")) {
         // Turning debug off while standing on History would otherwise leave the
         // reader on a panel whose tab has just disappeared.
@@ -38719,13 +39061,7 @@ def ui_preview_html(
       const linksCard = document.getElementById("movieDetailLinksCard");
       document.getElementById("movieDetailLinks").innerHTML = otherIdentifiers.join("");
       if (linksCard) linksCard.classList.toggle("hidden", !otherIdentifiers.length);
-      const digitalItems = (detail.digitalItems || []).filter(Boolean);
-      const digitalCounts = digitalItems.reduce((counts, item) => {
-        const key = digitalPlaybackServiceKey(item) || "digital";
-        counts[key] = (counts[key] || 0) + 1;
-        return counts;
-      }, {});
-      const digital = digitalItems.map((item) => digitalPlaybackLinkCard(item, digitalCounts[digitalPlaybackServiceKey(item) || "digital"] || 1));
+      const digital = movieDigitalLinkCards(detail);
       const collectorsLinksNode = document.getElementById("movieDetailCollectorsLinks");
       if (collectorsLinksNode) {
         collectorsLinksNode.innerHTML = digital.join("");
@@ -38821,6 +39157,7 @@ def ui_preview_html(
       document.getElementById("movieDetailRelease").innerHTML = "";
       document.getElementById("movieDetailTechnical").innerHTML = "";
       document.getElementById("movieDetailCollectors").innerHTML = "";
+      document.getElementById("movieDetailSpecs").innerHTML = "";
       const customFieldsBlock = document.getElementById("movieDetailCustomFields");
       if (customFieldsBlock) customFieldsBlock.innerHTML = "";
       document.getElementById("movieMetadataComparePanel").innerHTML = "";
@@ -56200,6 +56537,7 @@ def ui_preview_html(
       renderMovieVaultContributionSetting();
       renderContributeHistory();
       setProfileMenuStyle(effectiveProfileMenuStyle());
+      syncMovieDetailView();
       applyAppPermissionVisibility();
       setPreferenceTab(activePreferenceTab);
     }
@@ -56557,8 +56895,10 @@ def ui_preview_html(
           }
         }
         if (message) message.textContent = tNext("preferences.saved", "Saved.");
+        return true;
       } catch (error) {
         if (message) message.textContent = error.message || String(error);
+        return false;
       }
     }
     function setContainerManagerMessage(message, tone) {
@@ -59241,6 +59581,15 @@ def ui_preview_html(
           if (appMode) updatePreference("profile_menu_style", selected);
         });
       });
+      document.querySelectorAll("[data-movie-detail-view-choice]").forEach((button) => {
+        button.addEventListener("click", async () => {
+          const view = button.dataset.movieDetailViewChoice === "specs" ? "specs" : "tabs";
+          if (view === preferences.movie_detail_view) return;
+          const saved = await updatePreference("movie_detail_view", view);
+          // The film page has no place that shows a failed preference save.
+          if (!saved) setMovieDetailMessage(tNext("appearance.styleNotSaved", "Could not save this choice. It applies until you reload."), "bad");
+        });
+      });
       document.querySelectorAll("[data-preview-movie]").forEach((button) => {
         button.addEventListener("click", () => {
           selectMovie(button.dataset.previewMovie);
@@ -61001,6 +61350,7 @@ def ui_preview_html(
   <script src="/api/next/app/js/whatsnew.js" defer></script>
   <script src="/api/next/app/js/movie-edit-speed.js" defer></script>
   <script src="/api/next/app/js/movie-purchase.js" defer></script>
+  <script src="/api/next/app/js/movie-spec-view.js" defer></script>
 </body>
 </html>
 """

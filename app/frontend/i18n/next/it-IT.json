@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Negozio",
   "stats.spendingFilms": "Film",
   "stats.spendingAmount": "Speso",
-  "stats.spendingPeriod": "Periodo"
+  "stats.spendingPeriod": "Periodo",
+  "movieDetail.viewTabs": "Schede",
+  "movieDetail.viewSpecs": "Specifiche",
+  "movieDetail.specsFilm": "Film",
+  "movieDetail.specsMine": "La mia copia",
+  "preferences.movieDetailView": "Layout della pagina del film",
+  "preferences.movieDetailViewHelp": "Schede, oppure tutte le specifiche e i campi personalizzati insieme su due colonne."
 }

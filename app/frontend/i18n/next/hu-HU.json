@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Bolt",
   "stats.spendingFilms": "Filmek",
   "stats.spendingAmount": "Elköltve",
-  "stats.spendingPeriod": "Időszak"
+  "stats.spendingPeriod": "Időszak",
+  "movieDetail.viewTabs": "Lapok",
+  "movieDetail.viewSpecs": "Műszaki adatok",
+  "movieDetail.specsFilm": "Film",
+  "movieDetail.specsMine": "Saját példányom",
+  "preferences.movieDetailView": "A filmoldal elrendezése",
+  "preferences.movieDetailViewHelp": "Lapok, vagy az összes műszaki adat és egyéni mező egyszerre, két oszlopban."
 }

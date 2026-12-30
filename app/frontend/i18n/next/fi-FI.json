@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Kauppa",
   "stats.spendingFilms": "Elokuvia",
   "stats.spendingAmount": "Käytetty",
-  "stats.spendingPeriod": "Jakso"
+  "stats.spendingPeriod": "Jakso",
+  "movieDetail.viewTabs": "Välilehdet",
+  "movieDetail.viewSpecs": "Tekniset tiedot",
+  "movieDetail.specsFilm": "Elokuva",
+  "movieDetail.specsMine": "Oma kappaleeni",
+  "preferences.movieDetailView": "Elokuvasivun asettelu",
+  "preferences.movieDetailViewHelp": "Välilehdet tai kaikki tekniset tiedot ja omat kentät kerralla kahdessa palstassa."
 }

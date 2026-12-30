@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Магазин",
   "stats.spendingFilms": "Фільми",
   "stats.spendingAmount": "Витрачено",
-  "stats.spendingPeriod": "Період"
+  "stats.spendingPeriod": "Період",
+  "movieDetail.viewTabs": "Вкладки",
+  "movieDetail.viewSpecs": "Характеристики",
+  "movieDetail.specsFilm": "Фільм",
+  "movieDetail.specsMine": "Мій примірник",
+  "preferences.movieDetailView": "Макет сторінки фільму",
+  "preferences.movieDetailViewHelp": "Вкладки або всі характеристики та власні поля одразу у двох стовпцях."
 }

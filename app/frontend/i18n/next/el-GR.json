@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Κατάστημα",
   "stats.spendingFilms": "Ταινίες",
   "stats.spendingAmount": "Δαπάνη",
-  "stats.spendingPeriod": "Περίοδος"
+  "stats.spendingPeriod": "Περίοδος",
+  "movieDetail.viewTabs": "Καρτέλες",
+  "movieDetail.viewSpecs": "Προδιαγραφές",
+  "movieDetail.specsFilm": "Ταινία",
+  "movieDetail.specsMine": "Το αντίτυπό μου",
+  "preferences.movieDetailView": "Διάταξη σελίδας ταινίας",
+  "preferences.movieDetailViewHelp": "Καρτέλες ή όλες οι προδιαγραφές και τα προσαρμοσμένα πεδία μαζί σε δύο στήλες."
 }

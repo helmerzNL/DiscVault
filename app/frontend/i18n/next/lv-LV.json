@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Veikals",
   "stats.spendingFilms": "Filmas",
   "stats.spendingAmount": "Iztērēts",
-  "stats.spendingPeriod": "Periods"
+  "stats.spendingPeriod": "Periods",
+  "movieDetail.viewTabs": "Cilnes",
+  "movieDetail.viewSpecs": "Specifikācijas",
+  "movieDetail.specsFilm": "Filma",
+  "movieDetail.specsMine": "Mans eksemplārs",
+  "preferences.movieDetailView": "Filmas lapas izkārtojums",
+  "preferences.movieDetailViewHelp": "Cilnes vai visas specifikācijas un pielāgotie lauki uzreiz divās kolonnās."
 }

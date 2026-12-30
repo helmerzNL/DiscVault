@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Obchod",
   "stats.spendingFilms": "Filmy",
   "stats.spendingAmount": "Utraceno",
-  "stats.spendingPeriod": "Období"
+  "stats.spendingPeriod": "Období",
+  "movieDetail.viewTabs": "Karty",
+  "movieDetail.viewSpecs": "Specifikace",
+  "movieDetail.specsFilm": "Film",
+  "movieDetail.specsMine": "Můj výtisk",
+  "preferences.movieDetailView": "Rozvržení stránky filmu",
+  "preferences.movieDetailViewHelp": "Karty, nebo všechny specifikace a vlastní pole najednou ve dvou sloupcích."
 }

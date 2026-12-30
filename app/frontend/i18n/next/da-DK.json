@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Butik",
   "stats.spendingFilms": "Film",
   "stats.spendingAmount": "Brugt",
-  "stats.spendingPeriod": "Periode"
+  "stats.spendingPeriod": "Periode",
+  "movieDetail.viewTabs": "Faner",
+  "movieDetail.viewSpecs": "Specifikationer",
+  "movieDetail.specsFilm": "Film",
+  "movieDetail.specsMine": "Mit eksemplar",
+  "preferences.movieDetailView": "Filmsidens layout",
+  "preferences.movieDetailViewHelp": "Faner eller alle specifikationer og egne felter på én gang i to kolonner."
 }

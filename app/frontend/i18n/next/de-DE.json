@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Geschäft",
   "stats.spendingFilms": "Filme",
   "stats.spendingAmount": "Ausgegeben",
-  "stats.spendingPeriod": "Zeitraum"
+  "stats.spendingPeriod": "Zeitraum",
+  "movieDetail.viewTabs": "Tabs",
+  "movieDetail.viewSpecs": "Spezifikationen",
+  "movieDetail.specsFilm": "Film",
+  "movieDetail.specsMine": "Mein Exemplar",
+  "preferences.movieDetailView": "Layout der Filmseite",
+  "preferences.movieDetailViewHelp": "Tabs oder alle Spezifikationen und eigenen Felder auf einmal in zwei Spalten."
 }

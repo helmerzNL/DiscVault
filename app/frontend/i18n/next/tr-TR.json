@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Mağaza",
   "stats.spendingFilms": "Filmler",
   "stats.spendingAmount": "Harcanan",
-  "stats.spendingPeriod": "Dönem"
+  "stats.spendingPeriod": "Dönem",
+  "movieDetail.viewTabs": "Sekmeler",
+  "movieDetail.viewSpecs": "Teknik özellikler",
+  "movieDetail.specsFilm": "Film",
+  "movieDetail.specsMine": "Bendeki kopya",
+  "preferences.movieDetailView": "Film sayfası düzeni",
+  "preferences.movieDetailViewHelp": "Sekmeler ya da tüm teknik özellikler ve özel alanlar iki sütunda bir arada."
 }

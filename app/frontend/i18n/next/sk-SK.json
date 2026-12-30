@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Obchod",
   "stats.spendingFilms": "Filmy",
   "stats.spendingAmount": "Minuté",
-  "stats.spendingPeriod": "Obdobie"
+  "stats.spendingPeriod": "Obdobie",
+  "movieDetail.viewTabs": "Karty",
+  "movieDetail.viewSpecs": "Špecifikácie",
+  "movieDetail.specsFilm": "Film",
+  "movieDetail.specsMine": "Môj výtlačok",
+  "preferences.movieDetailView": "Rozloženie stránky filmu",
+  "preferences.movieDetailViewHelp": "Karty alebo všetky špecifikácie a vlastné polia naraz v dvoch stĺpcoch."
 }

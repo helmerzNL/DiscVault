@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Trgovina",
   "stats.spendingFilms": "Filmi",
   "stats.spendingAmount": "Porabljeno",
-  "stats.spendingPeriod": "Obdobje"
+  "stats.spendingPeriod": "Obdobje",
+  "movieDetail.viewTabs": "Zavihki",
+  "movieDetail.viewSpecs": "Specifikacije",
+  "movieDetail.specsFilm": "Film",
+  "movieDetail.specsMine": "Moj izvod",
+  "preferences.movieDetailView": "Postavitev strani filma",
+  "preferences.movieDetailViewHelp": "Zavihki ali vse specifikacije in polja po meri hkrati v dveh stolpcih."
 }

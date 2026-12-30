@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Tienda",
   "stats.spendingFilms": "Películas",
   "stats.spendingAmount": "Gastado",
-  "stats.spendingPeriod": "Periodo"
+  "stats.spendingPeriod": "Periodo",
+  "movieDetail.viewTabs": "Pestañas",
+  "movieDetail.viewSpecs": "Especificaciones",
+  "movieDetail.specsFilm": "Película",
+  "movieDetail.specsMine": "Mi copia",
+  "preferences.movieDetailView": "Diseño de la página de la película",
+  "preferences.movieDetailViewHelp": "Pestañas, o todas las especificaciones y campos personalizados a la vez en dos columnas."
 }

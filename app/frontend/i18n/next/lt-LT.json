@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Parduotuvė",
   "stats.spendingFilms": "Filmai",
   "stats.spendingAmount": "Išleista",
-  "stats.spendingPeriod": "Laikotarpis"
+  "stats.spendingPeriod": "Laikotarpis",
+  "movieDetail.viewTabs": "Kortelės",
+  "movieDetail.viewSpecs": "Specifikacijos",
+  "movieDetail.specsFilm": "Filmas",
+  "movieDetail.specsMine": "Mano egzempliorius",
+  "preferences.movieDetailView": "Filmo puslapio išdėstymas",
+  "preferences.movieDetailViewHelp": "Kortelės arba visos specifikacijos ir pasirinktiniai laukai iš karto dviem stulpeliais."
 }

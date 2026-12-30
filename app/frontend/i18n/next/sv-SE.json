@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Butik",
   "stats.spendingFilms": "Filmer",
   "stats.spendingAmount": "Spenderat",
-  "stats.spendingPeriod": "Period"
+  "stats.spendingPeriod": "Period",
+  "movieDetail.viewTabs": "Flikar",
+  "movieDetail.viewSpecs": "Specifikationer",
+  "movieDetail.specsFilm": "Film",
+  "movieDetail.specsMine": "Mitt exemplar",
+  "preferences.movieDetailView": "Filmsidans layout",
+  "preferences.movieDetailViewHelp": "Flikar, eller alla specifikationer och egna fält samtidigt i två kolumner."
 }

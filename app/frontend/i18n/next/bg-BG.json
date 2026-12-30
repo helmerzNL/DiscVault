@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Магазин",
   "stats.spendingFilms": "Филми",
   "stats.spendingAmount": "Похарчено",
-  "stats.spendingPeriod": "Период"
+  "stats.spendingPeriod": "Период",
+  "movieDetail.viewTabs": "Раздели",
+  "movieDetail.viewSpecs": "Спецификации",
+  "movieDetail.specsFilm": "Филм",
+  "movieDetail.specsMine": "Моето копие",
+  "preferences.movieDetailView": "Изглед на страницата на филма",
+  "preferences.movieDetailViewHelp": "Раздели или всички спецификации и собствени полета наведнъж в две колони."
 }

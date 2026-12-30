@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "商店",
   "stats.spendingFilms": "影片数",
   "stats.spendingAmount": "支出",
-  "stats.spendingPeriod": "时期"
+  "stats.spendingPeriod": "时期",
+  "movieDetail.viewTabs": "标签页",
+  "movieDetail.viewSpecs": "规格",
+  "movieDetail.specsFilm": "影片",
+  "movieDetail.specsMine": "我的藏品",
+  "preferences.movieDetailView": "影片页面布局",
+  "preferences.movieDetailViewHelp": "使用标签页，或以两栏一次显示所有规格和自定义字段。"
 }

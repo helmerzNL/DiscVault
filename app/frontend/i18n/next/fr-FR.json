@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Magasin",
   "stats.spendingFilms": "Films",
   "stats.spendingAmount": "Dépensé",
-  "stats.spendingPeriod": "Période"
+  "stats.spendingPeriod": "Période",
+  "movieDetail.viewTabs": "Onglets",
+  "movieDetail.viewSpecs": "Spécifications",
+  "movieDetail.specsFilm": "Film",
+  "movieDetail.specsMine": "Mon exemplaire",
+  "preferences.movieDetailView": "Présentation de la page du film",
+  "preferences.movieDetailViewHelp": "Des onglets, ou toutes les spécifications et tous les champs personnalisés à la fois sur deux colonnes."
 }

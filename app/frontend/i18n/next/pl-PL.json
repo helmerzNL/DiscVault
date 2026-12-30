@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Sklep",
   "stats.spendingFilms": "Filmy",
   "stats.spendingAmount": "Wydano",
-  "stats.spendingPeriod": "Okres"
+  "stats.spendingPeriod": "Okres",
+  "movieDetail.viewTabs": "Karty",
+  "movieDetail.viewSpecs": "Specyfikacja",
+  "movieDetail.specsFilm": "Film",
+  "movieDetail.specsMine": "Mój egzemplarz",
+  "preferences.movieDetailView": "Układ strony filmu",
+  "preferences.movieDetailViewHelp": "Karty albo cała specyfikacja i wszystkie pola własne naraz w dwóch kolumnach."
 }

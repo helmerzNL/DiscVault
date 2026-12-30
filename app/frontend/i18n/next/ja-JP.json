@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "店舗",
   "stats.spendingFilms": "作品数",
   "stats.spendingAmount": "支出",
-  "stats.spendingPeriod": "期間"
+  "stats.spendingPeriod": "期間",
+  "movieDetail.viewTabs": "タブ",
+  "movieDetail.viewSpecs": "仕様",
+  "movieDetail.specsFilm": "映画",
+  "movieDetail.specsMine": "所有ディスク",
+  "preferences.movieDetailView": "映画ページのレイアウト",
+  "preferences.movieDetailViewHelp": "タブ表示、またはすべての仕様とカスタム項目を2列でまとめて表示します。"
 }

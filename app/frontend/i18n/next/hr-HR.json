@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Trgovina",
   "stats.spendingFilms": "Filmovi",
   "stats.spendingAmount": "Potrošeno",
-  "stats.spendingPeriod": "Razdoblje"
+  "stats.spendingPeriod": "Razdoblje",
+  "movieDetail.viewTabs": "Kartice",
+  "movieDetail.viewSpecs": "Specifikacije",
+  "movieDetail.specsFilm": "Film",
+  "movieDetail.specsMine": "Moj primjerak",
+  "preferences.movieDetailView": "Izgled stranice filma",
+  "preferences.movieDetailViewHelp": "Kartice ili sve specifikacije i prilagođena polja odjednom u dva stupca."
 }

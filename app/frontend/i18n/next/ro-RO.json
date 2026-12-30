@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Magazin",
   "stats.spendingFilms": "Filme",
   "stats.spendingAmount": "Cheltuit",
-  "stats.spendingPeriod": "Perioadă"
+  "stats.spendingPeriod": "Perioadă",
+  "movieDetail.viewTabs": "File",
+  "movieDetail.viewSpecs": "Specificații",
+  "movieDetail.specsFilm": "Film",
+  "movieDetail.specsMine": "Exemplarul meu",
+  "preferences.movieDetailView": "Aspectul paginii filmului",
+  "preferences.movieDetailViewHelp": "File sau toate specificațiile și câmpurile personalizate deodată, pe două coloane."
 }

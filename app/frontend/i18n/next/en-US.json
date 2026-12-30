@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "Shop",
   "stats.spendingFilms": "Films",
   "stats.spendingAmount": "Spent",
-  "stats.spendingPeriod": "Period"
+  "stats.spendingPeriod": "Period",
+  "movieDetail.viewTabs": "Tabs",
+  "movieDetail.viewSpecs": "Specifications",
+  "movieDetail.specsFilm": "Film",
+  "movieDetail.specsMine": "My copy",
+  "preferences.movieDetailView": "Film page layout",
+  "preferences.movieDetailViewHelp": "Tabs, or every specification and custom field at once in two columns."
 }

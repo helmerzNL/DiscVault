@@ -3836,5 +3836,11 @@
   "stats.spendingShop": "商店",
   "stats.spendingFilms": "影片數",
   "stats.spendingAmount": "支出",
-  "stats.spendingPeriod": "期間"
+  "stats.spendingPeriod": "期間",
+  "movieDetail.viewTabs": "分頁",
+  "movieDetail.viewSpecs": "規格",
+  "movieDetail.specsFilm": "影片",
+  "movieDetail.specsMine": "我的收藏",
+  "preferences.movieDetailView": "影片頁面版面",
+  "preferences.movieDetailViewHelp": "使用分頁，或以兩欄一次顯示所有規格和自訂欄位。"
 }
