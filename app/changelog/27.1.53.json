@@ -1,0 +1,11 @@
+{
+  "version": "27.1.53",
+  "date": "2026-12-30",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "An import no longer merges a row with another film only because its number in the file is the same. When the title differs too, the report says what was done with the row.",
+      "nl": "Een import voegt een rij niet meer samen met een andere film alleen omdat het nummer in het bestand gelijk is. Is ook de titel anders, dan staat in het rapport wat er met de rij is gedaan."
+    }
+  ]
+}
