@@ -608,6 +608,18 @@ jobs:
       - name: Replay library hydration against the real module
         run: python -m tests.smoke tests.test_next_library_hydration_replay
 
+      # The quick-entry parsing of the edit form runs under node against the real
+      # module, for the same reason as the replay above; the rest of the file pins
+      # the Tab order, which nothing else would notice growing back.
+      - name: Test fast entry in the edit form
+        run: python -m tests.smoke tests.test_next_movie_edit_speed
+
+      # Purchase date, price and shop: a rename has to reach every film, a
+      # rename onto another shop's name merges, and totals stay per currency.
+      # Runs its own films inside a transaction that is rolled back.
+      - name: Test purchase details and spending
+        run: python -m tests.smoke tests.test_next_movie_purchase
+
       # The other half of #719: deleting a movie must take it off every
       # watchlist while watched history keeps its snapshot entries. Needs the
       # real PostgreSQL because every claim is about what the database does --

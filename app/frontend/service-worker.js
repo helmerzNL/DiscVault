@@ -44,6 +44,8 @@ const APP_SHELL = [
   "/api/next/app/js/library-export.js",
   "/api/next/app/js/library-wall.js",
   "/api/next/app/js/whatsnew.js",
+  "/api/next/app/js/movie-edit-speed.js",
+  "/api/next/app/js/movie-purchase.js",
   "/api/next/manifest.json",
   "/manifest.json",
   "/apple-touch-icon-152.png",

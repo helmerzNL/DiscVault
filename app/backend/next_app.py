@@ -59,6 +59,7 @@ try:
     from .next_demo_library import is_demo_movie
     from .next_demo_library import is_demo_payload
     from .next_demo_library import register_demo_library_routes
+    from .next_purchases import movie_purchase_entity, register_purchase_routes
     from .next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
     from .next_movie_credits import register_movie_credits_routes
     from . import next_sync_access as sync_access
@@ -431,6 +432,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_demo_library import is_demo_movie
     from next_demo_library import is_demo_payload
     from next_demo_library import register_demo_library_routes
+    from next_purchases import movie_purchase_entity, register_purchase_routes
     from next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
     from next_movie_credits import register_movie_credits_routes
     import next_sync_access as sync_access
@@ -19932,6 +19934,9 @@ def movie_detail_entity(
         **({"actions": {"canEdit": actor_can_edit_visible_movie(conn, actor, movie)}} if actor else {}),
         "estimatedValueLocked": bool(value_lock),
         "estimatedValueLockedBy": value_lock,
+        # Its own key rather than more columns on `movie`: that object is the
+        # sync entity, and the shop and the price currency are not on the wire.
+        "purchase": movie_purchase_entity(conn, movie_id) if table_exists(conn, "purchase_places") else None,
         "identityDebug": identity_debug,
         "identifiers": movie_identifier_entities(conn, movie_id),
         "localizations": movie_localization_entities(conn, movie_id),
@@ -30196,6 +30201,7 @@ def register_routes(flask_app: Flask) -> None:
     )
     register_next_export_routes(flask_app, connect=connect)
     register_demo_library_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_purchase_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_film_grouping_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_movie_credits_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_photo_recognition_routes(
