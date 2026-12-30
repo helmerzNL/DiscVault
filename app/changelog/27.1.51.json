@@ -1,0 +1,31 @@
+{
+  "version": "27.1.51",
+  "date": "2026-12-30",
+  "entries": [
+    {
+      "type": "improved",
+      "en": "The import report now names every row that was left out or stored without its barcode, with its row number and the reason.",
+      "nl": "Het importrapport noemt nu elke rij die is overgeslagen of zonder barcode is opgeslagen, met rijnummer en reden."
+    },
+    {
+      "type": "improved",
+      "en": "An import file may now hold 50,000 rows instead of 5,000, and large imports are much faster.",
+      "nl": "Een importbestand mag nu 50.000 rijen bevatten in plaats van 5.000, en grote imports zijn veel sneller."
+    },
+    {
+      "type": "fix",
+      "en": "The review screen of a first import now shows the box sets and collections a file names, and says how many rows are not imported and why.",
+      "nl": "Het controlescherm van een eerste import toont nu de boxsets en collecties uit een bestand, en zegt hoeveel rijen niet worden geïmporteerd en waarom."
+    },
+    {
+      "type": "fix",
+      "en": "Importing a file no longer merges two of its rows into one film: films of one box set that share a barcode, or two editions with the same title, stay separate films. A barcode shared by all films of one box set is stored on the box set.",
+      "nl": "Bij het importeren van een bestand worden twee rijen niet meer tot één film samengevoegd: films uit één boxset met dezelfde barcode, of twee edities met dezelfde titel, blijven aparte films. Een barcode die alle films van één boxset delen komt op de boxset te staan."
+    },
+    {
+      "type": "fix",
+      "en": "Uploading and importing the same file again no longer creates your collections a second time.",
+      "nl": "Hetzelfde bestand opnieuw uploaden en importeren maakt je collecties niet meer dubbel aan."
+    }
+  ]
+}
