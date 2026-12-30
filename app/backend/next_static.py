@@ -31,6 +31,7 @@ NEXT_SCRIPT_ASSETS = {
     "movie-edit-speed.js",
     "movie-purchase.js",
     "movie-spec-view.js",
+    "filter-builder.js",
 }
 
 NEXT_SCRIPT_URL_PREFIX = "/api/next/app/js"

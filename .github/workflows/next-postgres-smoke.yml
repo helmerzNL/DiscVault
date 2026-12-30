@@ -620,6 +620,11 @@ jobs:
       - name: Test purchase details and spending
         run: python -m tests.smoke tests.test_next_movie_purchase
 
+      # The filter builder: every field with every operator has to be SQL that
+      # runs, and a field that is gone must empty a filter, never widen it.
+      - name: Test the filter builder
+        run: python -m tests.smoke tests.test_next_library_rules
+
       # The other half of #719: deleting a movie must take it off every
       # watchlist while watched history keeps its snapshot entries. Needs the
       # real PostgreSQL because every claim is about what the database does --

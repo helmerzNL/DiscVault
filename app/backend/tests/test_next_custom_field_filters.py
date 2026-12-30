@@ -1,8 +1,8 @@
 """Filtering, sorting and exporting on instance-defined fields.
 
 The claim that carries the most weight is the one about an **archived field
-inside a saved filter**. Saved smart filters live only in each browser's
-localStorage, so the server can never repair them, and `normalizeAdvancedSearch`
+inside a saved filter**. The server stores a smart filter without looking inside
+it, so it never repairs one, and `normalizeAdvancedSearch`
 rebuilds its object on every read: a clause that gets dropped there does not
 error, it becomes "any", and the user is shown their whole library as though all
 of it matched. Archiving a field must therefore not drop the clause — the field

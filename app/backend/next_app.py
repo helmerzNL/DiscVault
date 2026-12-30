@@ -407,6 +407,7 @@ try:
     from .next_push import send_native_push_to_user
     from .next_push import send_push_to_user
     from .next_library_data import register_next_library_data_routes
+    from .next_library_rules import register_library_rules_routes
     from .next_export import register_next_export_routes
     from .next_static import NEXT_SCRIPT_URL_PREFIX
     from .next_static import register_next_static_routes
@@ -779,6 +780,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_push import send_native_push_to_user
     from next_push import send_push_to_user
     from next_library_data import register_next_library_data_routes
+    from next_library_rules import register_library_rules_routes
     from next_export import register_next_export_routes
     from next_static import NEXT_SCRIPT_URL_PREFIX
     from next_static import register_next_static_routes
@@ -30202,6 +30204,7 @@ def register_routes(flask_app: Flask) -> None:
     register_next_export_routes(flask_app, connect=connect)
     register_demo_library_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_purchase_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_library_rules_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_film_grouping_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_movie_credits_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_photo_recognition_routes(
