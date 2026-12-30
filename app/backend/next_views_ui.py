@@ -42585,7 +42585,7 @@ def ui_preview_html(
     // this one only saves a person a wasted upload.
     const IMPORT_WIZARD_MAX_BYTES = 50 * 1024 * 1024;
     // The writer stops at this many rows per file (persist_collection_import).
-    const IMPORT_WIZARD_ROW_LIMIT = 5000;
+    const IMPORT_WIZARD_ROW_LIMIT = 50000;
     const IMPORT_WIZARD_SOURCES = [
       {id: "import_clz_movies", name: "CLZ Movies", hintKey: "importWizard.hintClz", hint: "Export your collection from CLZ Movies as a CSV or XML file."},
       {id: "import_mymovies_dk", name: "My Movies", hintKey: "importWizard.hintMyMovies", hint: "Export your collection from the My Movies app as a CSV file. The app sends it to you by e-mail."},
@@ -42789,6 +42789,8 @@ def ui_preview_html(
         rowsWithoutTitle: Number(sourceCounts.rowsWithoutTitle || 0),
         duplicateRows: Number(sourceCounts.duplicateRows || 0),
         barcodesDropped: Number(sourceCounts.barcodesDropped || 0),
+        barcodesMovedToBoxSet: Number(sourceCounts.barcodesMovedToBoxSet || 0),
+        barcodesSharedLeftOut: Number(sourceCounts.barcodesSharedLeftOut || 0),
         formatFromDefault: Number(sourceCounts.formatFromDefault || 0),
         overLimit: Math.max(0, rowStates.length - IMPORT_WIZARD_ROW_LIMIT),
         decisions: {}
@@ -42838,14 +42840,16 @@ def ui_preview_html(
     function importWizardNotes(model) {
       const notes = [];
       const add = (count, key, fallback) => {
-        if (count > 0) notes.push(importWizardText(key, fallback, {count: formatNumber(count)}));
+        if (count > 0) notes.push(importWizardText(key, fallback, {count: formatNumber(count), limit: formatNumber(IMPORT_WIZARD_ROW_LIMIT)}));
       };
       add(model.wishlist, "importWizard.noteWishlist", "On your wishlist, so not imported as films you own: {count}");
       add(model.rowsWithoutTitle + model.missingTitle, "importWizard.noteNoTitle", "Rows without a title, skipped: {count}");
       add(model.duplicateRows, "importWizard.noteDuplicates", "Rows that are in the file more than once, imported once: {count}");
       add(model.barcodesDropped, "importWizard.noteBarcodes", "Barcodes damaged by a spreadsheet program, left empty: {count}");
+      add(model.barcodesMovedToBoxSet, "importWizard.noteBoxSetBarcode", "Films that share their box set's barcode; the barcode is kept on the box set: {count}");
+      add(model.barcodesSharedLeftOut, "importWizard.noteSharedBarcode", "Titles that share a barcode with another row, imported without it: {count}");
       add(model.formatFromDefault, "importWizard.noteFormat", "Titles without a disc format in the file: {count}");
-      add(model.overLimit, "importWizard.noteLimit", "Rows beyond the limit of 5,000 per file, not imported: {count}. Split the file to import them.");
+      add(model.overLimit, "importWizard.noteLimit", "Rows beyond the limit of {limit} per file, not imported: {count}. Split the file to import them.");
       return notes;
     }
     function renderImportWizardCheck() {
@@ -42997,9 +43001,25 @@ def ui_preview_html(
         [leftOut.byHand, "importWizard.reasonByHand", "Skipped by you: {count}"],
         [leftOut.wishlist, "importWizard.reasonWishlist", "On your wishlist: {count}"],
         [leftOut.noTitle, "importWizard.reasonNoTitle", "Rows without a title: {count}"],
-        [leftOut.overLimit, "importWizard.reasonLimit", "Beyond the limit of 5,000 rows per file: {count}"]
+        [leftOut.duplicates, "importWizard.noteDuplicates", "Rows that are in the file more than once, imported once: {count}"],
+        [leftOut.overLimit, "importWizard.reasonLimit", "Beyond the limit of {limit} rows per file: {count}"]
       ].filter(([count]) => Number(count || 0) > 0)
-        .map(([count, key, fallback]) => importWizardText(key, fallback, {count: formatNumber(count)}));
+        .map(([count, key, fallback]) => importWizardText(key, fallback, {count: formatNumber(count), limit: formatNumber(IMPORT_WIZARD_ROW_LIMIT)}));
+      // Every row the import left out or changed, by row number, so a person
+      // can find it in their own file. The counts above are complete; this
+      // list is what the server kept of it.
+      const rowReport = Array.isArray(persistence.rowReport) ? persistence.rowReport : [];
+      const rowReasonText = (entry) => {
+        if (entry.reason === "duplicate" && entry.sameAsRow) {
+          return importWizardText("importWizard.rowReasonDuplicate", "Same as row {other}", {other: formatNumber(entry.sameAsRow)});
+        }
+        if (entry.reason === "shared_barcode") {
+          return tNext("importWizard.rowReasonSharedBarcode", "Imported without its barcode, because another row has the same one");
+        }
+        if (entry.reason === "wishlist") return tNext("importWizard.rowReasonWishlist", "On your wishlist");
+        return "";
+      };
+      const sharedBarcodeRows = Number((persistence.rowReportCounts || {}).shared_barcode || 0);
       const rolledBack = importJobRollback(job).status === "completed";
       const emptyBoxSetList = Array.isArray(persistence.emptyBoxSets) ? persistence.emptyBoxSets : [];
       const emptyBoxSets = Number(persistence.emptyBoxSetCount ?? persistence.emptyBoxSetsCreated ?? 0);
@@ -43023,6 +43043,13 @@ def ui_preview_html(
           ${errors.length ? tile(errors.length, tNext("importWizard.resultProblems", "Problems"), "bad") : ""}
         </div>
         ${reasons.length ? `<div><p class="import-source-meta">${escapeHtml(tNext("importWizard.leftOutTitle", "Left out:"))}</p><ul class="import-wizard-notes">${reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join("")}</ul></div>` : ""}
+        ${sharedBarcodeRows ? `<p class="import-source-meta" data-import-wizard-shared-barcodes>${escapeHtml(importWizardText("importWizard.noteSharedBarcode", "Titles that share a barcode with another row, imported without it: {count}", {count: formatNumber(sharedBarcodeRows)}))}</p>` : ""}
+        ${rowReport.length ? `
+          <details class="import-wizard-details" data-import-wizard-row-report>
+            <summary>${escapeHtml(tNext("importWizard.rowListTitle", "Show these rows"))}</summary>
+            <ul class="import-wizard-notes">${rowReport.slice(0, 500).map((entry) => `<li><strong>${escapeHtml(importWizardText("importWizard.rowLine", "Row {row}: {title}", {row: formatNumber(entry.row || 0), title: entry.title || tNext("common.untitled", "Untitled")}))}</strong> <span class="import-source-meta">${escapeHtml(rowReasonText(entry))}</span></li>`).join("")}</ul>
+          </details>
+        ` : ""}
         ${errors.length ? `
           <details class="import-wizard-details" open>
             <summary>${escapeHtml(tNext("importWizard.problemsTitle", "Titles that could not be imported"))}</summary>
@@ -45922,6 +45949,7 @@ def ui_preview_html(
           byHand: model.leftOutByHand,
           wishlist: model.wishlist,
           noTitle: model.rowsWithoutTitle + model.missingTitle,
+          duplicates: model.duplicateRows,
           overLimit: model.overLimit
         };
         setImportCenterMessage("");

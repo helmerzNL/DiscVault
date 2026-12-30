@@ -20,7 +20,7 @@ class MigrationReviewCountsTests(unittest.TestCase):
         backend = os.path.dirname(NEXT_VIEWS_UI_PATH)
         with open(os.path.join(backend, "next_views_migration.py"), encoding="utf-8") as handle:
             cls.page = handle.read()
-        with open(os.path.join(backend, "next_worker.py"), encoding="utf-8") as handle:
+        with open(os.path.join(backend, "next_common.py"), encoding="utf-8") as handle:
             cls.worker = handle.read()
         with open(NEXT_VIEWS_UI_PATH, encoding="utf-8") as handle:
             cls.wizard = handle.read()

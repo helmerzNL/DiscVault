@@ -1525,23 +1525,27 @@ def migration_dashboard_html() -> str:
         badge.className = `badge ${statusClass(report.state)}`;
       }
     }
-    // The writer's IMPORT_ROW_LIMIT (next_worker.py); the import wizard states it too.
-    const MIGRATION_FILE_ROW_LIMIT = 5000;
+    // IMPORT_ROW_LIMIT in next_common.py; the import wizard states it too.
+    const MIGRATION_FILE_ROW_LIMIT = 50000;
     // Rows of a file that do not become a film, by reason: without this the
     // number of films on this screen cannot be traced back to the file.
     function migrationFlowNotes(counts) {
       const notes = [];
       const add = (count, key, fallback) => {
         const value = Number(count || 0);
-        if (value > 0) notes.push(tNext(key, fallback).replace("{count}", formatNumber(value)));
+        if (value > 0) {
+          notes.push(tNext(key, fallback).replace("{count}", formatNumber(value)).replace("{limit}", formatNumber(MIGRATION_FILE_ROW_LIMIT)));
+        }
       };
       add(counts.wishlist, "importWizard.noteWishlist", "On your wishlist, so not imported as films you own: {count}");
       add(counts.rowsWithoutTitle, "importWizard.noteNoTitle", "Rows without a title, skipped: {count}");
       add(counts.duplicateRows, "importWizard.noteDuplicates", "Rows that are in the file more than once, imported once: {count}");
       add(counts.barcodesDropped, "importWizard.noteBarcodes", "Barcodes damaged by a spreadsheet program, left empty: {count}");
+      add(counts.barcodesMovedToBoxSet, "importWizard.noteBoxSetBarcode", "Films that share their box set's barcode; the barcode is kept on the box set: {count}");
+      add(counts.barcodesSharedLeftOut, "importWizard.noteSharedBarcode", "Titles that share a barcode with another row, imported without it: {count}");
       // Only a file import has the row limit, and only it counts `files`.
       if (counts.files !== undefined) {
-        add(Number(counts.movies || 0) - MIGRATION_FILE_ROW_LIMIT, "importWizard.noteLimit", "Rows beyond the limit of 5,000 per file, not imported: {count}. Split the file to import them.");
+        add(Number(counts.movies || 0) - MIGRATION_FILE_ROW_LIMIT, "importWizard.noteLimit", "Rows beyond the limit of {limit} per file, not imported: {count}. Split the file to import them.");
       }
       return notes;
     }

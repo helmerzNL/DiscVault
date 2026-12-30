@@ -141,6 +141,105 @@ class ImportTests(Fixtures):
         self.assertIsNotNone(self._row("movies", first)["deleted_at"])
         self.assertEqual(self._import(self._actor(self.ann), [item])["updated"], 1)
 
+    def _films(self, like="%"):
+        return self.db.execute(
+            "SELECT title, barcode, edition FROM movies WHERE title LIKE %s AND title LIKE %s "
+            "AND deleted_at IS NULL ORDER BY title, edition",
+            (f"%{self.tag}%", like),
+        ).fetchall()
+
+    def _file_rows(self, prefix="row"):
+        """Four rows as an import plugin hands them over (helmerzNL/DiscVault#1048)."""
+        box = f"Quadrilogy {self.tag}"
+        return [
+            {"externalId": f"{prefix}-1-{self.tag}", "title": f"Alien {self.tag}", "year": "1979", "format": "DVD",
+             "boxSetTitle": box, "boxSetBarcode": f"Q{self.tag}"},
+            {"externalId": f"{prefix}-2-{self.tag}", "title": f"Aliens {self.tag}", "year": "1986", "format": "DVD",
+             "boxSetTitle": box, "boxSetBarcode": f"Q{self.tag}"},
+            {"externalId": f"{prefix}-3-{self.tag}", "title": f"Friends {self.tag}", "year": "1994", "format": "DVD",
+             "edition": "Season 1"},
+            {"externalId": f"{prefix}-4-{self.tag}", "title": f"Friends {self.tag}", "year": "1994", "format": "DVD",
+             "edition": "Season 2"},
+        ]
+
+    def test_rows_of_one_file_stay_separate_films_and_a_second_import_adds_none(self):
+        actor = self._actor(self.ann)
+
+        first = self._import(actor, self._file_rows())
+
+        self.assertEqual((first["created"], first["updated"], first["errors"]), (4, 0, []))
+        self.assertEqual(
+            [(film["title"], film["edition"]) for film in self._films()],
+            [(f"Alien {self.tag}", None), (f"Aliens {self.tag}", None),
+             (f"Friends {self.tag}", "Season 1"), (f"Friends {self.tag}", "Season 2")],
+        )
+        box = self.db.execute(
+            "SELECT c.barcode, count(cm.movie_id) AS films FROM containers c "
+            "JOIN container_movies cm ON cm.container_id=c.id WHERE c.title=%s GROUP BY c.id",
+            (f"Quadrilogy {self.tag}",),
+        ).fetchall()
+        self.assertEqual([(row["barcode"], row["films"]) for row in box], [(f"Q{self.tag}", 2)])
+
+        again = self._import(actor, self._file_rows())
+        self.assertEqual((again["created"], again["updated"], again["errors"]), (0, 4, []))
+        # The same file under another name: no row finds its own address, so
+        # each finds a film by what it says, and no two rows find the same one.
+        renamed = self._import(actor, self._file_rows(prefix="other"))
+        self.assertEqual((renamed["created"], renamed["updated"], renamed["errors"]), (0, 4, []))
+        self.assertEqual(len(self._films()), 4)
+
+    def test_a_film_already_owned_is_matched_by_one_row_only(self):
+        owned = self._movie(self.ann, "Friends", year="1994", format="DVD")
+
+        summary = self._import(self._actor(self.ann), self._file_rows()[2:])
+
+        self.assertEqual((summary["created"], summary["updated"], summary["errors"]), (1, 1, []))
+        self.assertEqual(len(self._films("Friends%")), 2)
+        self.assertEqual(self._row("movies", owned)["edition"], "Season 1")
+
+    def test_a_barcode_two_rows_share_is_written_once_and_reported(self):
+        barcode = f"S{self.tag}"
+        summary = self._import(
+            self._actor(self.ann),
+            [
+                {"externalId": f"a-{self.tag}", "title": f"Heat {self.tag}", "year": "1995", "barcode": barcode},
+                {"externalId": f"b-{self.tag}", "title": f"Ronin {self.tag}", "year": "1998", "barcode": barcode,
+                 "sourceRow": 7},
+            ],
+        )
+
+        self.assertEqual((summary["created"], summary["errors"]), (2, []))
+        self.assertEqual(
+            [(film["title"], film["barcode"]) for film in self._films()],
+            [(f"Heat {self.tag}", barcode), (f"Ronin {self.tag}", None)],
+        )
+        self.assertEqual(summary["rowReportCounts"], {"shared_barcode": 1})
+        self.assertEqual(
+            [(entry["reason"], entry["row"], entry["title"]) for entry in summary["rowReport"]],
+            [("shared_barcode", 7, f"Ronin {self.tag}")],
+        )
+        self.assertIn("import_shared_barcode", [warning["code"] for warning in summary["warnings"]])
+
+    def test_rows_the_plugin_left_out_are_named_in_the_report(self):
+        result = {
+            "status": "ok", "sourcePath": self.tag,
+            "items": [{"externalId": f"only-{self.tag}", "title": f"Lone {self.tag}"}],
+            "counts": {"duplicateRows": 2, "rowsWithoutTitle": 1},
+            "rowReport": [
+                {"reason": "duplicate", "file": "x.csv", "row": 4, "title": f"Lone {self.tag}", "sameAsRow": 1},
+                {"reason": "duplicate", "file": "x.csv", "row": 5, "title": f"Lone {self.tag}", "sameAsRow": 1},
+                {"reason": "no_title", "file": "x.csv", "row": 9, "title": ""},
+            ],
+        }
+
+        summary = worker.persist_collection_import("import_loss_test", result, self._actor(self.ann))
+
+        self.assertEqual(summary["rowReportCounts"], {"duplicate": 2, "no_title": 1})
+        self.assertEqual([entry["row"] for entry in summary["rowReport"]], [4, 5, 9])
+        left_out = [warning for warning in summary["warnings"] if warning["code"] == "import_rows_left_out"]
+        self.assertEqual(len(left_out), 1)
+        self.assertIn("3 row(s)", left_out[0]["message"])
+
     def test_another_users_film_and_box_set_are_left_alone(self):
         barcode = f"F{self.tag}"
         film = self._movie(self.bob, "Theirs", barcode=barcode)
