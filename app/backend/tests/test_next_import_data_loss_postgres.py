@@ -220,6 +220,30 @@ class ImportTests(Fixtures):
         )
         self.assertIn("import_shared_barcode", [warning["code"] for warning in summary["warnings"]])
 
+    def test_the_same_file_uploaded_again_does_not_make_its_collections_twice(self):
+        actor = self._actor(self.ann)
+        shelf = f"Shelf {self.tag}"
+        rows = [{"externalId": f"c-{self.tag}", "title": f"Shelved {self.tag}", "year": "2001", "format": "DVD",
+                 "collectionTitle": shelf}]
+        mine = self._container(self.bob, kind="collection", title="x")
+        self.db.execute("UPDATE containers SET title=%s WHERE id=%s", (shelf, mine))
+
+        # An upload lands in a new folder every time, and the path is part of
+        # what a container's id is derived from.
+        for folder in ("first", "second"):
+            worker.persist_collection_import(
+                "import_loss_test",
+                {"status": "ok", "items": [dict(row) for row in rows], "sourcePath": f"/uploads/{folder}/{self.tag}.csv"},
+                actor,
+            )
+
+        found = self.db.execute(
+            "SELECT owner_id FROM containers WHERE container_type='collection' AND title=%s AND deleted_at IS NULL",
+            (shelf,),
+        ).fetchall()
+        # One of the importer's own, beside the other user's that was left alone.
+        self.assertEqual(sorted(str(row["owner_id"]) for row in found), sorted([str(self.ann), str(self.bob)]))
+
     def test_rows_the_plugin_left_out_are_named_in_the_report(self):
         result = {
             "status": "ok", "sourcePath": self.tag,

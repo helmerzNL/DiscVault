@@ -2379,6 +2379,25 @@ def upsert_import_container(
                 if not existing_barcode and existing_format and physical_media_formats_compatible(existing_format, incoming_format):
                     container_id = row["id"]
                     break
+        elif container_type != "box_set":
+            # A collection has no barcode and no format to be told apart by, so
+            # its title is what it is. The derived id below holds the file's
+            # path, and an uploaded file gets a new folder every time: without
+            # this, importing the same file again made every collection twice.
+            cur.execute(
+                """
+                SELECT id
+                FROM containers
+                WHERE container_type=%s AND lower(title)=lower(%s) AND deleted_at IS NULL
+                  AND (owner_id IS NULL OR owner_id IS NOT DISTINCT FROM %s)
+                ORDER BY (owner_id IS NOT DISTINCT FROM %s) DESC, created_at
+                LIMIT 1
+                """,
+                (container_type, title, owner_id, owner_id),
+            )
+            row = cur.fetchone()
+            if row:
+                container_id = row["id"]
         derived_id = container_id
         for attempt in range(2, 101):
             cur.execute("SELECT owner_id, deleted_at FROM containers WHERE id=%s", (container_id,))

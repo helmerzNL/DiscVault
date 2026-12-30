@@ -248,6 +248,16 @@ class ClzXmlImportTests(unittest.TestCase):
             [{"reason": "shared_barcode", "file": "clz_movies.xml", "row": 2, "title": "Ronin", "sameAsRow": 1}],
         )
 
+    def test_a_second_box_set_row_does_not_keep_the_shared_barcode_on_its_container(self):
+        box = "<movie><id>{id}</id><title>{title} 2 Film Collection</title><upc>786936292305</upc></movie>"
+        result = self.import_xml(box.format(id=1, title="Heat") + box.format(id=2, title="Ronin"))
+
+        first, second = result["items"]
+        self.assertEqual((first.get("itemType"), second.get("itemType")), ("box_set", "box_set"))
+        self.assertEqual(first["containers"][0].get("barcode"), "786936292305")
+        self.assertIsNone(second["containers"][0].get("barcode"))
+        self.assertIsNone(second["boxSetProposal"].get("barcode"))
+
 
 if __name__ == "__main__":
     unittest.main()

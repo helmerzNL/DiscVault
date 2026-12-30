@@ -6,6 +6,7 @@ import csv
 import hashlib
 import json
 import os
+import functools
 import re
 import xml.etree.ElementTree as ET
 from datetime import date
@@ -270,15 +271,27 @@ def _sniff_csv_dialect(sample: str) -> type[csv.Dialect]:
 _ALIAS_COLLAPSE_RE = re.compile(r"[^a-z0-9]")
 
 
+@functools.lru_cache(maxsize=8192)
+def _collapse_text(value: str) -> str:
+    return _ALIAS_COLLAPSE_RE.sub("", value.casefold())
+
+
+@functools.lru_cache(maxsize=8192)
+def _fold_text(value: str) -> str:
+    return value.strip().casefold()
+
+
 def _collapse_key(value: Any) -> str:
-    return _ALIAS_COLLAPSE_RE.sub("", str(value).casefold())
+    # Column names and aliases repeat on every row of a file, so the folding
+    # is remembered: on a large file it was most of the reading time.
+    return _collapse_text(value if isinstance(value, str) else str(value))
 
 
 def first_value(row: dict[str, Any], aliases: tuple[str, ...]) -> Any:
     if not isinstance(row, dict):
         return ""
     direct = {str(key): value for key, value in row.items()}
-    folded = {str(key).strip().casefold(): value for key, value in row.items()}
+    folded = {_fold_text(str(key)): value for key, value in row.items()}
     # An XML element name cannot contain a space, so a multi-word alias like
     # "Disc Count" or "Nr Discs" can never match a tag like <nrdiscs> through
     # the fold above alone. Collapsing both sides to alphanumerics-only makes
@@ -288,7 +301,7 @@ def first_value(row: dict[str, Any], aliases: tuple[str, ...]) -> Any:
     for alias in aliases:
         if alias in direct and direct[alias] not in (None, "", [], {}):
             return direct[alias]
-        folded_value = folded.get(alias.casefold())
+        folded_value = folded.get(_fold_text(alias))
         if folded_value not in (None, "", [], {}):
             return folded_value
         collapsed_value = collapsed.get(_collapse_key(alias))
@@ -298,6 +311,11 @@ def first_value(row: dict[str, Any], aliases: tuple[str, ...]) -> Any:
 
 
 def merge_aliases(field: str, aliases: tuple[str, ...] | list[str] | None) -> tuple[str, ...]:
+    return _merged_aliases(field, tuple(aliases or ()))
+
+
+@functools.lru_cache(maxsize=4096)
+def _merged_aliases(field: str, aliases: tuple[str, ...]) -> tuple[str, ...]:
     values: list[str] = []
     for alias in tuple(aliases or ()) + COMMON_ALIASES.get(field, ()):
         value = text(alias)
@@ -720,11 +738,10 @@ class CollectionImportPlugin:
         if field in self.exclusive_alias_fields:
             return tuple(text(alias) for alias in self.aliases.get(field, ()) if text(alias))
         excluded = self.excluded_aliases.get(field) or frozenset()
-        return tuple(
-            alias
-            for alias in merge_aliases(field, self.aliases.get(field, ()))
-            if _collapse_key(alias) not in excluded
-        )
+        merged = merge_aliases(field, self.aliases.get(field, ()))
+        if not excluded:
+            return merged
+        return tuple(alias for alias in merged if _collapse_key(alias) not in excluded)
 
     def row_is_not_owned(self, row: dict[str, Any]) -> bool:
         """True for a wishlist row: something the owner wants, not something owned."""
@@ -1264,6 +1281,11 @@ class CollectionImportPlugin:
             item["productIdentifiers"] = kept
         else:
             item.pop("productIdentifiers", None)
+        # A row that is a box set itself carries the barcode on its container
+        # and its proposal too; a second box set may not claim it either.
+        for holder in [*(item.get("containers") or []), item.get("boxSetProposal")]:
+            if isinstance(holder, dict) and text(holder.get("barcode")) == barcode:
+                holder.pop("barcode", None)
 
     def report_counts(self, items: list[dict[str, Any]]) -> dict[str, int]:
         """What the import report must be able to say about this file."""
