@@ -1148,6 +1148,11 @@ class CollectionImportPlugin:
         """What the import report must be able to say about this file."""
         skipped = getattr(self, "last_skipped", {}) or {}
         return {
+            # The collections and box sets the rows name. `boxSets` beside it
+            # counts only rows that are a box set themselves, which is zero for
+            # a file that lists every film of a set as its own row.
+            "collections": len({text(item.get("collectionTitle")).casefold() for item in items} - {""}),
+            "namedBoxSets": len({text(item.get("boxSetTitle")).casefold() for item in items} - {""}),
             "wishlist": int(skipped.get("notOwned") or 0),
             "rowsWithoutTitle": int(skipped.get("noTitle") or 0),
             "duplicateRows": int(skipped.get("duplicate") or 0),

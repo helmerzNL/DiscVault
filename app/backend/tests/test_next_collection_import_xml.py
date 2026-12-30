@@ -147,6 +147,44 @@ class ClzXmlImportTests(unittest.TestCase):
 
         self.assertEqual(movie["discCount"], 2)
 
+    def test_named_box_sets_and_collections_are_counted(self):
+        # CLZ lists every film of a box set as its own row that names the set
+        # (helmerzNL/DiscVault#1048). No row is a box set itself, so `boxSets`
+        # is zero while the import does create the set.
+        movie = """
+    <movie>
+      <id>{id}</id>
+      <title>{title}</title>
+      <boxset><displayname>{box}</displayname><sortname>{box}</sortname></boxset>
+      <collection><displayname>{collection}</displayname></collection>
+      <format><displayname>DVD</displayname></format>
+    </movie>"""
+        rows = "".join(
+            movie.format(id=number, title=title, box=box, collection=collection)
+            for number, (title, box, collection) in enumerate(
+                (
+                    ("Alien", "Alien Quadrilogy", "Science fiction"),
+                    ("Aliens", "Alien Quadrilogy", "Science fiction"),
+                    ("Heat", "Michael Mann Collection", "Crime"),
+                ),
+                start=1,
+            )
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source_file = Path(temp_dir) / "clz_movies.xml"
+            source_file.write_text(
+                f'<?xml version="1.0" encoding="UTF-8"?><movieinfo><movielist>{rows}</movielist></movieinfo>',
+                encoding="utf-8",
+            )
+            for counts in (
+                self.plugin.inspect_source({"sourcePath": str(source_file)})["sourceCounts"],
+                self.plugin.import_source({"sourcePath": str(source_file)})["counts"],
+            ):
+                self.assertEqual(counts["movies"], 3)
+                self.assertEqual(counts["boxSets"], 0)
+                self.assertEqual(counts["namedBoxSets"], 2)
+                self.assertEqual(counts["collections"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()
