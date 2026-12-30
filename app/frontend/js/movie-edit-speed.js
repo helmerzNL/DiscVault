@@ -38,17 +38,37 @@
     return text.trim();
   }
 
+  // A name as it is compared: letters and digits only. The browser's own
+  // names carry punctuation -- "Chinees (vereenvoudigd)", "Spaans
+  // (Latijns-Amerika)", "Norwegian Bokmål" -- and a name picked from the
+  // suggestions arrives with all of it.
+  function nameKey(value) {
+    var text = fold(value);
+    try {
+      text = text.replace(new RegExp("[^\\p{L}\\p{N}]+", "gu"), " ");
+    } catch (error) {
+      text = text.replace(/[()\[\]{}.,;:'"\/\\_-]+/g, " ");
+    }
+    return text.replace(/\s+/g, " ").trim();
+  }
+  function words(text) {
+    return nameKey(text).split(" ").filter(Boolean);
+  }
+
   // `languages` is [{code, names: [..]}], in the order the form offers them,
   // so a prefix lands on the common language first.
   function matchLanguage(words, languages) {
-    for (var take = Math.min(3, words.length); take >= 1; take -= 1) {
+    for (var take = Math.min(6, words.length); take >= 1; take -= 1) {
       var phrase = fold(words.slice(0, take).join(" "));
       if (!phrase) continue;
+      var code = phrase.replace(/ /g, "-");
       for (var i = 0; i < languages.length; i += 1) {
-        if (languages[i].code === phrase) return {code: languages[i].code, used: take};
+        if (languages[i].code === code) return {code: languages[i].code, used: take};
       }
       for (var j = 0; j < languages.length; j += 1) {
-        if (languages[j].names.indexOf(phrase) !== -1) return {code: languages[j].code, used: take};
+        for (var m = 0; m < languages[j].names.length; m += 1) {
+          if (nameKey(languages[j].names[m]) === phrase) return {code: languages[j].code, used: take};
+        }
       }
     }
     // A prefix is read in the user's own language first: in a Dutch interface
@@ -59,7 +79,7 @@
         for (var k = 0; k < languages.length; k += 1) {
           var names = pass === 0 ? languages[k].names.slice(0, 1) : languages[k].names.slice(1);
           for (var n = 0; n < names.length; n += 1) {
-            if (names[n].indexOf(first) === 0) return {code: languages[k].code, used: 1};
+            if (nameKey(names[n]).indexOf(first) === 0) return {code: languages[k].code, used: 1};
           }
         }
       }
@@ -67,29 +87,75 @@
     return null;
   }
 
-  function splitTokens(text) {
+  // A comma separates entries, unless the whole text is one language's name:
+  // some names have a comma of their own.
+  function splitTokens(text, languages) {
+    var whole = nameKey(text);
+    if (whole && languages) {
+      for (var i = 0; i < languages.length; i += 1) {
+        for (var n = 0; n < languages[i].names.length; n += 1) {
+          if (nameKey(languages[i].names[n]) === whole) return [String(text).trim()];
+        }
+      }
+    }
     return String(text || "").split(/[,;\n]+/).map(function (part) { return part.trim(); }).filter(Boolean);
+  }
+
+  // "Chinees (zh)", as the dropdown writes it. The code after the name is the
+  // more exact of the two: the browser calls both `zh` and `cmn` "Chinees".
+  function codeAfterName(rest, languages) {
+    var code = rest.join("-");
+    if (!code) return null;
+    for (var i = 0; i < languages.length; i += 1) {
+      if (languages[i].code === code) return code;
+    }
+    return null;
   }
 
   function parseSubtitle(token, languages) {
     var type = "full";
-    var words = String(token || "").replace(/[()]/g, " ").split(/\s+/).filter(Boolean).filter(function (word) {
-      var mapped = SUBTITLE_TYPE_WORDS[fold(word)];
+    var list = words(token).filter(function (word) {
+      var mapped = SUBTITLE_TYPE_WORDS[word];
       if (mapped) { type = mapped; return false; }
       return true;
     });
-    if (!words.length) return null;
-    var language = matchLanguage(words, languages);
-    if (!language || language.used !== words.length) return null;
-    return {languageCode: language.code, subtitleType: type};
+    if (!list.length) return null;
+    var language = matchLanguage(list, languages);
+    if (!language) return null;
+    var code = language.code;
+    if (language.used !== list.length) {
+      code = codeAfterName(list.slice(language.used), languages);
+      if (!code) return null;
+    }
+    return {languageCode: code, subtitleType: type};
   }
 
   function parseAudioTrack(token, languages) {
-    var words = String(token || "").replace(/[()]/g, " ").split(/\s+/).filter(Boolean);
-    if (!words.length) return null;
-    var language = matchLanguage(words, languages);
-    if (!language) return null;
-    var rest = " " + fold(words.slice(language.used).join(" ")).replace(/[^a-z0-9.+:]+/g, " ") + " ";
+    // The language is matched on bare words; the rest keeps its punctuation,
+    // because "5.1", "dd+" and "dts:x" mean something.
+    var raw = String(token || "").replace(/[()]/g, " ").split(/\s+/).filter(Boolean);
+    if (!raw.length) return null;
+    var language = null;
+    var consumed = 0;
+    for (var take = Math.min(6, raw.length); take >= 1 && !language; take -= 1) {
+      var head = words(raw.slice(0, take).join(" "));
+      var found = head.length ? matchLanguage(head, languages) : null;
+      if (found && found.used === head.length) { language = found; consumed = take; }
+    }
+    if (!language) {
+      var loose = matchLanguage(words(raw[0]), languages);
+      if (!loose) return null;
+      language = loose;
+      consumed = 1;
+    }
+    var exact = raw.length > consumed ? codeAfterName([fold(raw[consumed])], languages) : null;
+    // Only straight after a full name, and only in brackets: "English nl" is
+    // not Dutch.
+    if (exact && /^\(.*\)$/.test(String(token).trim().split(/\s+/)[consumed] || "")) {
+      language = {code: exact, used: language.used};
+      consumed += 1;
+    }
+    var rest = " " + fold(raw.slice(consumed).join(" ")).replace(/[^a-z0-9.+:]+/g, " ") + " ";
     var immersive = "";
     if (/ atmos /.test(rest)) immersive = "dolby_atmos";
     else if (/ dts ?:? ?x /.test(rest) || / dtsx /.test(rest)) immersive = "dts_x";
@@ -115,8 +181,37 @@
     return {languageCode: language.code, codec: codec || null, channels: channels || null, immersiveFormat: immersive || null};
   }
 
+  // Every name a language can be typed under: the label the form shows, then
+  // the browser's names in the interface language and in English, in both of
+  // its styles ("Chinese (Simplified)" and "Simplified Chinese"). The label
+  // comes first, because a prefix is read in the user's own language first.
+  function buildLanguages(codes, labelOf, locale) {
+    var sources = [];
+    [locale, "en"].forEach(function (tag) {
+      if (!tag) return;
+      ["standard", "dialect"].forEach(function (style) {
+        try {
+          sources.push(new Intl.DisplayNames([tag], {type: "language", languageDisplay: style}));
+        } catch (error) { /* an older browser has one style, or none */ }
+      });
+    });
+    return codes.map(function (code) {
+      var names = [];
+      var add = function (value) {
+        var name = fold(value);
+        if (name && name !== code && names.indexOf(name) === -1) names.push(name);
+      };
+      add(labelOf(code));
+      sources.forEach(function (source) {
+        try { add(source.of(code)); } catch (error) { /* unknown tag: no name */ }
+      });
+      return {code: code, names: names, label: labelOf(code)};
+    });
+  }
+
   root.DiscVaultMovieEditSpeed = {
-    fold: fold, matchLanguage: matchLanguage, splitTokens: splitTokens,
+    fold: fold, nameKey: nameKey, matchLanguage: matchLanguage, splitTokens: splitTokens,
+    buildLanguages: buildLanguages,
     parseSubtitle: parseSubtitle, parseAudioTrack: parseAudioTrack
   };
 
@@ -132,20 +227,7 @@
     if (!h) return [];
     var probe = h.languageLabel("nl");
     if (languageCache && languageCacheKey === probe) return languageCache;
-    var english = null;
-    try { english = new Intl.DisplayNames(["en"], {type: "language"}); } catch (error) { english = null; }
-    languageCache = h.languages().map(function (code) {
-      var names = [];
-      var local = fold(h.languageLabel(code));
-      if (local && local !== code) names.push(local);
-      if (english) {
-        try {
-          var name = fold(english.of(code));
-          if (name && name !== code && names.indexOf(name) === -1) names.push(name);
-        } catch (error) { /* an unknown tag simply has no English name */ }
-      }
-      return {code: code, names: names, label: h.languageLabel(code)};
-    });
+    languageCache = buildLanguages(h.languages(), h.languageLabel, doc.documentElement.lang || "");
     languageCacheKey = probe;
     var list = doc.getElementById("movieEditLanguageList");
     if (list) {
@@ -226,7 +308,7 @@
         if (selects.length >= 2) seen[selects[0].value + "|" + selects[1].value] = true;
       });
     }
-    splitTokens(input.value).forEach(function (token) {
+    splitTokens(input.value, languages).forEach(function (token) {
       var entry = subtitles ? parseSubtitle(token, languages) : parseAudioTrack(token, languages);
       if (!entry) { unknown.push(token); return; }
       if (subtitles) {
