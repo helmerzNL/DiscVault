@@ -3785,5 +3785,17 @@
   "castEdit.job.composer": "Zeneszerző",
   "castEdit.job.camera": "Operatőr",
   "castEdit.job.editing": "Vágás",
-  "castEdit.job.producer": "Producer"
+  "castEdit.job.producer": "Producer",
+  "movieDetail.editAllOnOnePage": "Minden egy oldalon",
+  "movieDetail.editShortcutsHint": "Billentyűzet: a Ctrl+S ment, az Alt+1–5 szakaszra ugrik, a Ctrl+Enter sávot ad hozzá, a Ctrl+D megkettőzi a sort, a Ctrl+Delete eltávolítja, az Alt+L zárolja a mezőt.",
+  "movieDetail.subtitleQuickAdd": "Írja be a nyelveket, az Enter hozzáadja (pl. en, nl sdh)",
+  "movieDetail.audioTrackQuickAdd": "Írjon be egy sávot, az Enter hozzáadja (pl. en dts-hd ma 5.1 atmos)",
+  "movieDetail.trackQuickUnknown": "Nem ismerhető fel: {text}",
+  "movieDetail.trackDuplicate": "Sor megkettőzése",
+  "movieDetail.discDuplicate": "Lemez megkettőzése",
+  "movieDetail.copySpecs": "Másolás másik kiadásból",
+  "movieDetail.copySpecsSearch": "Keresés cím szerint a könyvtárban",
+  "movieDetail.copySpecsDone": "A specifikációk átmásolva innen: {title}. Mentésig semmi sem kerül tárolásra.",
+  "movieDetail.copySpecsNone": "Nincs egyező kiadás",
+  "movieDetail.copySpecsEmpty": "A(z) {title} kiadásnak nincs másolható hang-, kép- vagy lemezadata."
 }

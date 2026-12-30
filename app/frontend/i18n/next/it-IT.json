@@ -3785,5 +3785,17 @@
   "castEdit.job.composer": "Musica",
   "castEdit.job.camera": "Fotografia",
   "castEdit.job.editing": "Montaggio",
-  "castEdit.job.producer": "Produzione"
+  "castEdit.job.producer": "Produzione",
+  "movieDetail.editAllOnOnePage": "Tutto in una pagina",
+  "movieDetail.editShortcutsHint": "Tastiera: Ctrl+S salva, Alt+1-5 passa a una sezione, Ctrl+Invio aggiunge una traccia, Ctrl+D duplica la riga, Ctrl+Canc la rimuove, Alt+L blocca il campo.",
+  "movieDetail.subtitleQuickAdd": "Digita le lingue, Invio aggiunge (es. en, nl sdh)",
+  "movieDetail.audioTrackQuickAdd": "Digita una traccia, Invio aggiunge (es. en dts-hd ma 5.1 atmos)",
+  "movieDetail.trackQuickUnknown": "Non riconosciuto: {text}",
+  "movieDetail.trackDuplicate": "Duplica riga",
+  "movieDetail.discDuplicate": "Duplica disco",
+  "movieDetail.copySpecs": "Copia da un'altra edizione",
+  "movieDetail.copySpecsSearch": "Cerca per titolo nella tua libreria",
+  "movieDetail.copySpecsDone": "Specifiche copiate da {title}. Nulla viene salvato finché non salvi.",
+  "movieDetail.copySpecsNone": "Nessuna edizione corrispondente",
+  "movieDetail.copySpecsEmpty": "{title} non ha dettagli audio, video o disco da copiare."
 }

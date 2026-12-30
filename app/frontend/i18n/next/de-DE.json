@@ -3785,5 +3785,17 @@
   "castEdit.job.composer": "Musik",
   "castEdit.job.camera": "Kamera",
   "castEdit.job.editing": "Schnitt",
-  "castEdit.job.producer": "Produktion"
+  "castEdit.job.producer": "Produktion",
+  "movieDetail.editAllOnOnePage": "Alles auf einer Seite",
+  "movieDetail.editShortcutsHint": "Tastatur: Strg+S speichert, Alt+1 bis 5 springt zu einem Abschnitt, Strg+Enter fügt eine Spur hinzu, Strg+D dupliziert die Zeile, Strg+Entf entfernt sie, Alt+L sperrt das Feld.",
+  "movieDetail.subtitleQuickAdd": "Sprachen eingeben, Enter fügt hinzu (z. B. en, nl sdh)",
+  "movieDetail.audioTrackQuickAdd": "Spur eingeben, Enter fügt hinzu (z. B. en dts-hd ma 5.1 atmos)",
+  "movieDetail.trackQuickUnknown": "Nicht erkannt: {text}",
+  "movieDetail.trackDuplicate": "Zeile duplizieren",
+  "movieDetail.discDuplicate": "Disc duplizieren",
+  "movieDetail.copySpecs": "Von einer anderen Veröffentlichung übernehmen",
+  "movieDetail.copySpecsSearch": "Bibliothek nach Titel durchsuchen",
+  "movieDetail.copySpecsDone": "Spezifikationen von {title} übernommen. Gespeichert wird erst, wenn du speicherst.",
+  "movieDetail.copySpecsNone": "Keine passenden Veröffentlichungen",
+  "movieDetail.copySpecsEmpty": "{title} hat keine Audio-, Video- oder Disc-Angaben zum Übernehmen."
 }

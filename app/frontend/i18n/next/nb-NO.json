@@ -3785,5 +3785,17 @@
   "castEdit.job.composer": "Musikk",
   "castEdit.job.camera": "Foto",
   "castEdit.job.editing": "Klipp",
-  "castEdit.job.producer": "Produsent"
+  "castEdit.job.producer": "Produsent",
+  "movieDetail.editAllOnOnePage": "Alt på én side",
+  "movieDetail.editShortcutsHint": "Tastatur: Ctrl+S lagrer, Alt+1 til 5 hopper til en del, Ctrl+Enter legger til et spor, Ctrl+D dupliserer raden, Ctrl+Delete fjerner den, Alt+L låser feltet.",
+  "movieDetail.subtitleQuickAdd": "Skriv språk, Enter legger til (f.eks. en, nl sdh)",
+  "movieDetail.audioTrackQuickAdd": "Skriv et spor, Enter legger til (f.eks. en dts-hd ma 5.1 atmos)",
+  "movieDetail.trackQuickUnknown": "Ikke gjenkjent: {text}",
+  "movieDetail.trackDuplicate": "Dupliser rad",
+  "movieDetail.discDuplicate": "Dupliser plate",
+  "movieDetail.copySpecs": "Kopier fra en annen utgivelse",
+  "movieDetail.copySpecsSearch": "Søk etter tittel i biblioteket ditt",
+  "movieDetail.copySpecsDone": "Spesifikasjoner kopiert fra {title}. Ingenting lagres før du lagrer.",
+  "movieDetail.copySpecsNone": "Ingen samsvarende utgivelser",
+  "movieDetail.copySpecsEmpty": "{title} har ingen lyd-, video- eller plateopplysninger å kopiere."
 }

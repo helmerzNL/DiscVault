@@ -3785,5 +3785,17 @@
   "castEdit.job.composer": "Kompozitorius",
   "castEdit.job.camera": "Operatorius",
   "castEdit.job.editing": "Montažas",
-  "castEdit.job.producer": "Prodiuseris"
+  "castEdit.job.producer": "Prodiuseris",
+  "movieDetail.editAllOnOnePage": "Viskas viename puslapyje",
+  "movieDetail.editShortcutsHint": "Klaviatūra: Ctrl+S išsaugo, Alt+1–5 pereina į skyrių, Ctrl+Enter prideda takelį, Ctrl+D dubliuoja eilutę, Ctrl+Delete ją pašalina, Alt+L užrakina lauką.",
+  "movieDetail.subtitleQuickAdd": "Įveskite kalbas, Enter prideda (pvz., en, nl sdh)",
+  "movieDetail.audioTrackQuickAdd": "Įveskite takelį, Enter prideda (pvz., en dts-hd ma 5.1 atmos)",
+  "movieDetail.trackQuickUnknown": "Neatpažinta: {text}",
+  "movieDetail.trackDuplicate": "Dubliuoti eilutę",
+  "movieDetail.discDuplicate": "Dubliuoti diską",
+  "movieDetail.copySpecs": "Kopijuoti iš kito leidimo",
+  "movieDetail.copySpecsSearch": "Ieškokite savo bibliotekoje pagal pavadinimą",
+  "movieDetail.copySpecsDone": "Specifikacijos nukopijuotos iš {title}. Niekas neišsaugoma, kol neišsaugosite.",
+  "movieDetail.copySpecsNone": "Atitinkančių leidimų nėra",
+  "movieDetail.copySpecsEmpty": "Leidimas {title} neturi garso, vaizdo ar diskų duomenų, kuriuos būtų galima kopijuoti."
 }

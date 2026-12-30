@@ -3785,5 +3785,17 @@
   "castEdit.job.composer": "Helilooja",
   "castEdit.job.camera": "Operaator",
   "castEdit.job.editing": "Montaaž",
-  "castEdit.job.producer": "Produtsent"
+  "castEdit.job.producer": "Produtsent",
+  "movieDetail.editAllOnOnePage": "Kõik ühel lehel",
+  "movieDetail.editShortcutsHint": "Klaviatuur: Ctrl+S salvestab, Alt+1 kuni 5 liigub jaotisse, Ctrl+Enter lisab raja, Ctrl+D dubleerib rea, Ctrl+Delete eemaldab selle, Alt+L lukustab välja.",
+  "movieDetail.subtitleQuickAdd": "Sisesta keeled, Enter lisab (nt en, nl sdh)",
+  "movieDetail.audioTrackQuickAdd": "Sisesta rada, Enter lisab (nt en dts-hd ma 5.1 atmos)",
+  "movieDetail.trackQuickUnknown": "Ei tuntud ära: {text}",
+  "movieDetail.trackDuplicate": "Dubleeri rida",
+  "movieDetail.discDuplicate": "Dubleeri plaat",
+  "movieDetail.copySpecs": "Kopeeri teisest väljaandest",
+  "movieDetail.copySpecsSearch": "Otsi oma kogust pealkirja järgi",
+  "movieDetail.copySpecsDone": "Andmed kopeeriti väljaandest {title}. Midagi ei salvestata enne, kui salvestad.",
+  "movieDetail.copySpecsNone": "Sobivaid väljaandeid ei leitud",
+  "movieDetail.copySpecsEmpty": "Väljaandel {title} pole kopeerimiseks heli-, video- ega plaadiandmeid."
 }
