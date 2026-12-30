@@ -8605,6 +8605,68 @@ def ui_preview_html(
       margin-bottom: 12px;
       justify-items: start;
     }
+    .movie-edit-purchase {
+      grid-column: 1 / -1;
+      display: grid;
+      gap: 8px;
+      justify-items: start;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+    }
+    .movie-edit-purchase-title {
+      font-weight: 700;
+    }
+    .movie-edit-purchase-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      width: 100%;
+      align-items: start;
+    }
+    @media (max-width: 720px) {
+      .movie-edit-purchase-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    .movie-edit-purchase-places-panel {
+      display: grid;
+      gap: 6px;
+      width: 100%;
+    }
+    .movie-edit-purchase-place-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto auto;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .movie-edit-purchase-place-row small {
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    @media (max-width: 600px) {
+      .movie-edit-purchase-place-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+    }
+    .stats-spending-toggle {
+      display: inline-flex;
+      gap: 6px;
+    }
+    .stats-spending-toggle button.active {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .stats-spending-note {
+      grid-column: 1 / -1;
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    .stats-spending-tables {
+      display: grid;
+      gap: 16px;
+    }
     .movie-edit-copy-specs-panel {
       display: grid;
       gap: 6px;
@@ -17698,6 +17760,37 @@ def ui_preview_html(
             </div>
             <div class="stats-price-summary" id="statsCollectionValueChartSummary"></div>
           </div>
+          <div class="stats-block stats-price-trend" id="statsSpendingSection">
+            <div class="stats-price-toolbar">
+              <h2 data-next-i18n="stats.spendingTitle">Spending</h2>
+              <div class="stats-spending-toggle" role="group">
+                <button type="button" class="ghost-button" data-spending-group="month" data-next-i18n="stats.spendingPerMonth">Per month</button>
+                <button type="button" class="ghost-button" data-spending-group="year" data-next-i18n="stats.spendingPerYear">Per year</button>
+              </div>
+            </div>
+            <p class="stats-empty hidden" id="statsSpendingEmpty"></p>
+            <div class="stats-price-chart hidden" id="statsSpendingChartWrap">
+              <svg viewBox="0 0 640 220" preserveAspectRatio="none" id="statsSpendingChart" aria-hidden="true"></svg>
+              <div class="stats-price-axis">
+                <span id="statsSpendingRangeStart"></span>
+                <span id="statsSpendingRangeEnd"></span>
+              </div>
+            </div>
+            <div class="stats-price-summary" id="statsSpendingSummary"></div>
+            <div class="stats-price-table-wrap stats-spending-tables hidden" id="statsSpendingTableWrap">
+              <table class="stats-price-table">
+                <thead>
+                  <tr>
+                    <th data-next-i18n="stats.spendingPeriod">Period</th>
+                    <th data-next-i18n="stats.spendingFilms">Films</th>
+                    <th data-next-i18n="stats.spendingAmount">Spent</th>
+                  </tr>
+                </thead>
+                <tbody id="statsSpendingTableBody"></tbody>
+              </table>
+              <div id="statsSpendingShops"></div>
+            </div>
+          </div>
           <div class="stats-block stats-price-trend hidden" id="statsPriceTrendSection">
             <div class="stats-price-toolbar">
               <h2 data-next-i18n="stats.priceTrendTitle">Wishlist price trend</h2>
@@ -18592,6 +18685,35 @@ def ui_preview_html(
                       <span data-next-i18n="movieDetail.estimatedValueCurrency">Currency</span>
                       <select id="movieEditEstimatedValueCurrency" name="estimated_value_currency"></select>
                     </label>
+                    <div class="movie-edit-purchase" data-purchase-field>
+                      <span class="movie-edit-purchase-title" data-next-i18n="purchase.title">Purchase</span>
+                      <div class="movie-edit-purchase-grid">
+                        <label for="movieEditPurchaseDate">
+                          <span data-next-i18n="purchase.date">Purchase date</span>
+                          <input id="movieEditPurchaseDate" type="date" autocomplete="off">
+                        </label>
+                        <label for="movieEditPurchasePlace">
+                          <span data-next-i18n="purchase.place">Bought at</span>
+                          <input id="movieEditPurchasePlace" list="movieEditPurchasePlaceList" maxlength="120" autocomplete="off">
+                          <datalist id="movieEditPurchasePlaceList"></datalist>
+                        </label>
+                        <label for="movieEditPurchasePrice">
+                          <span data-next-i18n="purchase.price">Price paid</span>
+                          <input id="movieEditPurchasePrice" inputmode="decimal" maxlength="12" autocomplete="off">
+                        </label>
+                        <label for="movieEditPurchaseCurrency">
+                          <span data-next-i18n="movieDetail.estimatedValueCurrency">Currency</span>
+                          <select id="movieEditPurchaseCurrency"></select>
+                        </label>
+                      </div>
+                      <small class="field-hint" data-next-i18n="purchase.placeHelp">Type a shop once and it is offered from then on, the one you used last first.</small>
+                      <button class="ghost-button hidden" type="button" id="movieEditPurchasePlacesToggle" tabindex="-1" aria-controls="movieEditPurchasePlacesPanel" data-next-i18n="purchase.managePlaces">Manage shops</button>
+                      <div class="movie-edit-purchase-places-panel hidden" id="movieEditPurchasePlacesPanel">
+                        <small class="field-hint" data-next-i18n="purchase.managePlacesHelp">Renaming a shop changes it on every film that has it. Giving it the name of another shop merges the two.</small>
+                        <div id="movieEditPurchasePlacesRows"></div>
+                        <small class="field-hint" id="movieEditPurchasePlacesStatus" role="status"></small>
+                      </div>
+                    </div>
                     <label for="movieEditContainerTarget" class="wide hidden" id="movieEditContainerField">
                       <span data-next-i18n="bulk.containerTarget">Container</span>
                       <select id="movieEditContainerTarget" name="containerTarget"></select>
@@ -35799,6 +35921,18 @@ def ui_preview_html(
     // "€ 25,00" when a currency is recorded, plus the converted amount in the
     // user's preferred currency when the two differ. A value with no currency is
     // a bare number - stating a unit nobody entered would be worse than none.
+    // A purchase date is a calendar day, not a moment: parsed as local noon so
+    // no time zone can show the day before.
+    function formatPurchaseDate(value) {
+      const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})/.exec(String(value || ""));
+      if (!match) return "";
+      const day = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12);
+      try {
+        return day.toLocaleDateString(document.documentElement.lang || undefined, {year: "numeric", month: "long", day: "numeric"});
+      } catch (error) {
+        return match[0];
+      }
+    }
     function formatEstimatedValue(value, currency) {
       if (value === null || value === undefined || value === "") return "";
       const code = String(currency || "").trim().toUpperCase();
@@ -36278,6 +36412,7 @@ def ui_preview_html(
       fillMovieEditCheckboxGroup("movieEditVideoCodecs", specList("video_codecs"));
       fillMovieEditCheckboxGroup("movieEditRegions", specList("regions"));
       fillMovieEditEstimatedValueCurrency(movie.estimated_value_currency);
+      if (window.DiscVaultPurchase?.fill) window.DiscVaultPurchase.fill(detail);
       applyMovieEstimatedValueLock(detail);
       fillMovieEditAudioTracks(specList("audio_tracks"));
       fillMovieEditSubtitles(specList("subtitles"));
@@ -38495,6 +38630,9 @@ def ui_preview_html(
                 : tNext("movieDetail.estimatedValueLocked", "Managed by the box-set this film belongs to"))
             : formatEstimatedValue(movie.estimated_value, movie.estimated_value_currency)
         ],
+        [tNext("purchase.date", "Purchase date"), formatPurchaseDate((detail.purchase || {}).date)],
+        [tNext("purchase.price", "Price paid"), formatEstimatedValue((detail.purchase || {}).price, (detail.purchase || {}).currency)],
+        [tNext("purchase.place", "Bought at"), ((detail.purchase || {}).place || {}).name || ""],
         // Two different ids with one label was actively misleading: with no
         // MovieVault link this fell back to DiscVault's own `public_id`, and a
         // reader checking whether the film is in the catalogue saw an id and
@@ -50679,6 +50817,7 @@ def ui_preview_html(
       setupStatsChartToggles();
       renderStatsPriceTrend(data);
       renderCollectionValueChart();
+      if (window.DiscVaultPurchase?.renderSpending) window.DiscVaultPurchase.renderSpending();
       if (empty) empty.classList.add("hidden");
     }
     function statsPeriodDays(period) {
@@ -52313,6 +52452,11 @@ def ui_preview_html(
           // because setting one also refreshes the series.
           identifiersWritten += (await saveMovieSourceIds()) || 0;
           identifiersWritten += (await saveMovieSeriesIds()) || 0;
+          // Purchase details: their own route for the same reason, and the
+          // shop list is a table of its own.
+          if (window.DiscVaultPurchase?.save && (await window.DiscVaultPurchase.save(activeDetailMovieId))) {
+            identifiersWritten += 1;
+          }
         } catch (error) {
           identifierError = error;
         }
@@ -54460,6 +54604,19 @@ def ui_preview_html(
       if (discs.length) set("movieEditDiscCount", String(discs.length));
       return {title, empty: false, discs: discs.length};
     }
+    // What movie-purchase.js needs from this page: the API call, the texts and
+    // the one set of money helpers, so a total there and a price here agree.
+    window.DiscVaultPurchaseHost = {
+      t: tNext,
+      api: authApiJson,
+      formatPrice: formatStatsPrice,
+      convert: convertPriceAmount,
+      preferredCurrency: preferredPriceCurrency,
+      fillCurrency: fillMovieEditEstimatedValueCurrency,
+      // A shop was renamed or removed while a film is open: the read view
+      // behind the form still shows the old name until the next save.
+      purchaseChanged() {}
+    };
     window.DiscVaultMovieEdit = {
       t: (key, fallback) => tNext(key, fallback),
       languages: () => TRACK_LANGUAGE_VALUES.slice(),
@@ -60803,6 +60960,7 @@ def ui_preview_html(
   <script src="/api/next/app/js/problem-report.js" defer></script>
   <script src="/api/next/app/js/whatsnew.js" defer></script>
   <script src="/api/next/app/js/movie-edit-speed.js" defer></script>
+  <script src="/api/next/app/js/movie-purchase.js" defer></script>
 </body>
 </html>
 """
