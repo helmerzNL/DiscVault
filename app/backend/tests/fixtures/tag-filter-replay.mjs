@@ -3,8 +3,9 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const source = fs.readFileSync(new URL('../../next_views_ui.py', import.meta.url), 'utf8');
 function extract(name) {
-  const start = source.indexOf(`function ${name}(`);
+  let start = source.indexOf(`function ${name}(`);
   assert.ok(start >= 0, `Missing function ${name}`);
+  if (source.slice(0, start).endsWith('async ')) start -= 'async '.length;
   let depth = 0;
   for (let i = source.indexOf('{', start); i < source.length; i++) {
     if (source[i] === '{') depth++;
@@ -41,7 +42,11 @@ const document = {
   querySelector: selector => ({value:customRows[selector.split('"')[1]]?.value})
 };
 const localStorage = {data:{},setItem(k,v){this.data[k]=v;}};
-const window = {prompt:()=>'Weekend films'};
+const window = {
+  prompt:()=>'Weekend films',
+  // Stands in for filter-builder.js, which stores the filter on the account.
+  DiscVaultFilterBuilder:{newId:()=>'smart_1',saveSmartFilter:async item=>{smartFilters=[...smartFilters,JSON.parse(JSON.stringify(item))];}}
+};
 const tNext = (k,fallback)=>fallback;
 const renderCollectionSurface = ()=>{};
 const containerGroupingEnabled = ()=>true;
@@ -61,7 +66,7 @@ const cases = {
   'save/reload retains multiple tags, AND mode and all custom field types': `
     selectedTags=['tag-one','tag-two']; matchSelect.value='all';
     customRows={shelf:{op:'contains',value:'Cabinet'},price:{op:'gte',value:'0'},date:{op:'lte',value:'2026-09-07'},rip:{op:'is',value:'false'},edition:{op:'is',value:'limited'},present:{op:'set'},absent:{op:'unset'}};
-    saveSmartFilter(); smartFilters=JSON.parse(localStorage.data.dv_next_smart_filters);
+    await saveSmartFilter(); smartFilters=JSON.parse(localStorage.data.dv_next_smart_filters);
     assert.equal(smartFilters.length,1);
     resetAdvancedSearch(); applySmartFilter(smartFilters[0].id);
     assert.deepEqual(advancedSearch.tags,['tag-one','tag-two']);
@@ -125,7 +130,7 @@ const cases = {
 };
 let failed=0;
 for(const [name,code] of Object.entries(cases)) {
-  try {vm.runInNewContext(names.map(extract).join('\n')+setup+`{${code}}`,{assert,console});console.log('PASS: '+name);}
+  try {await vm.runInNewContext(names.map(extract).join('\n')+setup+`(async()=>{${code}})()`,{assert,console});console.log('PASS: '+name);}
   catch(error){failed++;console.error('FAIL: '+name+'\n'+error.message);}
 }
 process.exitCode=failed?1:0;
