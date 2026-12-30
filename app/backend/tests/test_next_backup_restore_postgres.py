@@ -76,6 +76,12 @@ class BackupRestoreRoundTripTests(MigratedDatabase):
             "INSERT INTO movies (public_id, title, owner_id, location_id, barcode) VALUES ('m1','Film',%s,%s,'123') RETURNING id",
             self.alice, box,
         )
+        self.shop = run("INSERT INTO purchase_places (name, name_key) VALUES ('bol.com','bol.com') RETURNING id")
+        run(
+            "UPDATE movies SET purchase_date='2026-10-03', purchase_price=19.99, purchase_price_currency='EUR',"
+            " purchase_place_id=%s WHERE id=%s RETURNING id",
+            self.shop, self.movie,
+        )
         self.show = run(
             "INSERT INTO movies (public_id, title, media_type, series_id) VALUES ('m2','Show set','SHOW',%s) RETURNING id",
             series,
@@ -145,7 +151,7 @@ class BackupRestoreRoundTripTests(MigratedDatabase):
             "DELETE FROM watchlist_items", "DELETE FROM watch_history", "DELETE FROM movie_tags",
             "DELETE FROM tags", "DELETE FROM loans", "DELETE FROM entity_media", "DELETE FROM media_assets",
             "DELETE FROM containers", "DELETE FROM movies", "DELETE FROM series", "DELETE FROM locations",
-            "DELETE FROM collection_value_snapshots",
+            "DELETE FROM purchase_places", "DELETE FROM collection_value_snapshots",
             "INSERT INTO movies (public_id, title) VALUES ('later','Added after the backup')",
         ):
             self.conn.execute(statement)
@@ -164,6 +170,19 @@ class BackupRestoreRoundTripTests(MigratedDatabase):
         for table in self.TABLES:
             with self.subTest(table=table):
                 self.assertEqual(self.rows(table), before[table])
+
+    def test_merge_keeps_one_shop_of_a_name(self):
+        # The server already has a "bol.com" under another id. The film from
+        # the archive has to end up on that one, not without a shop.
+        self.seed()
+        self.export()
+        self.conn.execute("DELETE FROM movies WHERE id=%s", (self.movie,))
+        self.conn.execute("DELETE FROM purchase_places")
+        here = self.one("INSERT INTO purchase_places (name, name_key) VALUES ('Bol.com','bol.com') RETURNING id")
+        self.restore(mode="merge")
+        self.assertEqual(self.one("SELECT count(*) FROM purchase_places"), 1)
+        self.assertEqual(self.one("SELECT purchase_place_id FROM movies WHERE id=%s", self.movie), here)
+        self.assertEqual(str(self.one("SELECT purchase_price FROM movies WHERE id=%s", self.movie)), "19.99")
 
     def test_deleted_films_stay_deleted(self):
         self.seed()

@@ -110,6 +110,11 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
          "metadata", "created_at", "updated_at"),
         frozenset({"metadata"}),
     ),
+    # The shops a film was bought at: the user's own list, before the films.
+    TableSpec(
+        "purchase_places",
+        ("id", "name", "name_key", "created_at", "last_used_at"),
+    ),
     TableSpec(
         "series",
         ("id", "public_id", "client_id", "title", "sort_title", "original_title", "start_year",
@@ -157,6 +162,8 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
             "rating_votes",
             "purchase_date",
             "purchase_price",
+            "purchase_price_currency",
+            "purchase_place_id",
             "estimated_value",
             "estimated_value_currency",
             "location",
@@ -630,6 +637,7 @@ CONFLICT_KEYS: dict[str, tuple[str, ...]] = {
     "watchlist_items": ("id",),
     "watch_history": ("id",),
     "locations": ("id",),
+    "purchase_places": ("id",),
     "series": ("id",),
     "series_identifiers": ("series_id", "provider_id", "identifier_type", "identifier"),
     "series_seasons": ("id",),
@@ -677,6 +685,7 @@ SCOPE_TABLES: dict[str, tuple[str, ...]] = {
         "series_suggestion_answers",
         "edition_vault_answers",
         "locations",
+        "purchase_places",
         "series",
         "series_identifiers",
         "series_seasons",
@@ -761,6 +770,7 @@ COLLECTION_TABLES_ADDED_AFTER_V2: tuple[str, ...] = (
     "series_suggestion_answers",
     "edition_vault_answers",
     "locations",
+    "purchase_places",
     "series",
     "series_identifiers",
     "series_seasons",
@@ -831,13 +841,14 @@ RESTORE_DELETE_ORDER = (
     "series",
     "custom_field_definitions",
     "locations",
+    "purchase_places",
     "person_localizations",
     "person_identifiers",
     "people",
 )
 RESTORE_STALE_ONLY = frozenset({
     "tags", "loans", "loan_requests", "containers", "movies", "series_episodes",
-    "series_seasons", "series", "custom_field_definitions", "locations", "people",
+    "series_seasons", "series", "custom_field_definitions", "locations", "purchase_places", "people",
 })
 
 
@@ -1813,6 +1824,22 @@ def existing_id_set(conn, table: str, column: str = "id") -> set[str]:
         return {str(row[column]) for row in cur.fetchall() if row.get(column) is not None}
 
 
+def live_purchase_place_ids(conn, archived: list[dict[str, Any]]) -> dict[str, str]:
+    """Archive shop id -> id of the shop with that name on this server."""
+    if not table_exists(conn, "purchase_places"):
+        return {}
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, name_key FROM purchase_places")
+        live = cur.fetchall()
+    by_key = {str(row["name_key"]): str(row["id"]) for row in live}
+    mapping = {str(row["id"]): str(row["id"]) for row in live}
+    for row in archived:
+        target = by_key.get(str(row.get("name_key") or ""))
+        if row.get("id") and target:
+            mapping[str(row["id"])] = target
+    return mapping
+
+
 def map_users(
     conn,
     tables: dict[str, list[dict[str, Any]]],
@@ -2472,6 +2499,7 @@ def restore_user_accounts(conn, tables: dict[str, list[dict[str, Any]]]) -> dict
 COLLECTION_UPSERT_ORDER = (
     "media_assets",
     "locations",
+    "purchase_places",
     "series",
     "series_identifiers",
     "series_seasons",
@@ -2650,6 +2678,10 @@ def restore_functional_backup(
         media_ids_after = existing_id_set(conn, "media_assets")
         location_ids: set[str] = set()
         series_ids: set[str] = set()
+        # Archive shop id -> the shop of that name on this server. A merge onto
+        # a server that already has "bol.com" keeps one shop, and the films
+        # from the archive point at it.
+        purchase_place_ids: dict[str, str] = {}
 
         def owned_resource_transform(row: dict[str, Any]) -> dict[str, Any]:
             row = restore_owned_resource(
@@ -2664,6 +2696,12 @@ def restore_functional_backup(
             for column, known in (("location_id", location_ids), ("series_id", series_ids)):
                 if row.get(column) and str(row[column]) not in known:
                     del row[column]
+            if row.get("purchase_place_id"):
+                mapped = purchase_place_ids.get(str(row["purchase_place_id"]))
+                if mapped:
+                    row["purchase_place_id"] = mapped
+                else:
+                    del row["purchase_place_id"]
             return row
 
         def link_transform(row: dict[str, Any]) -> dict[str, Any]:
@@ -2686,6 +2724,7 @@ def restore_functional_backup(
             if table_name in {"movies", "containers"}:
                 location_ids = existing_id_set(conn, "locations")
                 series_ids = existing_id_set(conn, "series")
+                purchase_place_ids = live_purchase_place_ids(conn, tables.get("purchase_places") or [])
             if table_name == "media_assets":
                 transform = lambda row: restorable_media_row(data_dir, row)
             elif table_name in {"movies", "containers", "series"}:

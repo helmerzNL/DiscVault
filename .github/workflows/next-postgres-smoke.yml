@@ -614,6 +614,12 @@ jobs:
       - name: Test fast entry in the edit form
         run: python -m tests.smoke tests.test_next_movie_edit_speed
 
+      # Purchase date, price and shop: a rename has to reach every film, a
+      # rename onto another shop's name merges, and totals stay per currency.
+      # Runs its own films inside a transaction that is rolled back.
+      - name: Test purchase details and spending
+        run: python -m tests.smoke tests.test_next_movie_purchase
+
       # The other half of #719: deleting a movie must take it off every
       # watchlist while watched history keeps its snapshot entries. Needs the
       # real PostgreSQL because every claim is about what the database does --
