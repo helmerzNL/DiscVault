@@ -8774,6 +8774,50 @@ def ui_preview_html(
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
+    .import-editions h4,
+    .import-editions p {
+      margin: 0;
+    }
+    .import-editions-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .import-edition {
+      display: grid;
+      gap: 4px;
+      align-content: start;
+      justify-items: start;
+      text-align: left;
+      padding: 8px;
+      border: 2px solid var(--line);
+      border-radius: 10px;
+      background: var(--bg-solid);
+      color: var(--text);
+      font: inherit;
+      cursor: pointer;
+    }
+    .import-edition[aria-pressed="true"] {
+      border-color: var(--accent);
+    }
+    .import-edition img,
+    .import-edition-nocover {
+      width: 100%;
+      aspect-ratio: 2 / 3;
+      object-fit: cover;
+      border-radius: 6px;
+    }
+    .import-edition-nocover {
+      display: grid;
+      place-items: center;
+      border: 1px dashed var(--line);
+      color: var(--muted);
+      font-size: .76rem;
+    }
+    .import-edition small {
+      color: var(--muted);
+    }
     .import-my-copy {
       display: grid;
       gap: 12px;
@@ -18292,6 +18336,11 @@ def ui_preview_html(
               </section>
             </div>
             <div class="release-fallback" id="importReleaseFallback"></div>
+            <section class="profile-dashboard-card import-dashboard-card import-editions hidden" id="importEditions">
+              <h4 data-next-i18n="importEditions.title">Editions in the catalogue</h4>
+              <p class="import-source-meta" data-next-i18n="importEditions.help">Pick yours and add the title. Nothing picked? Then it is added from the search result.</p>
+              <div class="import-editions-list" id="importEditionsList"></div>
+            </section>
             <section class="profile-dashboard-card import-dashboard-card movie-edit-form import-my-copy hidden" id="importCopy">
               <h4 data-next-i18n="importCopy.title">My copy</h4>
               <p class="import-source-meta" data-next-i18n="importCopy.help">Optional. Saved with the film you add; not used for box sets.</p>
@@ -41836,6 +41885,7 @@ def ui_preview_html(
       });
       // A box set is not one disc of one film, so it has no "my copy" here.
       document.getElementById("importCopy")?.classList.toggle("import-my-copy-off", active === "boxset");
+      document.getElementById("importEditions")?.classList.toggle("import-my-copy-off", active === "boxset" || active === "batch");
     }
     const photoAiProviders = {openrouter: "OpenRouter", openai: "OpenAI", anthropic: "Anthropic", gemini: "Gemini"};
     const photoAiNode = (id) => document.getElementById(`photoAi${id}`);
@@ -44740,6 +44790,7 @@ def ui_preview_html(
       const formatField = document.getElementById("importFormatInput");
       if (formatField) formatField.selectedIndex = 0;
       globalThis.DiscVaultImportSearch?.reset();
+      globalThis.DiscVaultImportEditions?.reset();
       importCenter.barcodeLookup = null;
       importCenter.addResult = null;
       importCenter.selectedMovieCandidateKey = "";
@@ -46685,6 +46736,7 @@ def ui_preview_html(
       const tmdbId = String(document.getElementById("importTmdbIdInput")?.value || "").trim();
       const imdbId = String(document.getElementById("importImdbIdInput")?.value || "").trim();
       const hasSearchTerms = Boolean(barcode || title || tmdbId || imdbId);
+      globalThis.DiscVaultImportEditions?.search(photoEvidence ? {} : {barcode, title, year, tmdbId});
       if (!hasSearchTerms && !photoEvidence?.boxSet) {
         setImportCenterMessage(tNext("importCenter.searchOrBarcodeRequired", "Enter a barcode, title, TMDB ID or IMDB ID."), "bad");
         setImportLookupPreviewMessage(tNext("importCenter.searchOrBarcodeRequired", "Enter a barcode, title, TMDB ID or IMDB ID."), "bad");
@@ -47641,6 +47693,8 @@ def ui_preview_html(
             // the disc in their hand, so the server applies it over whatever a
             // metadata source guessed for the film.
             releaseCandidate: wantsBoxSet ? null : selectedReleaseFallbackCandidate(),
+            // An edition picked from the list under the search.
+            catalogReleaseId: wantsBoxSet ? "" : globalThis.DiscVaultImportEditions?.selected() || "",
             // "None of these" carries no candidate, so the server cannot tell a
             // hand-typed release apart from an ordinary add without being told.
             // The film travels with it because the picker already resolved it -
@@ -54588,6 +54642,8 @@ def ui_preview_html(
       // behind the form still shows the old name until the next save.
       purchaseChanged() {}
     };
+    // What import-editions.js needs from this page.
+    window.DiscVaultImportEditionsHost = {t: tNext, api: authApiJson};
     // What import-my-copy.js needs from this page.
     window.DiscVaultImportCopyHost = {
       t: tNext,
@@ -61175,6 +61231,7 @@ def ui_preview_html(
   <script src="/api/next/app/js/movie-purchase.js" defer></script>
   <script src="/api/next/app/js/import-my-copy.js" defer></script>
   <script src="/api/next/app/js/import-search.js" defer></script>
+  <script src="/api/next/app/js/import-editions.js" defer></script>
   <script src="/api/next/app/js/movie-spec-view.js" defer></script>
   <script src="/api/next/app/js/filter-builder.js" defer></script>
 </body>
