@@ -138,18 +138,27 @@ def _digits(expression: str) -> str:
 
 _FORMAT_TEXT = "lower(COALESCE(NULLIF(m.format,''), NULLIF(m.edition_type,''), m.metadata->>'format', ''))"
 _IS_4K = f"{_FORMAT_TEXT} ~ '4k|uhd|ultra hd'"
+_FORMAT_WORDS = f"replace({_FORMAT_TEXT}, '_', ' ')"
+_IS_BLURAY = f"{_FORMAT_TEXT} ~ 'blu|(^|[^a-z])bd([^a-z]|$)'"
 #: The page's own reading of a format (`normalizedMovieFormatValue`). A set with
-#: both discs answers to all three, as the quick format filter already does.
+#: two discs answers to each of them, as the quick format filter already does.
 _FORMAT = f"""
     SELECT unnest(CASE
         WHEN {_IS_4K} AND {_FORMAT_TEXT} ~ 'blu[[:space:]-]?ray|(^|[^a-z])bd([^a-z]|$)' AND {_FORMAT_TEXT} ~ '[+/&]'
             THEN ARRAY['4K UHD + Blu-ray', '4K UHD', 'Blu-ray']
         WHEN {_IS_4K} THEN ARRAY['4K UHD']
-        WHEN {_FORMAT_TEXT} ~ 'blu' THEN ARRAY['Blu-ray']
-        WHEN {_FORMAT_TEXT} ~ 'hd dvd' THEN ARRAY['HD DVD']
+        WHEN {_IS_BLURAY} AND {_FORMAT_WORDS} ~ '(^|[^a-z0-9])3 ?-?d([^a-z0-9]|$)' THEN ARRAY['Blu-ray 3D', 'Blu-ray']
+        WHEN {_IS_BLURAY} AND ({_FORMAT_TEXT} ~ '[+/&]' OR {_FORMAT_TEXT} ~ 'blu[ -]?ray_dvd')
+             AND replace(replace({_FORMAT_WORDS}, 'hd dvd', ''), 'hd-dvd', '') ~ '(^|[^a-z0-9])dvd([^a-z0-9]|$)'
+            THEN ARRAY['Blu-ray + DVD', 'Blu-ray', 'DVD']
+        WHEN {_IS_BLURAY} THEN ARRAY['Blu-ray']
+        WHEN {_FORMAT_WORDS} ~ 'hd dvd' THEN ARRAY['HD DVD']
         WHEN {_FORMAT_TEXT} ~ 'laser' THEN ARRAY['LaserDisc']
         WHEN {_FORMAT_TEXT} ~ 'vcd' THEN ARRAY['VCD/SVCD']
         WHEN {_FORMAT_TEXT} ~ 'dvd' THEN ARRAY['DVD']
+        WHEN {_FORMAT_WORDS} ~ '(^|[^a-z0-9])beta ?max([^a-z0-9]|$)' THEN ARRAY['Betamax']
+        WHEN {_FORMAT_WORDS} ~ '(^|[^a-z0-9])vhs([^a-z0-9]|$)' THEN ARRAY['VHS']
+        WHEN {_FORMAT_WORDS} ~ '(^|[^a-z0-9])umd([^a-z0-9]|$)' THEN ARRAY['UMD']
         ELSE ARRAY[btrim(COALESCE(NULLIF(m.format,''), NULLIF(m.edition_type,''), m.metadata->>'format'))]
     END) AS v
 """

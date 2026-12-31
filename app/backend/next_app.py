@@ -262,6 +262,7 @@ try:
     from .next_common import json_ready
     from .next_common import parse_bool_value
     from . import next_media_pins as media_pins
+    from .next_common import format_kept_from_older_client
     from .next_common import physical_format_label
     from .next_common import physical_media_format_key
     from .next_common import physical_media_formats_compatible
@@ -637,6 +638,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_common import json_ready
     from next_common import parse_bool_value
     import next_media_pins as media_pins
+    from next_common import format_kept_from_older_client
     from next_common import physical_format_label
     from next_common import physical_media_format_key
     from next_common import physical_media_formats_compatible
@@ -26202,6 +26204,10 @@ def apply_movie_upsert(
         # A brand-new record was not "matched"; matchedBy only describes how an
         # existing record was found by the dedup ladder.
         matched_by = None
+    if existing and format_kept_from_older_client(
+        existing.get("format"), fields["format"], payload.get("format_vocabulary")
+    ):
+        fields["format"] = existing["format"]
     title = fields["title"] or (existing or {}).get("title")
     if not title:
         raise NextApiError("Movie title is required for upsert", 400)
