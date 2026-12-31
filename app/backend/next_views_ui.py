@@ -8889,6 +8889,16 @@ def ui_preview_html(
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
+    .import-wish-banner:not(.hidden) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .import-wish-banner p {
+      margin: 0;
+    }
     .import-my-copy-off {
       display: none !important;
     }
@@ -18175,6 +18185,10 @@ def ui_preview_html(
                 <p data-next-i18n="importCenter.lookupHelp">Scan a barcode or search manually by barcode or title before adding it.</p>
               </div>
             </header>
+            <div class="profile-dashboard-card import-wish-banner hidden" id="importWishBanner" role="status">
+              <p id="importWishBannerText"></p>
+              <button type="button" class="secondary-button" id="importWishBannerStop" data-next-i18n="wishOrder.stop">Not this one</button>
+            </div>
             <nav class="detail-submenu profile-dashboard-tabs import-section-tabs import-method-tabs" role="tablist" aria-label="Import method" data-next-i18n-aria="importCenter.methods">
               <button type="button" class="active" id="importMethodTabCamera" role="tab" aria-selected="true" aria-controls="importMethodPanelCamera" tabindex="0" data-import-method="camera">""" + nav_icon("devices") + """<span class="profile-dashboard-tab-label" data-next-i18n="importCenter.methodCamera">Camera</span></button>
               <button type="button" id="importMethodTabPhoto" role="tab" aria-selected="false" aria-controls="importMethodPanelPhoto" tabindex="-1" data-import-method="photo">""" + nav_icon("devices") + """<span class="profile-dashboard-tab-label" data-next-i18n="photoAi.tab">Photo recognition</span></button>
@@ -47599,6 +47613,7 @@ def ui_preview_html(
         const copySaved = review.supplement || payload.state === "already_exists" || !globalThis.DiscVaultImportCopy?.apply
           ? true
           : await globalThis.DiscVaultImportCopy.apply(movieId);
+        if (!review.supplement && payload.state !== "already_exists") await globalThis.DiscVaultWishOrder?.saved(movieId);
         closePhotoReview();
         resetImportSingleSearch();
         if (copySaved) openAppMovieDetail(movieId);
@@ -47800,6 +47815,7 @@ def ui_preview_html(
         const copySaved = wantsBoxSet || payload.state === "already_exists" || !globalThis.DiscVaultImportCopy?.apply
           ? true
           : await globalThis.DiscVaultImportCopy.apply(movie.id);
+        if (!wantsBoxSet && payload.state !== "already_exists") await globalThis.DiscVaultWishOrder?.saved(movie.id);
         // The save completed, so the list it came from is done with.
         resetReleaseFallback();
         importCenter.ownedMatch = null;
@@ -48129,6 +48145,24 @@ def ui_preview_html(
         </button>
       `;
     }
+    function wishlistOrderText(item) {
+      return globalThis.DiscVaultWishOrder?.isOrdered(item)
+        ? globalThis.DiscVaultWishOrder.summary(item.order, {
+          price: formatWishlistPrice,
+          date: formatAppDate,
+          expected: tNext("wishOrder.expected", "Expected")
+        })
+        : "";
+    }
+    function wishlistOpenActions(item) {
+      const id = escapeHtml(item.id);
+      const order = globalThis.DiscVaultWishOrder?.isOrdered(item)
+        ? `<button type="button" data-wishlist-arrived="${id}">${escapeHtml(tNext("wishOrder.arrived", "Arrived"))}</button>
+           <button type="button" data-wishlist-order="${id}">${escapeHtml(tNext("wishOrder.change", "Change order"))}</button>`
+        : `<button type="button" data-wishlist-order="${id}">${escapeHtml(tNext("wishOrder.markOrdered", "Ordered"))}</button>`;
+      return `${order}
+        <button type="button" data-wishlist-acquire="${id}">${escapeHtml(tNext("lists.wishlistMarkAcquired", "Mark as acquired"))}</button>`;
+    }
     function wishlistItemHtml(item) {
       const meta = [item.year, physicalFormatLabel(item.format), item.barcode].filter(Boolean).join(" / ");
       const acquired = !!item.acquiredAt;
@@ -48138,11 +48172,12 @@ def ui_preview_html(
             <span class="list-simple-title">${escapeHtml(item.title || tNext("common.untitled", "Untitled"))}</span>
             <span class="list-simple-meta">${escapeHtml(meta)}</span>
             ${item.note ? `<span class="list-simple-meta">${escapeHtml(item.note)}</span>` : ""}
+            ${wishlistOrderText(item) ? `<span class="list-simple-meta">${escapeHtml(wishlistOrderText(item))}</span>` : ""}
           </div>
           <div class="list-simple-actions">
             ${acquired
               ? `<span class="tag good">${escapeHtml(tNext("lists.wishlistAcquired", "Acquired"))}</span>`
-              : `<button type="button" data-wishlist-acquire="${escapeHtml(item.id)}">${escapeHtml(tNext("lists.wishlistMarkAcquired", "Mark as acquired"))}</button>`}
+              : wishlistOpenActions(item)}
             <button type="button" class="danger" data-wishlist-remove="${escapeHtml(item.id)}">${escapeHtml(tNext("common.remove", "Remove"))}</button>
           </div>
         </div>
@@ -48312,7 +48347,7 @@ def ui_preview_html(
         <div class="preview-poster lists-static-poster" data-wishlist-card="${escapeHtml(item.id)}">
           <span class="preview-poster-art" data-wishlist-poster="${escapeHtml(item.id)}" role="button" tabindex="0">${posterHtml}${acquired ? `<span class="lists-poster-badge">${escapeHtml(tNext("lists.wishlistAcquired", "Acquired"))}</span>` : ""}${currentBadge}${targetBadge}</span>
           <span class="preview-poster-title">${escapeHtml(item.title || tNext("common.untitled", "Untitled"))}</span>
-          <span class="preview-poster-meta">${escapeHtml(meta)}</span>
+          <span class="preview-poster-meta">${escapeHtml(wishlistOrderText(item) || meta)}</span>
         </div>
       `;
     }
@@ -48327,10 +48362,11 @@ def ui_preview_html(
             <strong>${escapeHtml(item.title || tNext("common.untitled", "Untitled"))}</strong>
             <span class="mode-list-meta">${escapeHtml(meta)}</span>
             ${item.note ? `<span class="mode-list-meta">${escapeHtml(item.note)}</span>` : ""}
+            ${wishlistOrderText(item) ? `<span class="mode-list-meta">${escapeHtml(wishlistOrderText(item))}</span>` : ""}
             <span class="list-simple-actions">
               ${acquired
                 ? `<span class="tag good">${escapeHtml(tNext("lists.wishlistAcquired", "Acquired"))}</span>`
-                : `<button type="button" data-wishlist-acquire="${escapeHtml(item.id)}">${escapeHtml(tNext("lists.wishlistMarkAcquired", "Mark as acquired"))}</button>`}
+                : wishlistOpenActions(item)}
               <button type="button" data-wishlist-meerinfo="${escapeHtml(item.id)}">${escapeHtml(tNext("lists.moreInfo", "More info"))}</button>
               <button type="button" class="danger" data-wishlist-remove="${escapeHtml(item.id)}">${escapeHtml(tNext("common.remove", "Remove"))}</button>
             </span>
@@ -48352,14 +48388,14 @@ def ui_preview_html(
             const acquired = !!item.acquiredAt;
             return `
               <div class="watched-detail-row" role="row">
-                <span role="cell"><strong>${escapeHtml(item.title || tNext("common.untitled", "Untitled"))}</strong>${item.note ? `<span class="list-simple-meta">${escapeHtml(item.note)}</span>` : ""}</span>
+                <span role="cell"><strong>${escapeHtml(item.title || tNext("common.untitled", "Untitled"))}</strong>${item.note ? `<span class="list-simple-meta">${escapeHtml(item.note)}</span>` : ""}${wishlistOrderText(item) ? `<span class="list-simple-meta">${escapeHtml(wishlistOrderText(item))}</span>` : ""}</span>
                 <span role="cell">${escapeHtml(item.year || "")}</span>
                 <span role="cell">${escapeHtml(physicalFormatLabel(item.format) || item.format || "")}</span>
                 <span role="cell">${escapeHtml(item.barcode || "")}</span>
                 <span role="cell" class="list-simple-actions">
                   ${acquired
                     ? `<span class="tag good">${escapeHtml(tNext("lists.wishlistAcquired", "Acquired"))}</span>`
-                    : `<button type="button" data-wishlist-acquire="${escapeHtml(item.id)}">${escapeHtml(tNext("lists.wishlistMarkAcquired", "Mark as acquired"))}</button>`}
+                    : wishlistOpenActions(item)}
                   <button type="button" data-wishlist-meerinfo="${escapeHtml(item.id)}">${escapeHtml(tNext("lists.moreInfo", "More info"))}</button>
                   <button type="button" class="danger" data-wishlist-remove="${escapeHtml(item.id)}">${escapeHtml(tNext("common.remove", "Remove"))}</button>
                 </span>
@@ -48372,8 +48408,11 @@ def ui_preview_html(
     function wishlistRenderRows(rows, mode) {
       const all = rows || [];
       const monitoringEnabled = priceMonitoringEnabled();
-      const monitored = monitoringEnabled ? all.filter((item) => !item.acquiredAt && !!item.alertEnabled && item.targetPrice != null) : [];
-      const pending = all.filter((item) => !item.acquiredAt && (!monitoringEnabled || !(!!item.alertEnabled && item.targetPrice != null)));
+      const isOrdered = (item) => !!globalThis.DiscVaultWishOrder?.isOrdered(item);
+      const ordered = globalThis.DiscVaultWishOrder?.sorted(all.filter(isOrdered)) || [];
+      const open = all.filter((item) => !item.acquiredAt && !isOrdered(item));
+      const monitored = monitoringEnabled ? open.filter((item) => !!item.alertEnabled && item.targetPrice != null) : [];
+      const pending = open.filter((item) => !monitoringEnabled || !(!!item.alertEnabled && item.targetPrice != null));
       const acquired = all.filter((item) => !!item.acquiredAt);
       const renderGroup = (groupRows) => {
         if (mode === "detail") return wishlistDetailTableHtml(groupRows);
@@ -48392,7 +48431,8 @@ def ui_preview_html(
             : `<p class="wishlist-section-empty">${escapeHtml(tNext("lists.wishlistSectionEmpty", "Nothing here yet."))}</p>`}
         </section>
       `;
-      return (monitoringEnabled ? section(tNext("appAdmin.featurePriceAlerts", "Price alerts"), monitored) : "")
+      return (ordered.length ? section(tNext("wishOrder.section", "Ordered"), ordered) : "")
+        + (monitoringEnabled ? section(tNext("appAdmin.featurePriceAlerts", "Price alerts"), monitored) : "")
         + section(tNext("lists.wishlistSectionPending", "On wishlist"), pending)
         + section(tNext("lists.wishlistSectionAcquired", "Acquired"), acquired);
     }
@@ -48747,6 +48787,12 @@ def ui_preview_html(
     function bindListsSimpleActions() {
       document.querySelectorAll("[data-wishlist-remove]").forEach((btn) => {
         btn.addEventListener("click", () => removeWishlistItem(btn.dataset.wishlistRemove));
+      });
+      document.querySelectorAll("[data-wishlist-order]").forEach((btn) => {
+        btn.addEventListener("click", () => globalThis.DiscVaultWishOrder?.open(listsFindWishlist(btn.dataset.wishlistOrder)));
+      });
+      document.querySelectorAll("[data-wishlist-arrived]").forEach((btn) => {
+        btn.addEventListener("click", () => globalThis.DiscVaultWishOrder?.arrived(listsFindWishlist(btn.dataset.wishlistArrived)));
       });
       document.querySelectorAll("[data-wishlist-acquire]").forEach((btn) => {
         btn.addEventListener("click", () => acquireWishlistItem(btn.dataset.wishlistAcquire));
@@ -49182,6 +49228,14 @@ def ui_preview_html(
       if (!item) return;
       const { overlay, panel } = listsCreateOverlay("lists-actionsheet");
       const actions = [];
+      if (!item.acquiredAt && globalThis.DiscVaultWishOrder) {
+        if (globalThis.DiscVaultWishOrder.isOrdered(item)) {
+          actions.push({ key: "arrived", label: tNext("wishOrder.arrived", "Arrived"), run: () => globalThis.DiscVaultWishOrder.arrived(item) });
+          actions.push({ key: "order", label: tNext("wishOrder.change", "Change order"), run: () => globalThis.DiscVaultWishOrder.open(item) });
+        } else {
+          actions.push({ key: "order", label: tNext("wishOrder.markOrdered", "Ordered"), run: () => globalThis.DiscVaultWishOrder.open(item) });
+        }
+      }
       if (!item.acquiredAt) {
         actions.push({ key: "acquire", label: tNext("lists.wishlistMarkAcquired", "Mark as acquired"), run: () => acquireWishlistItem(id) });
       }
@@ -49533,6 +49587,10 @@ def ui_preview_html(
               ` : `<p class="lists-modal-shop-empty">${escapeHtml(tNext("lists.wishlistPriceMonitoringDisabled", "Price monitoring is disabled in Settings."))}</p>`}
             </div>
           </div>
+          ${!editing && !item.acquiredAt && globalThis.DiscVaultWishOrder ? `<div class="list-simple-actions">
+            ${wishlistOrderText(item) ? `<span class="list-simple-meta">${escapeHtml(wishlistOrderText(item))}</span>` : ""}
+            ${wishlistOpenActions(item)}
+          </div>` : ""}
           <p class="lists-modal-message" data-message></p>
           <footer class="lists-modal-actions">
             <button type="button" data-primary>${escapeHtml(editing ? tNext("common.save", "Save") : tNext("common.edit", "Edit"))}</button>
@@ -49548,6 +49606,9 @@ def ui_preview_html(
             messageNode.className = "lists-modal-message " + modalMessageTone;
           }
         };
+        panel.querySelector("[data-wishlist-order]")?.addEventListener("click", () => { listsCloseOverlay(overlay); globalThis.DiscVaultWishOrder.open(item); });
+        panel.querySelector("[data-wishlist-arrived]")?.addEventListener("click", () => { listsCloseOverlay(overlay); globalThis.DiscVaultWishOrder.arrived(item); });
+        panel.querySelector("[data-wishlist-acquire]")?.addEventListener("click", () => { listsCloseOverlay(overlay); acquireWishlistItem(item.id); });
         const setWishlistUrlError = (error) => {
           const errorCode = String(error?.payload?.errorCode || "");
           if (errorCode === "wishlist_price_url_not_public") {
@@ -54737,6 +54798,22 @@ def ui_preview_html(
           ].filter(Boolean).join(", ");
         }
         return Array.isArray(value) ? value.join(", ") : String(value);
+      }
+    };
+    // What wishlist-order.js needs from this page.
+    window.DiscVaultWishOrderHost = {
+      t: tNext,
+      api: authApiJson,
+      overlay: listsCreateOverlay,
+      close: listsCloseOverlay,
+      currency: preferredPriceCurrency,
+      fillCurrency: fillMovieEditEstimatedValueCurrency,
+      reload: () => loadListsView(true),
+      openAdd: async () => {
+        showImportPage();
+        importCenter.activeTab = "add";
+        renderImportTabs();
+        setImportMethodTab("single");
       }
     };
     // What import-my-copy.js needs from this page.
@@ -61325,6 +61402,7 @@ def ui_preview_html(
   <script src="/api/next/app/js/movie-edit-speed.js" defer></script>
   <script src="/api/next/app/js/movie-purchase.js" defer></script>
   <script src="/api/next/app/js/import-my-copy.js" defer></script>
+  <script src="/api/next/app/js/wishlist-order.js" defer></script>
   <script src="/api/next/app/js/import-search.js" defer></script>
   <script src="/api/next/app/js/import-editions.js" defer></script>
   <script src="/api/next/app/js/movie-edition.js" defer></script>

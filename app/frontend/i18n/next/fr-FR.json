@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Retour",
   "movieEdition.addCopy": "Ajouter une autre édition",
   "movieEdition.addThis": "Ajouter comme édition supplémentaire",
-  "movieEdition.added": "Autre édition ajoutée."
+  "movieEdition.added": "Autre édition ajoutée.",
+  "wishOrder.markOrdered": "Commandé",
+  "wishOrder.change": "Modifier la commande",
+  "wishOrder.cancel": "Annuler la commande",
+  "wishOrder.arrived": "Reçu",
+  "wishOrder.section": "Commandés",
+  "wishOrder.shop": "Boutique",
+  "wishOrder.price": "Prix",
+  "wishOrder.currency": "Devise",
+  "wishOrder.expectedDate": "Date prévue",
+  "wishOrder.expected": "Prévu",
+  "wishOrder.adding": "Ajout de votre commande :",
+  "wishOrder.stop": "Pas celle-ci"
 }

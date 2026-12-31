@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Назад",
   "movieEdition.addCopy": "Додати ще одне видання",
   "movieEdition.addThis": "Додати як додаткове видання",
-  "movieEdition.added": "Додано ще одне видання."
+  "movieEdition.added": "Додано ще одне видання.",
+  "wishOrder.markOrdered": "Замовлено",
+  "wishOrder.change": "Змінити замовлення",
+  "wishOrder.cancel": "Скасувати замовлення",
+  "wishOrder.arrived": "Отримано",
+  "wishOrder.section": "Замовлені",
+  "wishOrder.shop": "Крамниця",
+  "wishOrder.price": "Ціна",
+  "wishOrder.currency": "Валюта",
+  "wishOrder.expectedDate": "Очікувана дата",
+  "wishOrder.expected": "Очікується",
+  "wishOrder.adding": "Додаєте своє замовлення:",
+  "wishOrder.stop": "Не це"
 }

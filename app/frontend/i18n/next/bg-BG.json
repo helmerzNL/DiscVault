@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Назад",
   "movieEdition.addCopy": "Добавяне на още едно издание",
   "movieEdition.addThis": "Добави като допълнително издание",
-  "movieEdition.added": "Добавено е още едно издание."
+  "movieEdition.added": "Добавено е още едно издание.",
+  "wishOrder.markOrdered": "Поръчано",
+  "wishOrder.change": "Промяна на поръчката",
+  "wishOrder.cancel": "Отмяна на поръчката",
+  "wishOrder.arrived": "Пристигна",
+  "wishOrder.section": "Поръчани",
+  "wishOrder.shop": "Магазин",
+  "wishOrder.price": "Цена",
+  "wishOrder.currency": "Валута",
+  "wishOrder.expectedDate": "Очаквана дата",
+  "wishOrder.expected": "Очаква се",
+  "wishOrder.adding": "Добавяте поръчката си:",
+  "wishOrder.stop": "Не тази"
 }

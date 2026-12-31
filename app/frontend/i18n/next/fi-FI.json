@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Takaisin",
   "movieEdition.addCopy": "Lisää toinen julkaisu",
   "movieEdition.addThis": "Lisää ylimääräisenä julkaisuna",
-  "movieEdition.added": "Toinen julkaisu lisätty."
+  "movieEdition.added": "Toinen julkaisu lisätty.",
+  "wishOrder.markOrdered": "Tilattu",
+  "wishOrder.change": "Muuta tilausta",
+  "wishOrder.cancel": "Peru tilaus",
+  "wishOrder.arrived": "Saapunut",
+  "wishOrder.section": "Tilatut",
+  "wishOrder.shop": "Kauppa",
+  "wishOrder.price": "Hinta",
+  "wishOrder.currency": "Valuutta",
+  "wishOrder.expectedDate": "Odotettu päivä",
+  "wishOrder.expected": "Odotettu",
+  "wishOrder.adding": "Lisäät tilaustasi:",
+  "wishOrder.stop": "Ei tätä"
 }

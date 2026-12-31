@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Tilbage",
   "movieEdition.addCopy": "Tilføj endnu en udgave",
   "movieEdition.addThis": "Tilføj som ekstra udgave",
-  "movieEdition.added": "Endnu en udgave tilføjet."
+  "movieEdition.added": "Endnu en udgave tilføjet.",
+  "wishOrder.markOrdered": "Bestilt",
+  "wishOrder.change": "Ret bestilling",
+  "wishOrder.cancel": "Annuller bestilling",
+  "wishOrder.arrived": "Modtaget",
+  "wishOrder.section": "Bestilt",
+  "wishOrder.shop": "Butik",
+  "wishOrder.price": "Pris",
+  "wishOrder.currency": "Valuta",
+  "wishOrder.expectedDate": "Forventet dato",
+  "wishOrder.expected": "Forventet",
+  "wishOrder.adding": "Tilføjer din bestilling:",
+  "wishOrder.stop": "Ikke denne"
 }

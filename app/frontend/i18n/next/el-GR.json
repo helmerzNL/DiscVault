@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Πίσω",
   "movieEdition.addCopy": "Προσθήκη και άλλης έκδοσης",
   "movieEdition.addThis": "Προσθήκη ως επιπλέον έκδοση",
-  "movieEdition.added": "Προστέθηκε και άλλη έκδοση."
+  "movieEdition.added": "Προστέθηκε και άλλη έκδοση.",
+  "wishOrder.markOrdered": "Παραγγέλθηκε",
+  "wishOrder.change": "Αλλαγή παραγγελίας",
+  "wishOrder.cancel": "Ακύρωση παραγγελίας",
+  "wishOrder.arrived": "Παραλήφθηκε",
+  "wishOrder.section": "Σε παραγγελία",
+  "wishOrder.shop": "Κατάστημα",
+  "wishOrder.price": "Τιμή",
+  "wishOrder.currency": "Νόμισμα",
+  "wishOrder.expectedDate": "Αναμενόμενη ημερομηνία",
+  "wishOrder.expected": "Αναμένεται",
+  "wishOrder.adding": "Προσθέτετε την παραγγελία σας:",
+  "wishOrder.stop": "Όχι αυτήν"
 }

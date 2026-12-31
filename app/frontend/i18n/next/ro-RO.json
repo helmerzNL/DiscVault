@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Înapoi",
   "movieEdition.addCopy": "Adaugă o altă ediție",
   "movieEdition.addThis": "Adaugă ca ediție suplimentară",
-  "movieEdition.added": "A fost adăugată o altă ediție."
+  "movieEdition.added": "A fost adăugată o altă ediție.",
+  "wishOrder.markOrdered": "Comandat",
+  "wishOrder.change": "Modifică comanda",
+  "wishOrder.cancel": "Anulează comanda",
+  "wishOrder.arrived": "A sosit",
+  "wishOrder.section": "Comandate",
+  "wishOrder.shop": "Magazin",
+  "wishOrder.price": "Preț",
+  "wishOrder.currency": "Monedă",
+  "wishOrder.expectedDate": "Data estimată",
+  "wishOrder.expected": "Estimat",
+  "wishOrder.adding": "Adaugi comanda ta:",
+  "wishOrder.stop": "Nu aceasta"
 }

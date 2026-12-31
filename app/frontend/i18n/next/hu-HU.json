@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Vissza",
   "movieEdition.addCopy": "További kiadás hozzáadása",
   "movieEdition.addThis": "Hozzáadás további kiadásként",
-  "movieEdition.added": "További kiadás hozzáadva."
+  "movieEdition.added": "További kiadás hozzáadva.",
+  "wishOrder.markOrdered": "Megrendelve",
+  "wishOrder.change": "Rendelés módosítása",
+  "wishOrder.cancel": "Rendelés törlése",
+  "wishOrder.arrived": "Megérkezett",
+  "wishOrder.section": "Megrendelve",
+  "wishOrder.shop": "Bolt",
+  "wishOrder.price": "Ár",
+  "wishOrder.currency": "Pénznem",
+  "wishOrder.expectedDate": "Várható dátum",
+  "wishOrder.expected": "Várható",
+  "wishOrder.adding": "A rendelésed hozzáadása:",
+  "wishOrder.stop": "Nem ez"
 }

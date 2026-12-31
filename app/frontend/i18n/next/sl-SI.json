@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Nazaj",
   "movieEdition.addCopy": "Dodaj še eno izdajo",
   "movieEdition.addThis": "Dodaj kot dodatno izdajo",
-  "movieEdition.added": "Dodana je še ena izdaja."
+  "movieEdition.added": "Dodana je še ena izdaja.",
+  "wishOrder.markOrdered": "Naročeno",
+  "wishOrder.change": "Spremeni naročilo",
+  "wishOrder.cancel": "Prekliči naročilo",
+  "wishOrder.arrived": "Prispelo",
+  "wishOrder.section": "Naročeno",
+  "wishOrder.shop": "Trgovina",
+  "wishOrder.price": "Cena",
+  "wishOrder.currency": "Valuta",
+  "wishOrder.expectedDate": "Pričakovani datum",
+  "wishOrder.expected": "Pričakovano",
+  "wishOrder.adding": "Dodajate svoje naročilo:",
+  "wishOrder.stop": "Ne tega"
 }

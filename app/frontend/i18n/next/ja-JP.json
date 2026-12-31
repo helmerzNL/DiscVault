@@ -3925,5 +3925,17 @@
   "movieEdition.back": "戻る",
   "movieEdition.addCopy": "別のエディションを追加",
   "movieEdition.addThis": "追加のエディションとして登録",
-  "movieEdition.added": "エディションを追加しました。"
+  "movieEdition.added": "エディションを追加しました。",
+  "wishOrder.markOrdered": "注文済み",
+  "wishOrder.change": "注文を変更",
+  "wishOrder.cancel": "注文を取り消す",
+  "wishOrder.arrived": "届いた",
+  "wishOrder.section": "注文済み",
+  "wishOrder.shop": "店舗",
+  "wishOrder.price": "価格",
+  "wishOrder.currency": "通貨",
+  "wishOrder.expectedDate": "到着予定日",
+  "wishOrder.expected": "到着予定",
+  "wishOrder.adding": "注文した作品を追加中:",
+  "wishOrder.stop": "これではない"
 }
