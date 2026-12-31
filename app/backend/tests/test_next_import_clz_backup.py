@@ -157,6 +157,11 @@ GONE = movie_xml(
     title="<title>Sold Film</title>",
     status='<collectionstatus listid="2">Not in Collection</collectionstatus>',
 )
+SOLD = movie_xml(
+    ids="<hash>{FFFF-1}</hash>",
+    title="<title>Parted With</title>",
+    status='<collectionstatus listid="3">Sold</collectionstatus>',
+)
 BACKUP = (
     '<?xml version="1.0" encoding="UTF-8"?><collectorz><data><movieinfo>'
     + FIELDS
@@ -166,6 +171,7 @@ BACKUP = (
     + "".join(TWICE)
     + WISH
     + GONE
+    + SOLD
     + "</movielist></movieinfo></data></collectorz>"
 )
 
@@ -336,7 +342,8 @@ class BackupReadingTests(unittest.TestCase):
 
     def test_a_title_marked_not_in_collection_is_left_out_and_named(self):
         self.assertNotIn("Sold Film", self.items)
-        self.assertEqual(self.result["counts"]["notInCollection"], 1)
+        self.assertNotIn("Parted With", self.items)
+        self.assertEqual(self.result["counts"]["notInCollection"], 2)
         self.assertIn(
             ("not_in_collection", "Sold Film"),
             {(entry["reason"], entry["title"]) for entry in self.result["rowReport"]},
@@ -372,6 +379,18 @@ class TableExportTests(unittest.TestCase):
         _, result = self.load("Title,Collection Status", "Night Ferry,In Collection", "Wanted Film,On Wish List")
         self.assertEqual([item["title"] for item in result["items"]], ["Night Ferry"])
         self.assertEqual([item["title"] for item in result["wishlistItems"]], ["Wanted Film"])
+
+    def test_a_sold_or_gone_row_in_the_table_export_is_left_out_and_counted(self):
+        _, result = self.load(
+            "Title,Collection Status",
+            "Night Ferry,In Collection",
+            "Shelf Copy,For Sale",
+            "Old Copy,Sold",
+            "Gone Film,Not in Collection",
+        )
+        self.assertEqual([item["title"] for item in result["items"]], ["Night Ferry", "Shelf Copy"])
+        self.assertEqual(result["wishlistItems"], [])
+        self.assertEqual(result["counts"]["notInCollection"], 2)
 
     def test_a_price_is_a_plain_decimal_or_nothing(self):
         for raw, expected in (("12.50", "12.50"), ("12,5", "12.5"), ("$ 1,299.00", "1299.00"), ("7", "7"), ("free", "")):
