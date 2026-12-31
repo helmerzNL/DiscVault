@@ -60,6 +60,8 @@ try:
     from .next_demo_library import is_demo_payload
     from .next_demo_library import register_demo_library_routes
     from .next_purchases import movie_purchase_entity, register_purchase_routes
+    from .next_import_editions import (body_for_edition, link_movie_to_release, picked_edition,
+                                        register_import_edition_routes)
     from .next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
     from .next_movie_credits import register_movie_credits_routes
     from .next_shared_barcodes import register_shared_barcode_routes
@@ -437,6 +439,8 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_demo_library import is_demo_payload
     from next_demo_library import register_demo_library_routes
     from next_purchases import movie_purchase_entity, register_purchase_routes
+    from next_import_editions import (body_for_edition, link_movie_to_release, picked_edition,
+                                       register_import_edition_routes)
     from next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
     from next_movie_credits import register_movie_credits_routes
     from next_shared_barcodes import register_shared_barcode_routes
@@ -30231,6 +30235,7 @@ def register_routes(flask_app: Flask) -> None:
     register_next_export_routes(flask_app, connect=connect)
     register_demo_library_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_purchase_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_import_edition_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_library_rules_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_film_grouping_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_movie_credits_routes(flask_app, connect=connect, api=sys.modules[__name__])
@@ -41960,6 +41965,15 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Movie import body must be an object", 400)
+        # An edition picked from the catalogue says which film this is.
+        catalogue_release_id = ""
+        if clean_text(body.get("catalogReleaseId")):
+            with connect() as conn:
+                edition = picked_edition(conn, clean_text(body.get("catalogReleaseId")))
+            if not edition:
+                raise NextApiError("That edition is no longer in the catalogue. Search again.", 409)
+            catalogue_release_id = edition["releaseId"]
+            body = body_for_edition(body, edition)
         barcode = clean_text(body.get("barcode")) or ""
         title = clean_text(body.get("title") or body.get("query")) or ""
         tmdb_id = clean_text(body.get("tmdbId") or body.get("tmdb_id")) or ""
@@ -42572,6 +42586,11 @@ def register_routes(flask_app: Flask) -> None:
                     if demo_movie
                     else apply_metadata_proposal(conn, movie_id, proposal, actor=actor)
                 )
+                if catalogue_release_id and not demo_movie:
+                    # After the proposal, so a source's own match cannot
+                    # replace the release the person pointed at.
+                    link_movie_to_release(conn, parse_uuid(str(movie_id), "movieId"), catalogue_release_id)
+                    emit_movie_identifiers_change(conn, parse_uuid(str(movie_id), "movieId"))
                 detail = movie_detail_entity(conn, movie_id, actor=actor)
                 metadata_refresh_job = None if photo_review_mode else queue_movie_metadata_refresh_job(
                     conn,
@@ -42595,6 +42614,8 @@ def register_routes(flask_app: Flask) -> None:
                 if (
                     not photo_review_mode
                     and not demo_movie
+                    # It came from the catalogue; there is nothing to offer back.
+                    and not catalogue_release_id
                     and release_contribution_enabled(conn, actor.get("id") if actor else None)
                 ):
                     contribution_payload = release_technical_contribution_payload(
