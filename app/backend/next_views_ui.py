@@ -31264,6 +31264,8 @@ def ui_preview_html(
       if (!normalized) return false;
       if (selected.has(normalized)) return true;
       if (normalized === "4K UHD + Blu-ray" && (selected.has("4K UHD") || selected.has("Blu-ray"))) return true;
+      if (normalized === "Blu-ray 3D" && selected.has("Blu-ray")) return true;
+      if (normalized === "Blu-ray + DVD" && (selected.has("Blu-ray") || selected.has("DVD"))) return true;
       return false;
     }
     function movieGenreValues(movie) {
@@ -32491,12 +32493,31 @@ def ui_preview_html(
       }
       return `<span>${escapeHtml(String(name || "D").slice(0, 1).toUpperCase())}</span>`;
     }
+    // The five formats added on 2026-12-31, read exactly as the server's
+    // `extended_physical_format` reads them. "" when the value names none.
+    function extendedMovieFormat(value) {
+      const raw = String(value || "").toLowerCase().trim();
+      const text = raw.replace(/_/g, " ");
+      if (!text || text.includes("4k") || text.includes("uhd") || text.includes("ultra hd")) return "";
+      if (/blu[\\s-]?ray/.test(text) || /(^|[^a-z])bd([^a-z]|$)/.test(text)) {
+        if (/\\b3\\s?-?d\\b/.test(text)) return "Blu-ray 3D";
+        const joined = /[+/&]/.test(text) || /\\bblu[\\s-]?ray_dvd\\b/.test(raw);
+        return joined && /\\bdvd\\b/.test(text.replace(/hd[ -]dvd/g, "")) ? "Blu-ray + DVD" : "";
+      }
+      if (text.includes("dvd")) return "";
+      if (/\\bbeta\\s?max\\b/.test(text)) return "Betamax";
+      if (/\\bvhs\\b/.test(text)) return "VHS";
+      if (/\\bumd\\b/.test(text)) return "UMD";
+      return "";
+    }
     function physicalFormatLabel(value) {
       const text = String(value || "").trim();
       const lower = text.toLowerCase();
       if (!text) return "";
       if (movieFormatIsFourKBlurayCombo(text)) return "4K UHD + Blu-ray";
       if (lower.includes("4k") || lower.includes("uhd") || lower.includes("ultra hd")) return "4K UHD";
+      const extended = extendedMovieFormat(text);
+      if (extended) return extended;
       if (lower.includes("blu") || lower.includes("bd")) return "Blu-ray";
       // "HD DVD" contains "dvd" and is not one. Without this guard the badge on
       // an HD DVD read "DVD" while the library filter listed the same disc
@@ -32520,6 +32541,8 @@ def ui_preview_html(
       if (!text) return "";
       if (movieFormatIsFourKBlurayCombo(text)) return "4K + BD";
       if (lower.includes("4k") || lower.includes("uhd") || lower.includes("ultra hd")) return "4K";
+      const extended = extendedMovieFormat(text);
+      if (extended) return {"Blu-ray 3D": "3D", "Blu-ray + DVD": "BD + DVD"}[extended] || extended;
       if (lower.includes("blu") || lower.includes("bd")) return "BD";
       if (lower.includes("dvd")) return "DVD";
       return physicalFormatLabel(value);
@@ -34639,20 +34662,25 @@ def ui_preview_html(
     const MOVIE_FORMAT_OPTIONS = [
       {value: "4K UHD + Blu-ray", collectorOnly: false},
       {value: "Blu-ray", collectorOnly: false},
+      {value: "Blu-ray 3D", collectorOnly: false},
+      {value: "Blu-ray + DVD", collectorOnly: false},
       {value: "DVD", collectorOnly: false},
       {value: "HD DVD", collectorOnly: true},
       {value: "LaserDisc", collectorOnly: true},
       {value: "4K UHD", collectorOnly: false},
-      {value: "VCD/SVCD", collectorOnly: true}
+      {value: "VCD/SVCD", collectorOnly: true},
+      {value: "VHS", collectorOnly: true},
+      {value: "Betamax", collectorOnly: true},
+      {value: "UMD", collectorOnly: true}
     ];
     // Which discs a format implies, in order, for pre-filling the disc editor
-    // the first time someone breaks a release down. Keyed by the same seven
-    // strings the select above offers, valued as DISC_TYPE_VALUES members;
-    // test_next_technical_enum_parity keeps both halves honest.
+    // the first time someone breaks a release down. Keyed by the strings the
+    // select above offers, valued as DISC_TYPE_VALUES members; VHS and Betamax
+    // are tapes and seed no disc. test_next_technical_enum_parity keeps both
+    // halves honest.
     //
-    // `4K UHD + Blu-ray` yields two entries because that is what the format
-    // says: it is the one value in this list that already names two discs, so
-    // splitting it is reading the record rather than guessing at it. A format
+    // The two packs yield two entries because that is what the format says:
+    // they already name two discs, so splitting it is reading the record rather than guessing at it. A format
     // outside this map -- a custom value a user typed, which
     // renderMovieEditFormatOptions deliberately keeps selectable -- seeds no
     // type at all.
@@ -34663,7 +34691,10 @@ def ui_preview_html(
       "DVD": ["dvd"],
       "HD DVD": ["hd_dvd"],
       "LaserDisc": ["laserdisc"],
-      "VCD/SVCD": ["vcd"]
+      "VCD/SVCD": ["vcd"],
+      "Blu-ray 3D": ["bluray_3d"],
+      "Blu-ray + DVD": ["bluray", "dvd"],
+      "UMD": ["umd"]
     };
     // The release-level technical fields that stop being authored once a
     // release has discs: the server recomputes them as the union of the discs
@@ -34711,8 +34742,10 @@ def ui_preview_html(
       if (!text) return "";
       if (movieFormatIsFourKBlurayCombo(text)) return "4K UHD + Blu-ray";
       if (lower.includes("4k") || lower.includes("uhd") || lower.includes("ultra hd")) return "4K UHD";
+      const extended = extendedMovieFormat(text);
+      if (extended) return extended;
       if (lower.includes("blu")) return "Blu-ray";
-      if (lower.includes("hd dvd")) return "HD DVD";
+      if (lower.includes("hd dvd") || lower.includes("hd_dvd")) return "HD DVD";
       if (lower.includes("laser")) return "LaserDisc";
       if (lower.includes("vcd") || lower.includes("svcd")) return "VCD/SVCD";
       if (lower.includes("dvd")) return "DVD";
@@ -46708,8 +46741,10 @@ def ui_preview_html(
         && identifiedDiscs.some((disc) => disc.discType === "bluray")
         && discs.every((disc) => !["bonus", "multiple-films"].includes(disc.kind));
       const featureCombo = features.size === 2 && features.has("uhd") && features.has("blu-ray");
+      const dvdCombo = features.size === 2 && features.has("blu-ray") && features.has("dvd");
       const format = physicalCombo || featureCombo ? "4K UHD + Blu-ray"
-        : features.size === 1 ? {uhd: "4K UHD", "blu-ray": "Blu-ray", dvd: "DVD"}[[...features][0]] : "";
+        : dvdCombo ? "Blu-ray + DVD"
+        : features.size === 1 ? {uhd: "4K UHD", "blu-ray": "Blu-ray", dvd: "DVD", bluray_3d: "Blu-ray 3D", umd: "UMD"}[[...features][0]] : "";
       const catalogue = draft.discs || [];
       const matchingDiscs = catalogue.length ? [...catalogue.map((disc) => {
         const missing = missingPhotoDiscFields(disc, uniquePhotoDiscMatch(disc, catalogue, identifiedDiscs));
@@ -52870,13 +52905,13 @@ def ui_preview_html(
       return /^4K_UHD/.test(String(format || "").toUpperCase());
     }
     // The frame opens on the release's own case: DVD-family formats on the DVD
-    // size, Blu-ray and 4K UHD on the Blu-ray size, LaserDisc on the original,
+    // size, Blu-ray and 4K UHD on the Blu-ray size, LaserDisc, tapes and UMD on the original,
     // and a box set or series (no single format) on the Blu-ray size.
     function ownImageInitialFrame(kind, format) {
       const choices = OWN_IMAGE_FRAME_CHOICES[kind] || ["original"];
       if (choices.length === 1 || kind === "disc") return choices[0];
       const f = String(format || "").toUpperCase();
-      if (f === "LASERDISC") return "original";
+      if (["LASERDISC", "VHS", "BETAMAX", "UMD"].includes(f)) return "original";
       const dvd = f === "DVD" || f === "HD_DVD" || f === "VCD_SVCD";
       const wanted = kind === "spine" ? (dvd ? "dvdSpine" : "bluraySpine") : (dvd ? "dvd" : "bluray");
       return choices.includes(wanted) ? wanted : choices[0];

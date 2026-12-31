@@ -43,6 +43,7 @@ try:
     from .next_genres import normalize_genre_keys
     from .next_origin import normalize_film_origin
     from .next_common import table_exists as _shared_table_exists
+    from .next_common import extended_physical_format
     from .next_common import parse_duration_minutes
     from . import next_media_pins as media_pins
     from .next_movievault_v2 import MOVIEVAULT_V2_PLUGIN_ID
@@ -72,6 +73,7 @@ except ImportError:  # pragma: no cover - supports direct module execution
     from next_genres import normalize_genre_keys
     from next_origin import normalize_film_origin
     from next_common import table_exists as _shared_table_exists
+    from next_common import extended_physical_format
     from next_common import parse_duration_minutes
     import next_media_pins as media_pins
     from next_movievault_v2 import MOVIEVAULT_V2_PLUGIN_ID
@@ -593,13 +595,23 @@ def value_present(value: Any) -> bool:
 # format shown to the user and the format used to accept release data agree.
 # Deliberately one-directional: a combo accepts single-disc release data, but a
 # Blu-ray-only movie must not inherit a combo's specs, which also cover its 4K disc.
-FORMAT_COMBO_MEMBERS = {"4K UHD + Blu-ray": frozenset({"4K UHD", "Blu-ray"})}
+# Blu-ray 3D is listed for the same reason: a 3D disc is a Blu-ray that also plays
+# flat, and catalogues file most of them under plain "Blu-ray".
+FORMAT_COMBO_MEMBERS = {
+    "4K UHD + Blu-ray": frozenset({"4K UHD", "Blu-ray"}),
+    "Blu-ray + DVD": frozenset({"Blu-ray", "DVD"}),
+    "Blu-ray 3D": frozenset({"Blu-ray"}),
+}
+# Packs that a release found by title alone may still name. The others need a
+# match by identity: most discs are plain Blu-ray, and a title search easily
+# lands on the 3D or combo pressing of the same film.
+FORMATS_REFINED_WITHOUT_IDENTITY = frozenset({"4K UHD + Blu-ray"})
 
 
 def normalize_media_format(value: Any) -> str:
     """Normalize a media format onto DiscVault's canonical vocabulary.
 
-    Mirrors the seven options the collection UI offers (`MOVIE_FORMAT_OPTIONS`
+    Mirrors the twelve options the collection UI offers (`MOVIE_FORMAT_OPTIONS`
     in `next_views_ui`) and the vocabulary `physical_media_format_key` already
     recognises. Previously only 4K UHD, Blu-ray and DVD were understood and every
     other value normalized to "", which `field_format_safe` reads as "no format"
@@ -618,8 +630,13 @@ def normalize_media_format(value: Any) -> str:
         return "4K UHD + Blu-ray"
     if has_4k:
         return "4K UHD"
+    extended = extended_physical_format(text)
+    if extended:
+        return extended
     if has_bluray:
         return "Blu-ray"
+    # The apps push their own codes (`HD_DVD`, `VCD_SVCD`).
+    text = text.replace("_", " ")
     # HD DVD is matched ahead of DVD: it carries the literal "dvd" token, so the
     # plain-DVD rule would otherwise claim it and let DVD release data through.
     if re.search(r"hd[-\s]?dvd", text):
@@ -3650,7 +3667,8 @@ def should_apply_format(
       names the disc a single-format entry is a leg of, so `4K UHD` ->
       `4K UHD + Blu-ray` describes the same product more precisely rather than
       contradicting it. That direction cannot attach specs for a disc the user
-      does not own, so it does not need the identity gate.
+      does not own, so it does not need the identity gate. That holds for the
+      4K pack only: ``FORMATS_REFINED_WITHOUT_IDENTITY`` says why.
     - **Narrowing is refused.** A source describing one leg of a pack must never
       demote the pack to it -- the same asymmetry ``FORMAT_COMBO_MEMBERS``
       states for technical data, and the same reason: the receiving entry has to
@@ -3684,7 +3702,11 @@ def should_apply_format(
         if overwrite_enabled:
             return True, "preferred provider overwrite is enabled"
         return False, "a refresh may not narrow a combo pack to one of its discs"
-    if current in FORMAT_COMBO_MEMBERS.get(incoming, ()) and release_priority:
+    if (
+        current in FORMAT_COMBO_MEMBERS.get(incoming, ())
+        and release_priority
+        and (incoming in FORMATS_REFINED_WITHOUT_IDENTITY or entrypoint in METADATA_IDENTITY_ENTRYPOINTS)
+    ):
         return True, "a release names the fuller pack this disc belongs to"
     if release_priority and entrypoint in METADATA_IDENTITY_ENTRYPOINTS:
         return True, "the release this disc was matched to states another format"

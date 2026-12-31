@@ -618,6 +618,8 @@ DIGITAL_FORMAT_ENTRY_RE = re.compile(
 FORMAT_ENTRY_4K_RE = re.compile(r"4k|uhd|ultra\s*hd", re.IGNORECASE)
 FORMAT_ENTRY_BLURAY_RE = re.compile(r"blu[-\s]?ray", re.IGNORECASE)
 FORMAT_ENTRY_DVD_RE = re.compile(r"\bdvd\b", re.IGNORECASE)
+FORMAT_ENTRY_HD_DVD_RE = re.compile(r"\bhd[-\s]?dvd\b", re.IGNORECASE)
+FORMAT_ENTRY_3D_RE = re.compile(r"\b3-?d\b", re.IGNORECASE)
 
 
 def resolve_format_list(value: Any) -> str:
@@ -626,7 +628,7 @@ def resolve_format_list(value: Any) -> str:
     Some exports list every carrier in the box, digital copies included
     (`Blu-ray, Digital Copy, 4K Ultra HD`). Digital entries are dropped; of the
     physical ones, 4K with Blu-ray is the combo pack, 4K alone is `4K UHD`,
-    otherwise Blu-ray if present, otherwise DVD. A list with only digital
+    otherwise a 3D Blu-ray, a Blu-ray with a DVD, a Blu-ray or a DVD. A list with only digital
     entries names no disc at all and returns `""`, so the caller falls back to
     the title token or the source's default -- and can say that it did.
     """
@@ -640,12 +642,17 @@ def resolve_format_list(value: Any) -> str:
     )
     if has_4k:
         return "4K UHD + Blu-ray" if has_bluray else "4K UHD"
+    has_dvd = any(
+        FORMAT_ENTRY_DVD_RE.search(entry) and not FORMAT_ENTRY_HD_DVD_RE.search(entry) for entry in physical
+    )
     if has_bluray:
-        return "Blu-ray"
-    if any(FORMAT_ENTRY_DVD_RE.search(entry) and "hd dvd" not in entry.casefold() for entry in physical):
+        if any(FORMAT_ENTRY_BLURAY_RE.search(entry) and FORMAT_ENTRY_3D_RE.search(entry) for entry in physical):
+            return "Blu-ray 3D"
+        return "Blu-ray + DVD" if has_dvd else "Blu-ray"
+    if has_dvd:
         return "DVD"
-    # Something physical this vocabulary does not know (VHS, LaserDisc, HD DVD):
-    # hand the first entry on as written rather than guess.
+    # Something physical and not one of the above (VHS, LaserDisc, HD DVD): hand
+    # the first entry on as written, for `normalize_media_format` to read.
     return physical[0]
 
 

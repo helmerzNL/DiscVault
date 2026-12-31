@@ -82,7 +82,10 @@ class SharedReadingRuleTests(unittest.TestCase):
     def test_format_list_ignores_digital_copies(self):
         self.assertEqual(resolve_format_list("Blu-ray, Digital Copy, 4K Ultra HD"), "4K UHD + Blu-ray")
         self.assertEqual(resolve_format_list("4K Ultra HD, Movies Anywhere"), "4K UHD")
-        self.assertEqual(resolve_format_list("DVD, Blu-ray, iTunes"), "Blu-ray")
+        self.assertEqual(resolve_format_list("DVD, Blu-ray, iTunes"), "Blu-ray + DVD")
+        self.assertEqual(resolve_format_list("Blu-ray 3D, Blu-ray, DVD"), "Blu-ray 3D")
+        self.assertEqual(resolve_format_list("HD DVD, Blu-ray"), "Blu-ray")
+        self.assertEqual(resolve_format_list("VHS, Digital Copy"), "VHS")
         self.assertEqual(resolve_format_list("DVD"), "DVD")
         self.assertEqual(resolve_format_list("Digital Copy, Fandango at Home, Google Play"), "")
         self.assertEqual(resolve_format_list(""), "")

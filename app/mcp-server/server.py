@@ -159,7 +159,7 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "query": {"type": "string", "description": "Search term"},
-                "format": {"type": "string", "enum": ["4K UHD", "Blu-ray", "DVD", ""]},
+                "format": {"type": "string", "enum": ["4K UHD + Blu-ray", "4K UHD", "Blu-ray", "Blu-ray 3D", "Blu-ray + DVD", "DVD", "HD DVD", "LaserDisc", "VCD/SVCD", "VHS", "Betamax", "UMD", ""]},
                 "media_type": {
                     "type": "string",
                     "enum": ["MOVIE", "SHOW", ""],
@@ -208,7 +208,7 @@ TOOLS = [
                 "title": {"type": "string"},
                 "year": {"type": "string"},
                 "original_title": {"type": "string"},
-                "format": {"type": "string", "enum": ["4K UHD", "Blu-ray", "DVD"]},
+                "format": {"type": "string", "enum": ["4K UHD + Blu-ray", "4K UHD", "Blu-ray", "Blu-ray 3D", "Blu-ray + DVD", "DVD", "HD DVD", "LaserDisc", "VCD/SVCD", "VHS", "Betamax", "UMD"]},
                 "media_type": {
                     "type": "string",
                     "enum": ["MOVIE", "SHOW"],
