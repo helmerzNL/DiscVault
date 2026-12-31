@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Terug",
   "movieEdition.addCopy": "Nog een uitgave toevoegen",
   "movieEdition.addThis": "Toevoegen als extra uitgave",
-  "movieEdition.added": "Extra uitgave toegevoegd."
+  "movieEdition.added": "Extra uitgave toegevoegd.",
+  "wishOrder.markOrdered": "Besteld",
+  "wishOrder.change": "Bestelling wijzigen",
+  "wishOrder.cancel": "Bestelling annuleren",
+  "wishOrder.arrived": "Binnengekomen",
+  "wishOrder.section": "Besteld",
+  "wishOrder.shop": "Winkel",
+  "wishOrder.price": "Prijs",
+  "wishOrder.currency": "Valuta",
+  "wishOrder.expectedDate": "Verwachte datum",
+  "wishOrder.expected": "Verwacht",
+  "wishOrder.adding": "Je voegt je bestelling toe:",
+  "wishOrder.stop": "Deze niet"
 }

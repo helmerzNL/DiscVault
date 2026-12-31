@@ -3925,5 +3925,17 @@
   "movieEdition.back": "返回",
   "movieEdition.addCopy": "添加另一个版本",
   "movieEdition.addThis": "作为额外版本添加",
-  "movieEdition.added": "已添加另一个版本。"
+  "movieEdition.added": "已添加另一个版本。",
+  "wishOrder.markOrdered": "已订购",
+  "wishOrder.change": "修改订单",
+  "wishOrder.cancel": "取消订单",
+  "wishOrder.arrived": "已到货",
+  "wishOrder.section": "已订购",
+  "wishOrder.shop": "商店",
+  "wishOrder.price": "价格",
+  "wishOrder.currency": "货币",
+  "wishOrder.expectedDate": "预计日期",
+  "wishOrder.expected": "预计",
+  "wishOrder.adding": "正在添加您订购的影片：",
+  "wishOrder.stop": "不是这个"
 }

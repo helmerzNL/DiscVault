@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Späť",
   "movieEdition.addCopy": "Pridať ďalšie vydanie",
   "movieEdition.addThis": "Pridať ako ďalšie vydanie",
-  "movieEdition.added": "Ďalšie vydanie pridané."
+  "movieEdition.added": "Ďalšie vydanie pridané.",
+  "wishOrder.markOrdered": "Objednané",
+  "wishOrder.change": "Upraviť objednávku",
+  "wishOrder.cancel": "Zrušiť objednávku",
+  "wishOrder.arrived": "Doručené",
+  "wishOrder.section": "Objednané",
+  "wishOrder.shop": "Obchod",
+  "wishOrder.price": "Cena",
+  "wishOrder.currency": "Mena",
+  "wishOrder.expectedDate": "Očakávaný dátum",
+  "wishOrder.expected": "Očakávané",
+  "wishOrder.adding": "Pridávate svoju objednávku:",
+  "wishOrder.stop": "Túto nie"
 }

@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Zpět",
   "movieEdition.addCopy": "Přidat další vydání",
   "movieEdition.addThis": "Přidat jako další vydání",
-  "movieEdition.added": "Další vydání přidáno."
+  "movieEdition.added": "Další vydání přidáno.",
+  "wishOrder.markOrdered": "Objednáno",
+  "wishOrder.change": "Upravit objednávku",
+  "wishOrder.cancel": "Zrušit objednávku",
+  "wishOrder.arrived": "Dorazilo",
+  "wishOrder.section": "Objednané",
+  "wishOrder.shop": "Obchod",
+  "wishOrder.price": "Cena",
+  "wishOrder.currency": "Měna",
+  "wishOrder.expectedDate": "Očekávané datum",
+  "wishOrder.expected": "Očekáváno",
+  "wishOrder.adding": "Přidáváte svou objednávku:",
+  "wishOrder.stop": "Tuto ne"
 }

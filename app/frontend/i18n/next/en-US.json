@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Back",
   "movieEdition.addCopy": "Add another edition",
   "movieEdition.addThis": "Add as an extra edition",
-  "movieEdition.added": "Another edition added."
+  "movieEdition.added": "Another edition added.",
+  "wishOrder.markOrdered": "Ordered",
+  "wishOrder.change": "Change order",
+  "wishOrder.cancel": "Cancel order",
+  "wishOrder.arrived": "Arrived",
+  "wishOrder.section": "Ordered",
+  "wishOrder.shop": "Shop",
+  "wishOrder.price": "Price",
+  "wishOrder.currency": "Currency",
+  "wishOrder.expectedDate": "Expected date",
+  "wishOrder.expected": "Expected",
+  "wishOrder.adding": "Adding your order:",
+  "wishOrder.stop": "Not this one"
 }

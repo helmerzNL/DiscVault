@@ -66,6 +66,7 @@ try:
     from .next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
     from .next_movie_credits import register_movie_credits_routes
     from .next_shared_barcodes import register_shared_barcode_routes
+    from .next_wishlist_order import order_entity, register_wishlist_order_routes
     from . import next_sync_access as sync_access
     from .next_movievault_credits import attributions as movievault_credit_attributions
     from .next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
@@ -446,6 +447,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
     from next_movie_credits import register_movie_credits_routes
     from next_shared_barcodes import register_shared_barcode_routes
+    from next_wishlist_order import order_entity, register_wishlist_order_routes
     import next_sync_access as sync_access
     from next_movievault_credits import attributions as movievault_credit_attributions
     from next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
@@ -17327,6 +17329,7 @@ def _wishlist_row_entity(row: dict[str, Any]) -> dict[str, Any]:
         "addedAt": row.get("added_at"),
         "acquiredAt": row.get("acquired_at"),
         "acquiredMovieId": str(acquired_movie) if acquired_movie else None,
+        "order": order_entity(row),
         "createdByUserId": str(created_by) if created_by else None,
         # Price alert fields
         "alertEnabled": bool(row.get("alert_enabled")),
@@ -17410,7 +17413,8 @@ def wishlist_sync_entity(conn, user_id, item_id) -> dict[str, Any] | None:
                    note, snapshot, added_at, acquired_at, acquired_movie_id,
                    created_by_user_id,
                    alert_enabled, target_price, price_url, last_seen_price,
-                   price_currency, last_price_checked_at, last_alerted_at
+                   price_currency, last_price_checked_at, last_alerted_at,
+                   ordered_at, order_shop, order_price, order_currency, expected_date
             FROM wishlist_items
             WHERE user_id=%s AND id=%s
             """,
@@ -17434,7 +17438,8 @@ def all_wishlist_sync_entities(conn, user_id) -> list[dict[str, Any]]:
                    note, snapshot, added_at, acquired_at, acquired_movie_id,
                    created_by_user_id,
                    alert_enabled, target_price, price_url, last_seen_price,
-                   price_currency, last_price_checked_at, last_alerted_at
+                   price_currency, last_price_checked_at, last_alerted_at,
+                   ordered_at, order_shop, order_price, order_currency, expected_date
             FROM wishlist_items
             WHERE user_id=%s
             ORDER BY added_at
@@ -30238,6 +30243,7 @@ def register_routes(flask_app: Flask) -> None:
     register_demo_library_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_purchase_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_import_edition_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_wishlist_order_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_change_edition_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_library_rules_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_film_grouping_routes(flask_app, connect=connect, api=sys.modules[__name__])

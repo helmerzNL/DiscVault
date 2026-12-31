@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Atgal",
   "movieEdition.addCopy": "Pridėti dar vieną leidimą",
   "movieEdition.addThis": "Pridėti kaip papildomą leidimą",
-  "movieEdition.added": "Pridėtas dar vienas leidimas."
+  "movieEdition.added": "Pridėtas dar vienas leidimas.",
+  "wishOrder.markOrdered": "Užsakyta",
+  "wishOrder.change": "Keisti užsakymą",
+  "wishOrder.cancel": "Atšaukti užsakymą",
+  "wishOrder.arrived": "Gauta",
+  "wishOrder.section": "Užsakyta",
+  "wishOrder.shop": "Parduotuvė",
+  "wishOrder.price": "Kaina",
+  "wishOrder.currency": "Valiuta",
+  "wishOrder.expectedDate": "Numatoma data",
+  "wishOrder.expected": "Numatoma",
+  "wishOrder.adding": "Pridedate savo užsakymą:",
+  "wishOrder.stop": "Ne šį"
 }

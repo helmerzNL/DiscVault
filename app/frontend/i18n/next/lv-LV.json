@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Atpakaļ",
   "movieEdition.addCopy": "Pievienot vēl vienu izdevumu",
   "movieEdition.addThis": "Pievienot kā papildu izdevumu",
-  "movieEdition.added": "Pievienots vēl viens izdevums."
+  "movieEdition.added": "Pievienots vēl viens izdevums.",
+  "wishOrder.markOrdered": "Pasūtīts",
+  "wishOrder.change": "Mainīt pasūtījumu",
+  "wishOrder.cancel": "Atcelt pasūtījumu",
+  "wishOrder.arrived": "Saņemts",
+  "wishOrder.section": "Pasūtītie",
+  "wishOrder.shop": "Veikals",
+  "wishOrder.price": "Cena",
+  "wishOrder.currency": "Valūta",
+  "wishOrder.expectedDate": "Paredzamais datums",
+  "wishOrder.expected": "Paredzams",
+  "wishOrder.adding": "Pievienojat savu pasūtījumu:",
+  "wishOrder.stop": "Ne šo"
 }

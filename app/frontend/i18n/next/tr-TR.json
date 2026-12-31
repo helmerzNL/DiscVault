@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Geri",
   "movieEdition.addCopy": "Başka bir sürüm ekle",
   "movieEdition.addThis": "Ek sürüm olarak ekle",
-  "movieEdition.added": "Bir sürüm daha eklendi."
+  "movieEdition.added": "Bir sürüm daha eklendi.",
+  "wishOrder.markOrdered": "Sipariş edildi",
+  "wishOrder.change": "Siparişi değiştir",
+  "wishOrder.cancel": "Siparişi iptal et",
+  "wishOrder.arrived": "Geldi",
+  "wishOrder.section": "Sipariş edilenler",
+  "wishOrder.shop": "Mağaza",
+  "wishOrder.price": "Fiyat",
+  "wishOrder.currency": "Para birimi",
+  "wishOrder.expectedDate": "Beklenen tarih",
+  "wishOrder.expected": "Beklenen",
+  "wishOrder.adding": "Siparişiniz ekleniyor:",
+  "wishOrder.stop": "Bu değil"
 }

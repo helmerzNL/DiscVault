@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Zurück",
   "movieEdition.addCopy": "Weitere Ausgabe hinzufügen",
   "movieEdition.addThis": "Als zusätzliche Ausgabe hinzufügen",
-  "movieEdition.added": "Weitere Ausgabe hinzugefügt."
+  "movieEdition.added": "Weitere Ausgabe hinzugefügt.",
+  "wishOrder.markOrdered": "Bestellt",
+  "wishOrder.change": "Bestellung ändern",
+  "wishOrder.cancel": "Bestellung stornieren",
+  "wishOrder.arrived": "Angekommen",
+  "wishOrder.section": "Bestellt",
+  "wishOrder.shop": "Geschäft",
+  "wishOrder.price": "Preis",
+  "wishOrder.currency": "Währung",
+  "wishOrder.expectedDate": "Erwartetes Datum",
+  "wishOrder.expected": "Erwartet",
+  "wishOrder.adding": "Du fügst deine Bestellung hinzu:",
+  "wishOrder.stop": "Nicht diese"
 }

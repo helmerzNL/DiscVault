@@ -3925,5 +3925,17 @@
   "movieEdition.back": "뒤로",
   "movieEdition.addCopy": "다른 에디션 추가",
   "movieEdition.addThis": "추가 에디션으로 등록",
-  "movieEdition.added": "에디션을 추가했습니다."
+  "movieEdition.added": "에디션을 추가했습니다.",
+  "wishOrder.markOrdered": "주문함",
+  "wishOrder.change": "주문 수정",
+  "wishOrder.cancel": "주문 취소",
+  "wishOrder.arrived": "도착함",
+  "wishOrder.section": "주문한 항목",
+  "wishOrder.shop": "상점",
+  "wishOrder.price": "가격",
+  "wishOrder.currency": "통화",
+  "wishOrder.expectedDate": "도착 예정일",
+  "wishOrder.expected": "도착 예정",
+  "wishOrder.adding": "주문한 항목 추가 중:",
+  "wishOrder.stop": "이 항목 아님"
 }

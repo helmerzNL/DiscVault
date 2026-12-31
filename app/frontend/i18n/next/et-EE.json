@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Tagasi",
   "movieEdition.addCopy": "Lisa veel üks väljaanne",
   "movieEdition.addThis": "Lisa lisaväljaandena",
-  "movieEdition.added": "Veel üks väljaanne lisatud."
+  "movieEdition.added": "Veel üks väljaanne lisatud.",
+  "wishOrder.markOrdered": "Tellitud",
+  "wishOrder.change": "Muuda tellimust",
+  "wishOrder.cancel": "Tühista tellimus",
+  "wishOrder.arrived": "Saabunud",
+  "wishOrder.section": "Tellitud",
+  "wishOrder.shop": "Pood",
+  "wishOrder.price": "Hind",
+  "wishOrder.currency": "Valuuta",
+  "wishOrder.expectedDate": "Eeldatav kuupäev",
+  "wishOrder.expected": "Eeldatav",
+  "wishOrder.adding": "Lisad oma tellimust:",
+  "wishOrder.stop": "Mitte see"
 }

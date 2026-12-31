@@ -3925,5 +3925,17 @@
   "movieEdition.back": "Wstecz",
   "movieEdition.addCopy": "Dodaj kolejne wydanie",
   "movieEdition.addThis": "Dodaj jako dodatkowe wydanie",
-  "movieEdition.added": "Dodano kolejne wydanie."
+  "movieEdition.added": "Dodano kolejne wydanie.",
+  "wishOrder.markOrdered": "Zamówione",
+  "wishOrder.change": "Zmień zamówienie",
+  "wishOrder.cancel": "Anuluj zamówienie",
+  "wishOrder.arrived": "Dotarło",
+  "wishOrder.section": "Zamówione",
+  "wishOrder.shop": "Sklep",
+  "wishOrder.price": "Cena",
+  "wishOrder.currency": "Waluta",
+  "wishOrder.expectedDate": "Przewidywana data",
+  "wishOrder.expected": "Przewidywane",
+  "wishOrder.adding": "Dodajesz swoje zamówienie:",
+  "wishOrder.stop": "Nie to"
 }
