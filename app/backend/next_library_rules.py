@@ -94,6 +94,8 @@ class RuleField:
     archived: bool = False
     #: The same question put to the container ``c`` itself instead of to a film.
     container_sql: str = ""
+    #: A custom field of which one film can have several choices at once.
+    many: bool = False
 
 
 #: Choice fields of which a film has one value at most. "Has all of" could
@@ -281,6 +283,10 @@ _CUSTOM_TYPES = {
     "date": ("date", "value_date"),
     "boolean": ("boolean", "value_boolean"),
     "select": ("choice", "value_text"),
+    "currency": ("number", "value_number"),
+    # One row per chosen key, so "is" and "is not" ask about each choice, the
+    # way a tag does.
+    "multiselect": ("choice", "unnest(string_to_array(v.value_text, ' '))"),
 }
 
 
@@ -302,6 +308,7 @@ def _custom_fields(definitions: list[dict[str, Any]], *, container_visibility: t
             "label": str(row["name"] or row["key"]),
             "options": options,
             "archived": bool(row.get("archived_at")),
+            "many": str(row["field_type"]) == "multiselect",
         }
         if field_applies_to(row, "movie"):
             fields.append(RuleField(
@@ -555,7 +562,7 @@ def field_payload(conn, fields: dict[str, RuleField], *, visibility: tuple[str, 
             "key": item.key, "type": item.type, "group": item.group,
             "labelKey": item.label_key, "label": item.label, "values": item.values,
             "archived": item.archived,
-            "multi": item.key not in _SINGLE and item.group != "custom",
+            "multi": item.many or (item.key not in _SINGLE and item.group != "custom"),
         }
         if item.type == "choice":
             options = list(item.options) if item.options is not None else None

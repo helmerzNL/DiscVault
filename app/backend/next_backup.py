@@ -308,8 +308,16 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
     ),
     TableSpec(
         "movie_credit_edits",
-        ("id", "movie_id", "from_line", "to_line", "removed", "created_by", "job_id", "queued_at", "created_at"),
+        ("id", "movie_id", "from_line", "to_line", "removed", "created_by", "job_id", "queued_at", "created_at",
+         "import_source"),
         jsonb_columns=frozenset({"from_line", "to_line", "removed"}),
+    ),
+    # Which release facts an import wrote. Carried so that a restored server
+    # still knows what to keep out of anything it shares.
+    TableSpec(
+        "movie_import_provenance",
+        ("id", "movie_id", "plugin_id", "fields", "imported_at"),
+        jsonb_columns=frozenset({"fields"}),
     ),
     TableSpec(
         "containers",
@@ -618,6 +626,7 @@ CONFLICT_KEYS: dict[str, tuple[str, ...]] = {
     "person_localizations": ("person_id", "lang"),
     "movie_credits": ("id",),
     "movie_credit_edits": ("id",),
+    "movie_import_provenance": ("id",),
     "containers": ("id",),
     "container_custom_field_values": ("container_id", "field_id"),
     "container_identifiers": ("container_id", "provider_id", "identifier_type", "identifier"),
@@ -679,6 +688,7 @@ SCOPE_TABLES: dict[str, tuple[str, ...]] = {
         "movie_custom_field_values",
         "movie_localizations",
         "movie_technical_specs",
+        "movie_import_provenance",
         "containers",
         "container_custom_field_values",
         "container_identifiers",
@@ -769,6 +779,7 @@ COLLECTION_TABLES_ADDED_AFTER_V2: tuple[str, ...] = (
     "custom_field_definitions",
     "movie_custom_field_values",
     "container_custom_field_values",
+    "movie_import_provenance",
     "series_suggestion_answers",
     "edition_vault_answers",
     "locations",
@@ -821,6 +832,7 @@ RESTORE_DELETE_ORDER = (
     "series_suggestion_answers",
     "edition_vault_answers",
     "container_custom_field_values",
+    "movie_import_provenance",
     "movie_credit_edits",
     "movie_credits",
     "movie_disc_episodes",
@@ -1435,6 +1447,7 @@ def validate_relationships(tables: dict[str, list[dict[str, Any]]]) -> list[str]
     check("movie_credits", "movie_id", movie_ids, "movie")
     check("movie_credits", "person_id", person_ids, "person")
     check("movie_credit_edits", "movie_id", movie_ids, "movie")
+    check("movie_import_provenance", "movie_id", movie_ids, "movie")
     check("container_identifiers", "container_id", container_ids, "container")
     check("container_custom_field_values", "container_id", container_ids, "container")
     check("container_custom_field_values", "field_id", custom_field_ids, "custom field")
@@ -2513,6 +2526,7 @@ COLLECTION_UPSERT_ORDER = (
     "movie_custom_field_values",
     "movie_localizations",
     "movie_technical_specs",
+    "movie_import_provenance",
     "movie_genres",
     "movie_product_identifiers",
     "movie_discs",

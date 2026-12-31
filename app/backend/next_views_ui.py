@@ -21905,6 +21905,8 @@ def ui_preview_html(
                     <option value="date" data-next-i18n="appAdmin.customFieldTypeDate">Date</option>
                     <option value="boolean" data-next-i18n="appAdmin.customFieldTypeBoolean">Yes / no</option>
                     <option value="select" data-next-i18n="appAdmin.customFieldTypeSelect">Choice list</option>
+                    <option value="multiselect" data-next-i18n="appAdmin.customFieldTypeMultiselect">Several choices</option>
+                    <option value="currency" data-next-i18n="appAdmin.customFieldTypeCurrency">Amount of money</option>
                   </select>
                 </label>
                 <div class="button-row">
@@ -23873,11 +23875,23 @@ def ui_preview_html(
         number: tNext("appAdmin.customFieldTypeNumber", "Number"),
         date: tNext("appAdmin.customFieldTypeDate", "Date"),
         boolean: tNext("appAdmin.customFieldTypeBoolean", "Yes / no"),
-        select: tNext("appAdmin.customFieldTypeSelect", "Choice list")
+        select: tNext("appAdmin.customFieldTypeSelect", "Choice list"),
+        multiselect: tNext("appAdmin.customFieldTypeMultiselect", "Several choices"),
+        currency: tNext("appAdmin.customFieldTypeCurrency", "Amount of money")
       };
       // An unknown type is shown as itself rather than blanked: this screen may
       // outlive a server that knows a type it does not (contract 4e.4).
       return labels[fieldType] || fieldType;
+    }
+    // The types whose value is one or more of the field's own choices.
+    function customFieldHasChoices(fieldType) {
+      return fieldType === "select" || fieldType === "multiselect";
+    }
+    // What a multiselect value holds: an array of option keys on the wire; a
+    // text of keys is read too, so an older cached answer still shows.
+    function customMultiselectKeys(value) {
+      if (Array.isArray(value)) return value.map(String).filter(Boolean);
+      return value === null || value === undefined ? [] : String(value).split(/[\\s,]+/).filter(Boolean);
     }
     function parseCustomFieldOptions(text) {
       return String(text || "")
@@ -23940,7 +23954,7 @@ def ui_preview_html(
               <button type="button" class="secondary-button" data-custom-field-move="${escapeHtml(field.id)}" data-direction="down"${index === appAdminCustomFields.length - 1 ? " disabled" : ""} aria-label="${escapeHtml(tNext("appAdmin.customFieldMoveDown", "Move down"))}">&darr;</button>
               <button type="button" class="secondary-button${archived ? "" : " danger"}" data-custom-field-archive="${escapeHtml(field.id)}" data-archived="${archived ? "true" : "false"}">${escapeHtml(archived ? tNext("appAdmin.customFieldRestore", "Restore") : tNext("appAdmin.customFieldArchive", "Archive"))}</button>
             </div>
-            ${field.fieldType === "select" ? `
+            ${customFieldHasChoices(field.fieldType) ? `
               <div class="profile-field">
                 <span>${escapeHtml(tNext("appAdmin.customFieldOptions", "Choices"))}</span>
                 ${options.map((option) => {
@@ -24000,7 +24014,7 @@ def ui_preview_html(
       const syncToApps = document.getElementById("appAdminCustomFieldSyncToApps").checked;
       if (!syncToApps && !confirmCustomFieldSyncOff()) return;
       const body = {name, fieldType, appliesTo, syncToApps};
-      if (fieldType === "select") {
+      if (customFieldHasChoices(fieldType)) {
         body.options = parseCustomFieldOptions(document.getElementById("appAdminCustomFieldOptions")?.value);
       }
       try {
@@ -24122,7 +24136,7 @@ def ui_preview_html(
     }
     function syncAppAdminCustomFieldOptionsRow() {
       const type = document.getElementById("appAdminCustomFieldType")?.value || "text";
-      document.getElementById("appAdminCustomFieldOptionsRow")?.classList.toggle("hidden", type !== "select");
+      document.getElementById("appAdminCustomFieldOptionsRow")?.classList.toggle("hidden", !customFieldHasChoices(type));
     }
     function canManageLoansSystem() {
       return hasActualPermission("security.manage_loans_system");
@@ -32080,6 +32094,23 @@ def ui_preview_html(
         // blank: the value is real even if the choice list moved on.
         return option ? (option.label || option.key) : String(entry.value);
       }
+      if (field.fieldType === "multiselect") {
+        // In the order the field lists its choices; a key that is no longer a
+        // choice is shown as itself, like a removed choice above.
+        const options = field.options || [];
+        return customMultiselectKeys(entry.value).map((key) => {
+          const option = options.find((item) => String(item.key) === key);
+          return option ? (option.label || option.key) : key;
+        }).join(", ");
+      }
+      if (field.fieldType === "currency") {
+        // An amount without a currency: the field has none, the owner knows
+        // which one they count in. Two decimals, in the reader's notation.
+        const amount = Number(entry.value);
+        return Number.isFinite(amount)
+          ? amount.toLocaleString(localeState.locale || undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})
+          : String(entry.value);
+      }
       return String(entry.value);
     }
     function libraryListSortValue(item, key) {
@@ -32157,7 +32188,7 @@ def ui_preview_html(
       if (!leftHas) return 1;
       if (!rightHas) return -1;
       let diff;
-      if (left.type === "number") {
+      if (left.type === "number" || left.type === "currency") {
         diff = Number(left.value) - Number(right.value);
       } else if (left.type === "boolean") {
         diff = (left.value === true ? 1 : 0) - (right.value === true ? 1 : 0);
@@ -35736,8 +35767,26 @@ def ui_preview_html(
               ${options.map((option) => `<option value="${escapeHtml(option.key)}"${String(option.key) === String(value) ? " selected" : ""}>${escapeHtml(customFieldOptionLabel(option))}</option>`).join("")}
             </select></label>`;
         }
-        const inputType = field.fieldType === "number" ? "number" : field.fieldType === "date" ? "date" : "text";
-        const step = field.fieldType === "number" ? ' step="any"' : "";
+        if (field.fieldType === "multiselect") {
+          const chosen = customMultiselectKeys(value);
+          // An archived choice stays while the film has it, and a key that is
+          // no longer a choice is kept as a ticked box, so that saving
+          // something else does not drop it.
+          const options = (Array.isArray(field.options) ? field.options : [])
+            .filter((option) => !option.archived || chosen.includes(String(option.key)));
+          const known = new Set(options.map((option) => String(option.key)));
+          const boxes = [
+            ...options.map((option) => [String(option.key), customFieldOptionLabel(option)]),
+            ...chosen.filter((key) => !known.has(key)).map((key) => [key, key])
+          ];
+          return `<fieldset id="${id}" class="wide movie-edit-checkbox-group" data-custom-field-input="${escapeHtml(field.key)}" data-custom-field-type="multiselect">
+            <legend>${escapeHtml(field.name || field.key)}</legend>
+            ${boxes.map(([key, text]) => `<label><input type="checkbox" value="${escapeHtml(key)}"${chosen.includes(key) ? " checked" : ""}> <span>${escapeHtml(text)}</span></label>`).join("")}
+          </fieldset>`;
+        }
+        const numeric = field.fieldType === "number" || field.fieldType === "currency";
+        const inputType = numeric ? "number" : field.fieldType === "date" ? "date" : "text";
+        const step = field.fieldType === "currency" ? ' step="0.01" inputmode="decimal"' : numeric ? ' step="any"' : "";
         return `<label for="${id}" class="wide">${label}
           <input id="${id}" type="${inputType}"${step} data-custom-field-input="${escapeHtml(field.key)}" data-custom-field-type="${escapeHtml(field.fieldType)}" value="${escapeHtml(value === null || value === undefined ? "" : String(value))}"></label>`;
       }).join("");
@@ -35746,6 +35795,14 @@ def ui_preview_html(
       const values = {};
       document.getElementById(formId)?.querySelectorAll("[data-custom-field-input]").forEach((node) => {
         const key = node.dataset.customFieldInput;
+        if (node.dataset.customFieldType === "multiselect") {
+          const chosen = Array.from(node.querySelectorAll('input[type="checkbox"]:checked'), (box) => box.value);
+          const before = customMultiselectKeys(baseline?.get(key)?.value);
+          if (baseline && before.length === chosen.length && chosen.every((item) => before.includes(item))) return;
+          // No box ticked clears the value, as an emptied input does below.
+          values[key] = chosen.length ? chosen : null;
+          return;
+        }
         const raw = String(node.value ?? "").trim();
         if (baseline && String(baseline.get(key)?.value ?? "") === raw) return;
         // An emptied input clears the value: the server deletes the row rather
@@ -42990,6 +43047,7 @@ def ui_preview_html(
         [copyData.notes, "importWizard.keptNotes", "Notes: {count} titles"],
         [copyData.tags, "importWizard.keptTags", "Tags on titles: {count}"],
         [copyData.watched, "importWizard.keptWatched", "Dates you watched a title: {count}"],
+        [copyData.credits, "importWizard.keptCredits", "Cast and crew from your file: {count} names"],
         [persistence.customFieldsCreated, "importWizard.keptCustomFields", "Fields of your own, created from the file: {count}"],
         [persistence.customFieldsNotAllowed, "importWizard.keptCustomFieldsNotAllowed", "Fields of your own that were not created, because only an owner or administrator can add fields: {count}"],
         [wishlistAdded, "importWizard.keptWishlist", "Added to your wishlist: {count}"]

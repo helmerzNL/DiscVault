@@ -9582,7 +9582,7 @@ def replace_custom_values(conn, entity_id, values: Any, *, target: str, fields: 
             raise NextApiError(f"Custom field is archived: {field.get('key')}", 400)
         with conn.cursor() as cur:
             stored_select_value = None
-            if field.get("field_type") == "select" and raw_value is not None and str(raw_value).strip():
+            if field.get("field_type") in ("select", "multiselect") and raw_value not in (None, [], ()) and str(raw_value).strip():
                 cur.execute(
                     f"SELECT value_text FROM {table} WHERE {id_column}=%s AND field_id=%s",
                     (entity_id, field.get("id")),
@@ -43120,6 +43120,7 @@ def register_routes(flask_app: Flask) -> None:
             actor = require_next_permission(conn, "collection.edit_all")
             field = custom_field_row(conn, field_uuid) or {}
             is_select = field.get("field_type") == "select"
+            is_multiselect = field.get("field_type") == "multiselect"
             option_counts = {option["key"]: 0 for option in (field.get("options") or [])}
             counts: dict[str, Any] = {"movies": 0, "containers": 0, "options": option_counts,
                                      "containerOptions": dict(option_counts)}
@@ -43139,6 +43140,16 @@ def register_routes(flask_app: Flask) -> None:
                         WHERE v.field_id=%s AND ({where})
                         GROUP BY GROUPING SETS ((), (v.value_text))
                         """ if is_select else
+                        # One film counts once in the total and once for each
+                        # of its choices.
+                        f"""
+                        SELECT k.key AS value_text, GROUPING(k.key) AS is_total,
+                               COUNT(DISTINCT v.{id_column})::int AS count
+                        FROM {table} v {join}
+                        CROSS JOIN LATERAL unnest(string_to_array(v.value_text, ' ')) AS k(key)
+                        WHERE v.field_id=%s AND ({where})
+                        GROUP BY GROUPING SETS ((), (k.key))
+                        """ if is_multiselect else
                         f"""
                         SELECT NULL AS value_text, 1 AS is_total, COUNT(*)::int AS count
                         FROM {table} v {join}

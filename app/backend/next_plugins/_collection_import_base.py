@@ -837,6 +837,39 @@ def clz_day(element: ET.Element | None) -> str:
     return build_date(int(value), 1, 1) if len(value) == 4 else value
 
 
+#: CLZ's role codes, as the jobs a cast or crew line can have here.
+CLZ_CREDIT_JOBS = {
+    "dfactor": "actor",
+    "dfdirector": "director",
+    "dfwriter": "writer",
+    "dfproducer": "producer",
+    "dfcamera": "camera",
+    "dfmusic": "composer",
+    "dfeditor": "editing",
+}
+
+
+def clz_credits(movie: ET.Element) -> list[dict[str, str]]:
+    """The cast and crew the owner's file lists for one entry, in its order.
+
+    A role this server has no job for is left out, as a line could not show it.
+    """
+    credits: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for member in [*movie.findall("cast/star"), *movie.findall("crew/crewmember")]:
+        name = " ".join(text(member.findtext("person/displayname")).split())
+        job = CLZ_CREDIT_JOBS.get(text(member.findtext("roleid") or member.findtext("role")).casefold())
+        if not name or not job or (job, name.casefold()) in seen:
+            continue
+        seen.add((job, name.casefold()))
+        line = {"job": job, "name": name[:300]}
+        character = " ".join(text(member.findtext("character")).split())
+        if character and job == "actor":
+            line["character"] = character[:500]
+        credits.append(line)
+    return credits[:200]
+
+
 def clz_names(element: ET.Element, path: str) -> list[str]:
     """The display names of a CLZ list, in the owner's order, each once."""
     names: list[str] = []
@@ -1121,6 +1154,7 @@ class CollectionImportPlugin:
         purchase and the owner's own fields go under `IMPORT_EXTRAS_KEY`.
         """
         definitions: dict[str, dict[str, Any]] = {}
+        custom_by_row: list[dict[str, Any]] = []
         taken: set[str] = set()
         for definition in root.findall(".//udfdefinitions/*"):
             uuid, name = text(definition.get("uuid")), text(definition.get("name"))
@@ -1130,7 +1164,10 @@ class CollectionImportPlugin:
             if storage == "boolean":
                 field_type = "boolean"
             elif storage in {"decimal", "integer", "number"}:
-                field_type = "number"
+                field_type = "currency" if control == "currency" else "number"
+            elif storage == "multivalue":
+                # A checklist or a tag list: several of the field's own values.
+                field_type = "multiselect"
             elif storage == "date":
                 field_type = "date"
             elif storage == "singlevalue":
@@ -1219,6 +1256,9 @@ class CollectionImportPlugin:
                     continue
                 if definition["fieldType"] == "boolean":
                     value = "true" if values[0].casefold() in {"1", "yes", "true"} else "false"
+                elif definition["fieldType"] == "multiselect":
+                    value = list(dict.fromkeys(values))
+                    definition["values"].extend(item for item in value if item not in definition["values"])
                 else:
                     value = ", ".join(dict.fromkeys(values))
                     if definition["fieldType"] == "select" and value not in definition["values"]:
@@ -1228,6 +1268,7 @@ class CollectionImportPlugin:
                 rating_value = float(text(movie.findtext("myrating")) or 0)
             except ValueError:
                 rating_value = 0.0
+            custom_by_row.append(custom)
             extras: dict[str, Any] = {
                 "distinctEntry": True,
                 "sortTitle": text(movie.findtext("sorttitle")),
@@ -1252,6 +1293,7 @@ class CollectionImportPlugin:
                 ),
                 "technical": technical,
                 "customFields": custom,
+                "credits": clz_credits(movie),
             }
             row[IMPORT_EXTRAS_KEY] = {key: value for key, value in extras.items() if value not in (None, "", [], {})}
             rows.append({key: value for key, value in row.items() if value not in (None, "", [], {})})
@@ -1261,16 +1303,23 @@ class CollectionImportPlugin:
                 "name": definition["name"],
                 # A choice list DiscVault cannot hold (too many values) is text.
                 "fieldType": "text"
-                if definition["fieldType"] == "select" and not 0 < len(definition["values"]) <= 100
+                if definition["fieldType"] in {"select", "multiselect"} and not 0 < len(definition["values"]) <= 100
                 else definition["fieldType"],
-                "options": definition["values"] if definition["fieldType"] == "select" else [],
+                "options": definition["values"] if definition["fieldType"] in {"select", "multiselect"} else [],
                 "source": definition["source"],
             }
             for definition in definitions.values()
         ]
+        as_text = set()
         for definition in self.last_custom_field_definitions:
-            if definition["fieldType"] != "select":
+            if definition["fieldType"] not in {"select", "multiselect"}:
                 definition["options"] = []
+                as_text.add(definition["key"])
+        # A list of values for a field that became text is that text.
+        for custom in custom_by_row:
+            for key, value in custom.items():
+                if key in as_text and isinstance(value, list):
+                    custom[key] = ", ".join(value)
         return rows
 
     def normalize_row(
@@ -1494,10 +1543,19 @@ class CollectionImportPlugin:
         # about this copy. A reader's typed value wins over a column's text.
         extras = row.get(IMPORT_EXTRAS_KEY) if isinstance(row.get(IMPORT_EXTRAS_KEY), dict) else {}
         for key, value in (extras.get("customFields") or {}).items():
-            if CUSTOM_FIELD_KEY_RE.match(text(key)) and text(value):
-                custom_fields.setdefault(text(key), text(value))
+            if not CUSTOM_FIELD_KEY_RE.match(text(key)):
+                continue
+            if isinstance(value, list):
+                # Several values of one field (a reader's multiple choice).
+                value = [text(item) for item in value if text(item)]
+            else:
+                value = text(value)
+            if value:
+                custom_fields.setdefault(text(key), value)
         if custom_fields:
             movie["customFields"] = custom_fields
+        if isinstance(extras.get("credits"), list) and extras["credits"]:
+            movie["credits"] = extras["credits"]
         personal_columns = {
             field: text(first_value(row, field_aliases)) for field, field_aliases in PERSONAL_FIELD_ALIASES.items()
         }

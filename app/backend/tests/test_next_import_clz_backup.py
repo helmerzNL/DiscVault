@@ -116,6 +116,10 @@ OWNED = movie_xml(
     '<udf uuid="u-pick"><value sort="1080p">1080p</value></udf>'
     '<udf uuid="u-many"><values><value>Dolby Atmos</value><value>DTS:X</value></values></udf>'
     '<udf uuid="u-cost"><value>3.95</value></udf></udfs>',
+    people="<cast><star><person><displayname>Mira Solberg</displayname></person><character>The Captain</character>"
+    "<roleid>dfActor</roleid></star></cast>"
+    "<crew><crewmember><person><displayname>Ilja Verhaar</displayname></person><roleid>dfDirector</roleid></crewmember>"
+    "<crewmember><person><displayname>Tess Okafor</displayname></person><roleid>dfMakeup</roleid></crewmember></crew>",
 )
 BOXED = [
     movie_xml(
@@ -251,18 +255,53 @@ class BackupReadingTests(unittest.TestCase):
         definitions = {entry["name"]: entry for entry in self.result["customFieldDefinitions"]}
         self.assertEqual(
             {name: entry["fieldType"] for name, entry in definitions.items()},
-            {"Specs verified": "boolean", "Resolution": "select", "Immersive Sound": "text", "Shipping costs": "number"},
+            {
+                "Specs verified": "boolean",
+                "Resolution": "select",
+                # A check list is several choices and an amount is money: each
+                # field arrives as the type its owner gave it.
+                "Immersive Sound": "multiselect",
+                "Shipping costs": "currency",
+            },
         )
         self.assertEqual(definitions["Resolution"]["options"], ["1080p"])
+        self.assertEqual(definitions["Immersive Sound"]["options"], ["Dolby Atmos", "DTS:X"])
         self.assertEqual(
             self.film["customFields"],
             {
                 "specs_verified": "true",
                 "resolution": "1080p",
-                "immersive_sound": "Dolby Atmos, DTS:X",
+                "immersive_sound": ["Dolby Atmos", "DTS:X"],
                 "shipping_costs": "3.95",
             },
         )
+
+    def test_the_cast_and_crew_the_owner_listed_are_read(self):
+        # A role this server has no job for is left out.
+        self.assertEqual(
+            self.film["credits"],
+            [
+                {"job": "actor", "name": "Mira Solberg", "character": "The Captain"},
+                {"job": "director", "name": "Ilja Verhaar"},
+            ],
+        )
+        self.assertNotIn("credits", self.items["Harbour 1"])
+
+    def test_a_check_list_too_long_to_be_choices_is_text(self):
+        many = "".join(f"<value>Value {number}</value>" for number in range(101))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "backup.xml"
+            path.write_text(
+                '<collectorz><data><movieinfo><udfdefinitions>'
+                '<udfdefinition uuid="u-many" storage="multivalue" control="taglist" name="Keywords"/>'
+                "</udfdefinitions><movielist>"
+                + movie_xml(title="<title>Night Ferry</title>", udfs=f'<udfs><udf uuid="u-many"><values>{many}</values></udf></udfs>')
+                + "</movielist></movieinfo></data></collectorz>",
+                encoding="utf-8",
+            )
+            result = CollectionImportPlugin(CLZ).import_source({"sourcePath": str(path)}, {})
+        self.assertEqual(result["customFieldDefinitions"][0]["fieldType"], "text")
+        self.assertTrue(result["items"][0]["customFields"]["keywords"].startswith("Value 0, Value 1, "))
 
     def test_a_film_in_a_box_names_the_box_and_leaves_the_barcode_to_it(self):
         first, second = self.items["Harbour 1"], self.items["Harbour 2"]
@@ -418,7 +457,7 @@ class BackupWritingTests(unittest.TestCase):
         return {
             row["name"].replace(f" {self.tag}", ""): (
                 row["field_type"],
-                row["value_boolean"] if row["field_type"] == "boolean" else row["value_number"] if row["field_type"] == "number" else row["value_text"],
+                row["value_boolean"] if row["field_type"] == "boolean" else row["value_number"] if row["field_type"] in ("number", "currency") else row["value_text"],
             )
             for row in rows
         }
@@ -455,7 +494,7 @@ class BackupWritingTests(unittest.TestCase):
         self.assertEqual(str(score["score"]).rstrip("0").rstrip("."), "8")
         self.assertEqual(
             summary["copyData"],
-            {"purchase": 1, "notes": 1, "technical": 1, "tags": 2, "watched": 2, "rating": 1, "failed": 0},
+            {"purchase": 1, "notes": 1, "technical": 1, "tags": 2, "watched": 2, "rating": 1, "credits": 2, "failed": 0},
         )
 
     def test_the_owners_fields_are_created_and_filled(self):
@@ -466,8 +505,13 @@ class BackupWritingTests(unittest.TestCase):
         # A choice is stored by its option key; `1080p` cannot be one, so the
         # key gets a letter in front and the label stays what the owner wrote.
         self.assertEqual(values["Resolution"], ("select", "o_1080p"))
-        self.assertEqual(values["Immersive Sound"], ("text", "Dolby Atmos, DTS:X"))
-        self.assertEqual(str(values["Shipping costs"][1]), "3.95")
+        # Several choices are the keys of the choices, in the field's order.
+        self.assertEqual(values["Immersive Sound"], ("multiselect", "dolby_atmos dts_x"))
+        self.assertEqual((values["Shipping costs"][0], str(values["Shipping costs"][1])), ("currency", "3.95"))
+        sound = self.db.execute(
+            "SELECT options FROM custom_field_definitions WHERE name=%s", (f"Immersive Sound {self.tag}",)
+        ).fetchone()["options"]
+        self.assertEqual([option["label"] for option in sound], ["Dolby Atmos", "DTS:X"])
         options = self.db.execute(
             "SELECT options FROM custom_field_definitions WHERE name=%s", (f"Resolution {self.tag}",)
         ).fetchone()["options"]
@@ -512,6 +556,141 @@ class BackupWritingTests(unittest.TestCase):
         copies = self.film("Second Copy")
         self.assertEqual(len(copies), 2)
         self.assertEqual(sorted(bool(copy["barcode"]) for copy in copies), [False, True])
+
+    def test_a_check_list_meets_a_field_that_exists_as_text(self):
+        # A field of that name was made by hand as text: the values arrive as
+        # the text of them rather than being refused.
+        self.db.execute(
+            "INSERT INTO custom_field_definitions (key, name, field_type, applies_to) VALUES (%s, %s, 'text', '{movie}')",
+            (f"sound_{self.tag}", f"Immersive Sound {self.tag}"),
+        )
+        summary = self.run_import()
+        self.assertEqual((summary["customFieldsCreated"], summary["customFieldsMatched"]), (3, 1))
+        self.assertEqual(self.custom_values(self.film()[0]["id"])["Immersive Sound"], ("text", "Dolby Atmos, DTS:X"))
+
+    def test_the_cast_and_crew_of_the_file_are_on_the_film_and_marked_as_the_files(self):
+        self.run_import()
+        film = self.film()[0]
+        lines = self.db.execute(
+            """
+            SELECT p.name, mc.credit_type, mc.character, mc.job, mc.source
+            FROM movie_credits mc JOIN people p ON p.id = mc.person_id WHERE mc.movie_id=%s ORDER BY p.name
+            """,
+            (film["id"],),
+        ).fetchall()
+        self.assertEqual(
+            [(row["name"], row["character"], row["job"], row["source"]) for row in lines],
+            [("Ilja Verhaar", None, "Director", "user"), ("Mira Solberg", "The Captain", None, "user")],
+        )
+        edits = self.db.execute(
+            "SELECT import_source, job_id, created_by FROM movie_credit_edits WHERE movie_id=%s", (film["id"],)
+        ).fetchall()
+        self.assertEqual({(row["import_source"], row["job_id"]) for row in edits}, {("import_clz_movies", None)})
+        self.assertEqual(len(edits), 2)
+
+        # What a file said is not the owner's own change: it is never offered
+        # to MovieVault with those.
+        class Refuses:
+            def __getattr__(self, name):
+                raise AssertionError(f"a line of an import was about to be sent ({name})")
+
+        import next_cast_edits
+
+        self.assertEqual(next_cast_edits.send_edits(self.db, Refuses(), movie_id=film["id"]), 0)
+
+        # A second run adds no line twice.
+        self.assertEqual(self.run_import()["copyData"]["credits"], 0)
+        self.assertEqual(
+            self.db.execute("SELECT count(*) AS n FROM movie_credit_edits WHERE movie_id=%s", (film["id"],)).fetchone()["n"], 2
+        )
+
+    def test_a_line_of_the_file_that_somebody_changes_here_becomes_theirs(self):
+        import next_cast_edits
+
+        self.run_import()
+        film = self.film()[0]
+        edit = self.db.execute(
+            "SELECT id, to_line FROM movie_credit_edits WHERE movie_id=%s AND to_line->>'job'='actor'", (film["id"],)
+        ).fetchone()
+        changed = {**edit["to_line"], "character": "The First Mate"}
+        next_cast_edits.put_edit(self.db, movie_id=film["id"], edit_id=edit["id"], before=None, after=changed, user_id=self.user)
+        self.assertIsNone(
+            self.db.execute("SELECT import_source FROM movie_credit_edits WHERE id=%s", (edit["id"],)).fetchone()["import_source"]
+        )
+
+    def test_what_the_import_filled_is_noted_per_film_and_never_twice(self):
+        import next_import_provenance as provenance
+
+        self.run_import()
+        film = self.film()[0]
+        rows = self.db.execute(
+            "SELECT plugin_id, fields FROM movie_import_provenance WHERE movie_id=%s", (film["id"],)
+        ).fetchall()
+        self.assertEqual([row["plugin_id"] for row in rows], ["import_clz_movies"])
+        self.assertLessEqual(
+            {"title", "barcode", "format", "specs.audio_tracks", "specs.subtitles", "metadata.poster_url"},
+            set(rows[0]["fields"]),
+        )
+        # What the owner did with the copy is theirs and is not tracked.
+        self.assertFalse({"notes", "purchase_price", "purchase_date"} & set(rows[0]["fields"]))
+        # A film that is in a box and a film that was only filled are noted too.
+        self.assertEqual(
+            self.db.execute(
+                "SELECT count(*) AS n FROM movie_import_provenance WHERE movie_id=%s", (self.film("Harbour 1")[0]["id"],)
+            ).fetchone()["n"],
+            1,
+        )
+        imported = provenance.imported_fields(self.db, [film["id"]])[str(film["id"])]
+        self.assertEqual(imported["specs.audio_tracks"], "import_clz_movies")
+
+        # A second run that changes nothing notes nothing.
+        self.run_import()
+        self.assertEqual(
+            self.db.execute("SELECT count(*) AS n FROM movie_import_provenance WHERE movie_id=%s", (film["id"],)).fetchone()["n"],
+            1,
+        )
+
+        # A value the owner changes afterwards is their own input.
+        self.db.execute("UPDATE movies SET edition='My own words' WHERE id=%s", (film["id"],))
+        self.db.execute(
+            "UPDATE movie_technical_specs SET subtitles='[{\"languageCode\": \"fy\"}]'::jsonb WHERE movie_id=%s", (film["id"],)
+        )
+        imported = provenance.imported_fields(self.db, [film["id"]])[str(film["id"])]
+        self.assertNotIn("edition", imported)
+        self.assertNotIn("specs.subtitles", imported)
+        self.assertIn("barcode", imported)
+
+    def test_a_film_that_existed_gets_only_what_the_import_added(self):
+        import next_import_provenance as provenance
+
+        existing = self.db.execute(
+            "INSERT INTO movies (public_id, title, year, barcode, owner_id) VALUES (%s, %s, '2015', %s, %s) RETURNING id",
+            (f"own-{self.tag}", f"Night Ferry {self.tag}", f"8712345678906{self.tag}", self.user),
+        ).fetchone()["id"]
+        self.run_import()
+        rows = self.db.execute(
+            "SELECT fields FROM movie_import_provenance WHERE movie_id=%s", (existing,)
+        ).fetchall()
+        self.assertEqual(len(rows), 1)
+        # The title, year and barcode were the owner's already.
+        self.assertFalse({"title", "year", "barcode"} & set(rows[0]["fields"]))
+        self.assertIn("specs.audio_tracks", rows[0]["fields"])
+        self.assertNotIn("title", provenance.imported_fields(self.db, [existing])[str(existing)])
+
+    def test_an_import_from_before_the_note_existed_counts_for_every_field(self):
+        import next_import_provenance as provenance
+
+        film = self.db.execute(
+            "INSERT INTO movies (public_id, title, year, format, owner_id) VALUES (%s, %s, '1999', 'DVD', %s) RETURNING id",
+            (f"old-{self.tag}", f"Old Import {self.tag}", self.user),
+        ).fetchone()["id"]
+        self.db.execute(
+            "INSERT INTO movie_import_provenance (id, movie_id, plugin_id, fields) VALUES (gen_random_uuid(), %s, 'import_csv', %s)",
+            (film, psycopg.types.json.Jsonb({"*": None})),
+        )
+        imported = provenance.imported_fields(self.db, [film])[str(film)]
+        self.assertLessEqual({"title", "year", "format"}, set(imported))
+        self.assertEqual(set(imported.values()), {"import_csv"})
 
     def test_somebody_who_may_not_define_fields_does_not(self):
         summary = self.run_import({"id": str(self.user), "role": "member"})
