@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault dar nežino {unknown} iš tavo {total} brūkšninių kodų. Jei jais pasidalysi, kitas tokį diską nuskaitęs žmogus jį iškart ras. DiscVault yra nemokamas, o taip gali atsidėkoti.",
   "preferences.sharedBarcodesAskPrivacy": "Siunčiami brūkšniniai kodai ir tai, kas yra diske, pavyzdžiui, garso takeliai. Kartu jie vis dėlto parodo, ką turi. Tai vėl rasite čia: Profilis → Nuostatos → Biblioteka.",
   "preferences.sharedBarcodesAskServer": "Tai taip pat leidžia prisidėti prie MovieVault šiame serveryje.",
+  "preferences.sharedBarcodesOwnCopies": "Filmai iš mano CLZ importo yra mano pačių egzemplioriai, ir jų diskų duomenimis taip pat galima dalytis",
+  "preferences.sharedBarcodesOwnCopiesHelp": "Filmai iš CLZ importo: {count}. Be to dalijamasi tik jų brūkšniniais kodais.",
   "preferences.sharedBarcodesRetry": "Paskutinis bandymas išsiųsti nepavyko. DiscVault vėliau bandys dar kartą.",
   "contribute.disabledTitle": "Prisidėjimas išjungtas",
   "contribute.disabledLead": "Šis DiscVault į MovieVault nieko nesiunčia. Tai savininko, o ne asmeninis nustatymas, todėl sutikimas dalytis čia nieko nepakeistų.",

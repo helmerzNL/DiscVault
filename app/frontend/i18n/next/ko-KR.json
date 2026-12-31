@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault는 {total}개의 바코드 중 {unknown}개를 아직 모릅니다. 공유하면 다음에 그 디스크를 스캔하는 사람이 바로 찾을 수 있습니다. DiscVault는 무료이며, 이는 보답하는 한 가지 방법입니다.",
   "preferences.sharedBarcodesAskPrivacy": "바코드와 오디오 트랙 등 디스크에 담긴 내용이 전송됩니다. 다만 모아 보면 무엇을 소유하고 있는지 알 수 있습니다. 프로필 → 환경설정 → 라이브러리 에서 다시 찾을 수 있습니다.",
   "preferences.sharedBarcodesAskServer": "이 서버에서 MovieVault 기여도 허용됩니다.",
+  "preferences.sharedBarcodesOwnCopies": "CLZ에서 가져온 영화는 제가 직접 소유한 것이며, 디스크 정보도 공유해도 됩니다",
+  "preferences.sharedBarcodesOwnCopiesHelp": "CLZ에서 가져온 영화: {count}편. 이 항목을 켜지 않으면 바코드만 공유됩니다.",
   "preferences.sharedBarcodesRetry": "마지막 전송 시도가 실패했습니다. DiscVault가 나중에 다시 시도합니다.",
   "contribute.disabledTitle": "기여가 꺼져 있습니다",
   "contribute.disabledLead": "이 DiscVault는 MovieVault로 아무것도 보내지 않습니다. 개인 설정이 아니라 소유자 설정이므로, 여기서 공유에 동의해도 달라지는 것이 없습니다.",

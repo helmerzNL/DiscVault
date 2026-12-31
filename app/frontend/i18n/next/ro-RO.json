@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault nu cunoaște încă {unknown} dintre cele {total} coduri de bare ale tale. Dacă le partajezi, următoarea persoană care scanează un astfel de disc îl găsește imediat. DiscVault este gratuit, iar așa poți oferi ceva în schimb.",
   "preferences.sharedBarcodesAskPrivacy": "Se trimit codurile de bare și ce se află pe disc, cum ar fi pistele audio. Împreună arată totuși ce deții. Găsești asta din nou în Profil → Preferințe → Bibliotecă.",
   "preferences.sharedBarcodesAskServer": "Aceasta permite și contribuțiile la MovieVault pe acest server.",
+  "preferences.sharedBarcodesOwnCopies": "Filmele din importul meu CLZ sunt exemplarele mele, iar datele discurilor lor pot fi și ele partajate",
+  "preferences.sharedBarcodesOwnCopiesHelp": "Filme dintr-un import CLZ: {count}. Fără aceasta se partajează doar codurile lor de bare.",
   "preferences.sharedBarcodesRetry": "Ultima încercare de trimitere a eșuat. DiscVault va încerca din nou mai târziu.",
   "contribute.disabledTitle": "Contribuția este dezactivată",
   "contribute.disabledLead": "Acest DiscVault nu trimite nimic către MovieVault. Este o setare a proprietarului, nu una personală, așa că acceptarea partajării aici nu ar schimba nimic.",

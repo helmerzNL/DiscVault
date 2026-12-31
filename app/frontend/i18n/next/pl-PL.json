@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault nie zna jeszcze {unknown} z Twoich {total} kodów kreskowych. Jeśli je udostępnisz, następna osoba skanująca taką płytę od razu ją znajdzie. DiscVault jest bezpłatny, a tak możesz dać coś od siebie.",
   "preferences.sharedBarcodesAskPrivacy": "Wysyłane są kody kreskowe i to, co jest na płycie, na przykład ścieżki dźwiękowe. Razem pokazują jednak, co posiadasz. Znajdziesz to ponownie w Profil → Preferencje → Biblioteka.",
   "preferences.sharedBarcodesAskServer": "Zezwala to także na przekazywanie danych do MovieVault na tym serwerze.",
+  "preferences.sharedBarcodesOwnCopies": "Filmy z mojego importu z CLZ to moje własne egzemplarze, a dane ich płyt też można udostępnić",
+  "preferences.sharedBarcodesOwnCopiesHelp": "Filmy z importu z CLZ: {count}. Bez tego udostępniane są tylko ich kody kreskowe.",
   "preferences.sharedBarcodesRetry": "Ostatnia próba wysłania nie powiodła się. DiscVault spróbuje ponownie później.",
   "contribute.disabledTitle": "Wnoszenie wkładu jest wyłączone",
   "contribute.disabledLead": "Ten DiscVault niczego nie wysyła do MovieVault. To ustawienie właściciela, a nie osobiste, więc zgoda na udostępnianie nic by tu nie zmieniła.",

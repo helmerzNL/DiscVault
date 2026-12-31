@@ -88,6 +88,8 @@ MERGE_PATH = "/v2/contributions/merge"
 SHARED_BARCODES_PATH = "/v2/contributions/barcodes"
 SHARED_BARCODES_WITHDRAW_PATH = "/v2/contributions/barcodes/withdraw"
 SHARED_BARCODES_PROTOCOL = "shared-barcodes-1"
+SHARED_DISCS_PATH = "/v2/contributions/discs"
+SHARED_DISCS_PROTOCOL = "shared-discs-1"
 ASSET_ENTITY = "asset"
 #: `PUT {ASSET_UPLOAD_PATH}/{assetId}` carries the bytes of an asset whose
 #: metadata contribution is already in the pending queue (contribution-1,
@@ -754,18 +756,39 @@ def submit_shared_barcodes(
     Numbers only: the contract refuses a body with any other field. The answer
     never says which of them were known.
     """
+    return _submit_shared(
+        conn,
+        SHARED_BARCODES_WITHDRAW_PATH if withdraw else SHARED_BARCODES_PATH,
+        {"protocolVersion": SHARED_BARCODES_PROTOCOL, "barcodes": barcodes},
+        timeout_seconds=timeout_seconds,
+    )
+
+
+def submit_shared_discs(
+    conn, items: list[dict[str, Any]], *, timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS
+) -> dict[str, Any]:
+    """The audio tracks and discs that belong to barcodes this installation shared."""
+    return _submit_shared(
+        conn,
+        SHARED_DISCS_PATH,
+        {"protocolVersion": SHARED_DISCS_PROTOCOL, "items": items},
+        timeout_seconds=timeout_seconds,
+    )
+
+
+def _submit_shared(conn, path: str, document: dict[str, Any], *, timeout_seconds: int) -> dict[str, Any]:
     state = ensure_registration(conn, timeout_seconds=timeout_seconds)
     if not state.get("registered"):
         raise MovieVaultContributionError("contribution_not_registered")
     token = _decrypt_secret_value(_setting_value(conn, TOKEN_KEY, "", include_secret=True))
     key_id = _text(_setting_value(conn, KEY_ID_KEY, ""))
     private_pem = _decrypt_secret_value(_setting_value(conn, PRIVATE_KEY_KEY, "", include_secret=True))
-    body = canonical_json({"protocolVersion": SHARED_BARCODES_PROTOCOL, "barcodes": barcodes})
+    body = canonical_json(document)
     headers = _signed_headers(private_pem, body)
     headers["Authorization"] = f"Bearer {token}"
     headers["X-DiscVault-Key-Id"] = key_id
     status, content = _http(
-        f"{enforced_origin()}{SHARED_BARCODES_WITHDRAW_PATH if withdraw else SHARED_BARCODES_PATH}",
+        f"{enforced_origin()}{path}",
         body=body,
         headers=headers,
         timeout_seconds=timeout_seconds,

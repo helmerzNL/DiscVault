@@ -4,6 +4,7 @@ What matters: nothing goes out without both consents, only numbers MovieVault do
 out, and everything that may no longer be shared is taken back.
 """
 
+import json
 import os
 import unittest
 import uuid
@@ -56,9 +57,11 @@ class SharedBarcodePostgresTests(unittest.TestCase):
         )
         self.user = self.new_user()
         self.calls = []
-        self.error = None
+        self.error = self.discs_error = None
+        self.discs = []
         for name, value in (
             ("submit_shared_barcodes", self.submit),
+            ("submit_shared_discs", self.submit_discs),
             ("registration_state", lambda conn: {"registered": True}),
         ):
             patcher = patch.object(shared.contributions, name, value)
@@ -69,6 +72,11 @@ class SharedBarcodePostgresTests(unittest.TestCase):
         if self.error:
             raise self.error
         self.calls.append(("withdraw" if withdraw else "share", sorted(barcodes)))
+
+    def submit_discs(self, conn, items):
+        if self.discs_error:
+            raise self.discs_error
+        self.discs.extend(items)
 
     def execute(self, sql, *values):
         with self.conn.cursor() as cur:
@@ -113,7 +121,7 @@ class SharedBarcodePostgresTests(unittest.TestCase):
         self.film(barcode())
         for owner, user in ((False, False), (True, False), (False, True)):
             self.allow(owner, user)
-            self.assertEqual(self.step(), {"sent": 0, "withdrawn": 0})
+            self.assertEqual(self.step(), {"sent": 0, "withdrawn": 0, "discs": 0})
         self.assertEqual(self.calls, [])
 
     def test_only_settled_unknown_barcodes_of_this_user_go(self):
@@ -228,6 +236,124 @@ class SharedBarcodePostgresTests(unittest.TestCase):
             self.assertEqual(self.step()["withdrawn"], 1)
         self.assertEqual(self.calls, [])
 
+    ENGLISH = {"languageCode": "en", "codec": "dts_hd_ma", "channels": "5.1", "immersiveFormat": None}
+    DUTCH = {"languageCode": "nl", "codec": "dolby_digital", "channels": "2.0", "immersiveFormat": None}
+
+    def specified(self, *tracks, source=None, count=None, discs=(), **film):
+        """A film with audio tracks, and with discs that have their own."""
+        code = self.film(barcode(), metadata=json.dumps({"import_source": source} if source else {}), **film)
+        movie = self.execute("UPDATE movies SET disc_count = %s WHERE barcode = %s RETURNING id", count, code)[0]["id"]
+        self.execute(
+            "INSERT INTO movie_technical_specs (movie_id, audio_tracks) VALUES (%s, %s::jsonb)",
+            movie, json.dumps(tracks),
+        )
+        for position, disc in enumerate(discs):
+            self.execute(
+                "INSERT INTO movie_discs (public_id, movie_id, sort_order, disc_type, disc_role, audio_tracks)"
+                " VALUES (%s, %s, %s, %s, %s, %s::jsonb)",
+                f"disc-{uuid.uuid4()}", movie, position, *disc[:2], json.dumps(disc[2]),
+            )
+        return code, movie
+
+    def send_all(self):
+        """The barcodes first, then what is on the discs, a step each."""
+        self.step()
+        self.step(minutes=30)
+        return {item["barcode"]: item for item in self.discs}
+
+    def test_what_is_on_the_discs_follows_the_barcode(self):
+        plain, _ = self.specified(self.ENGLISH, self.DUTCH, count=2)
+        split, _ = self.specified(
+            self.ENGLISH, self.DUTCH,
+            discs=[("uhd_bluray", "feature", [self.ENGLISH]), ("dvd", "bonus", [self.DUTCH])],
+        )
+        self.film(barcode())
+        self.allow()
+        self.step()
+        self.assertEqual(self.discs, [])
+        self.assertEqual(self.step(minutes=30)["discs"], 2)
+        sent = {item["barcode"]: item for item in self.discs}
+        self.assertEqual(
+            sent[plain],
+            {"barcode": plain, "origin": "own", "audioTracks": [self.ENGLISH, self.DUTCH], "discCount": 2},
+        )
+        self.assertEqual(
+            sent[split]["discs"],
+            [
+                {"discType": "uhd_bluray", "discRole": "feature", "audioTracks": [self.ENGLISH]},
+                {"discType": "dvd", "discRole": "bonus", "audioTracks": [self.DUTCH]},
+            ],
+        )
+        self.assertEqual(sent[split]["discCount"], 2)
+
+    def test_discs_are_sent_again_only_when_they_changed(self):
+        _, movie = self.specified(self.ENGLISH)
+        self.allow()
+        self.send_all()
+        self.assertEqual(self.step(minutes=60)["discs"], 0)
+        self.execute(
+            "UPDATE movie_technical_specs SET audio_tracks = %s::jsonb WHERE movie_id = %s",
+            json.dumps([self.DUTCH]), movie,
+        )
+        # Not on every pass: the whole collection is looked through.
+        self.assertEqual(self.step(minutes=90)["discs"], 0)
+        self.assertEqual(self.step(minutes=130)["discs"], 1)
+        self.assertEqual(self.discs[-1]["audioTracks"], [self.DUTCH])
+
+    def test_what_cannot_be_told_in_full_or_came_from_a_source_stays_home(self):
+        text, _ = self.specified("English (DTS-HD MA 5.1)", self.DUTCH, count=2)
+        half, _ = self.specified(self.ENGLISH, discs=[("bluray", None, ["Commentary"]), ("dvd", None, [])])
+        looked_up, movie = self.specified(self.ENGLISH, count=1)
+        self.execute(
+            "INSERT INTO metadata_plugins (id, name, version, manifest)"
+            " VALUES ('test_source', 'Test', '1', '{}') ON CONFLICT DO NOTHING"
+        )
+        self.execute(
+            "INSERT INTO metadata_field_provenance (entity_type, entity_id, field_name, plugin_id)"
+            " VALUES ('movie', %s, 'audio_tracks', 'test_source')", movie,
+        )
+        self.allow()
+        sent = self.send_all()
+        self.assertEqual(sent[text], {"barcode": text, "origin": "own", "discCount": 2})
+        self.assertEqual(sent[half], {"barcode": half, "origin": "own", "audioTracks": [self.ENGLISH]})
+        self.assertEqual(sent[looked_up], {"barcode": looked_up, "origin": "own", "discCount": 1})
+
+    def test_a_clz_import_waits_for_the_declaration(self):
+        own, _ = self.specified(self.ENGLISH)
+        clz, _ = self.specified(self.ENGLISH, source="import_clz_movies")
+        other, _ = self.specified(self.ENGLISH, source="import_icollect")
+        self.allow()
+        self.assertEqual(set(self.send_all()), {own})
+        self.assertEqual(sorted(self.calls[0][1]), sorted([own, clz, other]))
+        state = shared.overview(self.conn, self.user)
+        self.assertEqual((state["clzFilms"], state["ownCopies"]), (1, None))
+
+        shared.set_consent(self.conn, self.user, True, True)
+        self.assertEqual(self.step(minutes=60)["discs"], 1)
+        self.assertEqual((self.discs[-1]["barcode"], self.discs[-1]["origin"]), (clz, "clz"))
+        # The switch for sharing does not touch the declaration.
+        shared.set_consent(self.conn, self.user, True)
+        self.assertTrue(shared.overview(self.conn, self.user)["ownCopies"])
+
+    def test_a_movievault_without_the_route_still_gets_barcodes(self):
+        self.specified(self.ENGLISH)
+        self.allow()
+        self.discs_error = shared.contributions.MovieVaultContributionError("http_404", retryable=False)
+        self.send_all()
+        self.film(barcode())
+        self.assertEqual(self.step(minutes=60)["sent"], 1)
+        self.discs_error = None
+        self.assertEqual(self.step(minutes=120)["discs"], 0)
+        self.assertEqual(self.step(minutes=60 * 25)["discs"], 1)
+
+    def test_a_request_stays_under_the_size_the_route_takes(self):
+        for _ in range(4):
+            self.specified(self.ENGLISH, self.DUTCH)
+        self.allow()
+        self.step()
+        with patch.object(shared, "DISC_BYTES", 500):
+            self.assertLess(self.step(minutes=30)["discs"], 4)
+
     def test_the_numbers_somebody_sees(self):
         self.film(barcode())
         self.known(self.film(barcode()))
@@ -236,7 +362,7 @@ class SharedBarcodePostgresTests(unittest.TestCase):
             shared.overview(self.conn, self.user),
             {
                 "available": True, "ownerAllows": True, "opensServer": False,
-                "answered": True, "enabled": False,
+                "answered": True, "enabled": False, "clzFilms": 0, "ownCopies": None,
                 "total": 2, "unknown": 1, "sent": 0, "lastError": None,
             },
         )
@@ -297,9 +423,11 @@ class SharedBarcodePostgresTests(unittest.TestCase):
             self.assertEqual(client.put(url, json={"enabled": True}).status_code, 409)
             self.allow(user=False)
             self.assertEqual(client.put(url, json={"enabled": "yes"}).status_code, 422)
-            answer = client.put(url, json={"enabled": True})
+            self.assertEqual(client.put(url, json={"enabled": True, "ownCopies": "yes"}).status_code, 422)
+            answer = client.put(url, json={"enabled": True, "ownCopies": False})
             self.assertEqual(answer.status_code, 200, answer.data)
             self.assertTrue(answer.get_json()["sharedBarcodes"]["enabled"])
+            self.assertIs(answer.get_json()["sharedBarcodes"]["ownCopies"], False)
             # Off always works, also after the owner's switch went off.
             self.allow(owner=False)
             self.assertFalse(client.put(url, json={"enabled": False}).get_json()["sharedBarcodes"]["enabled"])
@@ -325,10 +453,16 @@ class SharedBarcodeWireTests(unittest.TestCase):
         ):
             wire.submit_shared_barcodes(None, ["8717418530792"])
             wire.submit_shared_barcodes(None, ["8717418530792"], withdraw=True)
+            wire.submit_shared_discs(None, [{"barcode": "8717418530792", "origin": "own", "discCount": 2}])
         self.assertEqual(sent[0][1], b'{"barcodes":["8717418530792"],"protocolVersion":"shared-barcodes-1"}')
         self.assertTrue(sent[0][0].endswith("/v2/contributions/barcodes"))
         self.assertTrue(sent[1][0].endswith("/v2/contributions/barcodes/withdraw"))
         self.assertIn("Authorization", sent[0][2])
+        self.assertEqual(
+            sent[2][1],
+            b'{"items":[{"barcode":"8717418530792","discCount":2,"origin":"own"}],"protocolVersion":"shared-discs-1"}',
+        )
+        self.assertTrue(sent[2][0].endswith("/v2/contributions/discs"))
 
 
 if __name__ == "__main__":

@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault kjenner ennå ikke {unknown} av dine {total} strekkoder. Deler du dem, finner den neste som skanner en av platene, den med en gang. DiscVault er gratis, og slik kan du gi noe tilbake.",
   "preferences.sharedBarcodesAskPrivacy": "Strekkodene sendes, og det som er på platen, for eksempel lydsporene. Til sammen viser de likevel hva du eier. Du finner dette igjen under Profil → Innstillinger → Bibliotek.",
   "preferences.sharedBarcodesAskServer": "Dette tillater også bidrag til MovieVault på denne serveren.",
+  "preferences.sharedBarcodesOwnCopies": "Filmene fra CLZ-importen min er mine egne eksemplarer, og platedetaljene deres kan også deles",
+  "preferences.sharedBarcodesOwnCopiesHelp": "Filmer fra en CLZ-import: {count}. Uten dette deles bare strekkodene deres.",
   "preferences.sharedBarcodesRetry": "Det siste forsøket på å sende mislyktes. DiscVault prøver igjen senere.",
   "contribute.disabledTitle": "Bidrag er slått av",
   "contribute.disabledLead": "Denne DiscVault sender ingenting til MovieVault. Det er en eierinnstilling og ikke en personlig, så å godta deling her ville ikke endre noe.",

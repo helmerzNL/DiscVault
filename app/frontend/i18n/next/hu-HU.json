@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "A MovieVault még nem ismer {unknown} vonalkódot a te {total} vonalkódod közül. Ha megosztod őket, aki legközelebb beolvas egy ilyen lemezt, azonnal megtalálja. A DiscVault ingyenes, és így te is visszaadhatsz valamit.",
   "preferences.sharedBarcodesAskPrivacy": "A vonalkódok kerülnek elküldésre és az, ami a lemezen van, például a hangsávok. Együtt azonban megmutatják, mi van a birtokodban. Ezt újra megtalálod itt: Profil → Beállítások → Könyvtár.",
   "preferences.sharedBarcodesAskServer": "Ez a MovieVaulthoz való hozzájárulást is engedélyezi ezen a kiszolgálón.",
+  "preferences.sharedBarcodesOwnCopies": "A CLZ-importom filmjei a saját példányaim, és a lemezeik adatai is megoszthatók",
+  "preferences.sharedBarcodesOwnCopiesHelp": "Filmek CLZ-importból: {count}. Enélkül csak a vonalkódjaik kerülnek megosztásra.",
   "preferences.sharedBarcodesRetry": "Az utolsó küldési kísérlet nem sikerült. A DiscVault később újra próbálja.",
   "contribute.disabledTitle": "A hozzájárulás ki van kapcsolva",
   "contribute.disabledLead": "Ez a DiscVault semmit nem küld a MovieVaultnak. Ez tulajdonosi beállítás, nem személyes, így a megosztás elfogadása itt semmit nem változtatna.",
