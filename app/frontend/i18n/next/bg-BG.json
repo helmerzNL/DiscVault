@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Продадени",
   "movieSale.paid": "Платено",
   "movieSale.total": "Приходи",
-  "movieSale.removeConfirm": "Да се премахне ли тази продажба от списъка?"
+  "movieSale.removeConfirm": "Да се премахне ли тази продажба от списъка?",
+  "importManual.open": "Моето издание липсва, добави ръчно",
+  "importManual.help": "Попълни каквото знаеш. Филмът се добавя самостоятелно, не като бокс сет.",
+  "importManual.submit": "Добави ръчно",
+  "importChoice.boxSetAlso": "Има и като бокс сет",
+  "importChoice.boxSetPick": "Избери този бокс сет",
+  "importChoice.boxSetUnpick": "Все пак само филма"
 }

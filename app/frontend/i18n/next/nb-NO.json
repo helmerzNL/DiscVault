@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Solgt",
   "movieSale.paid": "Betalt",
   "movieSale.total": "Inntekt",
-  "movieSale.removeConfirm": "Fjerne dette salget fra listen?"
+  "movieSale.removeConfirm": "Fjerne dette salget fra listen?",
+  "importManual.open": "Utgaven min står ikke her, legg til manuelt",
+  "importManual.help": "Fyll ut det du vet. Filmen legges til for seg selv, ikke som samleboks.",
+  "importManual.submit": "Legg til manuelt",
+  "importChoice.boxSetAlso": "Også som samleboks",
+  "importChoice.boxSetPick": "Velg denne samleboksen",
+  "importChoice.boxSetUnpick": "Bare filmen likevel"
 }

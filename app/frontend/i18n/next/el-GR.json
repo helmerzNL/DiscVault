@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Πουλήθηκαν",
   "movieSale.paid": "Πληρώθηκε",
   "movieSale.total": "Έσοδα",
-  "movieSale.removeConfirm": "Να αφαιρεθεί αυτή η πώληση από τη λίστα;"
+  "movieSale.removeConfirm": "Να αφαιρεθεί αυτή η πώληση από τη λίστα;",
+  "importManual.open": "Η έκδοσή μου δεν υπάρχει, προσθήκη με το χέρι",
+  "importManual.help": "Συμπλήρωσε ό,τι ξέρεις. Η ταινία προστίθεται μόνη της, όχι ως κασετίνα.",
+  "importManual.submit": "Προσθήκη με το χέρι",
+  "importChoice.boxSetAlso": "Και ως κασετίνα",
+  "importChoice.boxSetPick": "Επιλογή αυτής της κασετίνας",
+  "importChoice.boxSetUnpick": "Τελικά μόνο την ταινία"
 }

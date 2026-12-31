@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Verkocht",
   "movieSale.paid": "Betaald",
   "movieSale.total": "Opbrengst",
-  "movieSale.removeConfirm": "Deze verkoop van de lijst verwijderen?"
+  "movieSale.removeConfirm": "Deze verkoop van de lijst verwijderen?",
+  "importManual.open": "Mijn uitgave staat er niet bij, handmatig toevoegen",
+  "importManual.help": "Vul in wat je weet. De film wordt los toegevoegd, niet als boxset.",
+  "importManual.submit": "Handmatig toevoegen",
+  "importChoice.boxSetAlso": "Ook als boxset",
+  "importChoice.boxSetPick": "Deze boxset kiezen",
+  "importChoice.boxSetUnpick": "Toch alleen de film"
 }

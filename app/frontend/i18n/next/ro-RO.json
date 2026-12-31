@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Vândute",
   "movieSale.paid": "Plătit",
   "movieSale.total": "Încasare",
-  "movieSale.removeConfirm": "Elimini această vânzare din listă?"
+  "movieSale.removeConfirm": "Elimini această vânzare din listă?",
+  "importManual.open": "Ediția mea nu apare, adaugă manual",
+  "importManual.help": "Completează ce știi. Filmul este adăugat separat, nu ca box set.",
+  "importManual.submit": "Adaugă manual",
+  "importChoice.boxSetAlso": "Și ca box set",
+  "importChoice.boxSetPick": "Alege acest box set",
+  "importChoice.boxSetUnpick": "Totuși doar filmul"
 }

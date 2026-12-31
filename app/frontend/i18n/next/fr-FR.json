@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Vendus",
   "movieSale.paid": "Payé",
   "movieSale.total": "Montant obtenu",
-  "movieSale.removeConfirm": "Retirer cette vente de la liste ?"
+  "movieSale.removeConfirm": "Retirer cette vente de la liste ?",
+  "importManual.open": "Mon édition n'y est pas, l'ajouter à la main",
+  "importManual.help": "Indique ce que tu sais. Le film est ajouté seul, pas en coffret.",
+  "importManual.submit": "Ajouter à la main",
+  "importChoice.boxSetAlso": "Aussi en coffret",
+  "importChoice.boxSetPick": "Choisir ce coffret",
+  "importChoice.boxSetUnpick": "Finalement, seulement le film"
 }

@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Pārdotie",
   "movieSale.paid": "Samaksāts",
   "movieSale.total": "Ieņēmumi",
-  "movieSale.removeConfirm": "Vai noņemt šo pārdošanu no saraksta?"
+  "movieSale.removeConfirm": "Vai noņemt šo pārdošanu no saraksta?",
+  "importManual.open": "Mana izdevuma šeit nav, pievienot ar roku",
+  "importManual.help": "Aizpildiet, ko zināt. Filma tiek pievienota atsevišķi, nevis kā komplekts.",
+  "importManual.submit": "Pievienot ar roku",
+  "importChoice.boxSetAlso": "Ir arī komplektā",
+  "importChoice.boxSetPick": "Izvēlēties šo komplektu",
+  "importChoice.boxSetUnpick": "Tomēr tikai filmu"
 }

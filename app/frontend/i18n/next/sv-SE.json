@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Sålda",
   "movieSale.paid": "Betalt",
   "movieSale.total": "Intäkt",
-  "movieSale.removeConfirm": "Ta bort den här försäljningen från listan?"
+  "movieSale.removeConfirm": "Ta bort den här försäljningen från listan?",
+  "importManual.open": "Min utgåva finns inte här, lägg till för hand",
+  "importManual.help": "Fyll i det du vet. Filmen läggs till för sig, inte som samlingsbox.",
+  "importManual.submit": "Lägg till för hand",
+  "importChoice.boxSetAlso": "Finns även som box",
+  "importChoice.boxSetPick": "Välj den här boxen",
+  "importChoice.boxSetUnpick": "Bara filmen ändå"
 }

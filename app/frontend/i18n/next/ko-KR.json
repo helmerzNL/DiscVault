@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "판매됨",
   "movieSale.paid": "구매가",
   "movieSale.total": "판매 금액",
-  "movieSale.removeConfirm": "이 판매 기록을 목록에서 삭제할까요?"
+  "movieSale.removeConfirm": "이 판매 기록을 목록에서 삭제할까요?",
+  "importManual.open": "내 출시판이 없어서 직접 추가",
+  "importManual.help": "아는 항목을 입력하세요. 박스 세트가 아니라 영화만 추가됩니다.",
+  "importManual.submit": "직접 추가",
+  "importChoice.boxSetAlso": "박스 세트로도 있음",
+  "importChoice.boxSetPick": "이 박스 세트 선택",
+  "importChoice.boxSetUnpick": "영화만 추가하기"
 }

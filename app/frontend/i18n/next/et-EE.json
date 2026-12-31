@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Müüdud",
   "movieSale.paid": "Makstud",
   "movieSale.total": "Tulu",
-  "movieSale.removeConfirm": "Eemaldada see müük nimekirjast?"
+  "movieSale.removeConfirm": "Eemaldada see müük nimekirjast?",
+  "importManual.open": "Minu väljaannet pole loendis, lisa käsitsi",
+  "importManual.help": "Täida, mida tead. Film lisatakse eraldi, mitte kogumikuna.",
+  "importManual.submit": "Lisa käsitsi",
+  "importChoice.boxSetAlso": "Saadaval ka kogumikuna",
+  "importChoice.boxSetPick": "Vali see kogumik",
+  "importChoice.boxSetUnpick": "Siiski ainult film"
 }

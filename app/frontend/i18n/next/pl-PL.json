@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Sprzedane",
   "movieSale.paid": "Zapłacono",
   "movieSale.total": "Przychód",
-  "movieSale.removeConfirm": "Usunąć tę sprzedaż z listy?"
+  "movieSale.removeConfirm": "Usunąć tę sprzedaż z listy?",
+  "importManual.open": "Mojego wydania tu nie ma, dodaj ręcznie",
+  "importManual.help": "Wpisz, co wiesz. Film zostanie dodany osobno, nie jako box.",
+  "importManual.submit": "Dodaj ręcznie",
+  "importChoice.boxSetAlso": "Dostępne także w boxie",
+  "importChoice.boxSetPick": "Wybierz ten box",
+  "importChoice.boxSetUnpick": "Jednak tylko film"
 }

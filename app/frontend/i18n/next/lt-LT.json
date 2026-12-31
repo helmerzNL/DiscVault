@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Parduota",
   "movieSale.paid": "Sumokėta",
   "movieSale.total": "Gauta suma",
-  "movieSale.removeConfirm": "Pašalinti šį pardavimą iš sąrašo?"
+  "movieSale.removeConfirm": "Pašalinti šį pardavimą iš sąrašo?",
+  "importManual.open": "Mano leidimo sąraše nėra, pridėti ranka",
+  "importManual.help": "Užpildykite, ką žinote. Filmas pridedamas atskirai, ne kaip rinkinys.",
+  "importManual.submit": "Pridėti ranka",
+  "importChoice.boxSetAlso": "Yra ir rinkinyje",
+  "importChoice.boxSetPick": "Rinktis šį rinkinį",
+  "importChoice.boxSetUnpick": "Vis dėlto tik filmą"
 }

@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Vendidos",
   "movieSale.paid": "Pago",
   "movieSale.total": "Valor obtido",
-  "movieSale.removeConfirm": "Remover esta venda da lista?"
+  "movieSale.removeConfirm": "Remover esta venda da lista?",
+  "importManual.open": "A minha edição não está aqui, adicionar à mão",
+  "importManual.help": "Preenche o que souberes. O filme é adicionado sozinho, não como caixa.",
+  "importManual.submit": "Adicionar à mão",
+  "importChoice.boxSetAlso": "Também em caixa",
+  "importChoice.boxSetPick": "Escolher esta caixa",
+  "importChoice.boxSetUnpick": "Afinal só o filme"
 }

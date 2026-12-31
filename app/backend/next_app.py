@@ -12756,6 +12756,33 @@ def release_details_search_payload(result: dict[str, Any], *, entrypoint: str) -
     return payload
 
 
+def hand_typed_release(
+    payload: dict[str, Any],
+    proposal: dict[str, Any],
+    body: dict[str, Any],
+    candidate: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Keep the film a search found and drop what it said about a release."""
+    stated = {
+        "barcode": clean_text(body.get("barcode") or candidate.get("barcode")),
+        "format": clean_text(body.get("format") or candidate.get("format")),
+        "edition": clean_text(body.get("edition") or candidate.get("edition")),
+    }
+    release_keys = (
+        set(stated) | set(PHOTO_REVIEW_TECHNICAL) | set(PHOTO_REVIEW_TECHNICAL.values())
+        | {"releaseTitle", "release_title", "discs"}
+    )
+    payload = {key: value for key, value in payload.items() if key not in release_keys}
+    payload.update({key: value for key, value in stated.items() if value})
+    updates = proposal.get("movieUpdates") if isinstance(proposal.get("movieUpdates"), dict) else {}
+    return payload, {
+        **proposal,
+        "movieUpdates": {key: value for key, value in updates.items() if key not in release_keys},
+        "technicalUpdates": {},
+        "discs": None,
+    }
+
+
 def release_candidate_movie_payload(candidate: Any) -> dict[str, Any]:
     """Map a chosen release candidate onto movie-upsert payload keys.
 
@@ -42050,6 +42077,8 @@ def register_routes(flask_app: Flask) -> None:
             wants_movie_import = False
         elif (
             preview_box_set_proposal
+            # The add screen says when the person chose the film over the set.
+            and not (wants_movie_import and body.get("boxSetDeclined"))
             and not explicit_movie_candidate_selected
             and box_set_proposal_auto_importable(preview_box_set_proposal)
         ):
@@ -42443,6 +42472,10 @@ def register_routes(flask_app: Flask) -> None:
                 # first must not leave the first one's audio or packaging
                 # behind.
                 payload.update(release_candidate_movie_payload(release_candidate))
+                if release_fallback_manual:
+                    # "Mine is not listed": the release is what the person typed,
+                    # not what a source says about some other pressing.
+                    payload, proposal = hand_typed_release(payload, proposal, body, release_candidate)
 
                 if photo_review_mode:
                     # A title match is not a pressing match. Only a selected

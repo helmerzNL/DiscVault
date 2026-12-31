@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Eladott",
   "movieSale.paid": "Fizetve",
   "movieSale.total": "Bevétel",
-  "movieSale.removeConfirm": "Törlöd ezt az eladást a listáról?"
+  "movieSale.removeConfirm": "Törlöd ezt az eladást a listáról?",
+  "importManual.open": "Az én kiadásom nincs itt, hozzáadás kézzel",
+  "importManual.help": "Töltse ki, amit tud. A film önállóan kerül be, nem díszdobozként.",
+  "importManual.submit": "Hozzáadás kézzel",
+  "importChoice.boxSetAlso": "Díszdobozban is",
+  "importChoice.boxSetPick": "Ezt a díszdobozt választom",
+  "importChoice.boxSetUnpick": "Mégis csak a filmet"
 }

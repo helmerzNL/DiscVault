@@ -90,6 +90,11 @@
 
   api.selected = () => chosen;
 
+  api.clear = function () {
+    chosen = "";
+    mark();
+  };
+
   api.search = async function (search) {
     api.reset();
     const params = query(search);
@@ -116,5 +121,6 @@
     // A second press lets go again.
     chosen = chosen === button.dataset.editionId ? "" : button.dataset.editionId;
     mark();
+    if (chosen) host()?.picked?.();
   });
 })();

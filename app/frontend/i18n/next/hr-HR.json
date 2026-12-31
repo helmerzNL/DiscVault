@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Prodano",
   "movieSale.paid": "Plaćeno",
   "movieSale.total": "Zarada",
-  "movieSale.removeConfirm": "Ukloniti ovu prodaju s popisa?"
+  "movieSale.removeConfirm": "Ukloniti ovu prodaju s popisa?",
+  "importManual.open": "Moje izdanje nije na popisu, dodaj ručno",
+  "importManual.help": "Ispunite što znate. Film se dodaje zasebno, ne kao box set.",
+  "importManual.submit": "Dodaj ručno",
+  "importChoice.boxSetAlso": "Također kao box set",
+  "importChoice.boxSetPick": "Odaberi ovaj box set",
+  "importChoice.boxSetUnpick": "Ipak samo film"
 }
