@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "Očakávaný dátum",
   "wishOrder.expected": "Očakávané",
   "wishOrder.adding": "Pridávate svoju objednávku:",
-  "wishOrder.stop": "Túto nie"
+  "wishOrder.stop": "Túto nie",
+  "movieSale.forSale": "Na predaj",
+  "movieSale.stop": "Už nie je na predaj",
+  "movieSale.sold": "Predané",
+  "movieSale.soldOn": "Dátum predaja",
+  "movieSale.proceeds": "Výnos",
+  "movieSale.currency": "Mena",
+  "movieSale.confirm": "Predané, odstrániť z knižnice",
+  "movieSale.warning": "Film zmizne z knižnice. Dátum a výnos zostanú v Zoznamoch, Predaj.",
+  "movieSale.tab": "Predaj",
+  "movieSale.sectionForSale": "Na predaj",
+  "movieSale.sectionSold": "Predané",
+  "movieSale.paid": "Zaplatené",
+  "movieSale.total": "Výnos",
+  "movieSale.removeConfirm": "Odstrániť tento predaj zo zoznamu?"
 }

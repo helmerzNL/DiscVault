@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "Beklenen tarih",
   "wishOrder.expected": "Beklenen",
   "wishOrder.adding": "Siparişiniz ekleniyor:",
-  "wishOrder.stop": "Bu değil"
+  "wishOrder.stop": "Bu değil",
+  "movieSale.forSale": "Satılık",
+  "movieSale.stop": "Artık satılık değil",
+  "movieSale.sold": "Satıldı",
+  "movieSale.soldOn": "Satış tarihi",
+  "movieSale.proceeds": "Gelir",
+  "movieSale.currency": "Para birimi",
+  "movieSale.confirm": "Satıldı, kitaplıktan kaldır",
+  "movieSale.warning": "Film kitaplığınızdan çıkar. Tarih ve gelir Listeler, Satışlar altında kalır.",
+  "movieSale.tab": "Satışlar",
+  "movieSale.sectionForSale": "Satılık",
+  "movieSale.sectionSold": "Satılanlar",
+  "movieSale.paid": "Ödenen",
+  "movieSale.total": "Gelir",
+  "movieSale.removeConfirm": "Bu satış listeden kaldırılsın mı?"
 }

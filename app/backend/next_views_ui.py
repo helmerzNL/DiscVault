@@ -8899,6 +8899,11 @@ def ui_preview_html(
     .import-wish-banner p {
       margin: 0;
     }
+    .movie-for-sale-tag {
+      justify-self: start;
+      align-self: flex-start;
+      width: fit-content;
+    }
     .import-my-copy-off {
       display: none !important;
     }
@@ -17884,6 +17889,7 @@ def ui_preview_html(
                 <button type="button" class="lists-seg" data-lists-tab="wishlist" data-next-i18n-aria="lists.wishlist" aria-label="Wishlist"><svg class="lists-seg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.1,18.55L12,18.65L11.89,18.55C7.14,14.24 4,11.39 4,8.5C4,6.5 5.5,5 7.5,5C9.04,5 10.54,6 11.07,7.36H12.93C13.46,6 14.96,5 16.5,5C18.5,5 20,6.5 20,8.5C20,11.39 16.86,14.24 12.1,18.55M16.5,3C14.76,3 13.09,3.81 12,5.08C10.91,3.81 9.24,3 7.5,3C4.42,3 2,5.41 2,8.5C2,12.27 5.4,15.36 10.55,20.03L12,21.35L13.45,20.03C18.6,15.36 22,12.27 22,8.5C22,5.41 19.58,3 16.5,3Z"/></svg><span class="lists-seg-label" data-next-i18n="lists.wishlist">Wishlist</span></button>
                 <button type="button" class="lists-seg" data-lists-tab="tags" data-next-i18n-aria="lists.tags" aria-label="Tags"><svg class="lists-seg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.41,11.58L12.41,2.58C12.04,2.21 11.53,2 11,2H4A2,2 0 0,0 2,4V11C2,11.53 2.21,12.04 2.59,12.42L11.59,21.42C11.96,21.79 12.47,22 13,22C13.53,22 14.04,21.79 14.41,21.41L21.41,14.41C21.79,14.04 22,13.53 22,13C22,12.47 21.79,11.96 21.41,11.58M6.5,5A1.5,1.5 0 0,1 8,6.5A1.5,1.5 0 0,1 6.5,8A1.5,1.5 0 0,1 5,6.5A1.5,1.5 0 0,1 6.5,5Z"/></svg><span class="lists-seg-label" data-next-i18n="lists.tags">Tags</span></button>
                 <button type="button" class="lists-seg" data-lists-tab="loans" data-next-i18n-aria="lists.loans" aria-label="On loan"><svg class="lists-seg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16,17V19H2V17S2,13 9,13 16,17 16,17M12.5,7.5A3.5,3.5 0 1,0 9,11A3.5,3.5 0 0,0 12.5,7.5M15.94,13A5.32,5.32 0 0,1 18,17V19H22V17S22,13.37 15.94,13M15,4A3.39,3.39 0 0,0 13.07,4.59A5,5 0 0,1 13.07,10.41A3.39,3.39 0 0,0 15,11A3.5,3.5 0 0,0 15,4Z"/></svg><span class="lists-seg-label" data-next-i18n="lists.loans">On loan</span></button>
+                <button type="button" class="lists-seg" data-lists-tab="sale" data-next-i18n-aria="movieSale.tab" aria-label="Sales"><svg class="lists-seg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4Z"/></svg><span class="lists-seg-label" data-next-i18n="movieSale.tab">Sales</span></button>
               </div>
               <div class="toolbar-menu" id="listsSortMenu">
                 <button type="button" class="icon-button toolbar-menu-trigger" id="listsSortTrigger" aria-haspopup="true" aria-expanded="false" aria-label="Sort list" data-next-i18n-aria="collection.sort" title="Sort" data-next-i18n-title="collection.sort">
@@ -17950,6 +17956,9 @@ def ui_preview_html(
               <button type="button" class="primary-button" id="tagCreateButton" data-next-i18n="lists.tagCreateButton">New tag</button>
             </div>
             <div class="lists-simple-list tags-list" id="listsTagsList"></div>
+          </div>
+          <div class="hidden" id="listsSalePanel">
+            <div class="wishlist-sections" id="listsSaleList"></div>
           </div>
           <div class="lists-loans-panel hidden" id="listsLoansPanel">
             <div class="lists-loans-toolbar">
@@ -18660,6 +18669,14 @@ def ui_preview_html(
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7H17V10L21 6L17 2V5H5V11H7V7M17 17H7V14L3 18L7 22V19H19V13H17V17Z"></path></svg>
               <span class="button-label" data-next-i18n="movieEdition.short">Edition</span>
             </button>
+            <button type="button" class="movie-detail-icon-action hidden" id="movieForSaleButton" aria-pressed="false" aria-label="For sale" title="For sale">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58s1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41s-.23-1.06-.59-1.42M5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7Z"></path></svg>
+              <span class="button-label" data-next-i18n="movieSale.forSale">For sale</span>
+            </button>
+            <button type="button" class="movie-detail-icon-action hidden" id="movieSoldButton" aria-label="Sold" title="Sold">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4Z"></path></svg>
+              <span class="button-label" data-next-i18n="movieSale.sold">Sold</span>
+            </button>
             <button type="button" class="movie-detail-icon-action danger hidden" id="movieDeleteButton" aria-label="Delete movie" title="Delete movie" data-next-i18n-aria="movieDetail.deleteMovie" data-next-i18n-title="movieDetail.deleteMovie">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19C6 20.1 6.9 21 8 21H16C17.1 21 18 20.1 18 19V7H6V19M8 9H16V19H8V9M15.5 4 14.5 3H9.5L8.5 4H5V6H19V4H15.5Z"></path></svg>
               <span class="button-label" data-next-i18n="movieDetail.deleteMovie">Delete movie</span>
@@ -18670,6 +18687,7 @@ def ui_preview_html(
             <div class="movie-detail-copy">
               <span class="eyebrow" data-next-i18n="movieDetail.titleDetails">Title details</span>
               <h2 class="movie-detail-title" id="movieDetailTitle">-</h2>
+              <span class="tag hidden movie-for-sale-tag" id="movieForSaleTag" data-next-i18n="movieSale.forSale">For sale</span>
               <div class="hero-meta" id="movieDetailTags"></div>
               <p class="movie-detail-overview" id="movieDetailOverview"></p>
             </div>
@@ -38491,6 +38509,7 @@ def ui_preview_html(
       // trade against a detail screen that stalls when MovieVault is slow.
       void refreshContributeButton("movie", movie.id);
       globalThis.DiscVaultMovieEdition?.show(movie.id);
+      globalThis.DiscVaultMovieSale?.show(movie, {edit: canEditActiveMovie(), remove: canDeleteMovieItem(movie)});
       const metadata = movie.metadata || {};
       const specs = detail.technicalSpecs || {};
       const poster = mediaAssetImage(detail.mediaAssets, "poster") || usableImage(movie.poster_url || metadata.poster_url || metadata.posterUrl || metadata.poster);
@@ -49018,7 +49037,7 @@ def ui_preview_html(
       const viewModeControl = document.getElementById("listsViewModeControl");
       if (viewModeControl) {
         viewModeControl.classList.remove("hidden");
-        const tagsActive = active === "tags";
+        const tagsActive = active === "tags" || active === "sale";
         viewModeControl.classList.toggle("is-disabled", tagsActive);
         viewModeControl.setAttribute("aria-hidden", tagsActive ? "true" : "false");
         viewModeControl.querySelectorAll("[data-lists-view-mode]").forEach((button) => {
@@ -49030,6 +49049,7 @@ def ui_preview_html(
       if (wishlistPanel) wishlistPanel.classList.toggle("hidden", active !== "wishlist");
       if (tagsPanel) tagsPanel.classList.toggle("hidden", active !== "tags");
       if (loansPanel) loansPanel.classList.toggle("hidden", active !== "loans");
+      document.getElementById("listsSalePanel")?.classList.toggle("hidden", active !== "sale");
       updateListsCounts(listsState.counts);
       const renderRows = (rows) => {
         if (listsViewMode === "detail") return watchlistDetailTableHtml(rows || []);
@@ -49093,6 +49113,9 @@ def ui_preview_html(
           empty.textContent = tNext("lists.emptyTags", "You have no tags yet.");
           empty.classList.toggle("hidden", !!(listsState.tags || []).length);
         }
+      } else if (active === "sale") {
+        if (empty) empty.classList.add("hidden");
+        globalThis.DiscVaultMovieSale?.load();
       } else if (active === "loans") {
         const list = document.getElementById("listsLoansList");
         const activeLoans = (listsState.loans || []).filter((loan) => !loan.returned);
@@ -54798,6 +54821,27 @@ def ui_preview_html(
           ].filter(Boolean).join(", ");
         }
         return Array.isArray(value) ? value.join(", ") : String(value);
+      }
+    };
+    // What movie-sale.js needs from this page.
+    window.DiscVaultMovieSaleHost = {
+      t: tNext,
+      api: authApiJson,
+      overlay: listsCreateOverlay,
+      close: listsCloseOverlay,
+      currency: preferredPriceCurrency,
+      price: formatWishlistPrice,
+      date: formatAppDate,
+      format: physicalFormatLabel,
+      message: (text) => setMovieDetailMessage(text, "bad"),
+      reopen: (id) => openAppMovieDetail(id),
+      open: (id) => openAppMovieDetail(id),
+      async removed(id) {
+        purgeDeletedMovies([id]);
+        activeDetailMovieId = "";
+        activeDetailPayload = null;
+        await loadAppSnapshot();
+        showLibraryPage(true);
       }
     };
     // What wishlist-order.js needs from this page.
@@ -61403,6 +61447,7 @@ def ui_preview_html(
   <script src="/api/next/app/js/movie-purchase.js" defer></script>
   <script src="/api/next/app/js/import-my-copy.js" defer></script>
   <script src="/api/next/app/js/wishlist-order.js" defer></script>
+  <script src="/api/next/app/js/movie-sale.js" defer></script>
   <script src="/api/next/app/js/import-search.js" defer></script>
   <script src="/api/next/app/js/import-editions.js" defer></script>
   <script src="/api/next/app/js/movie-edition.js" defer></script>

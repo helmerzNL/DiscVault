@@ -163,6 +163,7 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
             "purchase_date",
             "purchase_price",
             "purchase_price_currency",
+            "for_sale_at",
             "purchase_place_id",
             "estimated_value",
             "estimated_value_currency",
@@ -524,6 +525,11 @@ USER_ACCOUNT_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
 
 PERSONAL_LIST_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
     TableSpec(
+        "sold_copies",
+        ("id", "user_id", "title", "year", "format", "edition", "barcode", "purchase_date",
+         "purchase_price", "purchase_currency", "sold_on", "proceeds", "proceeds_currency", "created_at"),
+    ),
+    TableSpec(
         "watchlist_items",
         ("id", "user_id", "movie_id", "added_at", "snapshot", "episode_id"),
         frozenset({"snapshot"}),
@@ -598,6 +604,7 @@ USER_OWNED_TABLES: dict[str, tuple[str, ...]] = {
     "movie_tags": ("user_id",),
     "loans": ("user_id",),
     "loan_requests": ("requester_user_id", "owner_user_id"),
+    "sold_copies": ("user_id",),
     "watchlist_items": ("user_id",),
     "watch_history": ("user_id",),
     "movie_user_ratings": ("user_id",),
@@ -645,6 +652,7 @@ CONFLICT_KEYS: dict[str, tuple[str, ...]] = {
     "legacy_password_credentials": ("user_id",),
     "recovery_codes": ("id",),
     "api_access_tokens": ("id",),
+    "sold_copies": ("id",),
     "watchlist_items": ("id",),
     "watch_history": ("id",),
     "locations": ("id",),
@@ -726,6 +734,7 @@ SCOPE_TABLES: dict[str, tuple[str, ...]] = {
         "api_access_tokens",
     ),
     SCOPE_PERSONAL_LISTS: (
+        "sold_copies",
         "watchlist_items",
         "watch_history",
         "movie_user_ratings",
@@ -818,6 +827,7 @@ OPTIONAL_BACKUP_TABLES = tuple(
 RESTORE_DELETE_ORDER = (
     "media_group_members",
     "media_group_movies",
+    "sold_copies",
     "watchlist_items",
     "watch_history",
     "movie_user_ratings",

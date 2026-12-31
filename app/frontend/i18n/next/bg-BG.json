@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "Очаквана дата",
   "wishOrder.expected": "Очаква се",
   "wishOrder.adding": "Добавяте поръчката си:",
-  "wishOrder.stop": "Не тази"
+  "wishOrder.stop": "Не тази",
+  "movieSale.forSale": "Продава се",
+  "movieSale.stop": "Вече не се продава",
+  "movieSale.sold": "Продаден",
+  "movieSale.soldOn": "Дата на продажба",
+  "movieSale.proceeds": "Приходи",
+  "movieSale.currency": "Валута",
+  "movieSale.confirm": "Продаден, премахни от библиотеката",
+  "movieSale.warning": "Филмът напуска библиотеката. Датата и сумата остават в Списъци, Продажби.",
+  "movieSale.tab": "Продажби",
+  "movieSale.sectionForSale": "За продажба",
+  "movieSale.sectionSold": "Продадени",
+  "movieSale.paid": "Платено",
+  "movieSale.total": "Приходи",
+  "movieSale.removeConfirm": "Да се премахне ли тази продажба от списъка?"
 }

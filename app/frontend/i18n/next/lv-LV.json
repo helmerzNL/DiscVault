@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "Paredzamais datums",
   "wishOrder.expected": "Paredzams",
   "wishOrder.adding": "Pievienojat savu pasūtījumu:",
-  "wishOrder.stop": "Ne šo"
+  "wishOrder.stop": "Ne šo",
+  "movieSale.forSale": "Pārdošanā",
+  "movieSale.stop": "Vairs nepārdod",
+  "movieSale.sold": "Pārdots",
+  "movieSale.soldOn": "Pārdošanas datums",
+  "movieSale.proceeds": "Ieņēmumi",
+  "movieSale.currency": "Valūta",
+  "movieSale.confirm": "Pārdots, noņemt no bibliotēkas",
+  "movieSale.warning": "Filma pazūd no bibliotēkas. Datums un ieņēmumi paliek sadaļā Saraksti, Pārdošana.",
+  "movieSale.tab": "Pārdošana",
+  "movieSale.sectionForSale": "Pārdošanā",
+  "movieSale.sectionSold": "Pārdotie",
+  "movieSale.paid": "Samaksāts",
+  "movieSale.total": "Ieņēmumi",
+  "movieSale.removeConfirm": "Vai noņemt šo pārdošanu no saraksta?"
 }

@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "Förväntat datum",
   "wishOrder.expected": "Förväntas",
   "wishOrder.adding": "Lägger till din beställning:",
-  "wishOrder.stop": "Inte den här"
+  "wishOrder.stop": "Inte den här",
+  "movieSale.forSale": "Till salu",
+  "movieSale.stop": "Inte längre till salu",
+  "movieSale.sold": "Såld",
+  "movieSale.soldOn": "Försäljningsdatum",
+  "movieSale.proceeds": "Intäkt",
+  "movieSale.currency": "Valuta",
+  "movieSale.confirm": "Såld, ta bort från biblioteket",
+  "movieSale.warning": "Filmen lämnar ditt bibliotek. Datum och intäkt finns kvar under Listor, Försäljning.",
+  "movieSale.tab": "Försäljning",
+  "movieSale.sectionForSale": "Till salu",
+  "movieSale.sectionSold": "Sålda",
+  "movieSale.paid": "Betalt",
+  "movieSale.total": "Intäkt",
+  "movieSale.removeConfirm": "Ta bort den här försäljningen från listan?"
 }

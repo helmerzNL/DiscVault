@@ -66,6 +66,7 @@ try:
     from .next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
     from .next_movie_credits import register_movie_credits_routes
     from .next_shared_barcodes import register_shared_barcode_routes
+    from .next_movie_sale import register_movie_sale_routes
     from .next_wishlist_order import order_entity, register_wishlist_order_routes
     from . import next_sync_access as sync_access
     from .next_movievault_credits import attributions as movievault_credit_attributions
@@ -447,6 +448,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
     from next_movie_credits import register_movie_credits_routes
     from next_shared_barcodes import register_shared_barcode_routes
+    from next_movie_sale import register_movie_sale_routes
     from next_wishlist_order import order_entity, register_wishlist_order_routes
     import next_sync_access as sync_access
     from next_movievault_credits import attributions as movievault_credit_attributions
@@ -8508,6 +8510,38 @@ def delete_movie_records(conn, movie_id: UUID) -> tuple[dict[str, Any], dict[str
     return existing, deleted
 
 
+def remove_movie(conn, actor: dict[str, Any], movie_uuid: UUID) -> dict[str, int]:
+    """Delete one film and tell sync and the audit log. Run inside a transaction."""
+    existing, deleted = delete_movie_records(conn, movie_uuid)
+    revision = next_revision(conn) if table_exists(conn, "sync_state") else 0
+    if revision and table_exists(conn, "sync_changes"):
+        sync_change(
+            conn,
+            revision=revision,
+            entity_type="movie",
+            entity_id=str(movie_uuid),
+            operation="delete",
+            payload={
+                "id": str(movie_uuid),
+                "title": existing.get("title"),
+                "clientId": "next-app",
+                "clientMutationId": f"delete-movie-{uuid.uuid4()}",
+                "actor": actor_job_payload(actor),
+            },
+        )
+    audit_event(
+        conn,
+        event_type="movie.deleted",
+        category="admin",
+        actor=actor,
+        target_type="movie",
+        target_id=movie_uuid,
+        summary=f"Deleted movie {existing.get('title')}",
+        metadata={"title": existing.get("title"), "barcode": existing.get("barcode"), "deleted": deleted},
+    )
+    return deleted
+
+
 def container_direct_member_ids(conn, container_id: UUID, container_type: str) -> tuple[list[UUID], list[UUID]]:
     movie_ids: list[UUID] = []
     container_ids: list[UUID] = []
@@ -15715,6 +15749,7 @@ _MOVIE_ENTITY_ONLY_COLUMNS: tuple[str, ...] = (
     "owner_id",
     "client_id",
     "deleted_at",
+    "for_sale_at",
 )
 
 
@@ -30244,6 +30279,7 @@ def register_routes(flask_app: Flask) -> None:
     register_purchase_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_import_edition_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_wishlist_order_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_movie_sale_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_change_edition_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_library_rules_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_film_grouping_routes(flask_app, connect=connect, api=sys.modules[__name__])
@@ -37129,33 +37165,7 @@ def register_routes(flask_app: Flask) -> None:
             if not actor_can_delete_visible_movie(conn, actor, existing):
                 raise NextApiError("Permission required: collection.delete_all", 403)
             with conn.transaction():
-                existing, deleted = delete_movie_records(conn, movie_uuid)
-                revision = next_revision(conn) if table_exists(conn, "sync_state") else 0
-                if revision and table_exists(conn, "sync_changes"):
-                    sync_change(
-                        conn,
-                        revision=revision,
-                        entity_type="movie",
-                        entity_id=str(movie_uuid),
-                        operation="delete",
-                        payload={
-                            "id": str(movie_uuid),
-                            "title": existing.get("title"),
-                            "clientId": "next-app",
-                            "clientMutationId": f"delete-movie-{uuid.uuid4()}",
-                            "actor": actor_job_payload(actor),
-                        },
-                    )
-                audit_event(
-                    conn,
-                    event_type="movie.deleted",
-                    category="admin",
-                    actor=actor,
-                    target_type="movie",
-                    target_id=movie_uuid,
-                    summary=f"Deleted movie {existing.get('title')}",
-                    metadata={"title": existing.get("title"), "barcode": existing.get("barcode"), "deleted": deleted},
-                )
+                deleted = remove_movie(conn, actor, movie_uuid)
             capture_collection_value_snapshot(conn, actor)
         return response({"status": "ok", "movieId": str(movie_uuid), "deleted": deleted})
 

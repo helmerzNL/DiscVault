@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "Очікувана дата",
   "wishOrder.expected": "Очікується",
   "wishOrder.adding": "Додаєте своє замовлення:",
-  "wishOrder.stop": "Не це"
+  "wishOrder.stop": "Не це",
+  "movieSale.forSale": "Продається",
+  "movieSale.stop": "Більше не продається",
+  "movieSale.sold": "Продано",
+  "movieSale.soldOn": "Дата продажу",
+  "movieSale.proceeds": "Виручка",
+  "movieSale.currency": "Валюта",
+  "movieSale.confirm": "Продано, прибрати з бібліотеки",
+  "movieSale.warning": "Фільм зникне з бібліотеки. Дата й виручка залишаться в Списках, Продажі.",
+  "movieSale.tab": "Продажі",
+  "movieSale.sectionForSale": "Продається",
+  "movieSale.sectionSold": "Продано",
+  "movieSale.paid": "Сплачено",
+  "movieSale.total": "Виручка",
+  "movieSale.removeConfirm": "Прибрати цей продаж зі списку?"
 }

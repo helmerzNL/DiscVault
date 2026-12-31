@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "Eeldatav kuupäev",
   "wishOrder.expected": "Eeldatav",
   "wishOrder.adding": "Lisad oma tellimust:",
-  "wishOrder.stop": "Mitte see"
+  "wishOrder.stop": "Mitte see",
+  "movieSale.forSale": "Müügis",
+  "movieSale.stop": "Pole enam müügis",
+  "movieSale.sold": "Müüdud",
+  "movieSale.soldOn": "Müügikuupäev",
+  "movieSale.proceeds": "Tulu",
+  "movieSale.currency": "Valuuta",
+  "movieSale.confirm": "Müüdud, eemalda kogust",
+  "movieSale.warning": "Film lahkub sinu kogust. Kuupäev ja tulu jäävad alles: Nimekirjad, Müük.",
+  "movieSale.tab": "Müük",
+  "movieSale.sectionForSale": "Müügis",
+  "movieSale.sectionSold": "Müüdud",
+  "movieSale.paid": "Makstud",
+  "movieSale.total": "Tulu",
+  "movieSale.removeConfirm": "Eemaldada see müük nimekirjast?"
 }

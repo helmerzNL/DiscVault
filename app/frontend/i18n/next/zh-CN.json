@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "预计日期",
   "wishOrder.expected": "预计",
   "wishOrder.adding": "正在添加您订购的影片：",
-  "wishOrder.stop": "不是这个"
+  "wishOrder.stop": "不是这个",
+  "movieSale.forSale": "待售",
+  "movieSale.stop": "取消出售",
+  "movieSale.sold": "已售出",
+  "movieSale.soldOn": "出售日期",
+  "movieSale.proceeds": "售价所得",
+  "movieSale.currency": "货币",
+  "movieSale.confirm": "已售出，从片库移除",
+  "movieSale.warning": "影片将从片库中移除。日期和所得保留在“列表”的“出售”中。",
+  "movieSale.tab": "出售",
+  "movieSale.sectionForSale": "待售",
+  "movieSale.sectionSold": "已售出",
+  "movieSale.paid": "购入价",
+  "movieSale.total": "售价所得",
+  "movieSale.removeConfirm": "从列表中移除这条出售记录？"
 }

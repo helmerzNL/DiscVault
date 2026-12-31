@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "Odotettu päivä",
   "wishOrder.expected": "Odotettu",
   "wishOrder.adding": "Lisäät tilaustasi:",
-  "wishOrder.stop": "Ei tätä"
+  "wishOrder.stop": "Ei tätä",
+  "movieSale.forSale": "Myytävänä",
+  "movieSale.stop": "Ei enää myytävänä",
+  "movieSale.sold": "Myyty",
+  "movieSale.soldOn": "Myyntipäivä",
+  "movieSale.proceeds": "Myyntitulo",
+  "movieSale.currency": "Valuutta",
+  "movieSale.confirm": "Myyty, poista kirjastosta",
+  "movieSale.warning": "Elokuva poistuu kirjastostasi. Päivä ja myyntitulo säilyvät kohdassa Listat, Myynnit.",
+  "movieSale.tab": "Myynnit",
+  "movieSale.sectionForSale": "Myytävänä",
+  "movieSale.sectionSold": "Myydyt",
+  "movieSale.paid": "Maksettu",
+  "movieSale.total": "Myyntitulo",
+  "movieSale.removeConfirm": "Poistetaanko tämä myynti listalta?"
 }
