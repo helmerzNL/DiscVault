@@ -2056,10 +2056,12 @@ def split_outside_parentheses(text: str, separators: set[str]) -> list[str]:
     return parts
 
 
-AUDIO_TRACK_KEYS = ("languageCode", "codec", "channels", "immersiveFormat")
+AUDIO_TRACK_IDENTITY_KEYS = ("languageCode", "codec", "channels", "immersiveFormat")
+AUDIO_TRACK_KEYS = (*AUDIO_TRACK_IDENTITY_KEYS, "audioTrackType")
 AUDIO_TRACK_KEY_ALIASES = {
     "language_code": "languageCode",
     "immersive_format": "immersiveFormat",
+    "audio_track_type": "audioTrackType",
 }
 SUBTITLE_KEYS = ("languageCode", "subtitleType")
 SUBTITLE_KEY_ALIASES = {
@@ -2135,12 +2137,49 @@ def normalize_audio_track_entry(value: Any) -> dict[str, Any] | str | None:
     codec = entry.get("codec")
     if codec is not None and not isinstance(codec, str):
         raise ValueError("audio track codec must be a string or null")
-    return {
+    track = {
         "languageCode": _track_language(entry.get("languageCode")),
         "codec": (codec or "").strip()[:64],
         "channels": _track_optional_text(entry.get("channels"), maximum=16),
         "immersiveFormat": _track_optional_text(entry.get("immersiveFormat"), maximum=64),
     }
+    # Commentary, audio description and the like (sync-contract 4.7). Only
+    # kept when stated: a track without it is an ordinary one.
+    track_type = _track_optional_text(entry.get("audioTrackType"), maximum=32)
+    if track_type:
+        track["audioTrackType"] = track_type
+    return track
+
+
+def keep_audio_track_types(incoming: list[Any], stored: Any) -> list[Any]:
+    """A push from a client that does not know track types keeps the stored ones.
+
+    Such a client sends the tracks back without `audioTrackType`. A track that
+    matches a stored typed one on everything else gets that type again. A client
+    that knows types states it, `full` included, and is taken at its word.
+    """
+    def identity(track: dict[str, Any]) -> tuple[str, ...]:
+        return tuple(str(track.get(key) or "") for key in AUDIO_TRACK_IDENTITY_KEYS)
+
+    typed = [
+        (identity(track), track["audioTrackType"])
+        for track in (stored if isinstance(stored, list) else [])
+        if isinstance(track, dict) and track.get("audioTrackType") not in (None, "", "full")
+    ]
+    for track in incoming:
+        if isinstance(track, dict) and track.get("audioTrackType"):
+            match = (identity(track), track["audioTrackType"])
+            if match in typed:
+                typed.remove(match)
+    result: list[Any] = []
+    for track in incoming:
+        if isinstance(track, dict) and not track.get("audioTrackType"):
+            found = next((item for item in typed if item[0] == identity(track)), None)
+            if found:
+                typed.remove(found)
+                track = {**track, "audioTrackType": found[1]}
+        result.append(track)
+    return result
 
 
 def normalize_subtitle_entry(value: Any) -> dict[str, Any] | str | None:

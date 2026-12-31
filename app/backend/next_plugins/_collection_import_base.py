@@ -729,14 +729,26 @@ CLZ_AUDIO_CODECS: tuple[tuple[str, str], ...] = (
     ("dts-hd hr", "dts_hd_hr"),
     ("dolby digital plus", "dolby_digital_plus"),
     ("dolby truehd", "dolby_truehd"),
+    ("dolby digital surround", "dolby_surround"),
+    ("dolby surround", "dolby_surround"),
+    ("dolby digital ex", "dolby_digital_ex"),
     ("dolby digital", "dolby_digital"),
     ("lpcm", "pcm"),
     ("pcm", "pcm"),
+    ("dts-es", "dts_es"),
+    ("dts 96/24", "dts_96_24"),
     ("dts", "dts"),
     ("aac", "aac"),
 )
-CLZ_AUDIO_IMMERSIVE = {"dolby atmos": "dolby_atmos", "dts:x": "dts_x", "auro-3d": "auro_3d"}
-CLZ_AUDIO_CHANNELS = {"mono": "1.0", "stereo": "2.0", "1.0": "1.0", "2.0": "2.0", "5.1": "5.1", "6.1": "6.1", "7.1": "7.1"}
+CLZ_AUDIO_IMMERSIVE = {
+    "dolby atmos": "dolby_atmos", "dts:x": "dts_x", "auro-3d": "auro_3d",
+    "dts headphone:x": "dts_headphone_x", "dts headphone: x": "dts_headphone_x",
+}
+CLZ_AUDIO_TRACK_TYPES = (("commentary", "commentary"), ("descriptive audio", "audio_description"))
+CLZ_AUDIO_CHANNELS = {
+    "mono": "1.0", "stereo": "2.0",
+    **{value: value for value in ("1.0", "2.0", "2.1", "3.0", "3.1", "4.0", "4.1", "5.0", "5.1", "6.0", "6.1", "7.0", "7.1")},
+}
 CLZ_SUBTITLE_TYPES = {
     "sdh": "sdh",
     "closed captioned": "closed_caption",
@@ -779,6 +791,17 @@ def clz_audio_track(name: Any) -> dict[str, Any] | str | None:
     label, language = match.group(1).strip().casefold(), CLZ_LANGUAGE_CODES.get(match.group(2).strip().casefold())
     if not language:
         return raw[:200]
+    for prefix, track_type in CLZ_AUDIO_TRACK_TYPES:
+        rest = label[len(prefix):].strip()
+        if label.startswith(prefix) and (not rest or rest in CLZ_AUDIO_CHANNELS):
+            return {
+                "languageCode": language, "codec": "", "channels": CLZ_AUDIO_CHANNELS.get(rest),
+                "immersiveFormat": None, "audioTrackType": track_type,
+            }
+    # "EX" and "ES" come after the channels: "Dolby Digital 5.1 EX".
+    for suffix, base, extended in ((" ex", "dolby digital ", "dolby digital ex "), (" es", "dts ", "dts-es ")):
+        if label.startswith(base) and label.endswith(suffix):
+            label = extended + label[len(base):-len(suffix)]
     if label in CLZ_AUDIO_IMMERSIVE:
         return {"languageCode": language, "codec": "", "channels": None, "immersiveFormat": CLZ_AUDIO_IMMERSIVE[label]}
     for prefix, codec in CLZ_AUDIO_CODECS:

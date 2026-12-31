@@ -144,6 +144,7 @@ try:
     from .next_metadata import search_series_candidates
     from .next_metadata import search_series_identifier_candidates
     from .next_metadata import (
+        keep_audio_track_types,
         normalize_audio_tracks,
         normalize_movie_field_locks,
         normalize_subtitles,
@@ -520,6 +521,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_metadata import search_series_candidates
     from next_metadata import search_series_identifier_candidates
     from next_metadata import (
+        keep_audio_track_types,
         normalize_audio_tracks,
         normalize_movie_field_locks,
         normalize_subtitles,
@@ -14759,6 +14761,22 @@ def upsert_movie_seasons(
         )
 
 
+def _keep_pushed_audio_track_types(cur, movie_uuid: UUID, fields: dict[str, Any]) -> None:
+    """Give a pushed track list back the types its sender does not know of."""
+    edits = fields.get("technical_edits") or {}
+    if edits.get("audio_tracks"):
+        cur.execute("SELECT audio_tracks FROM movie_technical_specs WHERE movie_id=%s", (movie_uuid,))
+        stored = cur.fetchone()
+        if stored:
+            edits["audio_tracks"] = keep_audio_track_types(edits["audio_tracks"], stored["audio_tracks"])
+    discs = [disc for disc in fields.get("discs") or [] if disc.get("id") and disc.get("audio_tracks")]
+    if discs:
+        cur.execute("SELECT id, audio_tracks FROM movie_discs WHERE movie_id=%s", (movie_uuid,))
+        stored_discs = {row["id"]: row["audio_tracks"] for row in cur.fetchall()}
+        for disc in discs:
+            disc["audio_tracks"] = keep_audio_track_types(disc["audio_tracks"], stored_discs.get(disc["id"]))
+
+
 def apply_movie_discs(
     cur,
     movie_uuid: UUID,
@@ -26360,6 +26378,7 @@ def apply_movie_upsert(
         # exactly where a web unlock does.
         apply_movie_pin_marker_stores(cur, entity_id, pin_markers)
         update_removed_backdrops(cur, entity_id, add=removed_backdrops)
+        _keep_pushed_audio_track_types(cur, entity_id, fields)
         upsert_movie_technical_edits(
             cur,
             entity_id,

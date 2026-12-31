@@ -22,7 +22,7 @@
     sdh: "sdh", forced: "forced", commentary: "commentary", comm: "commentary",
     cc: "closed_caption", closed: "closed_caption", captions: "closed_caption"
   };
-  var CHANNELS = ["1.0", "2.0", "5.1", "6.1", "7.1"];
+  var CHANNELS = ["1.0", "2.0", "2.1", "3.0", "3.1", "4.0", "4.1", "5.0", "5.1", "6.0", "6.1", "7.0", "7.1"];
 
   function hooks() { return root.DiscVaultMovieEdit || null; }
   function t(key, fallback) {
@@ -160,17 +160,26 @@
     if (/ atmos /.test(rest)) immersive = "dolby_atmos";
     else if (/ dts ?:? ?x /.test(rest) || / dtsx /.test(rest)) immersive = "dts_x";
     else if (/ auro/.test(rest)) immersive = "auro_3d";
+    if (/ headphone ?:? ?x /.test(rest)) immersive = "dts_headphone_x";
+    var trackType = "";
+    if (/ commentary | comm /.test(rest)) trackType = "commentary";
+    else if (/ audio description | descriptive( audio)? /.test(rest)) trackType = "audio_description";
+    else if (/ hearing impaired /.test(rest)) trackType = "hearing_impaired";
     var codec = "";
     if (/dts ?hd ?(ma|master)/.test(rest) || / dtshdma /.test(rest)) codec = "dts_hd_ma";
     else if (/dts ?hd ?(hr|high)/.test(rest)) codec = "dts_hd_hr";
     else if (/true ?hd/.test(rest)) codec = "dolby_truehd";
+    else if (/ dts ?96 ?24 | dts 96 24 /.test(rest)) codec = "dts_96_24";
+    else if (/ dts es | dts [0-9.]+ es /.test(rest)) codec = "dts_es";
+    else if (/dolby surround|dolby digital surround/.test(rest)) codec = "dolby_surround";
+    else if (/(dolby digital| dd ) ?([0-9.]+ )?ex /.test(rest)) codec = "dolby_digital_ex";
     else if (/ dd ?\+| ddp | digital plus|e ?ac ?3/.test(rest)) codec = "dolby_digital_plus";
     else if (/dolby digital| dd | ac ?3 /.test(rest)) codec = "dolby_digital";
     else if (/ l?pcm /.test(rest)) codec = "pcm";
     else if (/ aac /.test(rest)) codec = "aac";
     else if (/ mpeg| mp2 /.test(rest)) codec = "mpeg_audio";
     // DTS:X rides on a DTS-HD Master Audio stream; a bare "dts:x" says so.
-    else if (immersive === "dts_x") codec = "dts_hd_ma";
+    else if (immersive === "dts_x" || immersive === "dts_headphone_x") codec = "dts_hd_ma";
     else if (/ dts /.test(rest)) codec = "dts";
     var channels = "";
     for (var i = 0; i < CHANNELS.length; i += 1) {
@@ -178,7 +187,9 @@
     }
     if (!channels && / stereo /.test(rest)) channels = "2.0";
     if (!channels && / mono /.test(rest)) channels = "1.0";
-    return {languageCode: language.code, codec: codec || null, channels: channels || null, immersiveFormat: immersive || null};
+    var track = {languageCode: language.code, codec: codec || null, channels: channels || null, immersiveFormat: immersive || null};
+    if (trackType) track.audioTrackType = trackType;
+    return track;
   }
 
   // Every name a language can be typed under: the label the form shows, then

@@ -214,9 +214,15 @@ AUDIO_TRACK_CODECS = {
     "dts_hd_ma",
     "mpeg_audio",
     "aac",
+    "dolby_digital_ex",
+    "dolby_surround",
+    "dts_es",
+    "dts_96_24",
 }
-AUDIO_TRACK_CHANNELS = {"1.0", "2.0", "5.1", "6.1", "7.1"}
-AUDIO_TRACK_IMMERSIVE_FORMATS = {"dolby_atmos", "dts_x", "auro_3d"}
+AUDIO_TRACK_CHANNELS = {
+    "1.0", "2.0", "2.1", "3.0", "3.1", "4.0", "4.1", "5.0", "5.1", "6.0", "6.1", "7.0", "7.1",
+}
+AUDIO_TRACK_IMMERSIVE_FORMATS = {"dolby_atmos", "dts_x", "auro_3d", "dts_headphone_x"}
 MAX_AUDIO_TRACKS = 50
 MAX_SUBTITLE_LANGUAGES = 50
 LANGUAGE_CODE_PATTERN = re.compile(r"^[a-z]{2,8}(-[a-z0-9]{1,8})*$")
@@ -583,7 +589,8 @@ def _audio_track(value: Any, *, release_id: str) -> dict[str, Any]:
     _exact_keys(
         value,
         required={"languageCode", "codec", "channels", "immersiveFormat"},
-        optional=set(),
+        # Accepted so a feed that starts stating it does not cost the record.
+        optional={"audioTrackType"},
         label="audio track",
     )
     codec = value["codec"]
@@ -1951,7 +1958,7 @@ def _release_details_audio_track(value: Any) -> dict[str, Any]:
     item = _release_details_object(
         value,
         required={"languageCode", "codec"},
-        optional={"channels", "immersiveFormat"},
+        optional={"channels", "immersiveFormat", "audioTrackType"},
         label="audio track",
     )
     result: dict[str, Any] = {

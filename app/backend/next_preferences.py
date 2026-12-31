@@ -486,6 +486,9 @@ def mobile_feature_capabilities(conn, actor: dict[str, Any]) -> dict[str, Any]:
         "sync": {
             "replaceLibrary": has_any("sync.replace_library")
             and actor.get("role") in {"owner", "admin"},
+            # This server keeps `audioTrackType`. An older one refuses the
+            # whole mutation over the unknown key, so a client asks first.
+            "audioTrackTypes": True,
         },
         "offline": {
             "readCache": True,

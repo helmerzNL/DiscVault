@@ -542,6 +542,10 @@ _MV_AUDIO_CODECS = frozenset(
         "dts_hd_ma",
         "mpeg_audio",
         "aac",
+        "dolby_digital_ex",
+        "dolby_surround",
+        "dts_es",
+        "dts_96_24",
     }
 )
 #: MovieVault's flat packaging alphabet. DiscVault's two axes map onto a subset
@@ -556,8 +560,12 @@ _MV_PACKAGING = frozenset(
         "double_lenticular_slip", "rigid_box", "one_click",
     }
 )
-_MV_CHANNELS = frozenset({"1.0", "2.0", "5.1", "6.1", "7.1"})
-_MV_IMMERSIVE = frozenset({"dolby_atmos", "dts_x", "auro_3d"})
+_MV_CHANNELS = frozenset(
+    {
+        "1.0", "2.0", "2.1", "3.0", "3.1", "4.0", "4.1", "5.0", "5.1", "6.0", "6.1", "7.0", "7.1",
+    }
+)
+_MV_IMMERSIVE = frozenset({"dolby_atmos", "dts_x", "auro_3d", "dts_headphone_x"})
 _MV_SUBTITLE_TYPES = frozenset({"full", "sdh", "forced", "commentary", "closed_caption"})
 #: Upstream refuses anything else, so a boutique `1.66:1` passes while `16:9`
 #: does not. Filtered rather than refused: one unusable ratio must not cost the
@@ -597,6 +605,21 @@ def _aspect_ratios(value: Any) -> list[str] | None:
     return ratios or None
 
 
+def _described_tracks(value: Any) -> list[Any]:
+    """The tracks MovieVault can describe: all but commentary and the like.
+
+    It has no field for a track's type, so such a track is left out rather than
+    sent as an ordinary one, and does not hold the other tracks back.
+    """
+    if not isinstance(value, list):
+        return []
+    return [
+        item
+        for item in value
+        if not (isinstance(item, dict) and item.get("audioTrackType") not in (None, "", "full"))
+    ]
+
+
 def _audio_tracks(value: Any) -> list[dict[str, Any]] | None:
     """The audio list, but only when every track can travel intact.
 
@@ -612,7 +635,8 @@ def _audio_tracks(value: Any) -> list[dict[str, Any]] | None:
     list, so a partial answer would quietly delete the tracks it could not
     express.
     """
-    if not isinstance(value, list) or not value:
+    value = _described_tracks(value)
+    if not value:
         return None
     tracks: list[dict[str, Any]] = []
     for item in value:
@@ -997,8 +1021,8 @@ def _untravellable_reasons(
     reasons: dict[str, str] = {}
     details: dict[str, str] = {}
 
-    raw_audio = technical.get("audio_tracks")
-    if isinstance(raw_audio, list) and raw_audio and _audio_tracks(raw_audio) is None:
+    raw_audio = _described_tracks(technical.get("audio_tracks"))
+    if raw_audio and _audio_tracks(raw_audio) is None:
         reasons["audioTracks"] = "local_tracks_are_free_text"
         detail = _first_untravellable(raw_audio, _audio_tracks, _describe_audio_track)
         if detail:
@@ -1017,10 +1041,10 @@ def _untravellable_reasons(
             if not isinstance(row, dict):
                 details["discs"] = _disc_name(row, index)
                 break
-            audio = row.get("audioTracks")
+            audio = _described_tracks(row.get("audioTracks"))
             detail = (
                 _first_untravellable(audio, _audio_tracks, _describe_audio_track)
-                if isinstance(audio, list) and audio
+                if audio
                 else None
             )
             if detail is None:

@@ -219,8 +219,11 @@ class BackupReadingTests(unittest.TestCase):
                 {"languageCode": "en", "codec": "dts_hd_ma", "channels": "7.1", "immersiveFormat": None},
                 {"languageCode": "en", "codec": "", "channels": None, "immersiveFormat": "dolby_atmos"},
                 {"languageCode": "nl-be", "codec": "dolby_digital", "channels": "1.0", "immersiveFormat": None},
-                "Commentary [English]",
-                "Dolby Digital 5.1 EX [English]",
+                {
+                    "languageCode": "en", "codec": "", "channels": None,
+                    "immersiveFormat": None, "audioTrackType": "commentary",
+                },
+                {"languageCode": "en", "codec": "dolby_digital_ex", "channels": "5.1", "immersiveFormat": None},
             ],
         )
 
