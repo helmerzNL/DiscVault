@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "Fecha prevista",
   "wishOrder.expected": "Previsto",
   "wishOrder.adding": "Añadiendo tu pedido:",
-  "wishOrder.stop": "Este no"
+  "wishOrder.stop": "Este no",
+  "movieSale.forSale": "En venta",
+  "movieSale.stop": "Ya no está en venta",
+  "movieSale.sold": "Vendido",
+  "movieSale.soldOn": "Fecha de venta",
+  "movieSale.proceeds": "Importe obtenido",
+  "movieSale.currency": "Moneda",
+  "movieSale.confirm": "Vendido, quitar de la biblioteca",
+  "movieSale.warning": "La película sale de tu biblioteca. La fecha y el importe quedan en Listas, Ventas.",
+  "movieSale.tab": "Ventas",
+  "movieSale.sectionForSale": "En venta",
+  "movieSale.sectionSold": "Vendidos",
+  "movieSale.paid": "Pagado",
+  "movieSale.total": "Importe obtenido",
+  "movieSale.removeConfirm": "¿Quitar esta venta de la lista?"
 }

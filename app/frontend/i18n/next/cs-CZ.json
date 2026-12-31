@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "Očekávané datum",
   "wishOrder.expected": "Očekáváno",
   "wishOrder.adding": "Přidáváte svou objednávku:",
-  "wishOrder.stop": "Tuto ne"
+  "wishOrder.stop": "Tuto ne",
+  "movieSale.forSale": "Na prodej",
+  "movieSale.stop": "Už není na prodej",
+  "movieSale.sold": "Prodáno",
+  "movieSale.soldOn": "Datum prodeje",
+  "movieSale.proceeds": "Výtěžek",
+  "movieSale.currency": "Měna",
+  "movieSale.confirm": "Prodáno, odebrat z knihovny",
+  "movieSale.warning": "Film zmizí z knihovny. Datum a výtěžek zůstanou v Seznamech, Prodej.",
+  "movieSale.tab": "Prodej",
+  "movieSale.sectionForSale": "Na prodej",
+  "movieSale.sectionSold": "Prodáno",
+  "movieSale.paid": "Zaplaceno",
+  "movieSale.total": "Výtěžek",
+  "movieSale.removeConfirm": "Odebrat tento prodej ze seznamu?"
 }

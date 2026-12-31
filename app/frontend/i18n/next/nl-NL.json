@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "Verwachte datum",
   "wishOrder.expected": "Verwacht",
   "wishOrder.adding": "Je voegt je bestelling toe:",
-  "wishOrder.stop": "Deze niet"
+  "wishOrder.stop": "Deze niet",
+  "movieSale.forSale": "Te koop",
+  "movieSale.stop": "Niet meer te koop",
+  "movieSale.sold": "Verkocht",
+  "movieSale.soldOn": "Verkoopdatum",
+  "movieSale.proceeds": "Opbrengst",
+  "movieSale.currency": "Valuta",
+  "movieSale.confirm": "Verkocht, uit bibliotheek halen",
+  "movieSale.warning": "De film verdwijnt uit je bibliotheek. Datum en opbrengst blijven bij Lijsten, Verkoop staan.",
+  "movieSale.tab": "Verkoop",
+  "movieSale.sectionForSale": "Te koop",
+  "movieSale.sectionSold": "Verkocht",
+  "movieSale.paid": "Betaald",
+  "movieSale.total": "Opbrengst",
+  "movieSale.removeConfirm": "Deze verkoop van de lijst verwijderen?"
 }

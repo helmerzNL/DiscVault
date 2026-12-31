@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "도착 예정일",
   "wishOrder.expected": "도착 예정",
   "wishOrder.adding": "주문한 항목 추가 중:",
-  "wishOrder.stop": "이 항목 아님"
+  "wishOrder.stop": "이 항목 아님",
+  "movieSale.forSale": "판매 중",
+  "movieSale.stop": "판매 중지",
+  "movieSale.sold": "판매됨",
+  "movieSale.soldOn": "판매일",
+  "movieSale.proceeds": "판매 금액",
+  "movieSale.currency": "통화",
+  "movieSale.confirm": "판매 완료, 라이브러리에서 삭제",
+  "movieSale.warning": "영화가 라이브러리에서 삭제됩니다. 날짜와 판매 금액은 목록의 판매에 남습니다.",
+  "movieSale.tab": "판매",
+  "movieSale.sectionForSale": "판매 중",
+  "movieSale.sectionSold": "판매됨",
+  "movieSale.paid": "구매가",
+  "movieSale.total": "판매 금액",
+  "movieSale.removeConfirm": "이 판매 기록을 목록에서 삭제할까요?"
 }

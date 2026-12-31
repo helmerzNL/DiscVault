@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "到着予定日",
   "wishOrder.expected": "到着予定",
   "wishOrder.adding": "注文した作品を追加中:",
-  "wishOrder.stop": "これではない"
+  "wishOrder.stop": "これではない",
+  "movieSale.forSale": "販売中",
+  "movieSale.stop": "販売をやめる",
+  "movieSale.sold": "売却済み",
+  "movieSale.soldOn": "売却日",
+  "movieSale.proceeds": "売却額",
+  "movieSale.currency": "通貨",
+  "movieSale.confirm": "売却してライブラリから削除",
+  "movieSale.warning": "作品はライブラリから削除されます。日付と売却額は「リスト」の「販売」に残ります。",
+  "movieSale.tab": "販売",
+  "movieSale.sectionForSale": "販売中",
+  "movieSale.sectionSold": "売却済み",
+  "movieSale.paid": "購入額",
+  "movieSale.total": "売却額",
+  "movieSale.removeConfirm": "この販売記録をリストから削除しますか？"
 }

@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "Várható dátum",
   "wishOrder.expected": "Várható",
   "wishOrder.adding": "A rendelésed hozzáadása:",
-  "wishOrder.stop": "Nem ez"
+  "wishOrder.stop": "Nem ez",
+  "movieSale.forSale": "Eladó",
+  "movieSale.stop": "Már nem eladó",
+  "movieSale.sold": "Eladva",
+  "movieSale.soldOn": "Eladás dátuma",
+  "movieSale.proceeds": "Bevétel",
+  "movieSale.currency": "Pénznem",
+  "movieSale.confirm": "Eladva, törlés a könyvtárból",
+  "movieSale.warning": "A film kikerül a könyvtáradból. A dátum és a bevétel a Listák, Eladások alatt marad.",
+  "movieSale.tab": "Eladások",
+  "movieSale.sectionForSale": "Eladó",
+  "movieSale.sectionSold": "Eladott",
+  "movieSale.paid": "Fizetve",
+  "movieSale.total": "Bevétel",
+  "movieSale.removeConfirm": "Törlöd ezt az eladást a listáról?"
 }

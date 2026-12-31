@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "Forventet dato",
   "wishOrder.expected": "Forventet",
   "wishOrder.adding": "Legger til bestillingen din:",
-  "wishOrder.stop": "Ikke denne"
+  "wishOrder.stop": "Ikke denne",
+  "movieSale.forSale": "Til salgs",
+  "movieSale.stop": "Ikke lenger til salgs",
+  "movieSale.sold": "Solgt",
+  "movieSale.soldOn": "Salgsdato",
+  "movieSale.proceeds": "Inntekt",
+  "movieSale.currency": "Valuta",
+  "movieSale.confirm": "Solgt, fjern fra biblioteket",
+  "movieSale.warning": "Filmen forlater biblioteket. Dato og inntekt blir liggende under Lister, Salg.",
+  "movieSale.tab": "Salg",
+  "movieSale.sectionForSale": "Til salgs",
+  "movieSale.sectionSold": "Solgt",
+  "movieSale.paid": "Betalt",
+  "movieSale.total": "Inntekt",
+  "movieSale.removeConfirm": "Fjerne dette salget fra listen?"
 }

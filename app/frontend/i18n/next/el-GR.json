@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "Αναμενόμενη ημερομηνία",
   "wishOrder.expected": "Αναμένεται",
   "wishOrder.adding": "Προσθέτετε την παραγγελία σας:",
-  "wishOrder.stop": "Όχι αυτήν"
+  "wishOrder.stop": "Όχι αυτήν",
+  "movieSale.forSale": "Προς πώληση",
+  "movieSale.stop": "Δεν πωλείται πια",
+  "movieSale.sold": "Πουλήθηκε",
+  "movieSale.soldOn": "Ημερομηνία πώλησης",
+  "movieSale.proceeds": "Έσοδα",
+  "movieSale.currency": "Νόμισμα",
+  "movieSale.confirm": "Πουλήθηκε, αφαίρεση από τη βιβλιοθήκη",
+  "movieSale.warning": "Η ταινία φεύγει από τη βιβλιοθήκη. Ημερομηνία και έσοδα μένουν στις Λίστες, Πωλήσεις.",
+  "movieSale.tab": "Πωλήσεις",
+  "movieSale.sectionForSale": "Προς πώληση",
+  "movieSale.sectionSold": "Πουλήθηκαν",
+  "movieSale.paid": "Πληρώθηκε",
+  "movieSale.total": "Έσοδα",
+  "movieSale.removeConfirm": "Να αφαιρεθεί αυτή η πώληση από τη λίστα;"
 }

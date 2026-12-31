@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "Numatoma data",
   "wishOrder.expected": "Numatoma",
   "wishOrder.adding": "Pridedate savo užsakymą:",
-  "wishOrder.stop": "Ne šį"
+  "wishOrder.stop": "Ne šį",
+  "movieSale.forSale": "Parduodama",
+  "movieSale.stop": "Nebeparduodama",
+  "movieSale.sold": "Parduota",
+  "movieSale.soldOn": "Pardavimo data",
+  "movieSale.proceeds": "Gauta suma",
+  "movieSale.currency": "Valiuta",
+  "movieSale.confirm": "Parduota, pašalinti iš bibliotekos",
+  "movieSale.warning": "Filmas pašalinamas iš bibliotekos. Data ir suma lieka skiltyje Sąrašai, Pardavimai.",
+  "movieSale.tab": "Pardavimai",
+  "movieSale.sectionForSale": "Parduodama",
+  "movieSale.sectionSold": "Parduota",
+  "movieSale.paid": "Sumokėta",
+  "movieSale.total": "Gauta suma",
+  "movieSale.removeConfirm": "Pašalinti šį pardavimą iš sąrašo?"
 }

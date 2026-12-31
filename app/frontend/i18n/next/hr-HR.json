@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "Očekivani datum",
   "wishOrder.expected": "Očekuje se",
   "wishOrder.adding": "Dodajete svoju narudžbu:",
-  "wishOrder.stop": "Ne ovu"
+  "wishOrder.stop": "Ne ovu",
+  "movieSale.forSale": "Na prodaju",
+  "movieSale.stop": "Više nije na prodaju",
+  "movieSale.sold": "Prodano",
+  "movieSale.soldOn": "Datum prodaje",
+  "movieSale.proceeds": "Zarada",
+  "movieSale.currency": "Valuta",
+  "movieSale.confirm": "Prodano, ukloni iz knjižnice",
+  "movieSale.warning": "Film napušta vašu knjižnicu. Datum i zarada ostaju pod Popisi, Prodaja.",
+  "movieSale.tab": "Prodaja",
+  "movieSale.sectionForSale": "Na prodaju",
+  "movieSale.sectionSold": "Prodano",
+  "movieSale.paid": "Plaćeno",
+  "movieSale.total": "Zarada",
+  "movieSale.removeConfirm": "Ukloniti ovu prodaju s popisa?"
 }

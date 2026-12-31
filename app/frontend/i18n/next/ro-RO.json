@@ -3937,5 +3937,19 @@
   "wishOrder.expectedDate": "Data estimată",
   "wishOrder.expected": "Estimat",
   "wishOrder.adding": "Adaugi comanda ta:",
-  "wishOrder.stop": "Nu aceasta"
+  "wishOrder.stop": "Nu aceasta",
+  "movieSale.forSale": "De vânzare",
+  "movieSale.stop": "Nu mai e de vânzare",
+  "movieSale.sold": "Vândut",
+  "movieSale.soldOn": "Data vânzării",
+  "movieSale.proceeds": "Încasare",
+  "movieSale.currency": "Monedă",
+  "movieSale.confirm": "Vândut, elimină din bibliotecă",
+  "movieSale.warning": "Filmul părăsește biblioteca. Data și încasarea rămân în Liste, Vânzări.",
+  "movieSale.tab": "Vânzări",
+  "movieSale.sectionForSale": "De vânzare",
+  "movieSale.sectionSold": "Vândute",
+  "movieSale.paid": "Plătit",
+  "movieSale.total": "Încasare",
+  "movieSale.removeConfirm": "Elimini această vânzare din listă?"
 }
