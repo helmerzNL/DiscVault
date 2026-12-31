@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Felirat típusa",
   "rules.fieldWatchCount": "Megtekintések száma",
   "rules.fieldAudioImmersive": "Térhatású hang",
-  "rules.fieldAudioChannels": "Hangcsatornák"
+  "rules.fieldAudioChannels": "Hangcsatornák",
+  "movieEdition.title": "Másik kiadás választása",
+  "movieEdition.short": "Kiadás",
+  "movieEdition.help": "Válassza ki a sajátját. A módosításokat mentés előtt látja.",
+  "movieEdition.current": "Jelenlegi",
+  "movieEdition.now": "Most",
+  "movieEdition.new": "Új",
+  "movieEdition.apply": "Ezt a kiadást használom",
+  "movieEdition.none": "A katalógusban nincs kiadás ehhez a filmhez.",
+  "movieEdition.noChanges": "Nincs mit módosítani. Megerősítéssel a film ehhez a kiadáshoz kapcsolódik.",
+  "movieEdition.byDisc": "A hangsávok és feliratok lemezenként tárolódnak, és nem változnak.",
+  "movieEdition.notListed": "A kiadásom nincs a listán",
+  "movieEdition.applied": "A kiadás kiválasztva.",
+  "movieEdition.cover": "Borító",
+  "movieEdition.back": "Vissza"
 }

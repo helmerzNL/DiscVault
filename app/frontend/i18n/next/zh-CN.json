@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "字幕类型",
   "rules.fieldWatchCount": "观看次数",
   "rules.fieldAudioImmersive": "沉浸式音效",
-  "rules.fieldAudioChannels": "声道"
+  "rules.fieldAudioChannels": "声道",
+  "movieEdition.title": "选择其他版本",
+  "movieEdition.short": "版本",
+  "movieEdition.help": "请选择你拥有的版本。保存前会显示将要更改的内容。",
+  "movieEdition.current": "当前版本",
+  "movieEdition.now": "当前",
+  "movieEdition.new": "更改为",
+  "movieEdition.apply": "使用此版本",
+  "movieEdition.none": "目录中没有这部影片的版本。",
+  "movieEdition.noChanges": "没有需要更改的内容。确认后影片将关联到此版本。",
+  "movieEdition.byDisc": "音轨和字幕按光盘保存，保持不变。",
+  "movieEdition.notListed": "没有我的版本",
+  "movieEdition.applied": "已选择版本。",
+  "movieEdition.cover": "封面",
+  "movieEdition.back": "返回"
 }

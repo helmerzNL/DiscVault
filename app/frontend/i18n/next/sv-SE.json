@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Typ av undertext",
   "rules.fieldWatchCount": "Antal gånger sedd",
   "rules.fieldAudioImmersive": "Omslutande ljud",
-  "rules.fieldAudioChannels": "Ljudkanaler"
+  "rules.fieldAudioChannels": "Ljudkanaler",
+  "movieEdition.title": "Välj en annan utgåva",
+  "movieEdition.short": "Utgåva",
+  "movieEdition.help": "Välj den du har. Du ser ändringarna innan något sparas.",
+  "movieEdition.current": "Nuvarande",
+  "movieEdition.now": "Nu",
+  "movieEdition.new": "Ny",
+  "movieEdition.apply": "Använd den här utgåvan",
+  "movieEdition.none": "Inga utgåvor av den här filmen i katalogen.",
+  "movieEdition.noChanges": "Inget att ändra. Bekräfta för att koppla filmen till den här utgåvan.",
+  "movieEdition.byDisc": "Ljud och undertexter sparas per skiva och ändras inte.",
+  "movieEdition.notListed": "Min utgåva saknas",
+  "movieEdition.applied": "Utgåva vald.",
+  "movieEdition.cover": "Omslag",
+  "movieEdition.back": "Tillbaka"
 }

@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Altyazı türü",
   "rules.fieldWatchCount": "İzlenme sayısı",
   "rules.fieldAudioImmersive": "Sürükleyici ses",
-  "rules.fieldAudioChannels": "Ses kanalları"
+  "rules.fieldAudioChannels": "Ses kanalları",
+  "movieEdition.title": "Başka bir sürüm seç",
+  "movieEdition.short": "Sürüm",
+  "movieEdition.help": "Sahip olduğunuzu seçin. Bir şey kaydedilmeden önce değişiklikleri görürsünüz.",
+  "movieEdition.current": "Mevcut",
+  "movieEdition.now": "Şimdi",
+  "movieEdition.new": "Yeni",
+  "movieEdition.apply": "Bu sürümü kullan",
+  "movieEdition.none": "Katalogda bu filmin sürümü yok.",
+  "movieEdition.noChanges": "Değiştirilecek bir şey yok. Filmi bu sürüme bağlamak için onaylayın.",
+  "movieEdition.byDisc": "Ses ve altyazılar disk başına saklanır ve olduğu gibi kalır.",
+  "movieEdition.notListed": "Sürümüm listede yok",
+  "movieEdition.applied": "Sürüm seçildi.",
+  "movieEdition.cover": "Kapak",
+  "movieEdition.back": "Geri"
 }

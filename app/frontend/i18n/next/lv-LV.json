@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Subtitru veids",
   "rules.fieldWatchCount": "Skatīšanās reizes",
   "rules.fieldAudioImmersive": "Telpiskā skaņa",
-  "rules.fieldAudioChannels": "Audio kanāli"
+  "rules.fieldAudioChannels": "Audio kanāli",
+  "movieEdition.title": "Izvēlēties citu izdevumu",
+  "movieEdition.short": "Izdevums",
+  "movieEdition.help": "Izvēlieties to, kas jums ir. Izmaiņas redzēsiet pirms saglabāšanas.",
+  "movieEdition.current": "Pašreizējais",
+  "movieEdition.now": "Tagad",
+  "movieEdition.new": "Jauns",
+  "movieEdition.apply": "Izmantot šo izdevumu",
+  "movieEdition.none": "Katalogā nav šīs filmas izdevumu.",
+  "movieEdition.noChanges": "Nav ko mainīt. Apstipriniet, lai sasaistītu filmu ar šo izdevumu.",
+  "movieEdition.byDisc": "Audio un subtitri tiek glabāti pa diskiem un paliek nemainīti.",
+  "movieEdition.notListed": "Mana izdevuma nav",
+  "movieEdition.applied": "Izdevums izvēlēts.",
+  "movieEdition.cover": "Vāks",
+  "movieEdition.back": "Atpakaļ"
 }

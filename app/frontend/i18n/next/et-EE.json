@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Subtiitrite liik",
   "rules.fieldWatchCount": "Vaatamiste arv",
   "rules.fieldAudioImmersive": "Ruumiline heli",
-  "rules.fieldAudioChannels": "Helikanalid"
+  "rules.fieldAudioChannels": "Helikanalid",
+  "movieEdition.title": "Vali teine väljaanne",
+  "movieEdition.short": "Väljaanne",
+  "movieEdition.help": "Vali see, mis sul on. Näed muudatusi enne, kui midagi salvestatakse.",
+  "movieEdition.current": "Praegune",
+  "movieEdition.now": "Praegu",
+  "movieEdition.new": "Uus",
+  "movieEdition.apply": "Kasuta seda väljaannet",
+  "movieEdition.none": "Kataloogis pole selle filmi väljaandeid.",
+  "movieEdition.noChanges": "Pole midagi muuta. Kinnita, et siduda film selle väljaandega.",
+  "movieEdition.byDisc": "Heli ja subtiitrid on salvestatud ketta kaupa ja jäävad muutmata.",
+  "movieEdition.notListed": "Minu väljaannet pole",
+  "movieEdition.applied": "Väljaanne valitud.",
+  "movieEdition.cover": "Ümbris",
+  "movieEdition.back": "Tagasi"
 }

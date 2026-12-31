@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Type undertekst",
   "rules.fieldWatchCount": "Antall ganger sett",
   "rules.fieldAudioImmersive": "Romlig lyd",
-  "rules.fieldAudioChannels": "Lydkanaler"
+  "rules.fieldAudioChannels": "Lydkanaler",
+  "movieEdition.title": "Velg en annen utgave",
+  "movieEdition.short": "Utgave",
+  "movieEdition.help": "Velg den du har. Du ser endringene før noe lagres.",
+  "movieEdition.current": "Nåværende",
+  "movieEdition.now": "Nå",
+  "movieEdition.new": "Ny",
+  "movieEdition.apply": "Bruk denne utgaven",
+  "movieEdition.none": "Ingen utgaver av denne filmen i katalogen.",
+  "movieEdition.noChanges": "Ingenting å endre. Bekreft for å knytte filmen til denne utgaven.",
+  "movieEdition.byDisc": "Lyd og undertekster lagres per disk og forblir uendret.",
+  "movieEdition.notListed": "Min utgave mangler",
+  "movieEdition.applied": "Utgave valgt.",
+  "movieEdition.cover": "Omslag",
+  "movieEdition.back": "Tilbake"
 }

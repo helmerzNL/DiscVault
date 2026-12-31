@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Вид субтитри",
   "rules.fieldWatchCount": "Брой гледания",
   "rules.fieldAudioImmersive": "Обемен звук",
-  "rules.fieldAudioChannels": "Звукови канали"
+  "rules.fieldAudioChannels": "Звукови канали",
+  "movieEdition.title": "Избор на друго издание",
+  "movieEdition.short": "Издание",
+  "movieEdition.help": "Изберете това, което имате. Виждате промените, преди да се запази нещо.",
+  "movieEdition.current": "Текущо",
+  "movieEdition.now": "Сега",
+  "movieEdition.new": "Ново",
+  "movieEdition.apply": "Използвай това издание",
+  "movieEdition.none": "Няма издания на този филм в каталога.",
+  "movieEdition.noChanges": "Няма какво да се промени. Потвърдете, за да свържете филма с това издание.",
+  "movieEdition.byDisc": "Звукът и субтитрите се пазят по дискове и остават както са.",
+  "movieEdition.notListed": "Моето издание липсва",
+  "movieEdition.applied": "Изданието е избрано.",
+  "movieEdition.cover": "Корица",
+  "movieEdition.back": "Назад"
 }

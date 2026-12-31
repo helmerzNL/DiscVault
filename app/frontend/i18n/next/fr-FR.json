@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Type de sous-titre",
   "rules.fieldWatchCount": "Nombre de visionnages",
   "rules.fieldAudioImmersive": "Son immersif",
-  "rules.fieldAudioChannels": "Canaux audio"
+  "rules.fieldAudioChannels": "Canaux audio",
+  "movieEdition.title": "Choisir une autre édition",
+  "movieEdition.short": "Édition",
+  "movieEdition.help": "Choisissez celle que vous avez. Les changements s'affichent avant tout enregistrement.",
+  "movieEdition.current": "Actuelle",
+  "movieEdition.now": "Actuel",
+  "movieEdition.new": "Nouveau",
+  "movieEdition.apply": "Utiliser cette édition",
+  "movieEdition.none": "Aucune édition de ce film dans le catalogue.",
+  "movieEdition.noChanges": "Rien à modifier. Confirmez pour lier le film à cette édition.",
+  "movieEdition.byDisc": "L'audio et les sous-titres sont enregistrés par disque et ne changent pas.",
+  "movieEdition.notListed": "Mon édition n'y est pas",
+  "movieEdition.applied": "Édition choisie.",
+  "movieEdition.cover": "Jaquette",
+  "movieEdition.back": "Retour"
 }

@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Soort ondertitel",
   "rules.fieldWatchCount": "Aantal keer bekeken",
   "rules.fieldAudioImmersive": "Immersief geluid (3D)",
-  "rules.fieldAudioChannels": "Audiokanalen"
+  "rules.fieldAudioChannels": "Audiokanalen",
+  "movieEdition.title": "Andere uitgave kiezen",
+  "movieEdition.short": "Uitgave",
+  "movieEdition.help": "Kies de uitgave die je hebt. Je ziet wat er verandert voordat er iets wordt opgeslagen.",
+  "movieEdition.current": "Huidige",
+  "movieEdition.now": "Nu",
+  "movieEdition.new": "Nieuw",
+  "movieEdition.apply": "Deze uitgave gebruiken",
+  "movieEdition.none": "Geen uitgaven van deze film in de catalogus.",
+  "movieEdition.noChanges": "Niets te veranderen. Bevestig om de film aan deze uitgave te koppelen.",
+  "movieEdition.byDisc": "Audio en ondertitels staan per schijf en blijven zoals ze zijn.",
+  "movieEdition.notListed": "Mijn uitgave staat er niet bij",
+  "movieEdition.applied": "Uitgave gekozen.",
+  "movieEdition.cover": "Hoes",
+  "movieEdition.back": "Terug"
 }

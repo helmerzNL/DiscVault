@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Vrsta titla",
   "rules.fieldWatchCount": "Broj gledanja",
   "rules.fieldAudioImmersive": "Prostorni zvuk",
-  "rules.fieldAudioChannels": "Zvučni kanali"
+  "rules.fieldAudioChannels": "Zvučni kanali",
+  "movieEdition.title": "Odaberi drugo izdanje",
+  "movieEdition.short": "Izdanje",
+  "movieEdition.help": "Odaberite ono koje imate. Vidjet ćete promjene prije spremanja.",
+  "movieEdition.current": "Trenutačno",
+  "movieEdition.now": "Sada",
+  "movieEdition.new": "Novo",
+  "movieEdition.apply": "Koristi ovo izdanje",
+  "movieEdition.none": "U katalogu nema izdanja ovog filma.",
+  "movieEdition.noChanges": "Nema promjena. Potvrdite za povezivanje filma s ovim izdanjem.",
+  "movieEdition.byDisc": "Zvuk i titlovi spremljeni su po disku i ostaju kakvi jesu.",
+  "movieEdition.notListed": "Mog izdanja nema",
+  "movieEdition.applied": "Izdanje odabrano.",
+  "movieEdition.cover": "Omot",
+  "movieEdition.back": "Natrag"
 }

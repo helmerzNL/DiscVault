@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Tipo de legenda",
   "rules.fieldWatchCount": "Vezes visto",
   "rules.fieldAudioImmersive": "Som imersivo",
-  "rules.fieldAudioChannels": "Canais de áudio"
+  "rules.fieldAudioChannels": "Canais de áudio",
+  "movieEdition.title": "Escolher outra edição",
+  "movieEdition.short": "Edição",
+  "movieEdition.help": "Escolha a que tem. Vê as alterações antes de algo ser guardado.",
+  "movieEdition.current": "Atual",
+  "movieEdition.now": "Agora",
+  "movieEdition.new": "Novo",
+  "movieEdition.apply": "Usar esta edição",
+  "movieEdition.none": "Não há edições deste filme no catálogo.",
+  "movieEdition.noChanges": "Nada a alterar. Confirme para associar o filme a esta edição.",
+  "movieEdition.byDisc": "O áudio e as legendas são guardados por disco e não mudam.",
+  "movieEdition.notListed": "A minha edição não está na lista",
+  "movieEdition.applied": "Edição escolhida.",
+  "movieEdition.cover": "Capa",
+  "movieEdition.back": "Voltar"
 }

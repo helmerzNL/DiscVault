@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Tip de subtitrare",
   "rules.fieldWatchCount": "De câte ori a fost văzut",
   "rules.fieldAudioImmersive": "Sunet imersiv",
-  "rules.fieldAudioChannels": "Canale audio"
+  "rules.fieldAudioChannels": "Canale audio",
+  "movieEdition.title": "Alege altă ediție",
+  "movieEdition.short": "Ediție",
+  "movieEdition.help": "Alege-o pe cea pe care o ai. Vezi modificările înainte de salvare.",
+  "movieEdition.current": "Actuală",
+  "movieEdition.now": "Acum",
+  "movieEdition.new": "Nou",
+  "movieEdition.apply": "Folosește această ediție",
+  "movieEdition.none": "Nu există ediții ale acestui film în catalog.",
+  "movieEdition.noChanges": "Nimic de modificat. Confirmă pentru a lega filmul de această ediție.",
+  "movieEdition.byDisc": "Sunetul și subtitrările sunt salvate pe disc și rămân neschimbate.",
+  "movieEdition.notListed": "Ediția mea nu apare",
+  "movieEdition.applied": "Ediție aleasă.",
+  "movieEdition.cover": "Copertă",
+  "movieEdition.back": "Înapoi"
 }
