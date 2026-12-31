@@ -97,6 +97,37 @@ class ChangeEditionTests(unittest.TestCase):
         self.assertEqual(self.movie()["format"], "DVD")
         self.assertEqual(self.linked(), self.release_id)
 
+    def test_another_edition_keeps_the_film_and_leaves_the_copy_behind(self):
+        self.db.execute(
+            "INSERT INTO movie_identifiers (movie_id, provider_id, identifier_type, identifier) VALUES"
+            " (%s, 'tmdb', 'movie_id', '949000002'), (%s, 'movievault_v2', 'movie_id', 'old-release')",
+            (self.movie_id, self.movie_id),
+        )
+        new_id = self.module.copy_movie(
+            self.db, self.api, actor={"id": None, "username": "test", "role": "owner"},
+            movie=self.movie(), movie_id=self.movie_id,
+        )
+        copy = self.api.movie_entity(self.db, new_id)
+        self.assertEqual((copy["title"], copy["year"]), ("Change edition test", "1995"))
+        for empty in ("barcode", "format", "edition", "notes"):
+            self.assertIsNone(copy[empty])
+        rows = self.db.execute(
+            "SELECT provider_id FROM movie_identifiers WHERE movie_id = %s", (new_id,)
+        ).fetchall()
+        self.assertEqual([row["provider_id"] for row in rows], ["tmdb"])
+        # The first record is untouched.
+        self.assertEqual(self.movie()["notes"], "keep me")
+
+    def test_another_edition_of_a_picked_release_gets_its_fields(self):
+        new_id = self.module.copy_movie(
+            self.db, self.api, actor={"id": None, "username": "test", "role": "owner"},
+            movie=self.movie(), movie_id=self.movie_id, edition=self.edition,
+        )
+        copy = self.api.movie_entity(self.db, new_id)
+        self.assertEqual((copy["format"], copy["edition"]), ("4K UHD", "Steelbook"))
+        self.assertEqual(self.module._linked_release(self.db, new_id), self.release_id)
+        self.assertEqual(self.movie()["format"], "DVD")
+
 
 if __name__ == "__main__":
     unittest.main()

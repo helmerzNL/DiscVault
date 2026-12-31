@@ -11,6 +11,7 @@ import uuid
 from typing import Any
 
 from flask import request
+from psycopg.types.json import Jsonb
 
 try:
     from .next_import_editions import catalogue_editions, link_movie_to_release, picked_edition
@@ -269,6 +270,103 @@ def apply_edition(conn, api, *, actor, movie: dict[str, Any], movie_id, edition,
     return changed
 
 
+#: What describes the film itself. Everything about the disc, the purchase and
+#: the owner's own words stays behind: barcode, format, edition, release title
+#: and date, country, language, notes, location, value and own fields.
+_FILM_COLUMNS = (
+    "title", "sort_title", "original_title", "year", "overview", "rating", "rating_votes",
+    "runtime_minutes", "original_language", "media_type", "series_id",
+)
+_FILM_METADATA = ("director", "studios", "poster_url", "posterUrl", "backdrop_url", "backdropUrl")
+_FILM_IDENTIFIERS = ("tmdb", "imdb", "tvdb")
+
+
+def _copy_film_rows(conn, api, source_id, target_id) -> None:
+    """The film's rows in its side tables, under the new record's id."""
+    for table, columns in (
+        ("movie_genres", "genre_key"),
+        ("movie_origin_countries", "country_code, sort_order"),
+        ("movie_localizations", "lang, title, overview"),
+        ("movie_credits", 'person_id, credit_type, "character", job, sort_order, source'),
+        ("movie_seasons", "season_id, series_id, sort_order"),
+    ):
+        if api.table_exists(conn, table):
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"INSERT INTO {table} (movie_id, {columns})"
+                    f" SELECT %s, {columns} FROM {table} WHERE movie_id = %s ON CONFLICT DO NOTHING",
+                    (target_id, source_id),
+                )
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO movie_identifiers (movie_id, provider_id, identifier_type, identifier)"
+            " SELECT %s, provider_id, identifier_type, identifier FROM movie_identifiers"
+            " WHERE movie_id = %s AND provider_id = ANY(%s) ON CONFLICT DO NOTHING",
+            (target_id, source_id, list(_FILM_IDENTIFIERS)),
+        )
+        # An age rating belongs to the film; the rest of the specs to the disc.
+        cur.execute(
+            "INSERT INTO movie_technical_specs (movie_id, content_ratings)"
+            " SELECT %s, content_ratings FROM movie_technical_specs WHERE movie_id = %s",
+            (target_id, source_id),
+        )
+        # Pictures a source supplied. The owner's own photographs are of the
+        # other copy and stay with it.
+        cur.execute(
+            """
+            INSERT INTO entity_media (entity_type, entity_id, media_id, role, is_primary, sort_order)
+            SELECT em.entity_type, %s, em.media_id, em.role, em.is_primary, em.sort_order
+            FROM entity_media em JOIN media_assets ma ON ma.id = em.media_id
+            WHERE em.entity_type = 'movie' AND em.entity_id = %s AND em.role IN ('poster', 'backdrop')
+              AND em.deleted_at IS NULL AND em.hidden_at IS NULL AND ma.provider_id IS NOT NULL
+            ON CONFLICT DO NOTHING
+            """,
+            (target_id, source_id),
+        )
+
+
+def copy_movie(conn, api, *, actor, movie: dict[str, Any], movie_id, edition=None):
+    """A second record for the same film: another edition on the shelf.
+
+    With ``edition`` the new record gets that release's fields and cover.
+    """
+    new_id = uuid.uuid4()
+    metadata = movie.get("metadata") or {}
+    kept = {key: metadata[key] for key in _FILM_METADATA if metadata.get(key)}
+    if metadata.get("poster_locked"):
+        kept.pop("poster_url", None)
+        kept.pop("posterUrl", None)
+    columns = ", ".join(_FILM_COLUMNS)
+    with conn.transaction():
+        with conn.cursor() as cur:
+            cur.execute(
+                f"INSERT INTO movies (id, public_id, owner_id, metadata, {columns})"
+                f" SELECT %s, %s, %s, %s, {columns} FROM movies WHERE id = %s",
+                (new_id, f"copy-{new_id}", actor.get("id"), Jsonb(kept), movie_id),
+            )
+        _copy_film_rows(conn, api, movie_id, new_id)
+        api.emit_movie_change(conn, new_id)
+        api.emit_movie_identifiers_change(conn, new_id)
+        api.audit_event(
+            conn,
+            event_type="movie.edition_added",
+            category="admin",
+            actor=actor,
+            target_type="movie",
+            target_id=new_id,
+            summary=f"Added another edition of {movie.get('title') or movie_id}",
+            metadata={"title": movie.get("title"), "sourceMovieId": str(movie_id)},
+        )
+        if edition:
+            added = api.movie_entity(conn, new_id)
+            found = preview(conn, api, movie=added, movie_id=new_id, edition=edition)
+            apply_edition(
+                conn, api, actor=actor, movie=added, movie_id=new_id, edition=edition,
+                keys=[change["key"] for change in found["changes"]],
+            )
+    return new_id
+
+
 def register_change_edition_routes(flask_app, *, connect, api) -> None:
     def editable_movie(conn, movie_id: str):
         movie_uuid = api.parse_uuid(movie_id, "movieId")
@@ -321,3 +419,22 @@ def register_change_edition_routes(flask_app, *, connect, api) -> None:
             )
             detail = api.movie_detail_entity(conn, movie_uuid, actor=actor)
         return api.response({"status": "ok", "changed": changed, "detail": detail})
+
+    @flask_app.post("/api/next/movies/<movie_id>/copy")
+    def movie_copy(movie_id: str):
+        body = request.get_json(silent=True) or {}
+        release_id = str(body.get("releaseId") or "") if isinstance(body, dict) else ""
+        movie_uuid = api.parse_uuid(movie_id, "movieId")
+        with connect() as conn:
+            actor = api.require_any_next_permission(
+                conn, ("collection.add", "collection.add_own", "collection.edit_all")
+            )
+            movie = api.movie_entity(conn, movie_uuid) if movie_uuid else None
+            if not movie or movie.get("deleted_at") or not api.actor_can_view_movie(conn, actor, movie_uuid):
+                raise api.NextApiError("Movie not found", 404)
+            new_id = copy_movie(
+                conn, api, actor=actor, movie=movie, movie_id=movie_uuid,
+                edition=chosen(conn, release_id) if release_id else None,
+            )
+            detail = api.movie_detail_entity(conn, new_id, actor=actor)
+        return api.response({"status": "ok", "movieId": str(new_id), "detail": detail}, 201)

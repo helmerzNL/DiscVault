@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Ediția mea nu apare",
   "movieEdition.applied": "Ediție aleasă.",
   "movieEdition.cover": "Copertă",
-  "movieEdition.back": "Înapoi"
+  "movieEdition.back": "Înapoi",
+  "movieEdition.addCopy": "Adaugă o altă ediție",
+  "movieEdition.addThis": "Adaugă ca ediție suplimentară",
+  "movieEdition.added": "A fost adăugată o altă ediție."
 }

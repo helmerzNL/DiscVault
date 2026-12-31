@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Min utgave mangler",
   "movieEdition.applied": "Utgave valgt.",
   "movieEdition.cover": "Omslag",
-  "movieEdition.back": "Tilbake"
+  "movieEdition.back": "Tilbake",
+  "movieEdition.addCopy": "Legg til en utgave til",
+  "movieEdition.addThis": "Legg til som ekstra utgave",
+  "movieEdition.added": "En utgave til er lagt til."
 }

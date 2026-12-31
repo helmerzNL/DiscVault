@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Nie ma mojego wydania",
   "movieEdition.applied": "Wybrano wydanie.",
   "movieEdition.cover": "Okładka",
-  "movieEdition.back": "Wstecz"
+  "movieEdition.back": "Wstecz",
+  "movieEdition.addCopy": "Dodaj kolejne wydanie",
+  "movieEdition.addThis": "Dodaj jako dodatkowe wydanie",
+  "movieEdition.added": "Dodano kolejne wydanie."
 }

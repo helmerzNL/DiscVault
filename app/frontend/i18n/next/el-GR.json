@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Η έκδοσή μου δεν υπάρχει",
   "movieEdition.applied": "Η έκδοση επιλέχθηκε.",
   "movieEdition.cover": "Εξώφυλλο",
-  "movieEdition.back": "Πίσω"
+  "movieEdition.back": "Πίσω",
+  "movieEdition.addCopy": "Προσθήκη και άλλης έκδοσης",
+  "movieEdition.addThis": "Προσθήκη ως επιπλέον έκδοση",
+  "movieEdition.added": "Προστέθηκε και άλλη έκδοση."
 }

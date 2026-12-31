@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Mog izdanja nema",
   "movieEdition.applied": "Izdanje odabrano.",
   "movieEdition.cover": "Omot",
-  "movieEdition.back": "Natrag"
+  "movieEdition.back": "Natrag",
+  "movieEdition.addCopy": "Dodaj još jedno izdanje",
+  "movieEdition.addThis": "Dodaj kao dodatno izdanje",
+  "movieEdition.added": "Dodano je još jedno izdanje."
 }

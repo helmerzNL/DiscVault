@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Моето издание липсва",
   "movieEdition.applied": "Изданието е избрано.",
   "movieEdition.cover": "Корица",
-  "movieEdition.back": "Назад"
+  "movieEdition.back": "Назад",
+  "movieEdition.addCopy": "Добавяне на още едно издание",
+  "movieEdition.addThis": "Добави като допълнително издание",
+  "movieEdition.added": "Добавено е още едно издание."
 }

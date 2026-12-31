@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Min utgåva saknas",
   "movieEdition.applied": "Utgåva vald.",
   "movieEdition.cover": "Omslag",
-  "movieEdition.back": "Tillbaka"
+  "movieEdition.back": "Tillbaka",
+  "movieEdition.addCopy": "Lägg till en utgåva till",
+  "movieEdition.addThis": "Lägg till som extra utgåva",
+  "movieEdition.added": "En utgåva till har lagts till."
 }

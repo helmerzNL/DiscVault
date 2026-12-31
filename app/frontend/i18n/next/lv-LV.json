@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Mana izdevuma nav",
   "movieEdition.applied": "Izdevums izvēlēts.",
   "movieEdition.cover": "Vāks",
-  "movieEdition.back": "Atpakaļ"
+  "movieEdition.back": "Atpakaļ",
+  "movieEdition.addCopy": "Pievienot vēl vienu izdevumu",
+  "movieEdition.addThis": "Pievienot kā papildu izdevumu",
+  "movieEdition.added": "Pievienots vēl viens izdevums."
 }

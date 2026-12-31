@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Moje izdaje ni",
   "movieEdition.applied": "Izdaja izbrana.",
   "movieEdition.cover": "Ovitek",
-  "movieEdition.back": "Nazaj"
+  "movieEdition.back": "Nazaj",
+  "movieEdition.addCopy": "Dodaj še eno izdajo",
+  "movieEdition.addThis": "Dodaj kot dodatno izdajo",
+  "movieEdition.added": "Dodana je še ena izdaja."
 }

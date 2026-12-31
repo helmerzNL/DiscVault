@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Mon édition n'y est pas",
   "movieEdition.applied": "Édition choisie.",
   "movieEdition.cover": "Jaquette",
-  "movieEdition.back": "Retour"
+  "movieEdition.back": "Retour",
+  "movieEdition.addCopy": "Ajouter une autre édition",
+  "movieEdition.addThis": "Ajouter comme édition supplémentaire",
+  "movieEdition.added": "Autre édition ajoutée."
 }

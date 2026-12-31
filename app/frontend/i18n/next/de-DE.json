@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Meine Ausgabe fehlt",
   "movieEdition.applied": "Ausgabe gewählt.",
   "movieEdition.cover": "Cover",
-  "movieEdition.back": "Zurück"
+  "movieEdition.back": "Zurück",
+  "movieEdition.addCopy": "Weitere Ausgabe hinzufügen",
+  "movieEdition.addThis": "Als zusätzliche Ausgabe hinzufügen",
+  "movieEdition.added": "Weitere Ausgabe hinzugefügt."
 }

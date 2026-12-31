@@ -109,7 +109,8 @@
 
   function footer(extra) {
     const row = el("div", "release-fallback-actions");
-    if (extra) row.append(extra);
+    if (extra) row.append(...[].concat(extra));
+    else if (host().canAdd()) row.append(addButton("", t("movieEdition.addCopy", "Add another edition")));
     if (host().canPropose()) {
       row.append(button("secondary-button", t("movieEdition.notListed", "My edition is not listed"), () => {
         close();
@@ -117,6 +118,31 @@
       }));
     }
     return row;
+  }
+
+  // A second record for the same film: without a release the list opens on the
+  // new one, so its edition can be picked right away.
+  function addButton(releaseId, text) {
+    const node = button("secondary-button", text, async () => {
+      const mine = generation;
+      node.disabled = true;
+      try {
+        const payload = await host().api(`/api/next/movies/${encodeURIComponent(movieId)}/copy`, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({releaseId})
+        });
+        if (mine !== generation) return;
+        close();
+        await host().opened(payload.movieId);
+        host().message(t("movieEdition.added", "Another edition added."), "good");
+        if (!releaseId) open();
+      } catch (error) {
+        node.disabled = false;
+        host().message(error.message || String(error), "bad");
+      }
+    });
+    return node;
   }
 
   function list(payload) {
@@ -182,7 +208,9 @@
         apply.disabled = true;
         save(edition, fields, apply);
       });
-      const actions = footer(apply);
+      const actions = footer(host().canAdd()
+        ? [addButton(edition.releaseId, t("movieEdition.addThis", "Add as an extra edition")), apply]
+        : apply);
       actions.prepend(button("secondary-button", t("movieEdition.back", "Back"), open));
       frame(
         el("h4", "", edition.releaseTitle || edition.canonicalTitle),

@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Minu väljaannet pole",
   "movieEdition.applied": "Väljaanne valitud.",
   "movieEdition.cover": "Ümbris",
-  "movieEdition.back": "Tagasi"
+  "movieEdition.back": "Tagasi",
+  "movieEdition.addCopy": "Lisa veel üks väljaanne",
+  "movieEdition.addThis": "Lisa lisaväljaandena",
+  "movieEdition.added": "Veel üks väljaanne lisatud."
 }
