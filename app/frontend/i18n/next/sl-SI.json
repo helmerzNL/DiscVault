@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Prodano",
   "movieSale.paid": "Plačano",
   "movieSale.total": "Izkupiček",
-  "movieSale.removeConfirm": "Odstranim to prodajo s seznama?"
+  "movieSale.removeConfirm": "Odstranim to prodajo s seznama?",
+  "importManual.open": "Moje izdaje ni na seznamu, dodaj ročno",
+  "importManual.help": "Izpolnite, kar veste. Film se doda posebej, ne kot komplet.",
+  "importManual.submit": "Dodaj ročno",
+  "importChoice.boxSetAlso": "Tudi v kompletu",
+  "importChoice.boxSetPick": "Izberi ta komplet",
+  "importChoice.boxSetUnpick": "Vseeno samo film"
 }

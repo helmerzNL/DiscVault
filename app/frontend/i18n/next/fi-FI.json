@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Myydyt",
   "movieSale.paid": "Maksettu",
   "movieSale.total": "Myyntitulo",
-  "movieSale.removeConfirm": "Poistetaanko tämä myynti listalta?"
+  "movieSale.removeConfirm": "Poistetaanko tämä myynti listalta?",
+  "importManual.open": "Julkaisuani ei ole listalla, lisää käsin",
+  "importManual.help": "Täytä mitä tiedät. Elokuva lisätään yksinään, ei boksina.",
+  "importManual.submit": "Lisää käsin",
+  "importChoice.boxSetAlso": "Myös boksina",
+  "importChoice.boxSetPick": "Valitse tämä boksi",
+  "importChoice.boxSetUnpick": "Sittenkin vain elokuva"
 }

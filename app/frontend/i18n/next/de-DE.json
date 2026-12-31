@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Verkauft",
   "movieSale.paid": "Bezahlt",
   "movieSale.total": "Erlös",
-  "movieSale.removeConfirm": "Diesen Verkauf aus der Liste entfernen?"
+  "movieSale.removeConfirm": "Diesen Verkauf aus der Liste entfernen?",
+  "importManual.open": "Meine Ausgabe fehlt, manuell hinzufügen",
+  "importManual.help": "Trag ein, was du weißt. Der Film wird einzeln hinzugefügt, nicht als Boxset.",
+  "importManual.submit": "Manuell hinzufügen",
+  "importChoice.boxSetAlso": "Auch als Boxset",
+  "importChoice.boxSetPick": "Dieses Boxset wählen",
+  "importChoice.boxSetUnpick": "Doch nur den Film"
 }

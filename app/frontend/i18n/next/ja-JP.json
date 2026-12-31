@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "売却済み",
   "movieSale.paid": "購入額",
   "movieSale.total": "売却額",
-  "movieSale.removeConfirm": "この販売記録をリストから削除しますか？"
+  "movieSale.removeConfirm": "この販売記録をリストから削除しますか？",
+  "importManual.open": "自分の版がないので手動で追加",
+  "importManual.help": "分かる項目を入力してください。ボックスセットではなく、この作品だけが追加されます。",
+  "importManual.submit": "手動で追加",
+  "importChoice.boxSetAlso": "ボックスセットもあります",
+  "importChoice.boxSetPick": "このボックスセットを選ぶ",
+  "importChoice.boxSetUnpick": "やはり作品だけにする"
 }

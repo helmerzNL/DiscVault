@@ -8774,6 +8774,16 @@ def ui_preview_html(
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
+    .import-my-copy-boxset {
+      display: none !important;
+    }
+    .import-manual {
+      display: grid;
+      gap: 12px;
+    }
+    .import-manual > button {
+      justify-self: start;
+    }
     .import-editions h4,
     .import-editions p {
       margin: 0;
@@ -18417,6 +18427,33 @@ def ui_preview_html(
               <p class="import-source-meta" data-next-i18n="importEditions.help">Pick yours and add the title. Nothing picked? Then it is added from the search result.</p>
               <div class="import-editions-list" id="importEditionsList"></div>
             </section>
+            <div class="import-result-list" id="importBarcodeResults"></div>
+            <section class="profile-dashboard-card import-dashboard-card import-manual hidden" id="importManual">
+              <button type="button" class="secondary-button" id="importManualToggle" aria-expanded="false" aria-controls="importManualForm" data-next-i18n="importManual.open">My release is not listed, add it by hand</button>
+              <form class="import-barcode-form hidden" id="importManualForm">
+                <p class="import-source-meta" data-next-i18n="importManual.help">Fill in what you know. The film is added on its own, not as a box set.</p>
+                <label>
+                  <span data-next-i18n="importCenter.manualTitle">Title</span>
+                  <input id="importManualTitle" autocomplete="off" required>
+                </label>
+                <label>
+                  <span data-next-i18n="importCenter.manualYear">Year</span>
+                  <input id="importManualYear" autocomplete="off" inputmode="numeric" maxlength="40">
+                </label>
+                <label>
+                  <span data-next-i18n="importCenter.manualFormat">Format</span>
+                  <select id="importManualFormat" autocomplete="off"></select>
+                </label>
+                <label>
+                  <span data-next-i18n="movieDetail.edition">Edition</span>
+                  <input id="importManualEdition" autocomplete="off" maxlength="160">
+                </label>
+                <label>
+                  <span data-next-i18n="importCenter.manualBarcode">Barcode</span>
+                  <input id="importManualBarcode" autocomplete="off" inputmode="numeric">
+                </label>
+              </form>
+            </section>
             <section class="profile-dashboard-card import-dashboard-card movie-edit-form import-my-copy hidden" id="importCopy">
               <h4 data-next-i18n="importCopy.title">My copy</h4>
               <p class="import-source-meta" data-next-i18n="importCopy.help">Optional. Saved with the film you add; not used for box sets.</p>
@@ -18454,7 +18491,10 @@ def ui_preview_html(
               </label>
               <p class="login-message" id="importCopyStatus" role="status" aria-live="polite"></p>
             </section>
-            <div class="import-result-list" id="importBarcodeResults"></div>
+            <div id="importLookupFooter"></div>
+            <div class="import-result-action-footer hidden" id="importManualFooter">
+              <button type="submit" form="importManualForm" class="primary-button" id="importManualSubmit" data-next-i18n="importManual.submit">Add by hand</button>
+            </div>
           </div>
         </section>
         <section class="import-tab-panel hidden" id="importPanelSources" role="tabpanel" aria-labelledby="importTabSources" aria-hidden="true" data-import-panel="sources">
@@ -44894,6 +44934,8 @@ def ui_preview_html(
       importCenter.ownedMatch = null;
       importCenter.selectedBoxSetProposalKey = "";
       importCenter.selectedBoxSetProposalSnapshot = null;
+      importCenter.boxSetDeclined = false;
+      importCenter.movieCandidateChosen = false;
       importCenter.boxSetMemberEdits = {};
       importCenter.activeBatchBarcode = "";
       resetReleaseFallback();
@@ -45370,6 +45412,8 @@ def ui_preview_html(
       const candidates = [];
       const seen = new Set();
       results.forEach((result, resultIndex) => {
+        // What the box-set search answers with are sets, never a single film.
+        if (result?.entrypoint === "box_set_candidates") return;
         lookupResultCandidates(result).forEach((candidate, candidateIndex) => {
           const normalized = normalizeLookupMovieCandidate(result, resultIndex, candidate, candidateIndex);
           if (!normalized) return;
@@ -45396,7 +45440,11 @@ def ui_preview_html(
       if (importCenter.selectedBoxSetProposalKey) return null;
       const candidates = lookupMovieCandidates();
       if (!candidates.length) return null;
-      const selected = candidates.find((candidate) => candidate.candidateKey === importCenter.selectedMovieCandidateKey) || candidates[0];
+      // Until one is chosen: the film called what was typed, not its sequel.
+      const wanted = String(document.getElementById("importTitleInput")?.value || "").trim().toLowerCase();
+      const selected = candidates.find((candidate) => candidate.candidateKey === importCenter.selectedMovieCandidateKey)
+        || candidates.find((candidate) => candidate.title.trim().toLowerCase() === wanted)
+        || candidates[0];
       if (!importCenter.selectedMovieCandidateKey && selected?.candidateKey) {
         importCenter.selectedMovieCandidateKey = selected.candidateKey;
       }
@@ -45769,6 +45817,10 @@ def ui_preview_html(
         const previewMessage = importCenter.lookupPreviewMessage || tNext("importCenter.noBarcodePreview", "Scan a barcode or search by barcode or title to preview plugin results.");
         const previewTone = importCenter.lookupPreviewMessage ? importCenter.lookupPreviewTone || "" : "";
         list.innerHTML = `${directResultCard}<div class="preview-empty ${escapeHtml(previewTone)}">${escapeHtml(previewMessage)}</div>`;
+        setImportLookupFooter("");
+        document.getElementById("importCopy")?.classList.remove("import-my-copy-boxset");
+        if (importCenter.lookupPreviewMessage && importCenter.lookupPreviewTone === "bad") offerImportManualEntry();
+        else globalThis.DiscVaultImportChoice?.reset();
         return;
       }
       const metadata = payload.metadata || payload;
@@ -45803,14 +45855,14 @@ def ui_preview_html(
         return Array.isArray(members) && members.length >= 2;
       });
       const hasSelectedMovieCandidate = movieResultCards.some((candidate) => candidate.candidateKey === importCenter.selectedMovieCandidateKey);
-      if (addableBoxSetProposal && !hasSelectedMovieCandidate && !boxSetProposals.some((proposal) => proposal.proposalKey === importCenter.selectedBoxSetProposalKey)) {
-        importCenter.selectedBoxSetProposalKey = addableBoxSetProposal.proposalKey || "";
+      const boxSetPreselected = !importCenter.boxSetDeclined && !hasSelectedMovieCandidate
+        && boxSetProposals.find((item) => boxSetProposalMembers(item).length >= 2 && globalThis.DiscVaultImportChoice?.preselects(item, {
+          barcode: normalizeImportBarcode(document.getElementById("importBarcodeInput")?.value || ""),
+          hasFilm: Boolean(movieResultCards.length || movieUpdates.title || movieUpdates.original_title)
+        }));
+      if (boxSetPreselected && !boxSetProposals.some((proposal) => proposal.proposalKey === importCenter.selectedBoxSetProposalKey)) {
+        importCenter.selectedBoxSetProposalKey = boxSetPreselected.proposalKey || "";
       }
-      const selectedProposalForAdd = selectedBoxSetProposal();
-      const selectedImportMembersForAdd = selectedProposalForAdd ? selectedBoxSetMembersForImport() : [];
-      const lookupActionTitle = addableBoxSetProposal && selectedImportMembersForAdd.length < 2
-        ? tNext("importCenter.boxSetNoMembersPreviewHelp", "A box-set was found, but the member films still need confirmation from MovieVault or another metadata source.")
-        : "";
       const imageFrom = (...values) => values.flat().map((value) => usableImage(value)).find(Boolean) || "";
       const mediaUpdateSourceUrl = (mediaUpdates, kind) => {
         const update = mediaUpdates && typeof mediaUpdates === "object" ? mediaUpdates[kind] : null;
@@ -46098,7 +46150,7 @@ def ui_preview_html(
             ${artHtml(displayImage, displayTitle)}
             <div class="import-result-body">
               <div class="import-result-kicker">
-                <span class="tag ${fromPhoto ? "warn" : "good"}">${escapeHtml(fromPhoto ? tNext("photoAi.possibleBoxSet", "Possible box-set") : tNext("importCenter.boxSetDetected", "Box-set detected"))}</span>
+                <span class="tag ${fromPhoto ? "warn" : "good"}">${escapeHtml(fromPhoto ? tNext("photoAi.possibleBoxSet", "Possible box-set") : selected ? tNext("importCenter.boxSetDetected", "Box-set detected") : tNext("importChoice.boxSetAlso", "Also as a box set"))}</span>
                 ${provider ? `<span class="tag">${escapeHtml(provider)}</span>` : ""}
                 <span class="tag">${escapeHtml(tNext("importCenter.members", "members"))}: ${escapeHtml(String(memberCount || proposal.member_count || 0))}</span>
                 ${candidateOnly ? `<span class="tag warn">${escapeHtml(tNext("importCenter.candidate", "candidate"))}</span>` : ""}
@@ -46107,8 +46159,8 @@ def ui_preview_html(
               <h3 class="import-result-title">${escapeHtml(displayTitle)}</h3>
               <div class="import-result-subtitle">${escapeHtml(memberCount ? tNext("importCenter.boxSetPreviewHelp", "DiscVault will add the box-set and link the detected member films.") : tNext("importCenter.boxSetNoMembersPreviewHelp", "A box-set was found, but the member films still need confirmation from MovieVault or another metadata source."))}</div>
               ${selectable ? `
-                <button type="button" class="glass-button small import-proposal-select" data-box-set-proposal-key="${escapeHtml(proposalKey)}" aria-pressed="${selected ? "true" : "false"}">
-                  ${escapeHtml(selected ? tNext("importCenter.providerSelected", "Selected provider") : tNext("importCenter.useProvider", "Use this provider"))}
+                <button type="button" class="secondary-button import-proposal-select" data-box-set-proposal-key="${escapeHtml(proposalKey)}" aria-pressed="${selected ? "true" : "false"}">
+                  ${escapeHtml(selected ? tNext("importChoice.boxSetUnpick", "Just the film after all") : tNext("importChoice.boxSetPick", "Choose this box set"))}
                 </button>
               ` : ""}
               ${selected ? `<div class="login-message good">${escapeHtml(tNext("importCenter.providerSelected", "Selected provider"))}: ${escapeHtml(provider || "")} / ${escapeHtml(tNext("importCenter.members", "members"))}: ${escapeHtml(String(proposalMembersForImport(proposal).length))}</div>` : ""}
@@ -46121,19 +46173,24 @@ def ui_preview_html(
           </div>
         `;
       }).join("") : "";
+      // The card names the film that will be added: the chosen match.
+      const pickedForCard = selectedLookupMovieCandidate();
+      const cardTitle = pickedForCard?.title || proposedTitle;
+      const cardYear = pickedForCard?.year || proposedYear;
+      const cardFormat = pickedForCard?.format || proposedFormat;
       const proposalCard = (proposedTitle || Object.keys(metadataUpdates).length || Object.keys(technicalUpdates).length) ? `
         <div class="import-result-card featured">
-          ${artHtml(proposalImage, proposedTitle || tNext("importCenter.previewReady", "Preview ready"))}
+          ${artHtml(proposalImage, cardTitle || tNext("importCenter.previewReady", "Preview ready"))}
           <div class="import-result-body">
             <div class="import-result-kicker">
               <span class="tag good">${escapeHtml(tNext("importCenter.previewReady", "Preview ready."))}</span>
               <span class="tag" title="${escapeHtml(tNext("importCenter.sourcesUsedHelp", "Number of metadata sources that returned a matching title."))}">${escapeHtml(tNext("importCenter.sourcesUsed", "Sources"))}: ${escapeHtml(String(movieResultCards.length || (proposedTitle ? 1 : 0)))}</span>
             </div>
-            <h3 class="import-result-title">${escapeHtml(proposedTitle || tNext("importCenter.previewReady", "Preview ready"))}</h3>
+            <h3 class="import-result-title">${escapeHtml(cardTitle || tNext("importCenter.previewReady", "Preview ready"))}</h3>
             <div class="import-result-subtitle">${escapeHtml(tNext("importCenter.previewReadyHelp", "Review the detected details before adding this title to your library."))}</div>
             <div class="import-counts">
-              ${proposedYear ? `<span class="tag">${escapeHtml(tNext("importCenter.previewYear", "Year"))} ${escapeHtml(proposedYear)}</span>` : ""}
-              ${proposedFormat ? `<span class="tag">${escapeHtml(tNext("importCenter.previewFormat", "Format"))} ${escapeHtml(proposedFormat)}</span>` : ""}
+              ${cardYear ? `<span class="tag">${escapeHtml(tNext("importCenter.previewYear", "Year"))} ${escapeHtml(cardYear)}</span>` : ""}
+              ${cardFormat ? `<span class="tag">${escapeHtml(tNext("importCenter.previewFormat", "Format"))} ${escapeHtml(cardFormat)}</span>` : ""}
               ${metadataUpdates.director ? `<span class="tag">${escapeHtml(metadataUpdates.director)}</span>` : ""}
               ${metadataUpdates.rating ? `<span class="tag">${escapeHtml(metadataUpdates.rating)}</span>` : ""}
             </div>
@@ -46143,9 +46200,6 @@ def ui_preview_html(
       const selectedMovieCandidate = selectedLookupMovieCandidate();
       const selectedBoxSetForAction = boxSetProposalByKey(importCenter.selectedBoxSetProposalKey);
       const selectedBoxSetActionKey = selectedBoxSetForAction?.proposalKey || "";
-      const secondaryBoxSetActionKey = !selectedMovieCandidate && addableBoxSetProposal && !selectedBoxSetForAction
-        ? (addableBoxSetProposal.proposalKey || importBoxSetProposalKey(addableBoxSetProposal))
-        : "";
       const sourceGrid = movieResultCards.length ? `
         <div class="import-result-grid">
           ${movieResultCards.slice(0, 8).map(compactResultCard).join("")}
@@ -46186,19 +46240,46 @@ def ui_preview_html(
       const lookupActionFooter = `
         <div class="import-result-action-footer">
           ${hasMovieCandidate && !allBatchAdded ? `<button type="button" class="primary-button" data-import-add-lookup="1" data-import-mode="${escapeHtml(primaryImportMode)}" ${selectedBoxSetActionKey ? `data-box-set-proposal-key="${escapeHtml(selectedBoxSetActionKey)}"` : ""}>${escapeHtml(primaryImportLabel)}</button>` : ""}
-          ${secondaryBoxSetActionKey ? `<button type="button" class="secondary-button" data-import-add-lookup="1" data-import-mode="box-set" data-box-set-proposal-key="${escapeHtml(secondaryBoxSetActionKey)}" title="${escapeHtml(lookupActionTitle)}">${escapeHtml(tNext("importCenter.addBoxSet", "Add box-set"))}</button>` : ""}
           <div id="importLookupActionStatus" class="import-result-action-status ${escapeHtml(importCenter.lookupActionTone || "")} ${importCenter.lookupActionMessage ? "" : "hidden"}">${escapeHtml(importCenter.lookupActionMessage || "")}</div>
         </div>
       `;
+      // The film first; a box set leads only once it is the chosen one.
+      const found = selectedBoxSetForAction ? boxSetCard + proposalCard : proposalCard + boxSetCard;
+      const head = directResultCard + photoDetails + tmdbGuidance;
       if (!Array.isArray(results) || !results.length) {
-        if (proposalCard || boxSetCard) {
-          list.innerHTML = directResultCard + photoDetails + tmdbGuidance + unreviewedSourceNotice + boxSetCard + proposalCard + lookupActionFooter;
-        } else {
-          list.innerHTML = directResultCard + photoDetails + tmdbGuidance + `<div class="preview-empty">${escapeHtml(tNext("importCenter.noBarcodeResults", "No barcode candidates found."))}</div>` + lookupActionFooter;
-        }
-        return;
+        list.innerHTML = found
+          ? head + unreviewedSourceNotice + found
+          : head + `<div class="preview-empty">${escapeHtml(tNext("importCenter.noBarcodeResults", "No barcode candidates found."))}</div>`;
+      } else {
+        list.innerHTML = head + unreviewedSourceNotice + found + sourceGrid;
       }
-      list.innerHTML = directResultCard + photoDetails + tmdbGuidance + unreviewedSourceNotice + boxSetCard + proposalCard + sourceGrid + lookupActionFooter;
+      setImportLookupFooter(lookupActionFooter);
+      document.getElementById("importCopy")?.classList.toggle("import-my-copy-boxset", Boolean(selectedBoxSetForAction));
+      // By hand starts from the chosen match, else from what was typed.
+      const chosenByPerson = Boolean(importCenter.movieCandidateChosen && selectedMovieCandidate);
+      const typedTitle = String(document.getElementById("importTitleInput")?.value || "").trim();
+      const proposed = movieUpdates.title || movieUpdates.original_title || "";
+      const film = selectedMovieCandidate || {title: proposed, year: movieUpdates.year};
+      const sameFilm = chosenByPerson || !typedTitle || String(film.title || "").trim().toLowerCase() === typedTitle.toLowerCase();
+      offerImportManualEntry(sameFilm ? film.title : typedTitle,
+        sameFilm ? film.year : "",
+        sameFilm ? (film.identifiers?.tmdb || metadataUpdates.tmdb_id) : "",
+        sameFilm ? (film.identifiers?.imdb || metadataUpdates.imdb_id) : "");
+    }
+    function setImportLookupFooter(html) {
+      const footer = document.getElementById("importLookupFooter");
+      if (footer) footer.innerHTML = html;
+    }
+    function offerImportManualEntry(title, year, tmdbId, imdbId) {
+      const typed = (id) => String(document.getElementById(id)?.value || "").trim();
+      globalThis.DiscVaultImportChoice?.offer({
+        title: String(title || typed("importTitleInput") || ""),
+        year: String(year || typed("importYearInput") || ""),
+        tmdbId: String(tmdbId || typed("importTmdbIdInput") || ""),
+        imdbId: String(imdbId || typed("importImdbIdInput") || ""),
+        barcode: normalizeImportBarcode(typed("importBarcodeInput")),
+        format: typed("importFormatInput")
+      });
     }
     function renderImportCenter() {
       renderImportTabs();
@@ -46851,6 +46932,8 @@ def ui_preview_html(
       importCenter.selectedMovieCandidateKey = "";
       importCenter.selectedBoxSetProposalKey = "";
       importCenter.selectedBoxSetProposalSnapshot = null;
+      importCenter.boxSetDeclined = false;
+      importCenter.movieCandidateChosen = false;
       importCenter.boxSetMemberEdits = {};
       setImportLookupActionMessage("", "");
       setImportLookupPreviewMessage(tNext("importCenter.previewingLookup", "Searching metadata..."));
@@ -47650,13 +47733,15 @@ def ui_preview_html(
       }
     }
 
-    async function addLookupMovie(trigger = null) {
+    // `manual` is a release typed by hand on the add screen; it is added as a
+    // film, whatever the search proposed.
+    async function addLookupMovie(trigger = null, manual = null) {
       if (!hasAnyPermission(APP_PERMISSION_GROUPS.mediaAdd)) {
         setImportCenterMessage(tNext("common.noPermission", "You do not have permission for this action."), "bad");
         return;
       }
       const button = typeof trigger === "object" && trigger?.closest
-        ? trigger.closest("[data-import-add-lookup]")
+        ? (manual ? trigger : trigger.closest("[data-import-add-lookup]"))
         : null;
       const fallbackButton = document.querySelector("[data-import-add-lookup]");
       const requestedMode = typeof trigger === "string"
@@ -47672,7 +47757,8 @@ def ui_preview_html(
       if (!wantsBoxSet && importCenter.selectedBoxSetProposalKey && !importCenter.selectedMovieCandidateKey) {
         wantsBoxSet = true;
       }
-      const photoEvidence = photoLookupEvidence.get(importCenter.barcodeLookup);
+      if (manual) wantsBoxSet = false;
+      const photoEvidence = manual ? null : photoLookupEvidence.get(importCenter.barcodeLookup);
       if (photoEvidence && !wantsBoxSet) {
         if (photoEvidence.boxSet) {
           setImportLookupActionMessage(tNext("importCenter.boxSetReview", "Box-set member review"), "warn");
@@ -47688,12 +47774,13 @@ def ui_preview_html(
           return;
         }
       }
-      const barcode = normalizeImportBarcode(document.getElementById("importBarcodeInput")?.value || "");
-      const title = String(document.getElementById("importTitleInput")?.value || "").trim();
-      const year = String(document.getElementById("importYearInput")?.value || "").trim();
-      const format = String(document.getElementById("importFormatInput")?.value || "").trim();
-      const tmdbId = String(document.getElementById("importTmdbIdInput")?.value || "").trim();
-      const imdbId = String(document.getElementById("importImdbIdInput")?.value || "").trim();
+      const typed = (id) => String(document.getElementById(id)?.value || "").trim();
+      const barcode = manual ? manual.barcode : normalizeImportBarcode(typed("importBarcodeInput"));
+      const title = manual ? manual.title : typed("importTitleInput");
+      const year = manual ? manual.year : typed("importYearInput");
+      const format = manual ? manual.format : typed("importFormatInput");
+      const tmdbId = manual ? manual.tmdbId : typed("importTmdbIdInput");
+      const imdbId = manual ? manual.imdbId : typed("importImdbIdInput");
       const boxSetForImport = wantsBoxSet ? selectedBoxSetProposal() : null;
       if (boxSetForImport?.memberSource === "photo_recognition" && !boxSetForImport.title && !title) {
         const message = tNext("containerManage.titleRequired", "Enter a name first.");
@@ -47800,8 +47887,19 @@ def ui_preview_html(
             // same work twice.
             releaseFallbackManual: wantsBoxSet ? false : Boolean(importCenter.releaseFallback?.manual),
             releaseFallbackFilm: wantsBoxSet ? null : (importCenter.releaseFallback?.film || null),
+            boxSetDeclined: !wantsBoxSet,
             metadataPreview: importCenter.barcodeLookup || null
         };
+        if (manual) {
+          const sameFilm = Boolean(manual.tmdbId || manual.imdbId);
+          Object.assign(request, manual, {
+            selectedMovieCandidateKey: "",
+            selectedMovieCandidate: null,
+            catalogReleaseId: "",
+            releaseFallbackFilm: null,
+            metadataPreview: sameFilm ? importCenter.barcodeLookup || null : null
+          });
+        }
         if (photoEvidence && !wantsBoxSet) {
           setImportCenterMessage("");
           setImportLookupActionMessage("", "");
@@ -54791,7 +54889,23 @@ def ui_preview_html(
       purchaseChanged() {}
     };
     // What import-editions.js needs from this page.
-    window.DiscVaultImportEditionsHost = {t: tNext, api: authApiJson};
+    window.DiscVaultImportEditionsHost = {
+      t: tNext,
+      api: authApiJson,
+      // An edition describes one film, so it lets go of a chosen box set.
+      picked: () => {
+        if (!importCenter.selectedBoxSetProposalKey) return;
+        dropImportBoxSetChoice();
+        renderBarcodeLookup();
+      }
+    };
+    // What import-choice.js needs from this page.
+    window.DiscVaultImportChoiceHost = {add: (entry, button) => addLookupMovie(button, entry)};
+    function dropImportBoxSetChoice() {
+      importCenter.boxSetDeclined = true;
+      importCenter.selectedBoxSetProposalKey = "";
+      importCenter.selectedBoxSetProposalSnapshot = null;
+    }
     // What movie-edition.js needs from this page.
     window.DiscVaultMovieEditionHost = {
       t: tNext,
@@ -60740,6 +60854,7 @@ def ui_preview_html(
         if (movieCandidateButton) {
           event.preventDefault();
           importCenter.selectedMovieCandidateKey = movieCandidateButton.dataset.movieCandidateKey || "";
+          importCenter.movieCandidateChosen = true;
           importCenter.selectedBoxSetProposalKey = "";
           const selected = selectedLookupMovieCandidate();
           const provider = pluginDisplayName(selected?.provider, selected?.sourceLabel || selected?.provider || "");
@@ -60750,6 +60865,12 @@ def ui_preview_html(
         }
         if (proposalButton) {
           event.preventDefault();
+          if (proposalButton.getAttribute("aria-pressed") === "true") {
+            dropImportBoxSetChoice();
+            renderBarcodeLookup();
+            return;
+          }
+          globalThis.DiscVaultImportEditions?.clear();
           importCenter.selectedBoxSetProposalKey = proposalButton.dataset.boxSetProposalKey || "";
           importCenter.selectedMovieCandidateKey = "";
           const selectedProposal = selectedBoxSetProposal();
@@ -61450,6 +61571,7 @@ def ui_preview_html(
   <script src="/api/next/app/js/movie-sale.js" defer></script>
   <script src="/api/next/app/js/import-search.js" defer></script>
   <script src="/api/next/app/js/import-editions.js" defer></script>
+  <script src="/api/next/app/js/import-choice.js" defer></script>
   <script src="/api/next/app/js/movie-edition.js" defer></script>
   <script src="/api/next/app/js/movie-spec-view.js" defer></script>
   <script src="/api/next/app/js/filter-builder.js" defer></script>

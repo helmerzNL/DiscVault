@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Vendidos",
   "movieSale.paid": "Pagado",
   "movieSale.total": "Importe obtenido",
-  "movieSale.removeConfirm": "¿Quitar esta venta de la lista?"
+  "movieSale.removeConfirm": "¿Quitar esta venta de la lista?",
+  "importManual.open": "Mi edición no está, añadir a mano",
+  "importManual.help": "Rellena lo que sepas. La película se añade sola, no como pack.",
+  "importManual.submit": "Añadir a mano",
+  "importChoice.boxSetAlso": "También en pack",
+  "importChoice.boxSetPick": "Elegir este pack",
+  "importChoice.boxSetUnpick": "Al final solo la película"
 }

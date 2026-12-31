@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Sold",
   "movieSale.paid": "Paid",
   "movieSale.total": "Proceeds",
-  "movieSale.removeConfirm": "Remove this sale from the list?"
+  "movieSale.removeConfirm": "Remove this sale from the list?",
+  "importManual.open": "My release is not listed, add it by hand",
+  "importManual.help": "Fill in what you know. The film is added on its own, not as a box set.",
+  "importManual.submit": "Add by hand",
+  "importChoice.boxSetAlso": "Also as a box set",
+  "importChoice.boxSetPick": "Choose this box set",
+  "importChoice.boxSetUnpick": "Just the film after all"
 }

@@ -35,6 +35,7 @@ NEXT_SCRIPT_ASSETS = {
     "movie-sale.js",
     "import-search.js",
     "import-editions.js",
+    "import-choice.js",
     "movie-edition.js",
     "movie-spec-view.js",
     "filter-builder.js",

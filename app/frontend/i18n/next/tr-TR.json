@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Satılanlar",
   "movieSale.paid": "Ödenen",
   "movieSale.total": "Gelir",
-  "movieSale.removeConfirm": "Bu satış listeden kaldırılsın mı?"
+  "movieSale.removeConfirm": "Bu satış listeden kaldırılsın mı?",
+  "importManual.open": "Benim sürümüm listede yok, elle ekle",
+  "importManual.help": "Bildiklerinizi girin. Film kutu seti olarak değil, tek başına eklenir.",
+  "importManual.submit": "Elle ekle",
+  "importChoice.boxSetAlso": "Kutu seti olarak da var",
+  "importChoice.boxSetPick": "Bu kutu setini seç",
+  "importChoice.boxSetUnpick": "Yine de yalnızca film"
 }

@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "已售出",
   "movieSale.paid": "购入价",
   "movieSale.total": "售价所得",
-  "movieSale.removeConfirm": "从列表中移除这条出售记录？"
+  "movieSale.removeConfirm": "从列表中移除这条出售记录？",
+  "importManual.open": "没有我的版本，手动添加",
+  "importManual.help": "填写您知道的信息。只添加这部影片，不按套装添加。",
+  "importManual.submit": "手动添加",
+  "importChoice.boxSetAlso": "也有套装版",
+  "importChoice.boxSetPick": "选择此套装",
+  "importChoice.boxSetUnpick": "还是只添加影片"
 }

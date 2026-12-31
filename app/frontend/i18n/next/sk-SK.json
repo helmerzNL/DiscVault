@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Predané",
   "movieSale.paid": "Zaplatené",
   "movieSale.total": "Výnos",
-  "movieSale.removeConfirm": "Odstrániť tento predaj zo zoznamu?"
+  "movieSale.removeConfirm": "Odstrániť tento predaj zo zoznamu?",
+  "importManual.open": "Moje vydanie tu nie je, pridať ručne",
+  "importManual.help": "Vyplňte, čo viete. Film sa pridá samostatne, nie ako box set.",
+  "importManual.submit": "Pridať ručne",
+  "importChoice.boxSetAlso": "Aj ako box set",
+  "importChoice.boxSetPick": "Vybrať tento box set",
+  "importChoice.boxSetUnpick": "Predsa len iba film"
 }

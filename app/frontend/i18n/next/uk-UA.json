@@ -3951,5 +3951,11 @@
   "movieSale.sectionSold": "Продано",
   "movieSale.paid": "Сплачено",
   "movieSale.total": "Виручка",
-  "movieSale.removeConfirm": "Прибрати цей продаж зі списку?"
+  "movieSale.removeConfirm": "Прибрати цей продаж зі списку?",
+  "importManual.open": "Мого видання тут немає, додати вручну",
+  "importManual.help": "Заповніть, що знаєте. Фільм додається окремо, не як бокс-сет.",
+  "importManual.submit": "Додати вручну",
+  "importChoice.boxSetAlso": "Є також у бокс-сеті",
+  "importChoice.boxSetPick": "Обрати цей бокс-сет",
+  "importChoice.boxSetUnpick": "Все-таки лише фільм"
 }

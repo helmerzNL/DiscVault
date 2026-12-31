@@ -51,6 +51,7 @@ const APP_SHELL = [
   "/api/next/app/js/movie-sale.js",
   "/api/next/app/js/import-search.js",
   "/api/next/app/js/import-editions.js",
+  "/api/next/app/js/import-choice.js",
   "/api/next/app/js/movie-edition.js",
   "/api/next/app/js/movie-spec-view.js",
   "/api/next/app/js/filter-builder.js",
