@@ -1256,28 +1256,19 @@ assert.equal(reloaded.warning.hidden, false);
         self.assertIn("appAdmin.permissionDomainHelp", self.html)
         self.assertIn("appAdmin.permissionEffectHelp", self.html)
 
-    def test_library_advanced_panel_groups_existing_controls(self):
+    def test_library_advanced_panel_holds_the_smart_filters_and_the_builder(self):
         self.assertIn('id="advancedSearchToggleButton"', self.html)
         self.assertIn('aria-controls="advancedSearchPanel"', self.html)
         self.assertIn('class="advanced-search-panel hidden" id="advancedSearchPanel"', self.html)
         self.assertIn('role="region" aria-labelledby="advancedSearchPanelTitle"', self.html)
-        for group in ("release", "media", "personal", "smart"):
-            self.assertIn(f'data-library-advanced-group="{group}"', self.html)
-
+        # The smart filters and the way into the filter builder, and nothing else:
+        # what could be set here is a field in the builder.
         for element_id in (
-            "advancedYearFrom",
-            "advancedYearTo",
-            "advancedCrewQuery",
-            "advancedDigitalFilter",
-            "advancedArtworkFilter",
-            "advancedContainerType",
-            "advancedPersonalFilter",
-            "advancedLocationFilter",
             "smartFilterSelect",
-            "advancedSearchSaveButton",
             "advancedSearchDeleteButton",
-            "advancedSearchResetButton",
-            "advancedSearchApplyButton",
+            "filterBuilderSummary",
+            "filterBuilderRemoveButton",
+            "filterBuilderOpenButton",
         ):
             self.assertEqual(self.html.count(f'id="{element_id}"'), 1, element_id)
 
@@ -1321,11 +1312,9 @@ assert.equal(reloaded.warning.hidden, false);
             self.assertIn(f'disabled data-bulk-action="{action}"', self.html, action)
 
     def test_library_action_groups_adapt_at_mobile_breakpoint(self):
-        # 13 since the advanced search gained an Origin group, a Custom fields
-        # group and a Score group. The collapse wiring is attribute-driven, so a
-        # new group inherits it -- this count is here to notice a group added by
-        # hand somewhere the attribute is not.
-        self.assertEqual(self.html.count("data-library-adaptive-group "), 13)
+        # The collapse wiring is attribute-driven, so a new group inherits it.
+        # This count is here to notice one added by hand without the attribute.
+        self.assertEqual(self.html.count("data-library-adaptive-group "), 6)
         self.assertIn("function syncLibraryAdaptiveGroups()", self.html)
         self.assertIn('window.matchMedia("(max-width: 760px)").matches', self.html)
         self.assertIn("groups.forEach((group) => { group.open = !mobile; });", self.html)

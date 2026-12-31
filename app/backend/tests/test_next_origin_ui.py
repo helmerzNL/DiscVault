@@ -1,17 +1,9 @@
-"""The origin filter in the SPA, read as source text.
+"""Origin in the SPA, read as source text.
 
 There is no JavaScript test runner in this repository, so the inline script in
 next_views_ui.py is asserted the way every other UI test here asserts it: by
-reading it. That catches a wiring step left out, which is the failure mode a
-seven-edit filter actually has -- every one of these is silent on its own.
-
-The claim worth the most is test_a_stored_value_is_not_reset_against_loaded_rows.
-The genre filter drops a stored selection that matches no loaded movie
-(applyGenreOptions), and gets away with it because a genre filter cannot be
-saved. These two live inside saved smart filters, and the library hydrates
-progressively -- so the same behaviour here would take a filter naming Japan,
-find no Japanese films on page 1 of 6, silently reset itself to "any", and show
-the user their entire library as though it all matched.
+reading it. Filtering on origin is done by the filter builder, see
+test_next_library_rules.py.
 """
 
 import os
@@ -52,71 +44,6 @@ def _function_source(source: str, name: str) -> str:
             if depth == 0:
                 return source[start : position + 1]
     raise AssertionError("unbalanced braces reading %s" % name)
-
-
-class AdvancedSearchWiringTests(unittest.TestCase):
-    """All six edits a Pattern B filter needs, each silent if skipped."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.source = _source()
-
-    def test_the_defaults_carry_both_keys(self):
-        block = _function_source(self.source, "advancedSearchDefaults")
-        self.assertIn('originCountry: "any"', block)
-        self.assertIn('originalLanguage: "any"', block)
-
-    def test_the_active_count_counts_both(self):
-        block = _function_source(self.source, "advancedSearchActiveCount")
-        self.assertIn('normalized.originCountry !== "any"', block)
-        self.assertIn('normalized.originalLanguage !== "any"', block)
-
-    def test_the_controls_are_read_back(self):
-        block = _function_source(self.source, "readAdvancedSearchControls")
-        self.assertIn("advancedOriginCountry", block)
-        self.assertIn("advancedOriginLanguage", block)
-
-    def test_the_selects_exist_in_the_panel_markup(self):
-        self.assertIn('data-library-advanced-group="origin"', self.source)
-        self.assertIn('<select id="advancedOriginCountry">', self.source)
-        self.assertIn('<select id="advancedOriginLanguage">', self.source)
-
-    def test_the_movie_predicate_filters_on_both(self):
-        start = self.source.index("function movieMatchesAdvancedSearch")
-        block = self.source[start : self.source.index("function ", start + 40) + 4000]
-        self.assertIn("movieOriginCountryValues(movie).includes(filters.originCountry)", block)
-        self.assertIn("movieOriginLanguageValue(movie) !== filters.originalLanguage", block)
-
-    def test_a_container_delegates_the_origin_filters_to_its_members(self):
-        # Without this a box set of French films disappears under a France
-        # filter, because a container has no origin of its own.
-        start = self.source.index("function advancedSearchNeedsMemberMovie")
-        block = self.source[start : self.source.index("\n    function ", start + 1)]
-        self.assertIn('filters.originCountry !== "any"', block)
-        self.assertIn('filters.originalLanguage !== "any"', block)
-
-
-class StoredValueSurvivalTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.source = _source()
-
-    def test_a_stored_value_is_not_reset_against_loaded_rows(self):
-        # Validated on shape only. If this ever grows an `includes(...)` check
-        # against the loaded movies, a saved smart filter silently widens to the
-        # whole library while hydration is still running.
-        start = self.source.index("function normalizeAdvancedSearch")
-        # Read the complete function: adding another filter must not truncate
-        # this assertion before the origin normalization it verifies.
-        end = self.source.index("\n    function ", start + 1)
-        block = self.source[start:end]
-        self.assertIn("/^[A-Za-z]{2}$/.test", block)
-        self.assertIn("normalizeOriginLanguageValue(source.originalLanguage)", block)
-
-    def test_an_unmatched_stored_option_is_appended_rather_than_dropped(self):
-        start = self.source.index("function populateOriginFilterSelect")
-        block = self.source[start : start + 1200]
-        self.assertIn('if (current && current !== "any" && !options.includes(current)) options.push(current);', block)
 
 
 class DisplayNameTests(unittest.TestCase):

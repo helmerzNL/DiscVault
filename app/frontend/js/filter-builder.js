@@ -1,12 +1,13 @@
 // The filter builder: nested "all of / any of / none of" rules on every field.
 //
 // The server answers which films match a tree of rules (next_library_rules.py);
-// the quick filters stay in the page. This file owns
+// the quick filters (format, type, genre, ...) stay in the page. This file owns
 //
 //   1. the match set: which film ids the applied tree matches, asked once per
 //      tree and asked again after a change;
 //   2. the dialog in which a tree is built, with a live count;
-//   3. the smart filters on the account, with the browser's own copy as cache.
+//   3. the smart filters on the account, with the browser's own copy as cache;
+//   4. writing the fixed filters the Advanced panel used to have as a tree.
 //
 // A tree lives in `advancedSearch.rules`, so a smart filter carries it without
 // a second format. The pure helpers are exported and tested under node
@@ -96,8 +97,116 @@
     condition.value = op === "between" ? next : old;
   }
 
+  // --- filters from before the builder --------------------------------------
+
+  // The Advanced panel used to hold a fixed set of filters, joined by AND, and
+  // stored them flat: {yearFrom: "1980", digital: "plex", custom: {...}, ...}.
+  // This writes them as a tree. Every clause that said something must come back
+  // in it: one that is left out makes the filter show more than it was saved for.
+  function treeFromOldFilters(old, fields) {
+    const field = (key) => (fields || new Map()).get(key);
+    const text = (value) => String(value === null || value === undefined ? "" : value).trim();
+    const rules = [];
+    const one = (key, op, value) => ({field: key, op, value: value === undefined ? null : value});
+    const add = (...condition) => rules.push(one(...condition));
+    const chosen = (value) => (["", "any", "all"].includes(text(value)) ? "" : text(value));
+    const number = (value, clean) => {
+      const parsed = Number.parseFloat(clean(text(value)));
+      return Number.isFinite(parsed) ? parsed : null;
+    };
+    const decimal = (value) => value.replace(",", ".");
+
+    const from = number(old.yearFrom, decimal);
+    const to = number(old.yearTo, decimal);
+    if (from) add("year", "gte", String(Math.trunc(from)));
+    if (to) add("year", "lte", String(Math.trunc(to)));
+    if (old.scoreAvailability === "with") add("score", "set");
+    if (old.scoreAvailability === "without") add("score", "unset");
+    else {
+      const scale = (value) => String(Math.round(Math.min(10, Math.max(0, value)) * 10) / 10);
+      const low = number(old.scoreFrom, decimal);
+      const high = number(old.scoreTo, decimal);
+      const votes = number(old.minVotes, (value) => value.replace(/[\s,.\u00a0\u202f']/g, ""));
+      if (low !== null) add("score", "gte", scale(low));
+      if (high !== null) add("score", "lte", scale(high));
+      if (votes !== null) add("votes", "gte", String(Math.max(0, votes)));
+    }
+    if (text(old.crew)) add("person", "contains", text(old.crew));
+
+    if (old.digital === "digital") add("digital", "set");
+    else if (old.digital === "none") add("digital", "unset");
+    else if (chosen(old.digital)) {
+      // It looked for the word in the name of the source. Without such a source
+      // the word itself stays as the value, which no film has.
+      const sources = ((field("digital") || {}).options || [])
+        .filter((option) => text(option.label).toLowerCase().includes(old.digital)).map((option) => option.value);
+      add("digital", "any", sources.length ? sources : [old.digital]);
+    }
+    if (old.artwork === "missingPoster") add("has_poster", "is", false);
+    if (old.artwork === "missingBackdrop") add("has_backdrop", "is", false);
+    if (old.artwork === "completeArtwork") { add("has_poster", "is", true); add("has_backdrop", "is", true); }
+
+    const personal = {
+      watchlist: ["watchlist", "is", true], watched: ["watched", "is", true], onloan: ["on_loan", "is", true],
+      tagged: ["tag", "set"], rated: ["my_rating", "set"], unrated: ["my_rating", "unset"],
+    }[old.personal];
+    // Without accounts nothing is personal: the fields are not there, and "not
+    // on my lists" was true of every film.
+    const nobody = Boolean(fields && fields.size && !fields.has("watchlist"));
+    if (personal && !(nobody && old.personal === "unrated")) add(...personal);
+    if (old.personal === "unlisted" && !nobody) rules.push({match: "none", rules: [one("watchlist", "is", true), one("watched", "is", true)]});
+    // Before several tags could be chosen there was one, as `tag`.
+    const tags = [...new Set((Array.isArray(old.tags) ? old.tags : [old.tag]).map(chosen).filter(Boolean))];
+    if (tags.length) add("tag", old.tagMatch === "all" && tags.length > 1 ? "all" : "any", tags);
+
+    // "Movies" only said not to group them, which is not a question about a film.
+    if (old.itemType === "container") add("container_type", "set");
+    else if (["box_set", "collection", "vault"].includes(old.itemType)) add("container_type", "any", [old.itemType]);
+    if (chosen(old.location)) add("location", "any", [chosen(old.location)]);
+    if (chosen(old.originCountry)) add("origin_country", "any", [chosen(old.originCountry).toUpperCase()]);
+    if (chosen(old.originalLanguage)) add("original_language", "any", [chosen(old.originalLanguage).replace(/^[^-]+/, (code) => code.toLowerCase())]);
+
+    rules.push(...oldCustomRules(old.custom, field));
+    if (isGroup(old.rules)) {
+      if (old.rules.match === "all") rules.push(...old.rules.rules);
+      else rules.push(old.rules);
+    }
+    return rules.length ? {match: "all", rules} : null;
+  }
+  // A constraint on a custom field was asked of the film and of the container
+  // it applied to, each about its own value, and all of them of the same one.
+  function oldCustomRules(custom, field) {
+    const clauses = Object.entries(custom && typeof custom === "object" ? custom : {}).map(([key, entry]) => {
+      const clause = entry && typeof entry === "object" ? entry : {op: "is", value: entry};
+      return {key, op: clause.op || "is", value: clause.value};
+    }).filter(({op, value}) => NO_VALUE.includes(op) || !blank(value));
+    if (!clauses.length) return [];
+    const on = (target) => {
+      if (!clauses.every(({key}) => field(`${target}:${key}`))) return null;
+      return clauses.map(({key, op, value}) => {
+        const type = field(`${target}:${key}`).type;
+        if (NO_VALUE.includes(op)) return {field: `${target}:${key}`, op, value: null};
+        if (type === "boolean") return {field: `${target}:${key}`, op: "is", value: String(value).toLowerCase() === "true"};
+        if (type === "choice") return {field: `${target}:${key}`, op: "any", value: [String(value)]};
+        return {field: `${target}:${key}`, op, value: String(value)};
+      });
+    };
+    const film = on("custom");
+    const container = on("container");
+    // "Has no value" is true of every container without one, so next to a film
+    // field it would bring in all of their films, value or not.
+    if (film && container && clauses.some(({op}) => op === "unset")) return film.length > 1 ? [{match: "all", rules: film}] : film;
+    if (film && container) return [{match: "any", rules: [film, container].map((rules) => (rules.length > 1 ? {match: "all", rules} : rules[0]))}];
+    // A field that is gone found nothing: naming it keeps it that way and lets
+    // the page say why. Fields that never sit on the same thing found nothing
+    // either; together they now ask for the film and the container it is in.
+    return film || container || clauses.map(({key, op, value}) => (
+      {field: field(`container:${key}`) ? `container:${key}` : `custom:${key}`, op, value: NO_VALUE.includes(op) ? null : value}
+    ));
+  }
+
   const api = {
-    isGroup, countConditions, isComplete, prune, depthOf, at, wrap, unwrap,
+    treeFromOldFilters, isGroup, countConditions, isComplete, prune, depthOf, at, wrap, unwrap,
     operatorsFor, newCondition, changeOperator,
   };
   if (typeof module !== "undefined" && module.exports) { module.exports = api; return; }
@@ -123,23 +232,30 @@
     const key = JSON.stringify(rules);
     entry = matches.get(key);
     if (!entry) {
-      entry = {key, ids: null, unknown: [], error: "", epoch: 0, asking: 0};
+      entry = {key, ids: null, containers: null, unknown: [], error: "", epoch: 0, asking: 0};
       matches.set(key, entry);
       while (matches.size > 6) matches.delete(matches.keys().next().value);
     }
     entryOf.set(rules, entry);
     return entry;
   }
+  async function fetchMatch(rules) {
+    const payload = await host().api("/api/next/collection/rules/match", {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({rules}),
+    });
+    return {
+      ids: new Set(payload.movieIds || []),
+      // Only when the question was about the containers themselves.
+      containers: payload.containerIds ? new Set(payload.containerIds) : null,
+      unknown: payload.unknownFields || [],
+      error: "",
+    };
+  }
   async function ask(entry, rules) {
     const asked = epoch;
     entry.asking = asked;
     try {
-      const payload = await host().api("/api/next/collection/rules/match", {
-        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({rules}),
-      });
-      entry.ids = new Set(payload.movieIds || []);
-      entry.unknown = payload.unknownFields || [];
-      entry.error = "";
+      Object.assign(entry, await fetchMatch(rules));
     } catch (error) {
       // An earlier answer stays: offline it is still the best there is.
       if (!entry.ids) entry.error = error.message || String(error);
@@ -155,12 +271,18 @@
     if (entry.epoch !== epoch && !entry.asking) ask(entry, rules);
     return entry.ids || NOTHING;
   };
+  // The containers that are the answer themselves, or null when films are.
+  api.matchingContainers = (rules) => {
+    api.matchingIds(rules);
+    return entryFor(rules).containers;
+  };
   // Something was saved, so what matched may have changed. The next render asks
   // again and keeps drawing the previous answer until the new one is in.
   api.markStale = () => { epoch += 1; };
-  window.addEventListener("online", () => { api.markStale(); host().render(); });
+  window.addEventListener("online", () => { api.markStale(); api.upgradeApplied(); host().render(); });
   // Why the library is empty while a tree is applied, or "" when it simply is.
   api.statusText = (rules) => {
+    if (!rules) return upgrade.error ? fill(t("rules.failed", "The filter could not be applied: {error}"), {error: upgrade.error}) : t("rules.applying", "Applying the filter...");
     const entry = entryFor(rules);
     if (entry.error) return fill(t("rules.failed", "The filter could not be applied: {error}"), {error: entry.error});
     if (!entry.ids) return t("rules.applying", "Applying the filter...");
@@ -438,11 +560,8 @@
     const entry = entryFor(rules);
     if (entry.epoch !== epoch || !entry.ids) {
       try {
-        const payload = await host().api("/api/next/collection/rules/match", {
-          method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({rules}),
-        });
         // Keep it: "Show results" then draws at once.
-        Object.assign(entry, {ids: new Set(payload.movieIds || []), unknown: payload.unknownFields || [], error: "", epoch});
+        Object.assign(entry, await fetchMatch(rules), {epoch});
       } catch (error) {
         if (turn === draft.turn) setStatus(error.message || String(error), true);
         return;
@@ -450,7 +569,8 @@
     }
     if (turn !== draft.turn) return;
     if (entry.unknown.length) { setStatus(unknownText(entry.unknown), true); return; }
-    setStatus(fill(t("rules.count", "Films found: {count}"), {count: host().formatNumber(entry.ids.size)}));
+    const films = fill(t("rules.count", "Films found: {count}"), {count: host().formatNumber(entry.ids.size)});
+    setStatus(entry.containers ? `${t("collection.containers", "Containers")}: ${host().formatNumber(entry.containers.size)} · ${films}` : films);
   }
 
   function onClick(event) {
@@ -560,7 +680,7 @@
     draft.busy = true;
     try {
       const id = asNew || !draft.smartId ? api.newId() : draft.smartId;
-      await api.saveSmartFilter({id, name, filters: host().filtersWith(rules)});
+      await api.saveSmartFilter({id, name, filters: {rules}});
       finish(rules, id);
     } catch (error) {
       clearTimeout(draft.timer);
@@ -613,20 +733,61 @@
     method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({...item, ...extra}),
   });
 
+  // An old filter is written as a tree once, when it is first needed. What it
+  // was stays next to it as `previous`, so a wrong translation can be repaired.
+  const upgrade = {error: ""};
+  async function upgraded(old) {
+    const custom = old.custom && Object.keys(old.custom).length;
+    const asks = custom || ["plex", "jellyfin"].includes(old.digital) || ["unlisted", "unrated"].includes(old.personal);
+    if (asks && !catalogue.loaded) await loadFields();
+    return {rules: treeFromOldFilters(old, catalogue.fields), previous: old};
+  }
+  async function upgradeList(list, keep) {
+    const next = [];
+    for (const item of list) {
+      const old = item && host().oldFilters(item.filters);
+      const entry = old ? {...item, filters: await upgraded(old)} : item;
+      if (old && keep) await keep(entry);
+      next.push(entry);
+    }
+    return next;
+  }
+  // The filter that is applied right now. Nothing matches it until it is done.
+  api.upgradeApplied = async () => {
+    const old = host().appliedOldFilters();
+    if (!old) return;
+    try {
+      const filters = await upgraded(old);
+      upgrade.error = "";
+      if (host().appliedOldFilters() === old) host().setFilters(filters);
+    } catch (error) {
+      upgrade.error = error.message || String(error);
+      host().render();
+    }
+  };
+
   api.newId = () => `smart_${Date.now()}_${Math.random().toString(16).slice(2)}`;
   api.syncSmartFilters = async (userId) => {
-    if (!userId) return;
+    await api.upgradeApplied();
     try {
-      let payload = await host().api("/api/next/collection/smart-filters");
+      let payload = userId ? await host().api("/api/next/collection/smart-filters") : {};
       stored = payload.stored === true;
-      if (!stored) return;
+      if (!stored) {
+        if (host().smartFilters().some((item) => item && host().oldFilters(item.filters))) {
+          host().setSmartFilters(await upgradeList(host().smartFilters()));
+        }
+        return;
+      }
       if (!localStorage.getItem(MERGED_KEY)) {
-        for (const item of host().smartFilters()) {
+        for (const item of await upgradeList(host().smartFilters())) {
           if (item && item.id && item.name && item.filters) payload = await put(item, {onlyNew: true});
         }
       }
       localStorage.setItem(MERGED_KEY, String(userId));
       host().setSmartFilters(payload.filters || []);
+      if (host().smartFilters().some((item) => host().oldFilters(item.filters))) {
+        host().setSmartFilters(await upgradeList(host().smartFilters(), put));
+      }
     } catch (error) { /* offline: the browser's copy keeps working */ }
   };
   api.saveSmartFilter = async (item) => {

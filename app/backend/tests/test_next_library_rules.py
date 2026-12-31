@@ -129,9 +129,115 @@ class BuilderInThePageTests(unittest.TestCase):
         self.assertIn('return Boolean(builder) && builder.matchingIds(rules).has(String(movie?.id || ""));', UI)
         self.assertIn("return entry.ids || NOTHING;", JS)
 
-    def test_the_quick_filters_do_not_drop_the_tree(self):
-        reading = UI[UI.index("function readAdvancedSearchControls()") : UI.index("function readCustomFilterControls()")]
-        self.assertIn("rules: advancedSearch.rules", reading)
+    def test_an_old_filter_is_never_shown_as_no_filter(self):
+        # Until it is written as a tree, and when that fails, nothing matches.
+        block = UI[UI.index("function hasOldFilterClauses(") : UI.index("function filterRuleConditionCount(")]
+        body = f"""{block}
+          const old = (value) => Boolean(normalizeAdvancedSearch(value).old);
+          const rules = {{match: "all", rules: [{{field: "year", op: "gte", value: 1}}]}};
+          return [
+            old({{}}), old({{yearFrom: "", personal: "any", scoreAvailability: "all", tags: [], custom: {{}}, tagMatch: "all"}}),
+            old({{rules}}), old({{rules, previous: {{yearFrom: "1980"}}}}),
+            old({{yearFrom: "1980"}}), old({{scoreFrom: "0"}}), old({{crew: "any"}}), old({{tags: ["x"]}}), old({{rules, digital: "none"}}),
+            normalizeAdvancedSearch(normalizeAdvancedSearch({{yearFrom: "1980"}})).old,
+            normalizeAdvancedSearch({{rules}}).rules === rules,
+          ];"""
+        self.assertEqual(
+            _node(body), [False, False, False, False, True, True, True, True, True, {"yearFrom": "1980"}, True]
+        )
+        predicate = UI[UI.index("function movieMatchesAdvancedSearch(") :]
+        self.assertLess(predicate.index("if (filters.old) return false;"), predicate.index("return filters.location"))
+
+
+#: What the server lists for the fields whose conversion depends on it.
+FIELDS = {
+    "watchlist": {}, "digital": {"options": [{"value": "p1", "label": "Living room Plex"}, {"value": "j1", "label": "Jellyfin"}]},
+    "custom:shelf": {"type": "text"}, "custom:both": {"type": "number"}, "container:both": {"type": "number"},
+    "container:signed": {"type": "boolean"}, "custom:state": {"type": "choice"},
+}
+
+
+class OldFilterTests(unittest.TestCase):
+    """The flat filters of the old Advanced panel, written as a tree."""
+
+    def _tree(self, old, fields=None):
+        listed = json.dumps(list((FIELDS if fields is None else fields).items()))
+        return _node(f"return m.treeFromOldFilters({json.dumps(old)}, new Map({listed}));")
+
+    def _rules(self, old, fields=None):
+        tree = self._tree(old, fields)
+        self.assertEqual(tree["match"], "all")
+        return tree["rules"]
+
+    def test_every_clause_comes_back_in_the_tree(self):
+        cases = [
+            ({"yearFrom": "1980", "yearTo": "1999"}, [rule("year", "gte", "1980"), rule("year", "lte", "1999")]),
+            ({"crew": " Nolan "}, [rule("person", "contains", "Nolan")]),
+            ({"scoreAvailability": "with"}, [rule("score", "set")]),
+            ({"digital": "digital"}, [rule("digital", "set")]),
+            ({"digital": "none"}, [rule("digital", "unset")]),
+            ({"digital": "plex"}, [rule("digital", "any", ["p1"])]),
+            ({"artwork": "missingPoster"}, [rule("has_poster", "is", False)]),
+            ({"artwork": "missingBackdrop"}, [rule("has_backdrop", "is", False)]),
+            ({"artwork": "completeArtwork"}, [rule("has_poster", "is", True), rule("has_backdrop", "is", True)]),
+            ({"personal": "watchlist"}, [rule("watchlist", "is", True)]),
+            ({"personal": "watched"}, [rule("watched", "is", True)]),
+            ({"personal": "onloan"}, [rule("on_loan", "is", True)]),
+            ({"personal": "tagged"}, [rule("tag", "set")]),
+            ({"personal": "rated"}, [rule("my_rating", "set")]),
+            ({"personal": "unrated"}, [rule("my_rating", "unset")]),
+            ({"personal": "unlisted"}, [group("none", rule("watchlist", "is", True), rule("watched", "is", True))]),
+            ({"tag": "t1"}, [rule("tag", "any", ["t1"])]),
+            ({"tags": ["t1", "t2", "t1"]}, [rule("tag", "any", ["t1", "t2"])]),
+            ({"tags": ["t1", "t2"], "tagMatch": "all"}, [rule("tag", "all", ["t1", "t2"])]),
+            ({"itemType": "container"}, [rule("container_type", "set")]),
+            ({"itemType": "box_set"}, [rule("container_type", "any", ["box_set"])]),
+            ({"location": "l1"}, [rule("location", "any", ["l1"])]),
+            ({"originCountry": "nl", "originalLanguage": "ZH-Hans"},
+             [rule("origin_country", "any", ["NL"]), rule("original_language", "any", ["zh-Hans"])]),
+        ]
+        for old, expected in cases:
+            with self.subTest(old=old):
+                self.assertEqual(self._rules(old), expected)
+
+    def test_scores_and_votes_keep_their_meaning(self):
+        # A comma is a decimal in a score and a thousand in a count; a bound off
+        # the scale is moved onto it, and zero is a question, not an empty box.
+        self.assertEqual(self._rules({"scoreFrom": "7,5", "scoreTo": "20"}), [rule("score", "gte", "7.5"), rule("score", "lte", "10")])
+        self.assertEqual(self._rules({"minVotes": "1.500"}), [rule("votes", "gte", "1500")])
+        self.assertEqual(self._rules({"scoreFrom": "0", "minVotes": "0"}), [rule("score", "gte", "0"), rule("votes", "gte", "0")])
+        # "Without a score" left the bounds next to it unused.
+        self.assertEqual(self._rules({"scoreAvailability": "without", "scoreFrom": "8", "minVotes": "9"}), [rule("score", "unset")])
+
+    def test_what_is_gone_stays_a_condition(self):
+        # Left out, the filter would show the whole library.
+        self.assertEqual(self._rules({"digital": "jellyfin"}, {"watchlist": {}, "digital": {}}), [rule("digital", "any", ["jellyfin"])])
+        self.assertEqual(self._rules({"tags": ["deleted"]}), [rule("tag", "any", ["deleted"])])
+        self.assertEqual(self._rules({"custom": {"gone": {"op": "unset"}}}), [rule("custom:gone", "unset")])
+
+    def test_a_custom_field_asks_the_film_or_its_container(self):
+        def custom(**clauses):
+            return self._rules({"custom": clauses})
+
+        self.assertEqual(custom(shelf="A3"), [rule("custom:shelf", "is", "A3")])
+        self.assertEqual(custom(state={"op": "is", "value": "ripped"}), [rule("custom:state", "any", ["ripped"])])
+        self.assertEqual(custom(signed={"op": "is", "value": "false"}), [rule("container:signed", "is", False)])
+        self.assertEqual(
+            custom(both={"op": "gte", "value": "3"}),
+            [group("any", rule("custom:both", "gte", "3"), rule("container:both", "gte", "3"))],
+        )
+        # Every container without a value would bring in all of its films.
+        self.assertEqual(custom(both={"op": "unset"}), [rule("custom:both", "unset")])
+
+    def test_a_tree_next_to_the_old_filters_is_kept(self):
+        any_of = group("any", rule("year", "gte", 2005), rule("year", "lte", 1995))
+        self.assertEqual(self._rules({"yearFrom": "1990", "rules": any_of}), [rule("year", "gte", "1990"), any_of])
+        self.assertEqual(self._rules({"rules": group("all", rule("title", "set")), "crew": "x"}), [rule("person", "contains", "x"), rule("title", "set")])
+
+    def test_what_asked_nothing_is_no_filter(self):
+        self.assertIsNone(self._tree({"itemType": "movie"}))
+        # Without accounts there are no lists to be on.
+        self.assertIsNone(self._tree({"personal": "unlisted"}, {"title": {}}))
 
 
 class TreeShapeTests(unittest.TestCase):
@@ -364,6 +470,42 @@ class MatchingTests(unittest.TestCase):
         hidden = rules.rule_fields(self.db, self.me, container_visibility=("FALSE", []))
         tree = group("all", rule(f"container:{key}", "last_days", 7))
         self.assertEqual(rules.matching_movie_ids(self.db, tree, hidden, visibility=self._mine()), [])
+
+    def test_a_question_about_containers_is_answered_with_them(self):
+        key, field = self._custom("text", "{container}")
+        boxes = [
+            self.db.execute(
+                "INSERT INTO containers (public_id, container_type, title) VALUES (%s, %s, %s) RETURNING id",
+                (f"rules-{name}-{self.tag}", kind, f"{name} {self.tag}"),
+            ).fetchone()["id"]
+            for name, kind in (("full", "box_set"), ("empty", "vault"), ("blank", "vault"))
+        ]
+        self.db.execute("INSERT INTO container_movies (container_id, movie_id) VALUES (%s, %s)", (boxes[0], self._id("alien")))
+        for box in boxes[:2]:
+            self.db.execute(
+                "INSERT INTO container_custom_field_values (container_id, field_id, value_text) VALUES (%s, %s, 'steel')", (box, field)
+            )
+        fields = rules.rule_fields(self.db, self.me, container_visibility=("TRUE", []))
+
+        def ask(tree, seen=("TRUE", [])):
+            self.assertTrue(rules.asks_about_containers(tree, fields))
+            found, films = rules.matching_containers(
+                self.db, tree, fields, visibility=self._mine(), container_visibility=seen
+            )
+            return {str(box) for box in found} & {str(box) for box in boxes}, [str(film) for film in films]
+
+        # The empty one is part of the answer, and "no value" is about them and
+        # not about every film that is in none.
+        steel = group("all", rule(f"container:{key}", "contains", "STEEL"))
+        self.assertEqual(ask(steel), ({str(boxes[0]), str(boxes[1])}, [str(self._id("alien"))]))
+        self.assertEqual(ask(group("all", rule(f"container:{key}", "unset")))[0], {str(boxes[2])})
+        both = group("all", rule(f"container:{key}", "set"), rule("container_type", "any", ["vault"]))
+        self.assertEqual(ask(both), ({str(boxes[1])}, []))
+        self.assertEqual(ask(steel, ("FALSE", [])), (set(), []))
+        # Next to something only a film has, or without a field of theirs, films
+        # are the answer.
+        for tree in (group("all", *steel["rules"], rule("year", "gte", 1)), group("all", rule("container_type", "set"))):
+            self.assertFalse(rules.asks_about_containers(tree, fields))
 
     def test_smart_filters_belong_to_one_account(self):
         first = {"id": "a", "name": "A", "filters": {"yearFrom": "1980"}}
