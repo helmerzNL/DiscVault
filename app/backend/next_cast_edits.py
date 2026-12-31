@@ -373,8 +373,6 @@ def put_edit(conn, *, movie_id: Any, edit_id: Any, before: Any, after: Any, user
     before, after = parse_line(before), parse_line(after)
     if before is None and after is None:
         raise CastEditError("A change needs a line")
-    if before and after and before["person"]["name"].lower() != after["person"]["name"].lower():
-        raise CastEditError("Another person is a removal and an addition")
     with conn.cursor() as cur:
         cur.execute("SELECT movie_id, to_line, from_line FROM movie_credit_edits WHERE id=%s", (edit_id,))
         known = cur.fetchone()
@@ -540,6 +538,32 @@ def _same_person_and_job(published: list[dict[str, Any]], mine: dict[str, Any]) 
 
 def correction_for(conn, movie_id: Any, before: Any, after: Any) -> dict[str, Any] | None:
     """What to send for one change; None when MovieVault has nothing to learn from it."""
+    if before and after and before["person"]["name"].lower() != after["person"]["name"].lower():
+        return _renamed(conn, movie_id, before, after)
+    return _correction(conn, movie_id, before, after)
+
+
+def _renamed(conn, movie_id: Any, before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any] | None:
+    """MovieVault takes one person per line, so a changed name is a removal and an addition."""
+    removal = _correction(conn, movie_id, before, None)
+    addition = _correction(conn, movie_id, None, after)
+    if removal is None:
+        return addition
+    theirs = removal["changes"][0]["expected"]
+    if addition is None:
+        # Where they know both names as one person, removing would lose the line.
+        film = _published(conn, removal["target"]["entityId"])
+        return None if _same_person_and_job(film, _outgoing(conn, after)) == theirs else removal
+    if addition["changes"][0].get("expected") == theirs:
+        return addition
+    changes = [*removal["changes"], *addition["changes"]]
+    return {
+        "target": removal["target"],
+        "changes": [{**change, "field": f"credit:{number}"} for number, change in enumerate(changes, 1)],
+    }
+
+
+def _correction(conn, movie_id: Any, before: Any, after: Any) -> dict[str, Any] | None:
     film_id = movievault_film(conn, movie_id)
     if film_id is None:
         return None

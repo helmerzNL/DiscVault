@@ -33538,7 +33538,7 @@ def ui_preview_html(
       name.required = true;
       name.maxLength = 300;
       name.value = current ? current.person.name : "";
-      name.readOnly = !!before || !!options.person;
+      name.readOnly = !!options.person;
       if (options.person) name.value = options.person.name;
       let picked = current ? current.person : (options.person || null);
       const suggestions = document.createElement("div");
@@ -33583,11 +33583,14 @@ def ui_preview_html(
       link.type = "url";
       link.placeholder = "https://www.imdb.com/name/nm0000206/";
       const linkField = castEditField(tNext("castEdit.link", "Wikidata or IMDb link (optional)"), link);
+      // A name typed over an existing line is another person, unless it is put back.
+      const renamed = () => !!current && name.value.trim() !== current.person.name;
       const sync = () => {
         characterField.classList.toggle("hidden", !["actor", "voice"].includes(job.value));
-        linkField.classList.toggle("hidden", !!before || !!options.person);
+        linkField.classList.toggle("hidden", !!options.person || (!!before && !renamed()));
       };
       job.addEventListener("change", sync);
+      name.addEventListener("input", sync);
       form.appendChild(castEditField(tNext("castEdit.name", "Name"), name));
       form.appendChild(suggestions);
       form.appendChild(castEditField(tNext("castEdit.job", "Job"), job));
@@ -33601,6 +33604,7 @@ def ui_preview_html(
       form.appendChild(save);
       form.addEventListener("submit", (event) => {
         event.preventDefault();
+        if (!picked && current && !renamed()) picked = current.person;
         const person = picked ? Object.assign({}, picked) : {name: name.value.trim()};
         const number = link.value.match(new RegExp("(nm[0-9]+|Q[0-9]+)"));
         if (!picked && number) {
