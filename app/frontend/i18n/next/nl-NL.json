@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Mijn uitgave staat er niet bij",
   "movieEdition.applied": "Uitgave gekozen.",
   "movieEdition.cover": "Hoes",
-  "movieEdition.back": "Terug"
+  "movieEdition.back": "Terug",
+  "movieEdition.addCopy": "Nog een uitgave toevoegen",
+  "movieEdition.addThis": "Toevoegen als extra uitgave",
+  "movieEdition.added": "Extra uitgave toegevoegd."
 }

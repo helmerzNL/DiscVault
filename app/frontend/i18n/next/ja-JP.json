@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "自分のエディションがない",
   "movieEdition.applied": "エディションを選びました。",
   "movieEdition.cover": "ジャケット",
-  "movieEdition.back": "戻る"
+  "movieEdition.back": "戻る",
+  "movieEdition.addCopy": "別のエディションを追加",
+  "movieEdition.addThis": "追加のエディションとして登録",
+  "movieEdition.added": "エディションを追加しました。"
 }

@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "A kiadásom nincs a listán",
   "movieEdition.applied": "A kiadás kiválasztva.",
   "movieEdition.cover": "Borító",
-  "movieEdition.back": "Vissza"
+  "movieEdition.back": "Vissza",
+  "movieEdition.addCopy": "További kiadás hozzáadása",
+  "movieEdition.addThis": "Hozzáadás további kiadásként",
+  "movieEdition.added": "További kiadás hozzáadva."
 }

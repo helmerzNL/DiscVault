@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Sürümüm listede yok",
   "movieEdition.applied": "Sürüm seçildi.",
   "movieEdition.cover": "Kapak",
-  "movieEdition.back": "Geri"
+  "movieEdition.back": "Geri",
+  "movieEdition.addCopy": "Başka bir sürüm ekle",
+  "movieEdition.addThis": "Ek sürüm olarak ekle",
+  "movieEdition.added": "Bir sürüm daha eklendi."
 }

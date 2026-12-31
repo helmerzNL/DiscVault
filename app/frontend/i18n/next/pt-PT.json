@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "A minha edição não está na lista",
   "movieEdition.applied": "Edição escolhida.",
   "movieEdition.cover": "Capa",
-  "movieEdition.back": "Voltar"
+  "movieEdition.back": "Voltar",
+  "movieEdition.addCopy": "Adicionar outra edição",
+  "movieEdition.addThis": "Adicionar como edição extra",
+  "movieEdition.added": "Outra edição adicionada."
 }

@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Mano leidimo nėra",
   "movieEdition.applied": "Leidimas pasirinktas.",
   "movieEdition.cover": "Viršelis",
-  "movieEdition.back": "Atgal"
+  "movieEdition.back": "Atgal",
+  "movieEdition.addCopy": "Pridėti dar vieną leidimą",
+  "movieEdition.addThis": "Pridėti kaip papildomą leidimą",
+  "movieEdition.added": "Pridėtas dar vienas leidimas."
 }

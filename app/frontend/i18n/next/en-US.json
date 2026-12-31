@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "My edition is not listed",
   "movieEdition.applied": "Edition chosen.",
   "movieEdition.cover": "Cover",
-  "movieEdition.back": "Back"
+  "movieEdition.back": "Back",
+  "movieEdition.addCopy": "Add another edition",
+  "movieEdition.addThis": "Add as an extra edition",
+  "movieEdition.added": "Another edition added."
 }

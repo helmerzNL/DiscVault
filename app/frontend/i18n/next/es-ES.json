@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Mi edición no aparece",
   "movieEdition.applied": "Edición elegida.",
   "movieEdition.cover": "Carátula",
-  "movieEdition.back": "Atrás"
+  "movieEdition.back": "Atrás",
+  "movieEdition.addCopy": "Añadir otra edición",
+  "movieEdition.addThis": "Añadir como edición adicional",
+  "movieEdition.added": "Se ha añadido otra edición."
 }

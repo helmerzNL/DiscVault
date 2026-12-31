@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "沒有我的版本",
   "movieEdition.applied": "已選擇版本。",
   "movieEdition.cover": "封面",
-  "movieEdition.back": "返回"
+  "movieEdition.back": "返回",
+  "movieEdition.addCopy": "新增另一個版本",
+  "movieEdition.addThis": "以額外版本新增",
+  "movieEdition.added": "已新增另一個版本。"
 }

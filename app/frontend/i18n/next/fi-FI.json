@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Julkaisuani ei ole luettelossa",
   "movieEdition.applied": "Julkaisu valittu.",
   "movieEdition.cover": "Kansi",
-  "movieEdition.back": "Takaisin"
+  "movieEdition.back": "Takaisin",
+  "movieEdition.addCopy": "Lisää toinen julkaisu",
+  "movieEdition.addThis": "Lisää ylimääräisenä julkaisuna",
+  "movieEdition.added": "Toinen julkaisu lisätty."
 }

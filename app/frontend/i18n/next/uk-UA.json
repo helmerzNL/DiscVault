@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Мого видання немає",
   "movieEdition.applied": "Видання вибрано.",
   "movieEdition.cover": "Обкладинка",
-  "movieEdition.back": "Назад"
+  "movieEdition.back": "Назад",
+  "movieEdition.addCopy": "Додати ще одне видання",
+  "movieEdition.addThis": "Додати як додаткове видання",
+  "movieEdition.added": "Додано ще одне видання."
 }

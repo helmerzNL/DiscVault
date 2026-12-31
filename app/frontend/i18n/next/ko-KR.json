@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "내 에디션이 없음",
   "movieEdition.applied": "에디션을 선택했습니다.",
   "movieEdition.cover": "커버",
-  "movieEdition.back": "뒤로"
+  "movieEdition.back": "뒤로",
+  "movieEdition.addCopy": "다른 에디션 추가",
+  "movieEdition.addThis": "추가 에디션으로 등록",
+  "movieEdition.added": "에디션을 추가했습니다."
 }

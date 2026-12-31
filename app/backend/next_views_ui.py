@@ -54715,6 +54715,11 @@ def ui_preview_html(
       },
       canPropose: () => !document.getElementById("movieContributeButton")?.classList.contains("hidden"),
       propose: () => openContributeDialog("movie"),
+      canAdd: () => hasAnyPermission(["collection.add", "collection.add_own", "collection.edit_all"]),
+      opened: async (id) => {
+        await loadAppSnapshot();
+        await openAppMovieDetail(id);
+      },
       format: (key, value) => {
         if (value === null || value === undefined) return "";
         if (key === "format") return physicalFormatLabel(value);

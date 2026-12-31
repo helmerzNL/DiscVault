@@ -3922,5 +3922,8 @@
   "movieEdition.notListed": "Moje vydání tu chybí",
   "movieEdition.applied": "Vydání vybráno.",
   "movieEdition.cover": "Obal",
-  "movieEdition.back": "Zpět"
+  "movieEdition.back": "Zpět",
+  "movieEdition.addCopy": "Přidat další vydání",
+  "movieEdition.addThis": "Přidat jako další vydání",
+  "movieEdition.added": "Další vydání přidáno."
 }
