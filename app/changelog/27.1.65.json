@@ -1,0 +1,11 @@
+{
+  "version": "27.1.65",
+  "date": "2026-12-31",
+  "entries": [
+    {
+      "type": "improved",
+      "en": "Adding a film has one search field: type a title or barcode, or paste an IMDb or TMDB link. The separate fields are still there underneath.",
+      "nl": "Film toevoegen heeft nu één zoekveld: typ een titel of barcode, of plak een IMDb- of TMDB-link. De losse velden staan er nog onder."
+    }
+  ]
+}
