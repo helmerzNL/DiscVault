@@ -1,0 +1,11 @@
+{
+  "version": "27.1.62",
+  "date": "2026-12-31",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "A CLZ import no longer adds films you sold, or marked as not in your collection, as films you own.",
+      "nl": "Een CLZ-import zet verkochte films, of films die niet in je collectie zitten, niet meer als jouw bezit neer."
+    }
+  ]
+}
