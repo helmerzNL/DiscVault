@@ -8283,6 +8283,15 @@ def ui_preview_html(
     .import-barcode-form button {
       min-height: 40px;
     }
+    .import-search-fields {
+      grid-column: 1 / -1;
+    }
+    .import-search-fields summary {
+      cursor: pointer;
+    }
+    .import-search-fields > div {
+      margin-top: 10px;
+    }
     .release-fallback:empty {
       display: none;
     }
@@ -18146,6 +18155,15 @@ def ui_preview_html(
                 </div>
                 <form class="import-barcode-form" id="importBarcodeForm">
                   <label>
+                    <span data-next-i18n="importCenter.searchLabel">Title, barcode, or IMDb or TMDB link</span>
+                    <input id="importSearchInput" type="search" autocomplete="off" enterkeyhint="search">
+                  </label>
+                  <p class="import-source-meta hidden" id="importSearchSeriesHint" role="status" data-next-i18n="importCenter.searchSeries">TMDB series links are not supported yet. Type the title instead.</p>
+                  <button type="submit" class="secondary-button" id="importBarcodePreviewButton" data-next-i18n="importCenter.previewBarcode">Search</button>
+                  <details class="import-search-fields">
+                    <summary data-next-i18n="importCenter.searchFields">Separate fields</summary>
+                    <div class="import-barcode-form">
+                  <label>
                     <span data-next-i18n="importCenter.manualBarcode">Barcode</span>
                     <input id="importBarcodeInput" autocomplete="off" inputmode="numeric" data-next-i18n-placeholder="importCenter.barcodePlaceholder" placeholder="EAN / UPC">
                   </label>
@@ -18169,7 +18187,8 @@ def ui_preview_html(
                     <span data-next-i18n="importCenter.manualFormat">Format</span>
                     <select id="importFormatInput" autocomplete="off"></select>
                   </label>
-                  <button type="submit" class="secondary-button" id="importBarcodePreviewButton" data-next-i18n="importCenter.previewBarcode">Search</button>
+                    </div>
+                  </details>
                 </form>
                 <button type="button" class="primary-button hidden" id="photoAiResume" data-next-i18n="photoAi.review">Review photo import</button>
               </section>
@@ -44720,6 +44739,7 @@ def ui_preview_html(
       });
       const formatField = document.getElementById("importFormatInput");
       if (formatField) formatField.selectedIndex = 0;
+      globalThis.DiscVaultImportSearch?.reset();
       importCenter.barcodeLookup = null;
       importCenter.addResult = null;
       importCenter.selectedMovieCandidateKey = "";
@@ -46045,7 +46065,7 @@ def ui_preview_html(
     }
     async function loadImportCenter() {
       if (!hasAnyPermission(APP_PERMISSION_GROUPS.importCenter)) return;
-      window.DiscVaultImportCopy?.prepare();
+      globalThis.DiscVaultImportCopy?.prepare();
       if (!hasPermission("collection.import")) {
         renderImportCenter();
         return;
@@ -46657,6 +46677,7 @@ def ui_preview_html(
       if (!hasAnyPermission(APP_PERMISSION_GROUPS.mediaAdd)) return;
       const barcodeInput = document.getElementById("importBarcodeInput");
       const titleInput = document.getElementById("importTitleInput");
+      globalThis.DiscVaultImportSearch?.reflect();
       const barcode = normalizeImportBarcode(barcodeInput?.value || "");
       const title = String(titleInput?.value || "").trim();
       const year = String(document.getElementById("importYearInput")?.value || "").trim();
@@ -47442,7 +47463,7 @@ def ui_preview_html(
           return;
         }
         const draft = collectPhotoReviewDraft(review);
-        if (!review.supplement && window.DiscVaultImportCopy?.check && !window.DiscVaultImportCopy.check()) {
+        if (!review.supplement && globalThis.DiscVaultImportCopy?.check && !globalThis.DiscVaultImportCopy.check()) {
           photoAiMessage("ReviewStatus", tNext("importCopy.badPrice", "Enter the price as a number, for example 12.99."), "bad");
           return;
         }
@@ -47459,9 +47480,9 @@ def ui_preview_html(
         if (activePhotoReview !== review) return;
         const movieId = payload.movie?.id || payload.detail?.movie?.id;
         if (!movieId) throw new Error(tNext("photoAi.failed", "Photo recognition settings or service are unavailable."));
-        const copySaved = review.supplement || payload.state === "already_exists" || !window.DiscVaultImportCopy?.apply
+        const copySaved = review.supplement || payload.state === "already_exists" || !globalThis.DiscVaultImportCopy?.apply
           ? true
-          : await window.DiscVaultImportCopy.apply(movieId);
+          : await globalThis.DiscVaultImportCopy.apply(movieId);
         closePhotoReview();
         resetImportSingleSearch();
         if (copySaved) openAppMovieDetail(movieId);
@@ -47635,7 +47656,7 @@ def ui_preview_html(
           await openPhotoReview(request, photoEvidence);
           return;
         }
-        if (!wantsBoxSet && window.DiscVaultImportCopy?.check && !window.DiscVaultImportCopy.check()) return;
+        if (!wantsBoxSet && globalThis.DiscVaultImportCopy?.check && !globalThis.DiscVaultImportCopy.check()) return;
         const payload = await authApiJson("/api/next/import/movie", {
           method: "POST",
           headers: {"Content-Type": "application/json"},
@@ -47658,9 +47679,9 @@ def ui_preview_html(
         setImportLookupActionMessage(tNext(messageKey, messageFallback), "good");
         setImportCenterMessage(tNext(messageKey, messageFallback), "good");
         // A film that was already there keeps its own purchase and location.
-        const copySaved = wantsBoxSet || payload.state === "already_exists" || !window.DiscVaultImportCopy?.apply
+        const copySaved = wantsBoxSet || payload.state === "already_exists" || !globalThis.DiscVaultImportCopy?.apply
           ? true
-          : await window.DiscVaultImportCopy.apply(movie.id);
+          : await globalThis.DiscVaultImportCopy.apply(movie.id);
         // The save completed, so the list it came from is done with.
         resetReleaseFallback();
         importCenter.ownedMatch = null;
@@ -61153,6 +61174,7 @@ def ui_preview_html(
   <script src="/api/next/app/js/movie-edit-speed.js" defer></script>
   <script src="/api/next/app/js/movie-purchase.js" defer></script>
   <script src="/api/next/app/js/import-my-copy.js" defer></script>
+  <script src="/api/next/app/js/import-search.js" defer></script>
   <script src="/api/next/app/js/movie-spec-view.js" defer></script>
   <script src="/api/next/app/js/filter-builder.js" defer></script>
 </body>
