@@ -1,0 +1,11 @@
+{
+  "version": "27.1.72",
+  "date": "2026-12-31",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "Adding a film no longer picks the box set for you: the single film is the default, a box set is something you choose, and you can always add your release by hand.",
+      "nl": "Bij het toevoegen wordt niet meer vanzelf de boxset gekozen: de losse film is de standaard, een boxset kies je zelf, en je kunt je uitgave altijd handmatig toevoegen."
+    }
+  ]
+}
