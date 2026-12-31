@@ -22517,9 +22517,10 @@ def ui_preview_html(
     // These mirror the Python sets in next_metadata.py / next_movievault_v2.py.
     // test_next_technical_enum_parity.py asserts they stay equal, because a
     // silent drift here shows up as a value the user cannot select back.
-    const AUDIO_TRACK_CODEC_VALUES = ["pcm", "dolby_digital", "dolby_digital_plus", "dolby_truehd", "dts", "dts_hd_hr", "dts_hd_ma", "mpeg_audio", "aac"];
-    const AUDIO_TRACK_CHANNEL_VALUES = ["1.0", "2.0", "5.1", "6.1", "7.1"];
-    const AUDIO_TRACK_IMMERSIVE_VALUES = ["dolby_atmos", "dts_x", "auro_3d"];
+    const AUDIO_TRACK_CODEC_VALUES = ["pcm", "dolby_digital", "dolby_digital_plus", "dolby_truehd", "dts", "dts_hd_hr", "dts_hd_ma", "mpeg_audio", "aac", "dolby_digital_ex", "dolby_surround", "dts_es", "dts_96_24"];
+    const AUDIO_TRACK_CHANNEL_VALUES = ["1.0", "2.0", "2.1", "3.0", "3.1", "4.0", "4.1", "5.0", "5.1", "6.0", "6.1", "7.0", "7.1"];
+    const AUDIO_TRACK_IMMERSIVE_VALUES = ["dolby_atmos", "dts_x", "auro_3d", "dts_headphone_x"];
+    const AUDIO_TRACK_TYPE_VALUES = ["full", "audio_description", "hearing_impaired", "commentary"];
     const SUBTITLE_TYPE_VALUES = ["full", "sdh", "forced", "commentary", "closed_caption"];
     const VIDEO_CODEC_VALUES = ["mpeg2", "vc1", "h264", "hevc", "av1"];
     const HDR_FORMAT_VALUES = ["hdr", "hdr10", "hdr10_plus", "hlg", "dolby_vision"];
@@ -22621,6 +22622,7 @@ def ui_preview_html(
     const videoCodecLabel = (value) => enumLabel("movieVideoCodec", value);
     const audioCodecLabel = (value) => enumLabel("movieAudioCodec", value);
     const immersiveLabel = (value) => enumLabel("movieAudioImmersive", value);
+    const audioTrackTypeLabel = (value) => enumLabel("movieAudioTrackType", value);
     const subtitleTypeLabel = (value) => enumLabel("movieSubtitleType", value);
     const discRegionLabel = (value) => (String(value) === "FREE" ? tNext("movieDiscRegion.free", "Region free") : String(value || ""));
     const discTypeLabel = (value) => enumLabel("movieDiscType", value);
@@ -22780,7 +22782,11 @@ def ui_preview_html(
       const detail = [audioCodecLabel(track.codec), track.channels, immersiveLabel(track.immersiveFormat)]
         .filter(Boolean).join(" ");
       const language = languageLabel(track.languageCode) || track.languageCode || "";
-      return detail ? `${language} (${detail})` : language;
+      const type = track.audioTrackType && track.audioTrackType !== "full"
+        ? audioTrackTypeLabel(track.audioTrackType)
+        : "";
+      const parts = [detail, type].filter(Boolean).join(", ");
+      return parts ? `${language} (${parts})` : language;
     }
     function subtitleLabel(subtitle) {
       if (typeof subtitle === "string") return subtitle;
@@ -34931,6 +34937,7 @@ def ui_preview_html(
         ${trackSelectHtml("codec", AUDIO_TRACK_CODEC_VALUES, entry.codec, audioCodecLabel, {allowEmpty: true, emptyLabel: tNext("movieDetail.audioTrackCodec", "Audio codec")})}
         ${trackSelectHtml("channels", AUDIO_TRACK_CHANNEL_VALUES, entry.channels, null, {allowEmpty: true})}
         ${trackSelectHtml("immersiveFormat", AUDIO_TRACK_IMMERSIVE_VALUES, entry.immersiveFormat, immersiveLabel, {allowEmpty: true})}
+        ${trackSelectHtml("audioTrackType", AUDIO_TRACK_TYPE_VALUES, entry.audioTrackType || "full", audioTrackTypeLabel)}
         ${trackDuplicateButtonHtml()}
         <button type="button" class="movie-edit-track-remove" tabindex="-1" aria-label="${escapeHtml(tNext("movieDetail.audioTrackRemove", "Remove audio track"))}">&times;</button>
       </div>`;
@@ -34946,8 +34953,9 @@ def ui_preview_html(
       </div>`;
     }
     function audioTrackSignatureOf(entry) {
-      return ["languageCode", "codec", "channels", "immersiveFormat"]
-        .map((key) => String((entry || {})[key] ?? "")).join("|");
+      return ["languageCode", "codec", "channels", "immersiveFormat", "audioTrackType"]
+        .map((key) => String((entry || {})[key] ?? ""))
+        .map((value) => (value === "full" ? "" : value)).join("|");
     }
     function audioTrackRowSignature(row) {
       const entry = {};
@@ -34968,14 +34976,17 @@ def ui_preview_html(
       const haystack = raw.toLowerCase().replace(/[^a-z0-9.]+/g, " ");
       const codecMatches = [
         ["dts_hd_ma", /dts\\s*hd\\s*(ma|master)/], ["dts_hd_hr", /dts\\s*hd\\s*hr/],
+        ["dts_96_24", /dts\\s*96\\s*24/], ["dts_es", /dts\\s*([0-9.]+\\s+)?es\\b/],
+        ["dolby_surround", /dolby\\s*(digital\\s*)?surround/], ["dolby_digital_ex", /(dolby\\s*digital|dd)\\s*([0-9.]+\\s+)?ex\\b/],
         ["dolby_truehd", /true\\s*hd/], ["dolby_digital_plus", /(dd\\s*\\+|digital\\s*plus|eac3|e-ac-3)/],
         ["dolby_digital", /(dolby\\s*digital|ac3|ac-3|dd\\s*5|dd\\s*2)/], ["dts", /dts/],
         ["pcm", /pcm/], ["aac", /aac/], ["mpeg_audio", /mpeg/]
       ];
       const codec = (codecMatches.find(([, pattern]) => pattern.test(haystack)) || [])[0] || "";
       const channels = (AUDIO_TRACK_CHANNEL_VALUES.find((value) => haystack.includes(value)) || "");
-      const immersive = /atmos/.test(haystack) ? "dolby_atmos" : (/dts\\s*x/.test(haystack) ? "dts_x" : (/auro/.test(haystack) ? "auro_3d" : ""));
-      return {languageCode: language, codec, channels, immersiveFormat: immersive};
+      const immersive = /atmos/.test(haystack) ? "dolby_atmos" : (/dts\\s*x/.test(haystack) ? "dts_x" : (/auro/.test(haystack) ? "auro_3d" : (/headphone\\s*x/.test(haystack) ? "dts_headphone_x" : "")));
+      const audioTrackType = /commentary/.test(haystack) ? "commentary" : (/descripti/.test(haystack) ? "audio_description" : "");
+      return {languageCode: language, codec, channels, immersiveFormat: immersive, audioTrackType};
     }
     function renderMovieEditTrackRows(containerId, entries, rowHtml, emptyKey, emptyFallback) {
       const container = document.getElementById(containerId);
@@ -35011,6 +35022,7 @@ def ui_preview_html(
         // save with nothing to explain it. The server accepts a codec-less
         // track for the same reason.
         if (!entry.languageCode) return legacy || null;
+        if (entry.audioTrackType === "full") delete entry.audioTrackType;
         return entry;
       }).filter((item) => item !== null && item !== "");
     }
