@@ -567,6 +567,8 @@ BACKUP_EXCLUDED_TABLES: dict[str, str] = {
     "movievault_v2_asset_contributions": "outbox and receipts of this server",
     "movievault_v2_contributions": "outbox and receipts of this server",
     "movievault_v2_cover_awaited": "download state",
+    "movievault_shared_barcodes": "receipts of this server",
+    "movievault_shared_barcode_consents": "consent is asked again on a restored server",
     "sync_changes": "sync feed",
     "user_sync_changes": "sync feed",
     "user_notifications": "notifications",

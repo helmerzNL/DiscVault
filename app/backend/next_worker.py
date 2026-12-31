@@ -69,6 +69,7 @@ try:
     from .next_price_alerts import run_price_alert_sweep
     from .next_artwork_trash import ARTWORK_TRASH_PURGE_JOB_TYPE
     from . import next_movie_credits
+    from . import next_shared_barcodes
     from . import next_movievault_credits
     from . import next_remote_artwork
     from .next_artwork_trash import purge_expired_artwork_trash
@@ -152,6 +153,7 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_price_alerts import run_price_alert_sweep
     from next_artwork_trash import ARTWORK_TRASH_PURGE_JOB_TYPE
     import next_movie_credits
+    import next_shared_barcodes
     import next_movievault_credits
     import next_remote_artwork
     from next_artwork_trash import purge_expired_artwork_trash
@@ -4542,6 +4544,10 @@ def work_loop(worker_id: str, poll_interval: float) -> int:
             next_movie_credits.run_worker_pass(connect)
         except Exception as exc:  # noqa: BLE001 - never crash the poll loop
             print(json.dumps({"status": "error", "source": "movie_credits", "error": str(exc)}))
+        try:
+            next_shared_barcodes.run_worker_pass(connect)
+        except Exception as exc:  # noqa: BLE001 - never crash the poll loop
+            print(json.dumps({"status": "error", "source": "shared_barcodes", "error": str(exc)}))
         try:
             run_once(worker_id, quiet_idle=True)
         except Exception as exc:  # noqa: BLE001 - a single bad iteration (e.g. the
