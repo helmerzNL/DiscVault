@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Tekstityksen tyyppi",
   "rules.fieldWatchCount": "Katselukerrat",
   "rules.fieldAudioImmersive": "Immersiivinen ääni",
-  "rules.fieldAudioChannels": "Äänikanavat"
+  "rules.fieldAudioChannels": "Äänikanavat",
+  "movieEdition.title": "Valitse toinen julkaisu",
+  "movieEdition.short": "Julkaisu",
+  "movieEdition.help": "Valitse se, joka sinulla on. Näet muutokset ennen kuin mitään tallennetaan.",
+  "movieEdition.current": "Nykyinen",
+  "movieEdition.now": "Nyt",
+  "movieEdition.new": "Uusi",
+  "movieEdition.apply": "Käytä tätä julkaisua",
+  "movieEdition.none": "Luettelossa ei ole tämän elokuvan julkaisuja.",
+  "movieEdition.noChanges": "Ei muutettavaa. Vahvista, niin elokuva liitetään tähän julkaisuun.",
+  "movieEdition.byDisc": "Ääni ja tekstitykset on tallennettu levykohtaisesti, eivätkä ne muutu.",
+  "movieEdition.notListed": "Julkaisuani ei ole luettelossa",
+  "movieEdition.applied": "Julkaisu valittu.",
+  "movieEdition.cover": "Kansi",
+  "movieEdition.back": "Takaisin"
 }

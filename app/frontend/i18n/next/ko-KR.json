@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "자막 유형",
   "rules.fieldWatchCount": "시청 횟수",
   "rules.fieldAudioImmersive": "몰입형 사운드",
-  "rules.fieldAudioChannels": "오디오 채널"
+  "rules.fieldAudioChannels": "오디오 채널",
+  "movieEdition.title": "다른 에디션 선택",
+  "movieEdition.short": "에디션",
+  "movieEdition.help": "가지고 있는 것을 선택하세요. 저장하기 전에 변경 내용을 볼 수 있습니다.",
+  "movieEdition.current": "현재 에디션",
+  "movieEdition.now": "현재",
+  "movieEdition.new": "변경",
+  "movieEdition.apply": "이 에디션 사용",
+  "movieEdition.none": "카탈로그에 이 영화의 에디션이 없습니다.",
+  "movieEdition.noChanges": "변경할 내용이 없습니다. 확인하면 영화가 이 에디션에 연결됩니다.",
+  "movieEdition.byDisc": "오디오와 자막은 디스크별로 저장되어 그대로 유지됩니다.",
+  "movieEdition.notListed": "내 에디션이 없음",
+  "movieEdition.applied": "에디션을 선택했습니다.",
+  "movieEdition.cover": "커버",
+  "movieEdition.back": "뒤로"
 }

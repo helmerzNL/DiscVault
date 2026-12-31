@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Typ titulků",
   "rules.fieldWatchCount": "Počet zhlédnutí",
   "rules.fieldAudioImmersive": "Prostorový zvuk",
-  "rules.fieldAudioChannels": "Zvukové kanály"
+  "rules.fieldAudioChannels": "Zvukové kanály",
+  "movieEdition.title": "Vybrat jiné vydání",
+  "movieEdition.short": "Vydání",
+  "movieEdition.help": "Vyberte to, které máte. Změny uvidíte dřív, než se cokoli uloží.",
+  "movieEdition.current": "Aktuální",
+  "movieEdition.now": "Nyní",
+  "movieEdition.new": "Nově",
+  "movieEdition.apply": "Použít toto vydání",
+  "movieEdition.none": "V katalogu nejsou žádná vydání tohoto filmu.",
+  "movieEdition.noChanges": "Není co měnit. Potvrzením film propojíte s tímto vydáním.",
+  "movieEdition.byDisc": "Zvuk a titulky jsou uloženy po discích a zůstanou beze změny.",
+  "movieEdition.notListed": "Moje vydání tu chybí",
+  "movieEdition.applied": "Vydání vybráno.",
+  "movieEdition.cover": "Obal",
+  "movieEdition.back": "Zpět"
 }

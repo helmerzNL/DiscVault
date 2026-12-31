@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Vrsta podnapisov",
   "rules.fieldWatchCount": "Število ogledov",
   "rules.fieldAudioImmersive": "Prostorski zvok",
-  "rules.fieldAudioChannels": "Zvočni kanali"
+  "rules.fieldAudioChannels": "Zvočni kanali",
+  "movieEdition.title": "Izberi drugo izdajo",
+  "movieEdition.short": "Izdaja",
+  "movieEdition.help": "Izberite tisto, ki jo imate. Spremembe vidite pred shranjevanjem.",
+  "movieEdition.current": "Trenutna",
+  "movieEdition.now": "Zdaj",
+  "movieEdition.new": "Novo",
+  "movieEdition.apply": "Uporabi to izdajo",
+  "movieEdition.none": "V katalogu ni izdaj tega filma.",
+  "movieEdition.noChanges": "Ni kaj spremeniti. Potrdite, da film povežete s to izdajo.",
+  "movieEdition.byDisc": "Zvok in podnapisi so shranjeni po ploščah in ostanejo nespremenjeni.",
+  "movieEdition.notListed": "Moje izdaje ni",
+  "movieEdition.applied": "Izdaja izbrana.",
+  "movieEdition.cover": "Ovitek",
+  "movieEdition.back": "Nazaj"
 }

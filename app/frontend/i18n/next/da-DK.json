@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Undertekststype",
   "rules.fieldWatchCount": "Antal gange set",
   "rules.fieldAudioImmersive": "Rumlig lyd",
-  "rules.fieldAudioChannels": "Lydkanaler"
+  "rules.fieldAudioChannels": "Lydkanaler",
+  "movieEdition.title": "Vælg en anden udgave",
+  "movieEdition.short": "Udgave",
+  "movieEdition.help": "Vælg den, du har. Du ser ændringerne, før noget gemmes.",
+  "movieEdition.current": "Nuværende",
+  "movieEdition.now": "Nu",
+  "movieEdition.new": "Ny",
+  "movieEdition.apply": "Brug denne udgave",
+  "movieEdition.none": "Ingen udgaver af denne film i kataloget.",
+  "movieEdition.noChanges": "Intet at ændre. Bekræft for at knytte filmen til denne udgave.",
+  "movieEdition.byDisc": "Lyd og undertekster gemmes pr. disk og forbliver uændrede.",
+  "movieEdition.notListed": "Min udgave mangler",
+  "movieEdition.applied": "Udgave valgt.",
+  "movieEdition.cover": "Cover",
+  "movieEdition.back": "Tilbage"
 }

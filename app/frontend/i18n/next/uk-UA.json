@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Тип субтитрів",
   "rules.fieldWatchCount": "Кількість переглядів",
   "rules.fieldAudioImmersive": "Об’ємний звук",
-  "rules.fieldAudioChannels": "Аудіоканали"
+  "rules.fieldAudioChannels": "Аудіоканали",
+  "movieEdition.title": "Вибрати інше видання",
+  "movieEdition.short": "Видання",
+  "movieEdition.help": "Виберіть те, яке у вас є. Ви побачите зміни, перш ніж щось збережеться.",
+  "movieEdition.current": "Поточне",
+  "movieEdition.now": "Зараз",
+  "movieEdition.new": "Нове",
+  "movieEdition.apply": "Використати це видання",
+  "movieEdition.none": "У каталозі немає видань цього фільму.",
+  "movieEdition.noChanges": "Нічого змінювати. Підтвердьте, щоб пов’язати фільм із цим виданням.",
+  "movieEdition.byDisc": "Звук і субтитри зберігаються по дисках і не змінюються.",
+  "movieEdition.notListed": "Мого видання немає",
+  "movieEdition.applied": "Видання вибрано.",
+  "movieEdition.cover": "Обкладинка",
+  "movieEdition.back": "Назад"
 }

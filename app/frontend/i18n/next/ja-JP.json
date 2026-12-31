@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "字幕の種類",
   "rules.fieldWatchCount": "視聴回数",
   "rules.fieldAudioImmersive": "イマーシブサウンド",
-  "rules.fieldAudioChannels": "音声チャンネル"
+  "rules.fieldAudioChannels": "音声チャンネル",
+  "movieEdition.title": "別のエディションを選ぶ",
+  "movieEdition.short": "エディション",
+  "movieEdition.help": "お持ちのものを選んでください。保存する前に変更内容を確認できます。",
+  "movieEdition.current": "現在のもの",
+  "movieEdition.now": "現在",
+  "movieEdition.new": "変更後",
+  "movieEdition.apply": "このエディションを使う",
+  "movieEdition.none": "この映画のエディションはカタログにありません。",
+  "movieEdition.noChanges": "変更はありません。確定すると映画がこのエディションに紐付けられます。",
+  "movieEdition.byDisc": "音声と字幕はディスクごとに保存されているため変わりません。",
+  "movieEdition.notListed": "自分のエディションがない",
+  "movieEdition.applied": "エディションを選びました。",
+  "movieEdition.cover": "ジャケット",
+  "movieEdition.back": "戻る"
 }

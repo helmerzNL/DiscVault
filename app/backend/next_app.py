@@ -60,6 +60,7 @@ try:
     from .next_demo_library import is_demo_payload
     from .next_demo_library import register_demo_library_routes
     from .next_purchases import movie_purchase_entity, register_purchase_routes
+    from .next_change_edition import register_change_edition_routes
     from .next_import_editions import (body_for_edition, link_movie_to_release, picked_edition,
                                         register_import_edition_routes)
     from .next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
@@ -439,6 +440,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_demo_library import is_demo_payload
     from next_demo_library import register_demo_library_routes
     from next_purchases import movie_purchase_entity, register_purchase_routes
+    from next_change_edition import register_change_edition_routes
     from next_import_editions import (body_for_edition, link_movie_to_release, picked_edition,
                                        register_import_edition_routes)
     from next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
@@ -30236,6 +30238,7 @@ def register_routes(flask_app: Flask) -> None:
     register_demo_library_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_purchase_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_import_edition_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_change_edition_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_library_rules_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_film_grouping_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_movie_credits_routes(flask_app, connect=connect, api=sys.modules[__name__])

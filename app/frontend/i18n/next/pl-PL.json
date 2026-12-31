@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Rodzaj napisów",
   "rules.fieldWatchCount": "Liczba obejrzeń",
   "rules.fieldAudioImmersive": "Dźwięk przestrzenny",
-  "rules.fieldAudioChannels": "Kanały dźwięku"
+  "rules.fieldAudioChannels": "Kanały dźwięku",
+  "movieEdition.title": "Wybierz inne wydanie",
+  "movieEdition.short": "Wydanie",
+  "movieEdition.help": "Wybierz to, które masz. Zobaczysz zmiany, zanim cokolwiek zostanie zapisane.",
+  "movieEdition.current": "Obecne",
+  "movieEdition.now": "Teraz",
+  "movieEdition.new": "Nowe",
+  "movieEdition.apply": "Użyj tego wydania",
+  "movieEdition.none": "W katalogu nie ma wydań tego filmu.",
+  "movieEdition.noChanges": "Nie ma czego zmieniać. Potwierdź, aby powiązać film z tym wydaniem.",
+  "movieEdition.byDisc": "Dźwięk i napisy są zapisane dla każdej płyty i pozostają bez zmian.",
+  "movieEdition.notListed": "Nie ma mojego wydania",
+  "movieEdition.applied": "Wybrano wydanie.",
+  "movieEdition.cover": "Okładka",
+  "movieEdition.back": "Wstecz"
 }

@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Subtitle type",
   "rules.fieldWatchCount": "Times watched",
   "rules.fieldAudioImmersive": "Immersive sound",
-  "rules.fieldAudioChannels": "Audio channels"
+  "rules.fieldAudioChannels": "Audio channels",
+  "movieEdition.title": "Choose another edition",
+  "movieEdition.short": "Edition",
+  "movieEdition.help": "Pick the one you have. You see what changes before anything is saved.",
+  "movieEdition.current": "Current",
+  "movieEdition.now": "Now",
+  "movieEdition.new": "New",
+  "movieEdition.apply": "Use this edition",
+  "movieEdition.none": "No editions of this film in the catalogue.",
+  "movieEdition.noChanges": "Nothing to change. Confirm to link the film to this edition.",
+  "movieEdition.byDisc": "Audio and subtitles are stored per disc and stay as they are.",
+  "movieEdition.notListed": "My edition is not listed",
+  "movieEdition.applied": "Edition chosen.",
+  "movieEdition.cover": "Cover",
+  "movieEdition.back": "Back"
 }

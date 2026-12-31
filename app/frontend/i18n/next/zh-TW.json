@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "字幕類型",
   "rules.fieldWatchCount": "觀看次數",
   "rules.fieldAudioImmersive": "沉浸式音效",
-  "rules.fieldAudioChannels": "聲道"
+  "rules.fieldAudioChannels": "聲道",
+  "movieEdition.title": "選擇其他版本",
+  "movieEdition.short": "版本",
+  "movieEdition.help": "請選擇你擁有的版本。儲存前會顯示將要變更的內容。",
+  "movieEdition.current": "目前版本",
+  "movieEdition.now": "目前",
+  "movieEdition.new": "變更為",
+  "movieEdition.apply": "使用此版本",
+  "movieEdition.none": "目錄中沒有這部影片的版本。",
+  "movieEdition.noChanges": "沒有需要變更的內容。確認後影片將連結到此版本。",
+  "movieEdition.byDisc": "音軌與字幕依光碟儲存，維持不變。",
+  "movieEdition.notListed": "沒有我的版本",
+  "movieEdition.applied": "已選擇版本。",
+  "movieEdition.cover": "封面",
+  "movieEdition.back": "返回"
 }

@@ -8818,6 +8818,57 @@ def ui_preview_html(
     .import-edition small {
       color: var(--muted);
     }
+    .movie-edition-panel {
+      display: grid;
+      gap: 12px;
+    }
+    .movie-edition-panel.hidden {
+      display: none;
+    }
+    .movie-edition-panel h4,
+    .movie-edition-panel p {
+      margin: 0;
+    }
+    .movie-edition-changes {
+      display: grid;
+      gap: 8px;
+    }
+    .movie-edition-change {
+      display: grid;
+      grid-template-columns: auto minmax(90px, 1fr) minmax(0, 2fr) minmax(0, 2fr);
+      gap: 10px;
+      align-items: start;
+      padding: 8px 0;
+      border-top: 1px solid var(--line);
+      overflow-wrap: anywhere;
+    }
+    .movie-edition-now,
+    .movie-edition-new {
+      display: grid;
+      gap: 2px;
+      justify-items: start;
+    }
+    .movie-edition-now {
+      color: var(--muted);
+    }
+    .movie-edition-change img,
+    .movie-edition-change .import-edition-nocover {
+      width: 80px;
+      aspect-ratio: 2 / 3;
+      object-fit: cover;
+      border-radius: 6px;
+    }
+    @media (max-width: 720px) {
+      .movie-edition-change {
+        grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+      }
+      .movie-edition-change strong {
+        grid-column: 2 / -1;
+      }
+      .movie-edition-now {
+        grid-column: 2;
+      }
+    }
     .import-my-copy {
       display: grid;
       gap: 12px;
@@ -9549,6 +9600,8 @@ def ui_preview_html(
        series heroes carry the same rule, now that their actions live there. */
     .movie-detail-page.movie-editing #movieMetadataApplyButton,
     .movie-detail-page.movie-editing #movieContributeButton,
+    .movie-detail-page.movie-editing #movieEditionButton,
+    .movie-detail-page.movie-editing #movieEditionPanel,
     .movie-detail-page.movie-editing #movieDeleteButton,
     .container-detail-page.container-editing #containerMetadataApplyButton,
     .container-detail-page.container-editing #containerContributeField,
@@ -18589,6 +18642,10 @@ def ui_preview_html(
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16V10H5L12 3L19 10H15V16H9M5 20V18H19V20H5Z"></path></svg>
               <span class="button-label" data-next-i18n="contribute.action">Contribute</span>
             </button>
+            <button type="button" class="movie-detail-icon-action hidden" id="movieEditionButton" aria-label="Choose another edition" title="Choose another edition" data-next-i18n-aria="movieEdition.title" data-next-i18n-title="movieEdition.title">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7H17V10L21 6L17 2V5H5V11H7V7M17 17H7V14L3 18L7 22V19H19V13H17V17Z"></path></svg>
+              <span class="button-label" data-next-i18n="movieEdition.short">Edition</span>
+            </button>
             <button type="button" class="movie-detail-icon-action danger hidden" id="movieDeleteButton" aria-label="Delete movie" title="Delete movie" data-next-i18n-aria="movieDetail.deleteMovie" data-next-i18n-title="movieDetail.deleteMovie">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19C6 20.1 6.9 21 8 21H16C17.1 21 18 20.1 18 19V7H6V19M8 9H16V19H8V9M15.5 4 14.5 3H9.5L8.5 4H5V6H19V4H15.5Z"></path></svg>
               <span class="button-label" data-next-i18n="movieDetail.deleteMovie">Delete movie</span>
@@ -18611,6 +18668,7 @@ def ui_preview_html(
         </div>
         <div class="detail-message movie-detail-status" id="movieDetailMessage"></div>
         <div id="movieDetailReleaseCandidates"></div>
+        <section class="detail-card full movie-edition-panel hidden" id="movieEditionPanel"></section>
         <section class="movie-detail-body">
           <div class="detail-card full hidden" id="movieEditPanel">
             <div class="detail-card-head movie-edit-head">
@@ -24394,6 +24452,7 @@ def ui_preview_html(
         ? canEditActiveMovie()
         : hasAnyPermission(["collection.edit_all", "collection.edit_own", "collection.edit_group"]);
       setElementVisible(document.getElementById("movieEditToggleButton"), canEditMovies);
+      setElementVisible(document.getElementById("movieEditionButton"), canEditMovies);
       if (!canEditMovies) setMovieEditPanelVisible(false);
       document.querySelectorAll("[data-art-upload-row], [data-app-primary], [data-app-artwork-delete]").forEach((node) => {
         // Artwork of one film follows that film; own images and every other
@@ -38413,6 +38472,7 @@ def ui_preview_html(
       // round trip, and the button appearing a beat late is the correct
       // trade against a detail screen that stalls when MovieVault is slow.
       void refreshContributeButton("movie", movie.id);
+      globalThis.DiscVaultMovieEdition?.show(movie.id);
       const metadata = movie.metadata || {};
       const specs = detail.technicalSpecs || {};
       const poster = mediaAssetImage(detail.mediaAssets, "poster") || usableImage(movie.poster_url || metadata.poster_url || metadata.posterUrl || metadata.poster);
@@ -54644,6 +54704,32 @@ def ui_preview_html(
     };
     // What import-editions.js needs from this page.
     window.DiscVaultImportEditionsHost = {t: tNext, api: authApiJson};
+    // What movie-edition.js needs from this page.
+    window.DiscVaultMovieEditionHost = {
+      t: tNext,
+      api: authApiJson,
+      message: (message, tone) => setMovieDetailMessage(message, tone),
+      applied: (detail) => {
+        if (detail) renderMovieDetail(detail);
+        void loadAppSnapshot();
+      },
+      canPropose: () => !document.getElementById("movieContributeButton")?.classList.contains("hidden"),
+      propose: () => openContributeDialog("movie"),
+      format: (key, value) => {
+        if (value === null || value === undefined) return "";
+        if (key === "format") return physicalFormatLabel(value);
+        if (key === "audioTracks") return audioTracksText(value);
+        if (key === "subtitles") return subtitlesText(value);
+        if (key === "finishes") return enumListText(value, finishLabel);
+        if (key === "packaging") {
+          return [
+            value.carrierType ? carrierTypeLabel(value.carrierType) : "",
+            enumListText(value.outerPackaging, outerPackagingLabel)
+          ].filter(Boolean).join(", ");
+        }
+        return Array.isArray(value) ? value.join(", ") : String(value);
+      }
+    };
     // What import-my-copy.js needs from this page.
     window.DiscVaultImportCopyHost = {
       t: tNext,
@@ -61232,6 +61318,7 @@ def ui_preview_html(
   <script src="/api/next/app/js/import-my-copy.js" defer></script>
   <script src="/api/next/app/js/import-search.js" defer></script>
   <script src="/api/next/app/js/import-editions.js" defer></script>
+  <script src="/api/next/app/js/movie-edition.js" defer></script>
   <script src="/api/next/app/js/movie-spec-view.js" defer></script>
   <script src="/api/next/app/js/filter-builder.js" defer></script>
 </body>

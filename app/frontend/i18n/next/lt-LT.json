@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Subtitrų tipas",
   "rules.fieldWatchCount": "Peržiūrų skaičius",
   "rules.fieldAudioImmersive": "Erdvinis garsas",
-  "rules.fieldAudioChannels": "Garso kanalai"
+  "rules.fieldAudioChannels": "Garso kanalai",
+  "movieEdition.title": "Pasirinkti kitą leidimą",
+  "movieEdition.short": "Leidimas",
+  "movieEdition.help": "Pasirinkite turimą. Pakeitimus pamatysite prieš ką nors įrašant.",
+  "movieEdition.current": "Dabartinis",
+  "movieEdition.now": "Dabar",
+  "movieEdition.new": "Nauja",
+  "movieEdition.apply": "Naudoti šį leidimą",
+  "movieEdition.none": "Kataloge nėra šio filmo leidimų.",
+  "movieEdition.noChanges": "Nėra ką keisti. Patvirtinkite, kad susietumėte filmą su šiuo leidimu.",
+  "movieEdition.byDisc": "Garsas ir subtitrai saugomi pagal diską ir nesikeičia.",
+  "movieEdition.notListed": "Mano leidimo nėra",
+  "movieEdition.applied": "Leidimas pasirinktas.",
+  "movieEdition.cover": "Viršelis",
+  "movieEdition.back": "Atgal"
 }

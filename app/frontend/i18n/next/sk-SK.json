@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Typ titulkov",
   "rules.fieldWatchCount": "Počet pozretí",
   "rules.fieldAudioImmersive": "Priestorový zvuk",
-  "rules.fieldAudioChannels": "Zvukové kanály"
+  "rules.fieldAudioChannels": "Zvukové kanály",
+  "movieEdition.title": "Vybrať iné vydanie",
+  "movieEdition.short": "Vydanie",
+  "movieEdition.help": "Vyberte to, ktoré máte. Zmeny uvidíte skôr, než sa niečo uloží.",
+  "movieEdition.current": "Aktuálne",
+  "movieEdition.now": "Teraz",
+  "movieEdition.new": "Nové",
+  "movieEdition.apply": "Použiť toto vydanie",
+  "movieEdition.none": "V katalógu nie sú žiadne vydania tohto filmu.",
+  "movieEdition.noChanges": "Nie je čo meniť. Potvrdením prepojíte film s týmto vydaním.",
+  "movieEdition.byDisc": "Zvuk a titulky sú uložené po diskoch a zostanú bez zmeny.",
+  "movieEdition.notListed": "Moje vydanie tu chýba",
+  "movieEdition.applied": "Vydanie vybrané.",
+  "movieEdition.cover": "Obal",
+  "movieEdition.back": "Späť"
 }

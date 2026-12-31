@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Tipo de subtítulo",
   "rules.fieldWatchCount": "Veces vista",
   "rules.fieldAudioImmersive": "Sonido inmersivo",
-  "rules.fieldAudioChannels": "Canales de audio"
+  "rules.fieldAudioChannels": "Canales de audio",
+  "movieEdition.title": "Elegir otra edición",
+  "movieEdition.short": "Edición",
+  "movieEdition.help": "Elige la que tienes. Verás los cambios antes de que se guarde nada.",
+  "movieEdition.current": "Actual",
+  "movieEdition.now": "Ahora",
+  "movieEdition.new": "Nuevo",
+  "movieEdition.apply": "Usar esta edición",
+  "movieEdition.none": "No hay ediciones de esta película en el catálogo.",
+  "movieEdition.noChanges": "No hay nada que cambiar. Confirma para vincular la película a esta edición.",
+  "movieEdition.byDisc": "El audio y los subtítulos se guardan por disco y no cambian.",
+  "movieEdition.notListed": "Mi edición no aparece",
+  "movieEdition.applied": "Edición elegida.",
+  "movieEdition.cover": "Carátula",
+  "movieEdition.back": "Atrás"
 }

@@ -3908,5 +3908,19 @@
   "rules.fieldSubtitleType": "Τύπος υποτίτλων",
   "rules.fieldWatchCount": "Φορές προβολής",
   "rules.fieldAudioImmersive": "Περιβάλλων ήχος",
-  "rules.fieldAudioChannels": "Κανάλια ήχου"
+  "rules.fieldAudioChannels": "Κανάλια ήχου",
+  "movieEdition.title": "Επιλογή άλλης έκδοσης",
+  "movieEdition.short": "Έκδοση",
+  "movieEdition.help": "Επιλέξτε αυτήν που έχετε. Βλέπετε τις αλλαγές πριν αποθηκευτεί κάτι.",
+  "movieEdition.current": "Τρέχουσα",
+  "movieEdition.now": "Τώρα",
+  "movieEdition.new": "Νέο",
+  "movieEdition.apply": "Χρήση αυτής της έκδοσης",
+  "movieEdition.none": "Δεν υπάρχουν εκδόσεις αυτής της ταινίας στον κατάλογο.",
+  "movieEdition.noChanges": "Δεν υπάρχει κάτι να αλλάξει. Επιβεβαιώστε για να συνδέσετε την ταινία με αυτή την έκδοση.",
+  "movieEdition.byDisc": "Ο ήχος και οι υπότιτλοι αποθηκεύονται ανά δίσκο και μένουν ως έχουν.",
+  "movieEdition.notListed": "Η έκδοσή μου δεν υπάρχει",
+  "movieEdition.applied": "Η έκδοση επιλέχθηκε.",
+  "movieEdition.cover": "Εξώφυλλο",
+  "movieEdition.back": "Πίσω"
 }
