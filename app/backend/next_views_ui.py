@@ -1625,32 +1625,6 @@ def ui_preview_html(
       gap: 10px;
       padding: 0 12px 12px;
     }
-    .advanced-search-group.release .library-adaptive-group-body {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .advanced-search-group.release .advanced-search-field:last-child {
-      grid-column: 1 / -1;
-    }
-    .custom-filter-row {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-      gap: 6px;
-      align-items: center;
-    }
-    .custom-filter-row > .custom-filter-value.hidden {
-      display: none;
-    }
-    .custom-filter-row > .custom-filter-value.hidden ~ * {
-      grid-column: 1 / -1;
-    }
-    .advanced-search-hint {
-      grid-column: 1 / -1;
-      margin: 0;
-      color: var(--muted);
-      font-size: 11px;
-      font-weight: 600;
-      line-height: 1.4;
-    }
     .advanced-search-field {
       display: grid;
       gap: 6px;
@@ -1671,25 +1645,16 @@ def ui_preview_html(
       color: var(--text);
       padding: 0 10px;
     }
-    .advanced-search-actions {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      flex-wrap: wrap;
-      gap: 10px;
-      padding-top: 2px;
-    }
     .smart-filter-picker {
       display: flex;
-      align-items: center;
-      flex-wrap: wrap;
+      align-items: end;
       gap: 8px;
       min-width: 0;
     }
-    .smart-filter-picker select {
-      min-width: 190px;
-      max-width: min(280px, 100%);
-    }
+    .smart-filter-picker.hidden { display: none; }
+    .smart-filter-picker .advanced-search-field { flex: 0 1 340px; }
+    .smart-filter-picker .advanced-search-field select { background: var(--surface); }
+    .smart-filter-picker button { flex: 0 0 auto; width: auto; }
     .filter-builder-strip {
       display: flex;
       align-items: center;
@@ -15611,19 +15576,12 @@ def ui_preview_html(
       .library-adaptive-chevron {
         display: block;
       }
-      .advanced-search-group.release .library-adaptive-group-body {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-      .advanced-search-actions {
-        align-items: stretch;
-      }
-      .advanced-search-actions .button-row,
-      .smart-filter-picker {
-        width: 100%;
-      }
-      .advanced-search-actions button,
-      .smart-filter-picker select {
+      .smart-filter-picker .advanced-search-field {
         flex: 1 1 auto;
+      }
+      .smart-filter-picker .advanced-search-field select,
+      .smart-filter-picker button {
+        min-height: 44px;
       }
       .preview-shell {
         display: block;
@@ -17533,184 +17491,18 @@ def ui_preview_html(
             </div>
             <span class="advanced-search-count hidden" id="advancedSearchActiveCount"></span>
           </div>
+          <div class="smart-filter-picker hidden" id="smartFilterPicker">
+            <label class="advanced-search-field">
+              <span data-next-i18n="collection.smartFilters">Smart filters</span>
+              <select id="smartFilterSelect"></select>
+            </label>
+            <button type="button" class="secondary-button compact-button danger hidden" id="advancedSearchDeleteButton" data-next-i18n="common.delete">Delete</button>
+          </div>
           <div class="filter-builder-strip" id="filterBuilderStrip">
             <p id="filterBuilderSummary"></p>
             <div class="button-row compact">
               <button type="button" class="secondary-button compact-button hidden" id="filterBuilderRemoveButton" data-next-i18n="common.clear">Clear</button>
-              <button type="button" class="secondary-button compact-button" id="filterBuilderOpenButton">Build a filter</button>
-            </div>
-          </div>
-          <div class="library-adaptive-grid advanced-search-groups">
-            <details class="library-adaptive-group advanced-search-group release" data-library-adaptive-group data-library-advanced-group="release">
-              <summary>
-                <span data-next-i18n="collection.yearColumn">Year</span>
-                <svg class="library-adaptive-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/></svg>
-              </summary>
-              <div class="library-adaptive-group-body">
-                <label class="advanced-search-field">
-                  <span data-next-i18n="collection.yearFrom">Year from</span>
-                  <input id="advancedYearFrom" type="number" min="1880" max="2100" inputmode="numeric">
-                </label>
-                <label class="advanced-search-field">
-                  <span data-next-i18n="collection.yearTo">Year to</span>
-                  <input id="advancedYearTo" type="number" min="1880" max="2100" inputmode="numeric">
-                </label>
-                <label class="advanced-search-field">
-                  <span data-next-i18n="collection.crewFilter">Crew or cast</span>
-                  <input id="advancedCrewQuery" type="search" data-next-i18n-placeholder="collection.crewFilterPlaceholder" placeholder="Actor, director or crew">
-                </label>
-              </div>
-            </details>
-            <details class="library-adaptive-group advanced-search-group" data-library-adaptive-group data-library-advanced-group="score">
-              <summary>
-                <span data-next-i18n="collection.scoreFilter">Score</span>
-                <svg class="library-adaptive-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/></svg>
-              </summary>
-              <div class="library-adaptive-group-body">
-                <label class="advanced-search-field">
-                  <span data-next-i18n="collection.scoreAvailability">Score availability</span>
-                  <select id="advancedScoreAvailability">
-                    <option value="all" data-next-i18n="common.all">All</option>
-                    <option value="with" data-next-i18n="collection.withScore">With score</option>
-                    <option value="without" data-next-i18n="collection.withoutScore">Without score</option>
-                  </select>
-                </label>
-                <label class="advanced-search-field">
-                  <span data-next-i18n="collection.scoreFrom">Score from</span>
-                  <input id="advancedScoreFrom" type="number" min="0" max="10" step="0.1" inputmode="decimal">
-                </label>
-                <label class="advanced-search-field">
-                  <span data-next-i18n="collection.scoreTo">Score to</span>
-                  <input id="advancedScoreTo" type="number" min="0" max="10" step="0.1" inputmode="decimal">
-                </label>
-                <label class="advanced-search-field">
-                  <span data-next-i18n="collection.scoreMinVotes">Minimum votes</span>
-                  <input id="advancedMinVotes" type="number" min="0" step="1" inputmode="numeric">
-                </label>
-                <p class="advanced-search-hint" id="advancedScoreExplainer" data-next-i18n="collection.scoreFilterHelp">The score your metadata source gives a film, out of 10.</p>
-                <p class="advanced-search-hint hidden" id="advancedScoreHint"></p>
-                <p class="advanced-search-hint hidden" id="advancedVotesHint"></p>
-              </div>
-            </details>
-            <details class="library-adaptive-group advanced-search-group" data-library-adaptive-group data-library-advanced-group="origin">
-              <summary>
-                <span data-next-i18n="collection.originFilter">Origin</span>
-                <svg class="library-adaptive-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/></svg>
-              </summary>
-              <div class="library-adaptive-group-body">
-                <label class="advanced-search-field">
-                  <span data-next-i18n="collection.originCountryFilter">Country of origin</span>
-                  <select id="advancedOriginCountry"></select>
-                </label>
-                <label class="advanced-search-field">
-                  <span data-next-i18n="collection.originalLanguageFilter">Original language</span>
-                  <select id="advancedOriginLanguage"></select>
-                </label>
-                <p class="advanced-search-hint hidden" id="advancedOriginHint"></p>
-              </div>
-            </details>
-            <details class="library-adaptive-group advanced-search-group hidden" data-library-adaptive-group data-library-advanced-group="custom" id="advancedCustomFilterGroup">
-              <summary>
-                <span data-next-i18n="appAdmin.tabCustomFields">Custom fields</span>
-                <svg class="library-adaptive-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/></svg>
-              </summary>
-              <div class="library-adaptive-group-body" id="advancedCustomFilters"></div>
-            </details>
-            <details class="library-adaptive-group advanced-search-group" data-library-adaptive-group data-library-advanced-group="media">
-              <summary>
-                <span data-next-i18n="collection.mediaAssets">Media assets</span>
-                <svg class="library-adaptive-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/></svg>
-              </summary>
-              <div class="library-adaptive-group-body">
-                <label class="advanced-search-field">
-                  <span data-next-i18n="collection.digitalFilter">Digital source</span>
-                  <select id="advancedDigitalFilter">
-                    <option value="any" data-next-i18n="common.any">Any</option>
-                    <option value="plex">Plex</option>
-                    <option value="jellyfin">Jellyfin</option>
-                    <option value="digital" data-next-i18n="collection.hasDigital">Has digital</option>
-                    <option value="none" data-next-i18n="collection.noDigital">No digital</option>
-                  </select>
-                </label>
-                <label class="advanced-search-field">
-                  <span data-next-i18n="collection.artworkFilter">Artwork</span>
-                  <select id="advancedArtworkFilter">
-                    <option value="any" data-next-i18n="common.any">Any</option>
-                    <option value="missingPoster" data-next-i18n="collection.missingPoster">Missing poster</option>
-                    <option value="missingBackdrop" data-next-i18n="collection.missingBackdrop">Missing backdrop</option>
-                    <option value="completeArtwork" data-next-i18n="collection.completeArtwork">Poster and backdrop</option>
-                  </select>
-                </label>
-                <label class="advanced-search-field">
-                  <span data-next-i18n="collection.containerType">Container type</span>
-                  <select id="advancedContainerType">
-                    <option value="any" data-next-i18n="common.any">Any</option>
-                    <option value="movie" data-next-i18n="collection.movies">Movies</option>
-                    <option value="container" data-next-i18n="collection.containers">Containers</option>
-                    <option value="box_set" data-next-i18n="containerTypes.box_set">Box-set</option>
-                    <option value="collection" data-next-i18n="containerTypes.collection">Collection</option>
-                    <option value="vault" data-next-i18n="containerTypes.vault">Vault</option>
-                  </select>
-                </label>
-              </div>
-            </details>
-            <details class="library-adaptive-group advanced-search-group" data-library-adaptive-group data-library-advanced-group="personal">
-              <summary>
-                <span data-next-i18n="collection.personalFilter">Personal lists</span>
-                <svg class="library-adaptive-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/></svg>
-              </summary>
-              <div class="library-adaptive-group-body">
-                <label class="advanced-search-field">
-                  <span data-next-i18n="collection.personalFilter">Personal lists</span>
-                  <select id="advancedPersonalFilter">
-                    <option value="any" data-next-i18n="common.any">Any</option>
-                    <option value="watchlist" data-next-i18n="lists.watchlist">Watchlist</option>
-                    <option value="watched" data-next-i18n="lists.watched">Watched</option>
-                    <option value="onloan" data-next-i18n="collection.personalOnLoan">On loan</option>
-                    <option value="tagged" data-next-i18n="collection.personalTagged">Tagged</option>
-                    <option value="rated" data-next-i18n="collection.personalRated">Rated by me</option>
-                    <option value="unrated" data-next-i18n="collection.personalUnrated">Not rated by me</option>
-                    <option value="unlisted" data-next-i18n="collection.notOnPersonalLists">Not on personal lists</option>
-                  </select>
-                </label>
-                <div class="advanced-search-field">
-                  <span id="advancedTagsLabel" data-next-i18n="lists.tags">Tags</span>
-                  <div id="advancedTagFilter" class="bulk-tag-picker" role="group" aria-labelledby="advancedTagsLabel"></div>
-                </div>
-                <label class="advanced-search-field">
-                  <span data-next-i18n="collection.tagMatch">Tag matching</span>
-                  <select id="advancedTagMatch">
-                    <option value="any" data-next-i18n="collection.tagMatchAny">At least one tag (OR)</option>
-                    <option value="all" data-next-i18n="collection.tagMatchAll">All tags (AND)</option>
-                  </select>
-                </label>
-                <label class="advanced-search-field">
-                  <span data-next-i18n="collection.locationFilter">Location</span>
-                  <select id="advancedLocationFilter"></select>
-                </label>
-              </div>
-            </details>
-            <details class="library-adaptive-group advanced-search-group" data-library-adaptive-group data-library-advanced-group="smart">
-              <summary>
-                <span data-next-i18n="collection.smartFilters">Smart filters</span>
-                <svg class="library-adaptive-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/></svg>
-              </summary>
-              <div class="library-adaptive-group-body">
-                <label class="advanced-search-field">
-                  <span data-next-i18n="collection.smartFilters">Smart filters</span>
-                  <select id="smartFilterSelect"></select>
-                </label>
-              </div>
-            </details>
-          </div>
-          <div class="advanced-search-actions">
-            <div class="smart-filter-picker">
-              <button type="button" class="secondary-button compact-button" id="advancedSearchSaveButton" data-next-i18n="collection.saveSmartFilter">Save smart filter</button>
-              <button type="button" class="secondary-button compact-button danger" id="advancedSearchDeleteButton" data-next-i18n="common.delete">Delete</button>
-            </div>
-            <div class="button-row compact">
-              <button type="button" class="secondary-button compact-button" id="advancedSearchResetButton" data-next-i18n="common.reset">Reset</button>
-              <button type="button" class="primary-button compact-button" id="advancedSearchApplyButton" data-next-i18n="common.apply">Apply</button>
+              <button type="button" class="primary-button compact-button" id="filterBuilderOpenButton">Build a filter</button>
             </div>
           </div>
         </div>
@@ -30679,138 +30471,26 @@ def ui_preview_html(
       const candidate = parts.join("-");
       return /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(candidate) ? candidate : "any";
     }
-    // A custom-field constraint is {fieldKey: {op, value}}. `op` is closed;
-    // `value` is kept as the user gave it, because what is valid depends on the
-    // field's type and that is decided when matching, not when storing.
-    const CUSTOM_FILTER_OPS = ["is", "contains", "gte", "lte", "set", "unset"];
-    function normalizeCustomFilters(value) {
-      if (!value || typeof value !== "object") return {};
-      const result = {};
-      Object.entries(value).forEach(([key, entry]) => {
-        if (!/^[a-z][a-z0-9_]{0,47}$/.test(String(key))) return;
-        const source = entry && typeof entry === "object" ? entry : {op: "is", value: entry};
-        const op = CUSTOM_FILTER_OPS.includes(source.op) ? source.op : "is";
-        const raw = source.value;
-        // `set` and `unset` carry no value; everything else needs one, and an
-        // empty one means the row was left blank rather than constrained.
-        if (op !== "set" && op !== "unset" && (raw === null || raw === undefined || String(raw).trim() === "")) return;
-        result[key] = op === "set" || op === "unset" ? {op} : {op, value: raw};
+    // Whether what is stored still says something in the form from before the
+    // filter builder: a fixed set of flat clauses. filter-builder.js writes it
+    // as a tree; until then it is kept as it is, never read as "no filter".
+    function hasOldFilterClauses(source) {
+      return Object.entries(source).some(([key, value]) => {
+        if (["rules", "previous", "old", "tagMatch"].includes(key) || value === null || value === undefined) return false;
+        if (typeof value === "object") return Object.keys(value).length > 0;
+        const text = String(value).trim();
+        return Boolean(text) && (key === "crew" || !["any", "all"].includes(text));
       });
-      return result;
     }
-    // A score bound is stored as a canonical string so that "7", "7.0" and a
-    // comma-typed "7,0" are one filter rather than three, and so a saved smart
-    // filter reads the same on any keyboard. Out of range is clamped rather
-    // than dropped: a number input can be typed past its own max, and silently
-    // discarding "12" would show the whole library as if nothing was set.
-    function normalizeScoreBound(value) {
-      const raw = String(value ?? "").trim().replace(",", ".");
-      if (!raw) return "";
-      const parsed = Number.parseFloat(raw);
-      if (!Number.isFinite(parsed)) return "";
-      return String(Math.round(Math.min(10, Math.max(0, parsed)) * 10) / 10);
-    }
-    // The same bound as a number, or null for "not set". Every reader goes
-    // through this rather than through `filters.scoreFrom !== ""`, so a filters
-    // object built before these two fields existed reads as "no bound" instead
-    // of as NaN -- which compares false against everything and would quietly
-    // turn a missing field into "must have a score".
-    function scoreBoundNumber(value) {
-      const normalized = normalizeScoreBound(value);
-      return normalized === "" ? null : Number.parseFloat(normalized);
-    }
-    // A vote floor is a whole number of people, so it is canonicalised the way a
-    // score bound is but to an integer: "500", "500.0" and a group-separated
-    // "1.500" are one saved filter. Unlike the score there is no upper clamp --
-    // TMDB's most-voted titles are in the tens of thousands and the ceiling is
-    // nobody's to guess -- but a negative floor is meaningless and becomes 0,
-    // which has its own meaning ("the count is known") rather than being dropped.
-    function normalizeVoteFloor(value) {
-      const raw = String(value ?? "").trim().replace(/[\\s,.\u00a0\u202f']/g, "");
-      if (!raw) return "";
-      const parsed = Number.parseInt(raw, 10);
-      if (!Number.isFinite(parsed)) return "";
-      return String(Math.max(0, parsed));
-    }
-    function voteFloorNumber(value) {
-      const normalized = normalizeVoteFloor(value);
-      return normalized === "" ? null : Number.parseInt(normalized, 10);
-    }
-    function advancedSearchDefaults() {
-      return {
-        yearFrom: "",
-        yearTo: "",
-        // The EXTERNAL score (movies.rating -- TMDB's vote average, or OMDb's
-        // IMDb rating), not the personal one under `personal`. Empty is "no
-        // bound"; "0" is a bound like any other and means "has a score at all".
-        scoreAvailability: "all",
-        scoreFrom: "",
-        scoreTo: "",
-        // How many people voted for that score to mean anything. Empty is "no
-        // floor"; "0" is a floor like any other and means "the vote count is
-        // known", which is not the same as "nobody voted" -- see migration 092.
-        minVotes: "",
-        crew: "",
-        digital: "any",
-        artwork: "any",
-        personal: "any",
-        tags: [],
-        tagMatch: "any",
-        itemType: "any",
-        location: "any",
-        originCountry: "any",
-        originalLanguage: "any",
-        // One entry per constrained custom field, keyed by field key. An empty
-        // object is "no custom constraint" and is what every filter saved before
-        // custom fields existed normalizes to.
-        custom: {},
-        // The tree made in the filter builder (filter-builder.js), or null.
-        rules: null
-      };
-    }
+    // `rules` is the tree made in the filter builder, or null, and is kept as the
+    // same object: the match set is looked up by it for every film. What it says
+    // is checked by the server, which answers "nothing" for a field that is gone.
     function normalizeAdvancedSearch(value) {
-      const defaults = advancedSearchDefaults();
       const source = value && typeof value === "object" ? value : {};
-      const scoreAvailability = ["with", "without"].includes(source.scoreAvailability) ? source.scoreAvailability : "all";
+      const old = source.old || (hasOldFilterClauses(source) ? source : null);
       return {
-        yearFrom: String(source.yearFrom || "").trim(),
-        yearTo: String(source.yearTo || "").trim(),
-        scoreAvailability,
-        scoreFrom: scoreAvailability === "without" ? "" : normalizeScoreBound(source.scoreFrom),
-        scoreTo: scoreAvailability === "without" ? "" : normalizeScoreBound(source.scoreTo),
-        minVotes: scoreAvailability === "without" ? "" : normalizeVoteFloor(source.minVotes),
-        crew: String(source.crew || "").trim(),
-        digital: ["any", "plex", "jellyfin", "digital", "none"].includes(source.digital) ? source.digital : "any",
-        artwork: ["any", "missingPoster", "missingBackdrop", "completeArtwork"].includes(source.artwork) ? source.artwork : "any",
-        personal: ["any", "watchlist", "watched", "unlisted", "onloan", "tagged", "rated", "unrated"].includes(source.personal) ? source.personal : "any",
-        // Upgrade the former single-tag format; an explicit empty list clears it.
-        // Keep IDs even before their movie pages or tag catalogue have loaded.
-        tags: normalizeTagSelection(Array.isArray(source.tags) ? source.tags : source.tag),
-        tagMatch: source.tagMatch === "all" ? "all" : "any",
-        itemType: ["any", "movie", "container", "box_set", "collection", "vault"].includes(source.itemType) ? source.itemType : "any",
-        location: String(source.location || "any").trim() || "any",
-        // Validated on SHAPE, deliberately not against the movies that happen to
-        // be loaded. The genre filter self-heals a stored value that matches no
-        // loaded row (applyGenreOptions), and gets away with it only because a
-        // genre filter cannot be saved. These two can: they live inside every
-        // saved smart filter, and hydration is progressive -- a filter naming
-        // Japan applied while page 1 of 6 is in would silently reset itself to
-        // "any" and show the user their whole library as if it matched.
-        originCountry: /^[A-Za-z]{2}$/.test(String(source.originCountry || "").trim())
-          ? String(source.originCountry).trim().toUpperCase()
-          : "any",
-        originalLanguage: normalizeOriginLanguageValue(source.originalLanguage),
-        // Same rule as the two above, and it matters more here: a custom field
-        // can be archived while a saved smart filter still names it. Dropping
-        // the clause would turn that filter into "any" and show the whole
-        // library as though everything matched. The values are kept as given and
-        // resolved at match time, so an archived field keeps filtering and a
-        // field that never existed simply matches nothing.
-        custom: normalizeCustomFilters(source.custom),
-        // Kept whole, and as the same object: the match set is looked up by it
-        // for every film. What it says is checked by the server, which answers
-        // "nothing" for a field that is gone rather than leaving it out.
-        rules: Array.isArray(source.rules?.rules) && source.rules.rules.length ? source.rules : null
+        rules: !old && Array.isArray(source.rules?.rules) && source.rules.rules.length ? source.rules : null,
+        old
       };
     }
     function filterRuleConditionCount(node) {
@@ -30824,268 +30504,22 @@ def ui_preview_html(
       return Boolean(builder) && builder.matchingIds(rules).has(String(movie?.id || ""));
     }
     function libraryEmptyText() {
-      const status = advancedSearch.rules && window.DiscVaultFilterBuilder?.statusText(advancedSearch.rules);
+      const status = (advancedSearch.rules || advancedSearch.old) && window.DiscVaultFilterBuilder?.statusText(advancedSearch.rules);
       return status || tNext("collection.emptyMovies", "No movies match the current filter.");
     }
     function effectiveAdvancedSearchFilters(options = {}) {
-      const filters = normalizeAdvancedSearch(advancedSearch);
-      if (options.locationOverride !== undefined) {
-        const override = String(options.locationOverride || "").trim();
-        filters.location = override || "any";
-      }
-      return filters;
+      // The location page shows one place, whatever else is filtered on.
+      const location = String(options.locationOverride || "").trim() || "any";
+      return {...normalizeAdvancedSearch(advancedSearch), location};
     }
     function advancedSearchActiveCount(filters = advancedSearch) {
-      const normalized = normalizeAdvancedSearch(filters);
-      let count = 0;
-      if (normalized.yearFrom) count += 1;
-      if (normalized.yearTo) count += 1;
-      // Compared against "" rather than tested for truth: a bound of "0" is a
-      // real constraint ("has a score"), and `if ("0")` happens to be true only
-      // because it is a string. Saying so here keeps it true if it stops being one.
-      if (normalized.scoreAvailability !== "all") count += 1;
-      if (normalized.scoreFrom !== "") count += 1;
-      if (normalized.scoreTo !== "") count += 1;
-      if (normalized.minVotes !== "") count += 1;
-      if (normalized.crew) count += 1;
-      if (normalized.digital !== "any") count += 1;
-      if (normalized.artwork !== "any") count += 1;
-      if (normalized.personal !== "any") count += 1;
-      if (normalized.tags.length) count += 1;
-      if (normalized.itemType !== "any") count += 1;
-      if (normalized.location !== "any") count += 1;
-      if (normalized.originCountry !== "any") count += 1;
-      if (normalized.originalLanguage !== "any") count += 1;
-      // Each constrained field counts once, so the badge matches what the user
-      // actually set rather than counting "custom fields" as one thing.
-      count += Object.keys(normalized.custom || {}).length;
-      if (normalized.rules) count += filterRuleConditionCount(normalized.rules);
-      return count;
-    }
-    function setAdvancedControlValue(id, value) {
-      const node = document.getElementById(id);
-      if (node && node.value !== String(value || "")) node.value = String(value || "");
-    }
-    function syncScoreAvailabilityControls(filters) {
-      const normalized = normalizeAdvancedSearch(filters);
-      setAdvancedControlValue("advancedScoreAvailability", normalized.scoreAvailability);
-      for (const [id, key] of [["advancedScoreFrom", "scoreFrom"], ["advancedScoreTo", "scoreTo"], ["advancedMinVotes", "minVotes"]]) {
-        setAdvancedControlValue(id, normalized[key]);
-        const node = document.getElementById(id);
-        if (node) node.disabled = normalized.scoreAvailability === "without";
-      }
-    }
-    function readAdvancedSearchControls() {
-      return normalizeAdvancedSearch({
-        yearFrom: document.getElementById("advancedYearFrom")?.value || "",
-        yearTo: document.getElementById("advancedYearTo")?.value || "",
-        scoreAvailability: document.getElementById("advancedScoreAvailability")?.value || "all",
-        scoreFrom: document.getElementById("advancedScoreFrom")?.value || "",
-        scoreTo: document.getElementById("advancedScoreTo")?.value || "",
-        minVotes: document.getElementById("advancedMinVotes")?.value || "",
-        crew: document.getElementById("advancedCrewQuery")?.value || "",
-        digital: document.getElementById("advancedDigitalFilter")?.value || "any",
-        artwork: document.getElementById("advancedArtworkFilter")?.value || "any",
-        personal: document.getElementById("advancedPersonalFilter")?.value || "any",
-        tags: readTagFilterControls(),
-        tagMatch: document.getElementById("advancedTagMatch")?.value || "any",
-        itemType: document.getElementById("advancedContainerType")?.value || "any",
-        location: document.getElementById("advancedLocationFilter")?.value || "any",
-        originCountry: document.getElementById("advancedOriginCountry")?.value || "any",
-        originalLanguage: document.getElementById("advancedOriginLanguage")?.value || "any",
-        custom: readCustomFilterControls(),
-        // Built in its own dialog, so there is no control here to read it from.
-        rules: advancedSearch.rules
-      });
-    }
-    // The rows are generated from the definitions, so this is a DOM scan rather
-    // than a list of literal ids like every filter above it.
-    function readCustomFilterControls() {
-      const custom = {};
-      document.querySelectorAll("[data-custom-filter-op]").forEach((opNode) => {
-        const key = opNode.dataset.customFilterOp;
-        const op = opNode.value || "any";
-        if (op === "any") return;
-        if (op === "set" || op === "unset") { custom[key] = {op}; return; }
-        const valueNode = document.querySelector(`[data-custom-filter-value="${key}"]`);
-        const raw = valueNode ? String(valueNode.value ?? "").trim() : "";
-        if (!raw) return;
-        custom[key] = {op, value: raw};
-      });
-      return custom;
+      const {rules, old} = normalizeAdvancedSearch(filters);
+      return rules ? filterRuleConditionCount(rules) : old ? 1 : 0;
     }
     function persistAdvancedSearch() {
       localStorage.setItem("dv_next_advanced_search", JSON.stringify(normalizeAdvancedSearch(advancedSearch)));
       localStorage.setItem("dv_next_smart_filters", JSON.stringify(Array.isArray(smartFilters) ? smartFilters : []));
       localStorage.setItem("dv_next_active_smart_filter", activeSmartFilterId || "");
-    }
-    // Options are derived from the movies actually loaded, like the genre and
-    // location lists. Because hydration is progressive the list grows as pages
-    // arrive -- which is why populateOriginFilterSelect keeps a stored value
-    // that matches nothing yet instead of dropping it.
-    function collectionOriginCountryOptionValues() {
-      const values = new Set();
-      movies.forEach((movie) => movieOriginCountryValues(movie).forEach((code) => values.add(code)));
-      return [...values].sort((a, b) => regionLabel(a).localeCompare(regionLabel(b), localeState.locale));
-    }
-    function collectionOriginLanguageOptionValues() {
-      const values = new Set();
-      movies.forEach((movie) => {
-        const code = movieOriginLanguageValue(movie);
-        if (code !== "any") values.add(code);
-      });
-      return [...values].sort((a, b) => languageLabel(a).localeCompare(languageLabel(b), localeState.locale));
-    }
-    // How many loaded films have no origin at all. Shown as a hint so an empty
-    // filter list reads as "the data is not in yet" rather than "this is
-    // broken" -- the answer is the admin backfill, not a bug report.
-    function originDataMissingCount() {
-      return movies.reduce(
-        (total, movie) =>
-          total + (movieOriginCountryValues(movie).length || movieOriginLanguageValue(movie) !== "any" ? 0 : 1),
-        0
-      );
-    }
-    // How many loaded films carry no external score. Shown for the same reason
-    // the origin hint is: "Score from 7" over a library nothing has scored yet
-    // returns nothing, and an empty library reads as a broken filter rather
-    // than as missing data. Counted over the loaded rows, so it grows with
-    // hydration exactly like the origin one.
-    function scoreDataMissingCount() {
-      return movies.reduce((total, movie) => total + (movieScoreNumber(movie) ? 0 : 1), 0);
-    }
-    // How many loaded films have no vote count at all. Same job as the score
-    // hint beside it, and it matters more: the column arrives empty on every
-    // existing library and fills only as films are refreshed, so a vote floor
-    // set on the day this ships legitimately matches nothing. Without the
-    // number on screen that is indistinguishable from a broken filter.
-    function voteDataMissingCount() {
-      return movies.reduce((total, movie) => total + (movieVoteCount(movie) === null ? 1 : 0), 0);
-    }
-    function populateOriginFilterSelect(id, values, current, labelFor, anyLabel) {
-      const node = document.getElementById(id);
-      if (!node) return;
-      const options = [...values];
-      // A stored value the loaded pages do not cover yet is appended rather than
-      // discarded. Dropping it would silently widen a saved smart filter to the
-      // whole library mid-hydration.
-      if (current && current !== "any" && !options.includes(current)) options.push(current);
-      node.innerHTML = [
-        `<option value="any">${escapeHtml(anyLabel)}</option>`,
-        ...options.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(labelFor(value) || value)}</option>`)
-      ].join("");
-      node.value = current && current !== "any" ? current : "any";
-    }
-    // One row per live field. Archived fields get no row -- but a stored
-    // constraint naming one still filters, because normalizeAdvancedSearch keeps
-    // it and the predicate resolves against the values, not against this list.
-    // That is the difference between a filter the user can no longer edit and a
-    // filter that silently stopped meaning anything.
-    function customFilterOperatorsFor(fieldType) {
-      const presence = [
-        {op: "set", label: tNext("collection.customFilterSet", "Has a value")},
-        {op: "unset", label: tNext("collection.customFilterUnset", "Has no value")}
-      ];
-      if (fieldType === "number" || fieldType === "date") {
-        return [
-          {op: "is", label: tNext("collection.customFilterIs", "is")},
-          {op: "gte", label: tNext("collection.customFilterGte", "is at least")},
-          {op: "lte", label: tNext("collection.customFilterLte", "is at most")},
-          ...presence
-        ];
-      }
-      if (fieldType === "boolean" || fieldType === "select") {
-        return [{op: "is", label: tNext("collection.customFilterIs", "is")}, ...presence];
-      }
-      return [
-        {op: "contains", label: tNext("collection.customFilterContains", "contains")},
-        {op: "is", label: tNext("collection.customFilterIs", "is")},
-        ...presence
-      ];
-    }
-    function customFilterValueInputHtml(field, value) {
-      const key = escapeHtml(field.key);
-      if (field.fieldType === "boolean") {
-        return `<select data-custom-filter-value="${key}">
-          <option value="true"${String(value) === "true" ? " selected" : ""}>${escapeHtml(tNext("common.yes", "Yes"))}</option>
-          <option value="false"${String(value) === "false" ? " selected" : ""}>${escapeHtml(tNext("common.no", "No"))}</option>
-        </select>`;
-      }
-      if (field.fieldType === "select") {
-        const options = Array.isArray(field.options) ? field.options : [];
-        const known = options.some((option) => String(option.key) === String(value));
-        const extra = !known && value ? `<option value="${escapeHtml(String(value))}" selected>${escapeHtml(String(value))}</option>` : "";
-        return `<select data-custom-filter-value="${key}">${extra}${options.map((option) => `<option value="${escapeHtml(option.key)}"${String(option.key) === String(value) ? " selected" : ""}>${escapeHtml(customFieldOptionLabel(option))}</option>`).join("")}</select>`;
-      }
-      const inputType = field.fieldType === "number" ? "number" : field.fieldType === "date" ? "date" : "search";
-      const step = field.fieldType === "number" ? ' step="any"' : "";
-      return `<input type="${inputType}"${step} data-custom-filter-value="${key}" value="${escapeHtml(value === undefined ? "" : String(value))}">`;
-    }
-    function renderCustomFilterControls() {
-      const container = document.getElementById("advancedCustomFilters");
-      const group = document.getElementById("advancedCustomFilterGroup");
-      if (!container) return;
-      const definitions = customFieldDefinitions(null).filter((field) => !field.archivedAt);
-      if (group) group.classList.toggle("hidden", !definitions.length);
-      if (!definitions.length) { container.innerHTML = ""; return; }
-      const stored = normalizeAdvancedSearch(advancedSearch).custom || {};
-      container.innerHTML = definitions.map((field) => {
-        const constraint = stored[field.key] || {};
-        const operators = customFilterOperatorsFor(field.fieldType);
-        const activeOp = operators.some((item) => item.op === constraint.op) ? constraint.op : "any";
-        const valueHidden = activeOp === "any" || activeOp === "set" || activeOp === "unset";
-        const targets = (field.appliesTo || []).includes("container")
-          ? [
-              ...(field.appliesTo.includes("movie") ? [tNext("collection.movies", "Movies")] : []),
-              tNext("collection.containers", "Containers")
-            ]
-          : [];
-        const label = `${field.name || field.key}${targets.length ? ` (${targets.join(" / ")})` : ""}`;
-        return `<label class="advanced-search-field">
-          <span>${escapeHtml(label)}</span>
-          <div class="custom-filter-row">
-            <select data-custom-filter-op="${escapeHtml(field.key)}">
-              <option value="any"${activeOp === "any" ? " selected" : ""}>${escapeHtml(tNext("common.any", "Any"))}</option>
-              ${operators.map((item) => `<option value="${item.op}"${activeOp === item.op ? " selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}
-            </select>
-            <span class="custom-filter-value${valueHidden ? " hidden" : ""}" data-custom-filter-value-wrap="${escapeHtml(field.key)}">${customFilterValueInputHtml(field, constraint.value)}</span>
-          </div>
-        </label>`;
-      }).join("");
-    }
-    function normalizeTagSelection(value) {
-      const values = Array.isArray(value) ? value : [value];
-      return [...new Set(values.filter((id) => typeof id === "string")
-        .map((id) => id.trim()).filter((id) => id && id !== "any"))];
-    }
-    function readTagFilterControls() {
-      const node = document.getElementById("advancedTagFilter");
-      if (!node) return normalizeTagSelection(advancedSearch.tags);
-      return normalizeTagSelection([...node.querySelectorAll('[data-advanced-tag][aria-pressed="true"]')]
-        .map((button) => button.dataset.advancedTag));
-    }
-    function syncTagFilterControl(current = advancedSearch.tags) {
-      const node = document.getElementById("advancedTagFilter");
-      if (!node) return;
-      const tags = new Map();
-      movies.forEach((movie) => {
-        (Array.isArray(movie.tags) ? movie.tags : []).forEach((tag) => {
-          if (tag?.id) tags.set(String(tag.id), String(tag.name || tag.id));
-        });
-      });
-      // The full personal catalogue also covers tags on pages still loading.
-      (Array.isArray(libraryTags) ? libraryTags : []).forEach((tag) => {
-        if (tag?.id) tags.set(String(tag.id), String(tag.name || tag.id));
-      });
-      const selected = new Set(normalizeTagSelection(current));
-      // A missing/deleted tag must keep matching nothing, never become "Any".
-      selected.forEach((id) => { if (!tags.has(id)) tags.set(id, id); });
-      const options = [...tags.entries()].sort((a, b) => a[1].localeCompare(b[1], localeState.locale));
-      node.innerHTML = options.length
-        ? options.map(([id, name]) => `<button type="button" class="bulk-tag-option" data-advanced-tag="${escapeHtml(id)}" aria-pressed="${selected.has(id) ? "true" : "false"}">${escapeHtml(name)}</button>`).join("")
-        : `<span class="bulk-tag-empty">${escapeHtml(libraryTagsLoaded
-            ? tNext("bulk.tagsEmpty", "No tags yet. Create tags from the Lists screen.")
-            : tNext("bulk.tagsLoading", "Loading tags..."))}</span>`;
     }
     function syncAdvancedSearchControls() {
       const panel = document.getElementById("advancedSearchPanel");
@@ -31106,71 +30540,8 @@ def ui_preview_html(
         activeCount.textContent = count ? `${count} ${tNext("collection.activeFilters", "active filters")}` : "";
         activeCount.classList.toggle("hidden", count === 0);
       }
-      setAdvancedControlValue("advancedYearFrom", advancedSearch.yearFrom);
-      setAdvancedControlValue("advancedYearTo", advancedSearch.yearTo);
-      syncScoreAvailabilityControls(advancedSearch);
-      setAdvancedControlValue("advancedCrewQuery", advancedSearch.crew);
-      setAdvancedControlValue("advancedDigitalFilter", advancedSearch.digital);
-      setAdvancedControlValue("advancedArtworkFilter", advancedSearch.artwork);
-      setAdvancedControlValue("advancedPersonalFilter", advancedSearch.personal);
-      syncTagFilterControl();
-      setAdvancedControlValue("advancedTagMatch", advancedSearch.tagMatch);
-      setAdvancedControlValue("advancedContainerType", advancedSearch.itemType);
-      renderCustomFilterControls();
       window.DiscVaultFilterBuilder?.renderSummary(advancedSearch.rules);
-      populateOriginFilterSelect(
-        "advancedOriginCountry",
-        collectionOriginCountryOptionValues(),
-        advancedSearch.originCountry,
-        regionLabel,
-        tNext("collection.originCountryAny", "Any country")
-      );
-      populateOriginFilterSelect(
-        "advancedOriginLanguage",
-        collectionOriginLanguageOptionValues(),
-        advancedSearch.originalLanguage,
-        languageLabel,
-        tNext("collection.originalLanguageAny", "Any language")
-      );
-      const scoreHint = document.getElementById("advancedScoreHint");
-      if (scoreHint) {
-        const missing = scoreDataMissingCount();
-        scoreHint.textContent = missing
-          ? tNext("collection.scoreDataMissing", "{count} films have no score yet and are left out by a score filter")
-              .replace("{count}", String(missing))
-          : "";
-        scoreHint.classList.toggle("hidden", missing === 0 || advancedSearch.scoreAvailability === "without");
-      }
-      const votesHint = document.getElementById("advancedVotesHint");
-      if (votesHint) {
-        const missing = voteDataMissingCount();
-        votesHint.textContent = missing
-          ? tNext("collection.voteDataMissing", "{count} films have no vote count yet and are left out by a vote floor")
-              .replace("{count}", String(missing))
-          : "";
-        votesHint.classList.toggle("hidden", missing === 0 || advancedSearch.scoreAvailability === "without");
-      }
-      const originHint = document.getElementById("advancedOriginHint");
-      if (originHint) {
-        const missing = originDataMissingCount();
-        originHint.textContent = missing
-          ? tNext("collection.originDataMissing", "{count} films have no origin data yet").replace("{count}", String(missing))
-          : "";
-        originHint.classList.toggle("hidden", missing === 0);
-      }
-      const locationFilter = document.getElementById("advancedLocationFilter");
-      if (locationFilter) {
-        const anyLabel = tNext("collection.locationFilterAny", "Any location");
-        const options = [`<option value="any">${escapeHtml(anyLabel)}</option>`];
-        locations.forEach((loc) => {
-          const indent = "\u2007\u2007".repeat(Math.max(0, (loc.depth || 1) - 1));
-          options.push(`<option value="${escapeHtml(String(loc.id))}">${escapeHtml(indent + (loc.name || ""))}</option>`);
-        });
-        locationFilter.innerHTML = options.join("");
-        locationFilter.value = advancedSearch.location && locations.some((loc) => String(loc.id) === String(advancedSearch.location))
-          ? String(advancedSearch.location)
-          : "any";
-      }
+      document.getElementById("smartFilterPicker")?.classList.toggle("hidden", !smartFilters.length);
       const select = document.getElementById("smartFilterSelect");
       if (select) {
         const filters = Array.isArray(smartFilters) ? smartFilters : [];
@@ -31181,50 +30552,16 @@ def ui_preview_html(
         select.value = filters.some((filter) => String(filter.id || "") === String(activeSmartFilterId)) ? activeSmartFilterId : "";
       }
       const deleteButton = document.getElementById("advancedSearchDeleteButton");
-      if (deleteButton) deleteButton.disabled = !activeSmartFilterId;
-    }
-    function applyAdvancedSearchFromControls() {
-      advancedSearch = readAdvancedSearchControls();
-      activeSmartFilterId = "";
-      persistAdvancedSearch();
-      renderCollectionSurface();
-    }
-    function resetAdvancedSearch() {
-      advancedSearch = advancedSearchDefaults();
-      activeSmartFilterId = "";
-      persistAdvancedSearch();
-      renderCollectionSurface();
-    }
-    async function saveSmartFilter() {
-      const nextFilters = normalizeAdvancedSearch(readAdvancedSearchControls());
-      if (!advancedSearchActiveCount(nextFilters)) return;
-      const name = window.prompt(tNext("collection.smartFilterNamePrompt", "Name this smart filter"));
-      if (!name || !String(name).trim()) return;
-      const builder = window.DiscVaultFilterBuilder;
-      const id = builder.newId();
-      try {
-        await builder.saveSmartFilter({id, name: String(name).trim(), filters: nextFilters});
-      } catch (error) {
-        window.alert(tNext("rules.saveFailed", "Your smart filters were not changed: {error}").replace("{error}", error.message || String(error)));
-        return;
-      }
-      advancedSearch = nextFilters;
-      activeSmartFilterId = id;
-      persistAdvancedSearch();
-      renderCollectionSurface();
+      if (deleteButton) deleteButton.classList.toggle("hidden", !select?.value);
     }
     function applySmartFilter(id) {
-      const found = (Array.isArray(smartFilters) ? smartFilters : []).find((filter) => String(filter.id || "") === String(id || ""));
-      if (!found) {
-        activeSmartFilterId = "";
-        persistAdvancedSearch();
-        syncAdvancedSearchControls();
-        return;
-      }
-      activeSmartFilterId = String(found.id || "");
-      advancedSearch = normalizeAdvancedSearch(found.filters || {});
+      // Choosing none of them is taking the filter off.
+      const found = smartFilters.find((filter) => String(filter.id || "") === String(id || ""));
+      activeSmartFilterId = String(found?.id || "");
+      advancedSearch = normalizeAdvancedSearch(found?.filters);
       persistAdvancedSearch();
       renderCollectionSurface();
+      window.DiscVaultFilterBuilder?.upgradeApplied();
     }
     async function deleteSmartFilter() {
       if (!activeSmartFilterId) return;
@@ -31388,7 +30725,6 @@ def ui_preview_html(
       }
       if (libraryTagsLoaded && !force) {
         renderBulkTagPicker();
-        syncTagFilterControl(readTagFilterControls());
         return;
       }
       try {
@@ -31399,7 +30735,6 @@ def ui_preview_html(
         libraryTags = [];
       }
       renderBulkTagPicker();
-      syncTagFilterControl(readTagFilterControls());
       updateBulkBar();
     }
     function syncBulkTargetCreateControls() {
@@ -31698,27 +31033,6 @@ def ui_preview_html(
       ].join(" ").toLowerCase();
       return haystack.includes(query);
     }
-    function movieTextValue(movie) {
-      const groups = (movie?.media_groups || []).map((group) => group.name).join(" ");
-      return [
-        movie?.title,
-        movie?.original_title,
-        movie?.sort_title,
-        movie?.year,
-        movie?.format,
-        movie?.barcode,
-        movie?.metadata_search,
-        movie?.search_credits,
-        movieGenreSearchText(movie),
-        movie?.metadata?.actor,
-        movie?.metadata?.director,
-        movie?.metadata?.producer,
-        groups
-      ].filter(Boolean).join(" ").toLowerCase();
-    }
-    function movieYearNumber(movie) {
-      return Number.parseInt(movie?.year || movie?.release_year || movie?.metadata?.year || "0", 10) || 0;
-    }
     // The external score as a number, 0 when there is none. TMDB writes 0.0 for
     // a film nobody has voted on, so a stored zero is "not scored" rather than
     // "scored zero" -- reading it as a number would drop every unvoted film into
@@ -31747,33 +31061,6 @@ def ui_preview_html(
       const value = Number.parseInt(String(raw).trim().replace(/[\\s,.\u00a0\u202f']/g, ""), 10);
       return Number.isFinite(value) && value >= 0 ? value : null;
     }
-    function movieDigitalSourceNames(movie) {
-      const snapshot = movie?.snapshot || {};
-      const rows = Array.isArray(movie?.digital_sources)
-        ? movie.digital_sources
-        : Array.isArray(movie?.digitalSources)
-          ? movie.digitalSources
-          : Array.isArray(snapshot.digital_sources)
-            ? snapshot.digital_sources
-            : Array.isArray(snapshot.digitalSources)
-              ? snapshot.digitalSources
-              : [];
-      return rows.map((source) => String(source.source_name || source.name || source.plugin_id || source.source || "").toLowerCase()).filter(Boolean);
-    }
-    function movieHasDigitalSource(movie, source) {
-      const names = movieDigitalSourceNames(movie);
-      if (names.length) {
-        if (source === "digital") return true;
-        return names.some((name) => name.includes(source));
-      }
-      return source === "digital" ? Number(movie?.digital_count || 0) > 0 : false;
-    }
-    function moviePosterValue(movie) {
-      return movie?.poster_url || movie?.metadata?.poster_url || movie?.metadata?.poster || movie?.poster || "";
-    }
-    function movieBackdropValue(movie) {
-      return movie?.backdrop_url || movie?.metadata?.backdrop_url || movie?.metadata?.backdrop || movie?.backdrop || "";
-    }
     function movieIsWatched(movie) {
       return !!(movie?.watched || movie?.is_watched || movie?.watched_count || movie?.last_watched || movie?.last_watched_at || movie?.user_state?.watched);
     }
@@ -31799,118 +31086,11 @@ def ui_preview_html(
       (entity?.custom_values || []).forEach((item) => values.set(String(item.key), item));
       return values;
     }
-    // One comparison per operator, typed by what the value actually is. A number
-    // field compares numerically and a date lexically -- ISO dates sort
-    // correctly as strings, which is why they are stored and compared that way
-    // rather than parsed into a Date on every row of a few thousand.
-    function customValueMatches(entry, constraint) {
-      const op = constraint.op;
-      if (op === "set") return entry !== undefined;
-      if (op === "unset") return entry === undefined;
-      if (entry === undefined) return false;
-      const actual = entry.value;
-      if (actual === null || actual === undefined) return false;
-      const wanted = constraint.value;
-      if (op === "contains") {
-        return String(actual).toLowerCase().includes(String(wanted).toLowerCase());
-      }
-      if (op === "gte" || op === "lte") {
-        if (entry.type === "number") {
-          const left = Number(actual);
-          const right = Number(wanted);
-          if (!Number.isFinite(left) || !Number.isFinite(right)) return false;
-          return op === "gte" ? left >= right : left <= right;
-        }
-        const left = String(actual);
-        const right = String(wanted);
-        return op === "gte" ? left >= right : left <= right;
-      }
-      // "is": exact, but tolerant about how the wire spelled a boolean.
-      if (entry.type === "boolean") {
-        const wantedBool = wanted === true || String(wanted).toLowerCase() === "true";
-        return actual === wantedBool;
-      }
-      if (entry.type === "number") return Number(actual) === Number(wanted);
-      return String(actual) === String(wanted);
-    }
-    function customFilterFieldKeys(target, custom) {
-      if (!Object.keys(custom || {}).length) return new Set();
-      return new Set(customFieldDefinitions(target)
-        .filter((field) => Object.hasOwn(custom, field.key))
-        .map((field) => field.key));
-    }
-    function entityMatchesCustomFilters(entity, custom, fieldKeys) {
-      const constraints = Object.entries(custom || {});
-      if (!constraints.length) return true;
-      const values = customValueMap(entity);
-      return constraints.every(([key, constraint]) => fieldKeys.has(key) && customValueMatches(values.get(key), constraint));
-    }
-    function movieMatchesTagFilter(movie, filters) {
-      const selected = normalizeTagSelection(Array.isArray(filters.tags) ? filters.tags : filters.tag);
-      if (!selected.length) return true;
-      const assigned = new Set((Array.isArray(movie?.tags) ? movie.tags : []).map((tag) => String(tag?.id || "")));
-      return filters.tagMatch === "all"
-        ? selected.every((id) => assigned.has(id))
-        : selected.some((id) => assigned.has(id));
-    }
-    function movieMatchesAdvancedSearch(movie, filters = effectiveAdvancedSearchFilters(), customKeys) {
+    function movieMatchesAdvancedSearch(movie, filters = effectiveAdvancedSearchFilters()) {
+      // Still being written as a tree (see hasOldFilterClauses): nothing yet.
+      if (filters.old) return false;
       if (filters.rules && !movieMatchesFilterRules(movie, filters.rules)) return false;
-      const year = movieYearNumber(movie);
-      const yearFrom = Number.parseInt(filters.yearFrom || "0", 10) || 0;
-      const yearTo = Number.parseInt(filters.yearTo || "0", 10) || 0;
-      if (yearFrom && (!year || year < yearFrom)) return false;
-      if (yearTo && (!year || year > yearTo)) return false;
-      // Either bound means "has a score, inside this range". A film with no
-      // score is out -- the same call the year bounds above make, and the only
-      // one that answers "show me the good ones" honestly: an unscored film is
-      // not known to be good.
-      const scoreFrom = scoreBoundNumber(filters.scoreFrom);
-      const scoreTo = scoreBoundNumber(filters.scoreTo);
-      const hasScore = movieScoreNumber(movie) > 0;
-      if (filters.scoreAvailability === "with" && !hasScore) return false;
-      if (filters.scoreAvailability === "without" && hasScore) return false;
-      if (scoreFrom !== null || scoreTo !== null) {
-        const score = movieScoreNumber(movie);
-        if (!score) return false;
-        if (scoreFrom !== null && score < scoreFrom) return false;
-        if (scoreTo !== null && score > scoreTo) return false;
-      }
-      // The vote floor is independent of the score bounds: "at least 500 votes"
-      // on its own is the honest way to ask which films the metadata actually
-      // knows anything about. A film whose count is unknown is out, the same
-      // call the score bounds make -- an unknown sample cannot clear a floor.
-      const minVotes = voteFloorNumber(filters.minVotes);
-      if (minVotes !== null) {
-        const votes = movieVoteCount(movie);
-        if (votes === null || votes < minVotes) return false;
-      }
-      if (filters.crew && !movieTextValue(movie).includes(filters.crew.toLowerCase())) return false;
-      if (filters.digital === "plex" && !movieHasDigitalSource(movie, "plex")) return false;
-      if (filters.digital === "jellyfin" && !movieHasDigitalSource(movie, "jellyfin")) return false;
-      if (filters.digital === "digital" && !movieHasDigitalSource(movie, "digital")) return false;
-      if (filters.digital === "none" && movieHasDigitalSource(movie, "digital")) return false;
-      if (filters.artwork === "missingPoster" && moviePosterValue(movie)) return false;
-      if (filters.artwork === "missingBackdrop" && movieBackdropValue(movie)) return false;
-      if (filters.artwork === "completeArtwork" && (!moviePosterValue(movie) || !movieBackdropValue(movie))) return false;
-      if (filters.personal === "watchlist" && !movie?.on_watchlist) return false;
-      if (filters.personal === "watched" && !movieIsWatched(movie)) return false;
-      if (filters.personal === "unlisted" && (movie?.on_watchlist || movieIsWatched(movie))) return false;
-      if (filters.personal === "onloan" && !movie?.on_loan) return false;
-      if (filters.personal === "tagged" && !movie?.has_tags) return false;
-      if (!movieMatchesTagFilter(movie, filters)) return false;
-      // The viewer's OWN score, not the owner's: "films I have rated" must not
-      // be answered with films somebody else rated.
-      if (filters.personal === "rated" && !movie?.personal_rating) return false;
-      if (filters.personal === "unrated" && movie?.personal_rating) return false;
-      if (filters.originCountry !== "any" && !movieOriginCountryValues(movie).includes(filters.originCountry)) return false;
-      if (filters.originalLanguage !== "any" && movieOriginLanguageValue(movie) !== filters.originalLanguage) return false;
-      if (Object.keys(filters.custom || {}).length &&
-          !entityMatchesCustomFilters(movie, filters.custom, customKeys ?? customFilterFieldKeys("movie", filters.custom))) return false;
-      if (filters.location !== "any") {
-        const movieLoc = String((movie && (movie.location_id || (movie.location && movie.location.id))) || "");
-        if (!movieLoc || !locationSubtreeIds(filters.location).has(movieLoc)) return false;
-      }
-      return true;
+      return filters.location === "any" || locationSubtreeIds(filters.location).has(entityLocationId(movie));
     }
     function containerMatchesGroup(container) {
       if (!containerGroupingEnabled()) return false;
@@ -31949,9 +31129,6 @@ def ui_preview_html(
         container.year,
         container.barcode
       ].filter(Boolean).join(" ").toLowerCase();
-    }
-    function containerPosterValue(container) {
-      return container?.poster_url || container?.metadata?.poster_url || container?.metadata?.poster || container?.poster || "";
     }
     function childContainersOf(containerId) {
       const id = String(containerId || "");
@@ -32024,60 +31201,34 @@ def ui_preview_html(
       if (childPoster) return childPoster;
       return usableImage(container?.backdrop_url) || usableImage(metadata.backdrop_url) || "";
     }
-    function containerBackdropValue(container) {
-      return container?.backdrop_url || container?.metadata?.backdrop_url || container?.metadata?.backdrop || container?.backdrop || "";
-    }
-    function containerMatchesAdvancedItemType(container, filters) {
-      const type = String(container?.container_type || "");
-      return filters.itemType !== "movie" &&
-        (!["box_set", "collection", "vault"].includes(filters.itemType) || type === filters.itemType);
-    }
-    function containerMatchesAdvancedArtwork(container, filters) {
-      if (filters.artwork === "missingPoster" && containerPosterValue(container)) return false;
-      if (filters.artwork === "missingBackdrop" && containerBackdropValue(container)) return false;
-      if (filters.artwork === "completeArtwork" && (!containerPosterValue(container) || !containerBackdropValue(container))) return false;
-      return true;
-    }
-    function advancedSearchNeedsMemberMovie(filters) {
-      return Boolean(filters.rules || filters.yearFrom || filters.yearTo || ["with", "without"].includes(filters.scoreAvailability) || scoreBoundNumber(filters.scoreFrom) !== null || scoreBoundNumber(filters.scoreTo) !== null || voteFloorNumber(filters.minVotes) !== null || filters.crew || ["plex", "jellyfin", "digital", "none"].includes(filters.digital) || ["watchlist", "watched", "unlisted", "onloan", "tagged", "rated", "unrated"].includes(filters.personal) || normalizeTagSelection(Array.isArray(filters.tags) ? filters.tags : filters.tag).length || filters.originCountry !== "any" || filters.originalLanguage !== "any");
-    }
     function entityLocationId(entity) {
       return String(entity?.location_id || entity?.location?.id || "");
     }
-    function containerMatchesAdvancedSearch(container, filters = effectiveAdvancedSearchFilters(), movieCustomKeys) {
-      if (!containerGroupingEnabled() || !containerMatchesAdvancedItemType(container, filters)) return false;
+    function containerMatchesAdvancedSearch(container, filters = effectiveAdvancedSearchFilters()) {
+      if (!containerGroupingEnabled()) return false;
       const members = containerMemberMovies(container?.id);
-      if (advancedSearchNeedsMemberMovie(filters) || Object.keys(filters.custom || {}).length) {
-        if (!members.some((movie) => movieMatchesAdvancedSearch(movie, filters, movieCustomKeys))) return false;
-      }
-      if (!containerMatchesAdvancedArtwork(container, filters)) return false;
-      if (filters.location !== "any") {
-        const subtree = locationSubtreeIds(filters.location);
-        if (!subtree.has(entityLocationId(container)) && !members.some((movie) => subtree.has(entityLocationId(movie)))) return false;
-      }
-      return true;
+      if ((filters.rules || filters.old) && !members.some((movie) => movieMatchesAdvancedSearch(movie, {...filters, location: "any"}))) return false;
+      if (filters.location === "any") return true;
+      const subtree = locationSubtreeIds(filters.location);
+      return subtree.has(entityLocationId(container)) || members.some((movie) => subtree.has(entityLocationId(movie)));
     }
-    function containerMatchesOwnCustomSearch(container, filters, customKeys) {
-      // Missing values are meaningful only when the snapshot actually exposed
-      // the container's custom fields to this viewer.
-      if (!Array.isArray(container.custom_values) ||
-          !entityMatchesCustomFilters(container, filters.custom, customKeys) ||
-          !containerMatchesAdvancedItemType(container, filters) ||
-          !containerMatchesAdvancedArtwork(container, filters)) return false;
-      const members = containerMemberMovies(container.id);
-      const group = effectiveCollectionGroupFilter();
-      const ownGroup = !group || (group === "__ungrouped" && !members.length)
-        || (group === "__mine" && !members.length && containerOwnedByViewer(container));
-      const ownSearch = containerOwnSearchText(container).includes(activeSearchQuery());
-      const ownLocation = filters.location === "any" || locationSubtreeIds(filters.location).has(entityLocationId(container));
-      if (ownGroup && ownSearch && ownLocation && !advancedSearchNeedsMemberMovie(filters) &&
-          !collectionFormatFilters?.size && (!collectionTypeFilter || collectionTypeFilter === "all") &&
-          !collectionGenreFilter && !collectionLocationFilter && !hideWatchlist && !hideWatched) return true;
-      // The residual movie-side constraints must describe one visible member,
-      // not a different member for each filter. Custom clauses stay on the container.
-      const memberFilters = {...filters, custom: {}, artwork: "any", location: ownLocation ? "any" : filters.location};
-      return members.some((movie) => movieMatchesLibraryFilters(movie) &&
-        (ownSearch || movieMatchesSearch(movie)) && movieMatchesAdvancedSearch(movie, memberFilters));
+    // A filter on custom fields of the containers themselves has containers for
+    // an answer: they are shown as such whatever the Collectors settings say, an
+    // empty one included.
+    function containerAnswerItems(answer, eligibleMovieIds, filters) {
+      const filmFilters = collectionFormatFilters?.size || (collectionTypeFilter && collectionTypeFilter !== "all")
+        || collectionGenreFilter || collectionLocationFilter || hideWatchlist || hideWatched || effectiveCollectionGroupFilter();
+      const query = activeSearchQuery();
+      return (containers || []).filter((container) => answer.has(String(container.id || ""))).map((container) => ({
+        kind: "container",
+        container,
+        visibleMovies: containerMemberMovies(container.id).filter((movie) => eligibleMovieIds.has(String(movie.id || ""))),
+        title: container.title || "",
+      })).filter((item) => {
+        if (query && !containerOwnSearchText(item.container).includes(query) && !item.visibleMovies.some((movie) => movieMatchesSearch(movie))) return false;
+        if (item.visibleMovies.length) return true;
+        return !filmFilters && (filters.location === "any" || locationSubtreeIds(filters.location).has(entityLocationId(item.container)));
+      });
     }
     function movieFormatIsFourKBlurayCombo(value) {
       const lower = String(value || "").toLowerCase();
@@ -32203,20 +31354,15 @@ def ui_preview_html(
         return mode === "title_desc" ? -diff : diff;
       });
     }
-    function visibleContainerItems(eligibleMovieIds, visibleMovieIds, filters, movieCustomKeys, containerCustomKeys) {
-      const direct = containerCustomKeys.size > 0;
-      if (!direct && !containerGroupingEnabled()) return [];
+    function visibleContainerItems(eligibleMovieIds, filters) {
+      if (!containerGroupingEnabled()) return [];
       const visibleItems = (containers || [])
-        .filter((container) => direct
-          ? containerMatchesOwnCustomSearch(container, filters, containerCustomKeys)
-          : containerMatchesGroup(container) && containerMatchesSearch(container) && containerMatchesFormat(container) && containerMatchesType(container) && containerMatchesAdvancedSearch(container, filters, movieCustomKeys))
+        .filter((container) => containerMatchesGroup(container) && containerMatchesSearch(container) && containerMatchesFormat(container) && containerMatchesType(container) && containerMatchesAdvancedSearch(container, filters))
         .map((container) => {
-          const allowedIds = direct ? visibleMovieIds : eligibleMovieIds;
           const visibleMovies = containerMemberMovies(container.id)
-            .filter((movie) => allowedIds.has(String(movie.id || "")));
+            .filter((movie) => eligibleMovieIds.has(String(movie.id || "")));
           return {kind: "container", container, visibleMovies, title: container.title || ""};
         });
-      if (direct) return visibleItems;
       const populatedItems = visibleItems.filter((item) => item.visibleMovies.length > 0);
       const visibleContainerIds = new Set(populatedItems.map((item) => String(item.container?.id || "")).filter(Boolean));
       return populatedItems.filter((item) => !containerIsNestedChild(item.container?.id, visibleContainerIds));
@@ -32225,14 +31371,13 @@ def ui_preview_html(
       return String(container?.container_type || "") === "vault"
         && (container.metadata?.edition_vault === true || container.metadata?.identifier_type === "edition_film");
     }
-    function editionVaultItems(eligibleMovieIds, visibleMovieIds, filters, movieCustomKeys, containerCustomKeys) {
-      if (containerCustomKeys.size) return [];
+    function editionVaultItems(eligibleMovieIds, filters) {
       // The group, search and filter checks still apply, but not the Collectors
       // setting they are otherwise behind.
       let matching = [];
       editionVaultMatching = true;
       try {
-        matching = (containers || []).filter((container) => isEditionVault(container) && containerMatchesGroup(container) && containerMatchesSearch(container) && containerMatchesFormat(container) && containerMatchesType(container) && containerMatchesAdvancedSearch(container, filters, movieCustomKeys));
+        matching = (containers || []).filter((container) => isEditionVault(container) && containerMatchesGroup(container) && containerMatchesSearch(container) && containerMatchesFormat(container) && containerMatchesType(container) && containerMatchesAdvancedSearch(container, filters));
       } finally {
         editionVaultMatching = false;
       }
@@ -32265,28 +31410,26 @@ def ui_preview_html(
         && movieMatchesBehaviorExclusions(movie);
     }
     function libraryDisplayItems(filters = effectiveAdvancedSearchFilters()) {
-      const movieCustomKeys = customFilterFieldKeys("movie", filters.custom);
-      const containerCustomKeys = customFilterFieldKeys("container", filters.custom);
       const eligibleMovies = (movies || []).filter((movie) => (
         movieMatchesLibraryFilters(movie)
-        && movieMatchesAdvancedSearch(movie, filters, movieCustomKeys)
-        && !["container", "box_set", "collection", "vault"].includes(filters.itemType)
+        && movieMatchesAdvancedSearch(movie, filters)
       ));
       const visibleMovies = eligibleMovies.filter((movie) => movieMatchesSearch(movie));
       const eligibleMovieIds = new Set(eligibleMovies.map((movie) => String(movie.id || "")));
       const visibleMovieIds = new Set(visibleMovies.map((movie) => String(movie.id || "")));
+      const answer = filters.rules && window.DiscVaultFilterBuilder?.matchingContainers(filters.rules);
+      if (answer) return sortLibraryItems(containerAnswerItems(answer, eligibleMovieIds, filters));
       const mergeEditions = mergeEditionsAsTitleEnabled();
-      const containerItems = collectionItemFilter === "containers" || mergeEditions || containerCustomKeys.size
-        ? visibleContainerItems(eligibleMovieIds, visibleMovieIds, filters, movieCustomKeys, containerCustomKeys) : [];
+      const containerItems = collectionItemFilter === "containers" || mergeEditions
+        ? visibleContainerItems(eligibleMovieIds, filters) : [];
       if (collectionItemFilter === "containers") return sortLibraryItems(containerItems);
       if (!mergeEditions) {
         // A Vault made from a suggestion is one tile for everybody, whatever
         // the Collectors settings say: "Create Vault" has to show something.
-        const editionItems = editionVaultItems(eligibleMovieIds, visibleMovieIds, filters, movieCustomKeys, containerCustomKeys);
+        const editionItems = editionVaultItems(eligibleMovieIds, filters);
         const inVault = new Set(editionItems.flatMap((item) => item.visibleMovies.map((movie) => String(movie.id || ""))));
         return sortLibraryItems([
-          // A custom field filter on containers already found the Vaults itself.
-          ...containerItems.filter((item) => containerCustomKeys.size || !isEditionVault(item.container)),
+          ...containerItems.filter((item) => !isEditionVault(item.container)),
           ...editionItems,
           ...visibleMovies
             .filter((movie) => !inVault.has(String(movie.id || "")))
@@ -32330,7 +31473,7 @@ def ui_preview_html(
           ...item,
           visibleMovies: item.visibleMovies.filter((movie) => !representedMovieIds.has(String(movie.id || ""))),
         }))
-        .filter((item) => containerCustomKeys.size || item.visibleMovies.length > 0);
+        .filter((item) => item.visibleMovies.length > 0);
       boxSetItems.forEach((item) => {
         item.visibleMovies.forEach((movie) => representedMovieIds.add(String(movie.id || "")));
       });
@@ -55265,15 +54408,21 @@ def ui_preview_html(
         persistAdvancedSearch();
         syncAdvancedSearchControls();
       },
-      filtersWith: (rules) => normalizeAdvancedSearch({...readAdvancedSearchControls(), rules}),
+      oldFilters: (filters) => normalizeAdvancedSearch(filters).old,
+      appliedOldFilters: () => normalizeAdvancedSearch(advancedSearch).old,
+      setFilters: (filters) => {
+        advancedSearch = normalizeAdvancedSearch(filters);
+        persistAdvancedSearch();
+        renderCollectionSurface();
+      },
       applyRules: (rules, smartFilterId) => {
-        advancedSearch = normalizeAdvancedSearch({...readAdvancedSearchControls(), rules});
+        advancedSearch = normalizeAdvancedSearch({rules});
         activeSmartFilterId = smartFilterId;
         persistAdvancedSearch();
         renderCollectionSurface();
       },
       ready: () => {
-        if (appMode && state.user?.id) window.DiscVaultFilterBuilder.syncSmartFilters(state.user.id);
+        if (appMode) window.DiscVaultFilterBuilder.syncSmartFilters(state.user?.id);
         if (advancedSearch.rules) renderCollectionSurface();
         else syncAdvancedSearchControls();
       }
@@ -59890,30 +59039,9 @@ def ui_preview_html(
         advancedSearchOpen = !advancedSearchOpen;
         localStorage.setItem("dv_next_advanced_search_open", advancedSearchOpen ? "true" : "false");
         syncAdvancedSearchControls();
-        if (advancedSearchOpen) loadLibraryTags();
       });
-      if (advancedSearchOpen) loadLibraryTags();
-      document.getElementById("advancedTagFilter")?.addEventListener("click", (event) => {
-        const button = event.target.closest("[data-advanced-tag]");
-        if (button) button.setAttribute("aria-pressed", button.getAttribute("aria-pressed") === "true" ? "false" : "true");
-      });
-      // Delegated against the static container: the rows are re-rendered from
-      // the definitions on every sync, so a listener per row would stack.
-      document.getElementById("advancedCustomFilters")?.addEventListener("change", (event) => {
-        const opNode = event.target.closest("[data-custom-filter-op]");
-        if (!opNode) return;
-        // "Has a value" and "has no value" take no value, so the input goes away
-        // rather than sitting there implying it still counts.
-        const wrap = document.querySelector(`[data-custom-filter-value-wrap="${opNode.dataset.customFilterOp}"]`);
-        const op = opNode.value;
-        wrap?.classList.toggle("hidden", op === "any" || op === "set" || op === "unset");
-      });
-      document.getElementById("advancedScoreAvailability")?.addEventListener("change", () => syncScoreAvailabilityControls(readAdvancedSearchControls()));
-      document.getElementById("advancedSearchApplyButton")?.addEventListener("click", applyAdvancedSearchFromControls);
-      document.getElementById("advancedSearchResetButton")?.addEventListener("click", resetAdvancedSearch);
       document.getElementById("filterBuilderOpenButton")?.addEventListener("click", () => window.DiscVaultFilterBuilder?.open(advancedSearch.rules, activeSmartFilterId));
       document.getElementById("filterBuilderRemoveButton")?.addEventListener("click", () => window.DiscVaultFilterHost.applyRules(null, ""));
-      document.getElementById("advancedSearchSaveButton")?.addEventListener("click", saveSmartFilter);
       document.getElementById("advancedSearchDeleteButton")?.addEventListener("click", deleteSmartFilter);
       document.getElementById("smartFilterSelect")?.addEventListener("change", (event) => applySmartFilter(event.target.value || ""));
       setupCollectionMenus();

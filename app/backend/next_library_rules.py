@@ -39,7 +39,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field as dataclass_field
+from dataclasses import dataclass, replace, field as dataclass_field
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -92,6 +92,8 @@ class RuleField:
     #: Offered only when there is something to tell apart.
     min_options: int = 1
     archived: bool = False
+    #: The same question put to the container ``c`` itself instead of to a film.
+    container_sql: str = ""
 
 
 #: Choice fields of which a film has one value at most. "Has all of" could
@@ -245,8 +247,8 @@ def _builtin_fields(user_id: Any) -> list[RuleField]:
         F("purchase_place", "choice", "collection", "SELECT p.id::text AS v, p.name AS l FROM purchase_places p WHERE p.id = m.purchase_place_id", label_key="purchase.place"),
         F("estimated_value", "number", "collection", _scalar("m.estimated_value"), label_key="movieDetail.estimatedValue"),
         F("location", "choice", "collection", _LOCATION, label_key="movieDetail.location"),
-        F("container", "text", "collection", f"SELECT c.title AS v FROM ({_FILM_CONTAINERS}) c", label_key="rules.fieldContainer"),
-        F("container_type", "choice", "collection", f"SELECT c.container_type AS v FROM ({_FILM_CONTAINERS}) c", label_key="collection.containerType", values="containerType"),
+        F("container", "text", "collection", f"SELECT c.title AS v FROM ({_FILM_CONTAINERS}) c", label_key="rules.fieldContainer", container_sql="SELECT c.title AS v"),
+        F("container_type", "choice", "collection", f"SELECT c.container_type AS v FROM ({_FILM_CONTAINERS}) c", label_key="collection.containerType", values="containerType", container_sql="SELECT c.container_type AS v"),
         F("owner", "choice", "collection", "SELECT u.id::text AS v, COALESCE(NULLIF(u.display_name, ''), u.username) AS l FROM users u WHERE u.id = m.owner_id", label_key="lists.loanRequestOwnerLabel", min_options=2),
         F("group", "choice", "collection", "SELECT g.id::text AS v, g.name AS l FROM media_group_movies gm JOIN media_groups g ON g.id = gm.group_id WHERE gm.movie_id = m.id", label_key="bulk.groupTarget"),
         F("digital", "choice", "collection", """
@@ -314,6 +316,7 @@ def _custom_fields(definitions: list[dict[str, Any]], *, container_visibility: t
                 f"SELECT {value} AS v FROM container_custom_field_values v JOIN ({_FILM_CONTAINERS}) c ON c.id = v.container_id "
                 f"WHERE v.field_id = %s AND {where}",
                 (row["id"], *params), **common,
+                container_sql=f"SELECT {value} AS v FROM container_custom_field_values v WHERE v.container_id = c.id AND v.field_id = %s",
             ))
     return fields
 
@@ -470,6 +473,55 @@ def matching_movie_ids(conn, rules: Any, fields: dict[str, RuleField], *, visibi
         return [str(row["id"]) for row in cur.fetchall()]
 
 
+def asks_about_containers(rules: Any, fields: dict[str, RuleField]) -> bool:
+    """Whether a tree is about box sets, vaults and collections themselves.
+
+    It is when it names a custom field of theirs and nothing that only a film
+    has. Such a question has containers for an answer, an empty one included,
+    and "has no value" is then about the container and not about every film that
+    is in none.
+    """
+    keys: list[str] = []
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict) and isinstance(node.get("rules"), list):
+            for child in node["rules"]:
+                walk(child)
+        elif isinstance(node, dict):
+            keys.append(str(node.get("field") or ""))
+
+    walk(rules)
+    return any(key.startswith("container:") for key in keys) and all(
+        key in fields and fields[key].container_sql for key in keys
+    )
+
+
+def matching_containers(
+    conn, rules: Any, fields: dict[str, RuleField], *,
+    visibility: tuple[str, list[Any]], container_visibility: tuple[str, list[Any]],
+) -> tuple[list[str], list[str]]:
+    """The containers a tree matches, and the films in them."""
+    own = {
+        key: replace(item, sql=item.container_sql, params=item.params[:1])
+        for key, item in fields.items() if item.container_sql
+    }
+    where, params = compile_rules(rules, own)
+    seen, seen_params = container_visibility
+    with conn.cursor() as cur:
+        cur.execute("SET LOCAL jit = off")
+        cur.execute(
+            f"SELECT c.id FROM containers c WHERE c.deleted_at IS NULL AND {seen} AND {where}",
+            [*seen_params, *params],
+        )
+        containers = [str(row["id"]) for row in cur.fetchall()]
+        cur.execute(
+            f"SELECT m.id FROM {_FROM} WHERE {visibility[0]} AND m.deleted_at IS NULL "
+            f"AND EXISTS (SELECT 1 FROM ({_FILM_CONTAINERS}) c WHERE c.id = ANY(%s::uuid[]))",
+            [*visibility[1], containers],
+        )
+        return containers, [str(row["id"]) for row in cur.fetchall()]
+
+
 # --------------------------------------------------------------------- choices
 
 def _location_labels(conn) -> dict[str, str]:
@@ -608,13 +660,12 @@ VIEW_PERMISSIONS = ("collection.view", "collection.view_own", "collection.view_g
 
 
 def register_library_rules_routes(flask_app, *, connect, api) -> None:
-    def context(conn) -> tuple[dict[str, RuleField], tuple[str, list[Any]], Any]:
+    def context(conn) -> tuple[dict[str, RuleField], tuple[str, list[Any]], tuple[str, list[Any]]]:
         actor = api.require_any_next_permission(conn, VIEW_PERMISSIONS)
         visibility = api.visible_movie_where_sql(conn, actor, "m")
-        fields = rule_fields(
-            conn, actor.get("id"), container_visibility=api.container_value_visibility(conn, actor)
-        )
-        return fields, visibility, actor
+        container_visibility = api.container_value_visibility(conn, actor)
+        fields = rule_fields(conn, actor.get("id"), container_visibility=container_visibility)
+        return fields, visibility, container_visibility
 
     def account(conn) -> UUID | str | None:
         # Without accounts there is nobody to keep a list for; the page then
@@ -642,12 +693,22 @@ def register_library_rules_routes(flask_app, *, connect, api) -> None:
     def library_rule_match():
         rules = json_body().get("rules")
         with connect() as conn:
-            fields, visibility, _ = context(conn)
+            fields, visibility, container_visibility = context(conn)
+            containers = None
             try:
-                ids = matching_movie_ids(conn, rules, fields, visibility=visibility)
+                if asks_about_containers(rules, fields):
+                    containers, ids = matching_containers(
+                        conn, rules, fields, visibility=visibility, container_visibility=container_visibility
+                    )
+                else:
+                    ids = matching_movie_ids(conn, rules, fields, visibility=visibility)
             except UnknownRuleFields as error:
                 return api.response({"status": "ok", "movieIds": [], "count": 0, "unknownFields": error.keys})
-            return api.response({"status": "ok", "movieIds": ids, "count": len(ids), "unknownFields": []})
+            return api.response({
+                "status": "ok", "movieIds": ids, "count": len(ids), "unknownFields": [],
+                # Present only when the containers themselves are the answer.
+                **({} if containers is None else {"containerIds": containers}),
+            })
 
     @flask_app.get("/api/next/collection/smart-filters")
     def smart_filters_list():
