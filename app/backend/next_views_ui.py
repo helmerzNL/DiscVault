@@ -8247,7 +8247,8 @@ def ui_preview_html(
       grid-template-columns: minmax(0, 1fr);
       gap: 8px;
     }
-    .import-barcode-form label {
+    .import-barcode-form label,
+    .import-my-copy .movie-edit-purchase-grid label {
       display: grid;
       gap: 5px;
       min-width: 0;
@@ -8255,7 +8256,8 @@ def ui_preview_html(
       font-size: .76rem;
       font-weight: 760;
     }
-    .import-barcode-form input {
+    .import-barcode-form input,
+    .import-my-copy .movie-edit-purchase-grid input {
       min-height: 40px;
       min-width: 0;
       border: 1px solid var(--line);
@@ -8266,7 +8268,8 @@ def ui_preview_html(
       font: inherit;
       font-weight: 620;
     }
-    .import-barcode-form select {
+    .import-barcode-form select,
+    .import-my-copy .movie-edit-purchase-grid select {
       min-height: 40px;
       min-width: 0;
       border: 1px solid var(--line);
@@ -8761,6 +8764,34 @@ def ui_preview_html(
       .movie-edit-purchase-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
+    }
+    .import-my-copy {
+      display: grid;
+      gap: 12px;
+      align-content: start;
+    }
+    .import-my-copy h4,
+    .import-my-copy p {
+      margin: 0;
+    }
+    .import-my-copy p:empty {
+      display: none;
+    }
+    .import-my-copy .movie-edit-purchase-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    @media (max-width: 720px) {
+      .import-my-copy .movie-edit-purchase-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    .import-my-copy-off {
+      display: none !important;
+    }
+    .import-my-copy-keep {
+      display: flex;
+      gap: 8px;
+      align-items: center;
     }
     .movie-edit-purchase-places-panel {
       display: grid;
@@ -18242,6 +18273,43 @@ def ui_preview_html(
               </section>
             </div>
             <div class="release-fallback" id="importReleaseFallback"></div>
+            <section class="profile-dashboard-card import-dashboard-card movie-edit-form import-my-copy hidden" id="importCopy">
+              <h4 data-next-i18n="importCopy.title">My copy</h4>
+              <p class="import-source-meta" data-next-i18n="importCopy.help">Optional. Saved with the film you add; not used for box sets.</p>
+              <div class="movie-edit-purchase-grid">
+                <label for="importCopyLocation">
+                  <span data-next-i18n="importCopy.location">Location</span>
+                  <select id="importCopyLocation"></select>
+                </label>
+                <label for="importCopyDate">
+                  <span data-next-i18n="purchase.date">Purchase date</span>
+                  <input id="importCopyDate" type="date" autocomplete="off">
+                </label>
+                <label for="importCopyPlace">
+                  <span data-next-i18n="purchase.place">Bought at</span>
+                  <input id="importCopyPlace" list="importCopyPlaceList" maxlength="120" autocomplete="off">
+                  <datalist id="importCopyPlaceList"></datalist>
+                </label>
+                <label for="importCopyPrice">
+                  <span data-next-i18n="purchase.price">Price paid</span>
+                  <input id="importCopyPrice" inputmode="decimal" maxlength="12" autocomplete="off">
+                </label>
+                <label for="importCopyCurrency">
+                  <span data-next-i18n="movieDetail.estimatedValueCurrency">Currency</span>
+                  <select id="importCopyCurrency"></select>
+                </label>
+                <label for="importCopyTags">
+                  <span data-next-i18n="importCopy.tags">Tags, separated by commas</span>
+                  <input id="importCopyTags" list="importCopyTagList" autocomplete="off">
+                  <datalist id="importCopyTagList"></datalist>
+                </label>
+              </div>
+              <label class="import-my-copy-keep">
+                <input type="checkbox" id="importCopyKeep">
+                <span data-next-i18n="importCopy.keep">Keep location, date and shop for the next one</span>
+              </label>
+              <p class="login-message" id="importCopyStatus" role="status" aria-live="polite"></p>
+            </section>
             <div class="import-result-list" id="importBarcodeResults"></div>
           </div>
         </section>
@@ -41735,6 +41803,8 @@ def ui_preview_html(
         panel.classList.toggle("hidden", !selected);
         panel.setAttribute("aria-hidden", selected ? "false" : "true");
       });
+      // A box set is not one disc of one film, so it has no "my copy" here.
+      document.getElementById("importCopy")?.classList.toggle("import-my-copy-off", active === "boxset");
     }
     const photoAiProviders = {openrouter: "OpenRouter", openai: "OpenAI", anthropic: "Anthropic", gemini: "Gemini"};
     const photoAiNode = (id) => document.getElementById(`photoAi${id}`);
@@ -45963,6 +46033,7 @@ def ui_preview_html(
     }
     async function loadImportCenter() {
       if (!hasAnyPermission(APP_PERMISSION_GROUPS.importCenter)) return;
+      window.DiscVaultImportCopy?.prepare();
       if (!hasPermission("collection.import")) {
         renderImportCenter();
         return;
@@ -47359,6 +47430,10 @@ def ui_preview_html(
           return;
         }
         const draft = collectPhotoReviewDraft(review);
+        if (!review.supplement && window.DiscVaultImportCopy?.check && !window.DiscVaultImportCopy.check()) {
+          photoAiMessage("ReviewStatus", tNext("importCopy.badPrice", "Enter the price as a number, for example 12.99."), "bad");
+          return;
+        }
         if (review.supplement && !Object.values(draft).some(Boolean)) {
           photoAiMessage("ReviewStatus", tNext("photoAi.noDetails", "Select at least one missing detail to save."), "warn");
           return;
@@ -47372,9 +47447,12 @@ def ui_preview_html(
         if (activePhotoReview !== review) return;
         const movieId = payload.movie?.id || payload.detail?.movie?.id;
         if (!movieId) throw new Error(tNext("photoAi.failed", "Photo recognition settings or service are unavailable."));
+        const copySaved = review.supplement || payload.state === "already_exists" || !window.DiscVaultImportCopy?.apply
+          ? true
+          : await window.DiscVaultImportCopy.apply(movieId);
         closePhotoReview();
         resetImportSingleSearch();
-        openAppMovieDetail(movieId);
+        if (copySaved) openAppMovieDetail(movieId);
         loadAppSnapshot().catch((error) => console.warn("Snapshot refresh after photo import failed", error));
       } catch (error) {
         if (activePhotoReview === review) photoAiMessage("ReviewStatus", error.status === 409
@@ -47545,6 +47623,7 @@ def ui_preview_html(
           await openPhotoReview(request, photoEvidence);
           return;
         }
+        if (!wantsBoxSet && window.DiscVaultImportCopy?.check && !window.DiscVaultImportCopy.check()) return;
         const payload = await authApiJson("/api/next/import/movie", {
           method: "POST",
           headers: {"Content-Type": "application/json"},
@@ -47566,6 +47645,10 @@ def ui_preview_html(
             : "Title added.";
         setImportLookupActionMessage(tNext(messageKey, messageFallback), "good");
         setImportCenterMessage(tNext(messageKey, messageFallback), "good");
+        // A film that was already there keeps its own purchase and location.
+        const copySaved = wantsBoxSet || payload.state === "already_exists" || !window.DiscVaultImportCopy?.apply
+          ? true
+          : await window.DiscVaultImportCopy.apply(movie.id);
         // The save completed, so the list it came from is done with.
         resetReleaseFallback();
         importCenter.ownedMatch = null;
@@ -47591,7 +47674,7 @@ def ui_preview_html(
           resetImportSingleSearch();
           if (importedContainerId) {
             openAppContainerDetail(importedContainerId);
-          } else if (movie.id) {
+          } else if (movie.id && copySaved) {
             openAppMovieDetail(movie.id);
           }
         }
@@ -54472,6 +54555,22 @@ def ui_preview_html(
       // behind the form still shows the old name until the next save.
       purchaseChanged() {}
     };
+    // What import-my-copy.js needs from this page.
+    window.DiscVaultImportCopyHost = {
+      t: tNext,
+      api: authApiJson,
+      preferredCurrency: preferredPriceCurrency,
+      fillCurrency: fillMovieEditEstimatedValueCurrency,
+      canEdit: () => hasAnyPermission(["collection.edit_all", "collection.edit_own", "collection.edit_group"]),
+      async fillLocations(select) {
+        try {
+          const payload = await authApiJson("/api/next/locations");
+          locations = payload.locations || payload.items || [];
+          if (state) state.locations = locations;
+        } catch (error) { /* keeps the list this page already has */ }
+        populateLocationParentSelect(select, {selectedId: select?.value || "", emptyLabel: tNext("locations.none", "No location")});
+      }
+    };
     // What filter-builder.js needs from this page.
     const FILTER_VALUE_LABELS = {
       genre: genreLabel,
@@ -61041,6 +61140,7 @@ def ui_preview_html(
   <script src="/api/next/app/js/whatsnew.js" defer></script>
   <script src="/api/next/app/js/movie-edit-speed.js" defer></script>
   <script src="/api/next/app/js/movie-purchase.js" defer></script>
+  <script src="/api/next/app/js/import-my-copy.js" defer></script>
   <script src="/api/next/app/js/movie-spec-view.js" defer></script>
   <script src="/api/next/app/js/filter-builder.js" defer></script>
 </body>
