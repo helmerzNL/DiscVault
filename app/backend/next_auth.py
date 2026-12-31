@@ -91,6 +91,7 @@ try:
         registration_state as movievault_v2_contribution_state,
         reset_registration as reset_movievault_v2_contribution_registration,
     )
+    from .next_shared_barcodes import withdraw_all as withdraw_shared_barcodes
     from .next_oidc import (
         oidc_auth_status,
         oidc_config_from_env,
@@ -152,6 +153,7 @@ except ImportError:  # pragma: no cover - direct module execution compatibility
         registration_state as movievault_v2_contribution_state,
         reset_registration as reset_movievault_v2_contribution_registration,
     )
+    from next_shared_barcodes import withdraw_all as withdraw_shared_barcodes
     from next_oidc import (
         oidc_auth_status,
         oidc_config_from_env,
@@ -6252,6 +6254,8 @@ def register_next_auth_routes(
                     # account to a pseudonymous instance - so resetting means
                     # the next send registers a brand new identity.
                     with conn.transaction():
+                        # Under the old identity, or MovieVault can never forget them.
+                        barcodes_withdrawn = withdraw_shared_barcodes(conn)
                         reset_movievault_v2_contribution_registration(conn)
                         audit_event(
                             conn,
@@ -6261,7 +6265,7 @@ def register_next_auth_routes(
                             target_type="setting",
                             target_id="movievault_v2_contribution_instance_id",
                             summary="MovieVault contribution identity reset",
-                            metadata={},
+                            metadata={"sharedBarcodesWithdrawn": barcodes_withdrawn},
                         )
                 if INSTALLATION_COUNT_ENABLED_KEY in body:
                     # The owner's off switch for the anonymous installation

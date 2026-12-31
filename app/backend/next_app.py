@@ -62,6 +62,7 @@ try:
     from .next_purchases import movie_purchase_entity, register_purchase_routes
     from .next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
     from .next_movie_credits import register_movie_credits_routes
+    from .next_shared_barcodes import register_shared_barcode_routes
     from . import next_sync_access as sync_access
     from .next_movievault_credits import attributions as movievault_credit_attributions
     from .next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
@@ -436,6 +437,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_purchases import movie_purchase_entity, register_purchase_routes
     from next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
     from next_movie_credits import register_movie_credits_routes
+    from next_shared_barcodes import register_shared_barcode_routes
     import next_sync_access as sync_access
     from next_movievault_credits import attributions as movievault_credit_attributions
     from next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
@@ -30207,6 +30209,7 @@ def register_routes(flask_app: Flask) -> None:
     register_library_rules_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_film_grouping_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_movie_credits_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_shared_barcode_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_photo_recognition_routes(
         flask_app,
         connect=connect,
