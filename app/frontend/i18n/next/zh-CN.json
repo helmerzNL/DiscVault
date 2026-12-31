@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "你的 {total} 个条形码中，有 {unknown} 个 MovieVault 还不认识。分享后，下一个扫描这类碟片的人就能立即找到它。DiscVault 是免费的，这也是一种回馈方式。",
   "preferences.sharedBarcodesAskPrivacy": "发送的是条形码以及碟片上的内容，例如音轨。但这些号码合在一起会显示你拥有什么。你可以在“个人资料 → 偏好设置 → 资料库”中再次找到它。",
   "preferences.sharedBarcodesAskServer": "这也会允许此服务器向 MovieVault 贡献内容。",
+  "preferences.sharedBarcodesOwnCopies": "我从 CLZ 导入的影片是我自己拥有的，其光盘信息也可以共享",
+  "preferences.sharedBarcodesOwnCopiesHelp": "从 CLZ 导入的影片：{count}。不开启时只共享它们的条形码。",
   "preferences.sharedBarcodesRetry": "上次发送失败，DiscVault 稍后会重试。",
   "contribute.disabledTitle": "贡献功能已关闭",
   "contribute.disabledLead": "此 DiscVault 不会向 MovieVault 发送任何内容。这是所有者设置而非个人设置，因此在这里同意共享不会改变什么。",

@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault は、あなたの {total} 件のバーコードのうち {unknown} 件をまだ知りません。共有すると、次にそのディスクをスキャンした人がすぐに見つけられます。DiscVault は無料です。これは恩返しの一つの方法です。",
   "preferences.sharedBarcodesAskPrivacy": "送信されるのは、バーコードと、音声トラックなどディスクに収録されている内容です。ただし、まとめて見ると何を所有しているかが分かります。プロフィール → 設定 → ライブラリ からいつでも見られます。",
   "preferences.sharedBarcodesAskServer": "このサーバーで MovieVault への提供も許可されます。",
+  "preferences.sharedBarcodesOwnCopies": "CLZ から取り込んだ映画は自分が所有しているもので、ディスクの情報も共有してかまいません",
+  "preferences.sharedBarcodesOwnCopiesHelp": "CLZ から取り込んだ映画：{count} 本。これをオンにしない場合、共有されるのはバーコードだけです。",
   "preferences.sharedBarcodesRetry": "前回の送信に失敗しました。DiscVault が後でもう一度試します。",
   "contribute.disabledTitle": "提供は無効になっています",
   "contribute.disabledLead": "この DiscVault は MovieVault へ何も送信しません。これは個人設定ではなくオーナー設定なので、ここで共有に同意しても何も変わりません。",

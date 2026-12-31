@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault ei tunne veel {unknown} triipkoodi sinu {total} hulgast. Kui jagad neid, leiab järgmine sellise plaadi skannija selle kohe. DiscVault on tasuta ja nii saad midagi vastu anda.",
   "preferences.sharedBarcodesAskPrivacy": "Saadetakse triipkoodid ja see, mis plaadil on, näiteks helirajad. Koos näitavad need siiski, mis sul olemas on. Leiad selle uuesti asukohast Profiil → Eelistused → Teek.",
   "preferences.sharedBarcodesAskServer": "See lubab selles serveris ka kaastöö MovieVaultile.",
+  "preferences.sharedBarcodesOwnCopies": "Minu CLZ-impordi filmid on minu enda eksemplarid ja ka nende plaadiandmeid võib jagada",
+  "preferences.sharedBarcodesOwnCopiesHelp": "Filme CLZ-impordist: {count}. Ilma selleta jagatakse ainult nende vöötkoode.",
   "preferences.sharedBarcodesRetry": "Viimane saatmiskatse ebaõnnestus. DiscVault proovib hiljem uuesti.",
   "contribute.disabledTitle": "Panustamine on välja lülitatud",
   "contribute.disabledLead": "See DiscVault ei saada MovieVaulti midagi. See on omaniku säte, mitte isiklik, nii et jagamisega nõustumine ei muudaks siin midagi.",

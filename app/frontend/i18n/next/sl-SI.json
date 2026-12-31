@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault še ne pozna {unknown} od tvojih {total} črtnih kod. Če jih deliš, bo naslednji, ki skenira tako ploščo, ploščo takoj našel. DiscVault je brezplačen in tako lahko nekaj vrneš.",
   "preferences.sharedBarcodesAskPrivacy": "Pošljejo se črtne kode in vsebina plošče, na primer zvočni posnetki. Skupaj pa vendarle pokažejo, kaj imaš. To boste znova našli v Profil → Nastavitve → Knjižnica.",
   "preferences.sharedBarcodesAskServer": "S tem na tem strežniku dovoliš tudi prispevke za MovieVault.",
+  "preferences.sharedBarcodesOwnCopies": "Filmi iz mojega uvoza iz CLZ so moji lastni izvodi in tudi podatki o njihovih ploščah se smejo deliti",
+  "preferences.sharedBarcodesOwnCopiesHelp": "Filmi iz uvoza iz CLZ: {count}. Brez tega se delijo samo njihove črtne kode.",
   "preferences.sharedBarcodesRetry": "Zadnji poskus pošiljanja ni uspel. DiscVault bo pozneje poskusil znova.",
   "contribute.disabledTitle": "Prispevanje je izklopljeno",
   "contribute.disabledLead": "Ta DiscVault v MovieVault ne pošilja ničesar. To je nastavitev lastnika in ne osebna, zato soglasje k deljenju tu ne bi ničesar spremenilo.",

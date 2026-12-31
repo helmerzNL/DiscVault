@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault ei vielä tunne {unknown} viivakoodia, kun sinulla niitä on {total}. Jos jaat ne, seuraava tällaisen levyn skannaava löytää sen heti. DiscVault on ilmainen, ja näin voit antaa jotain takaisin.",
   "preferences.sharedBarcodesAskPrivacy": "Lähetetään viivakoodit ja levyn sisältö, kuten ääniraidat. Yhdessä ne kuitenkin kertovat, mitä omistat. Löydät tämän uudelleen kohdasta Profiili → Asetukset → Kirjasto.",
   "preferences.sharedBarcodesAskServer": "Tämä sallii myös osallistumisen MovieVaultiin tällä palvelimella.",
+  "preferences.sharedBarcodesOwnCopies": "CLZ-tuontini elokuvat ovat omia kappaleitani, ja myös niiden levytiedot saa jakaa",
+  "preferences.sharedBarcodesOwnCopiesHelp": "Elokuvia CLZ-tuonnista: {count}. Ilman tätä jaetaan vain niiden viivakoodit.",
   "preferences.sharedBarcodesRetry": "Viimeisin lähetysyritys epäonnistui. DiscVault yrittää myöhemmin uudelleen.",
   "contribute.disabledTitle": "Osallistuminen on pois käytöstä",
   "contribute.disabledLead": "Tämä DiscVault ei lähetä mitään MovieVaultiin. Se on omistajan asetus eikä henkilökohtainen, joten jakamisen hyväksyminen ei muuttaisi tässä mitään.",

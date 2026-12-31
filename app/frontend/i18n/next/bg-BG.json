@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault още не познава {unknown} от твоите {total} баркода. Ако ги споделиш, следващият, който сканира такъв диск, ще го намери веднага. DiscVault е безплатен и така можеш да дадеш нещо в замяна.",
   "preferences.sharedBarcodesAskPrivacy": "Изпращат се баркодовете и това, което е на диска, например аудиопистите. Заедно те все пак показват какво притежаваш. Ще намерите това отново в Профил → Предпочитания → Библиотека.",
   "preferences.sharedBarcodesAskServer": "Това разрешава и приноса към MovieVault на този сървър.",
+  "preferences.sharedBarcodesOwnCopies": "Филмите от моя импорт от CLZ са мои собствени екземпляри и данните за дисковете им също може да се споделят",
+  "preferences.sharedBarcodesOwnCopiesHelp": "Филми от импорт от CLZ: {count}. Без това се споделят само баркодовете им.",
   "preferences.sharedBarcodesRetry": "Последният опит за изпращане беше неуспешен. DiscVault ще опита отново по-късно.",
   "contribute.disabledTitle": "Приносът е изключен",
   "contribute.disabledLead": "Този DiscVault не изпраща нищо към MovieVault. Това е настройка на собственика, а не лична, така че съгласието за споделяне тук не би променило нищо.",

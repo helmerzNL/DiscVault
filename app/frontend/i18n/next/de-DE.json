@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault kennt {unknown} deiner {total} Barcodes noch nicht. Teilst du sie, findet die nächste Person, die eine dieser Discs scannt, sie sofort. DiscVault ist kostenlos, und so gibst du etwas zurück.",
   "preferences.sharedBarcodesAskPrivacy": "Gesendet werden die Barcodes und was auf der Disc ist, etwa die Tonspuren. Zusammen zeigen sie allerdings, was du besitzt. Du findest das wieder unter Profil → Einstellungen → Bibliothek.",
   "preferences.sharedBarcodesAskServer": "Damit werden auf diesem Server auch Beiträge zu MovieVault erlaubt.",
+  "preferences.sharedBarcodesOwnCopies": "Die Filme aus meinem CLZ-Import sind meine eigenen Exemplare, und ihre Disc-Angaben dürfen auch geteilt werden",
+  "preferences.sharedBarcodesOwnCopiesHelp": "Filme aus einem CLZ-Import: {count}. Ohne dies werden nur ihre Barcodes geteilt.",
   "preferences.sharedBarcodesRetry": "Der letzte Sendeversuch ist fehlgeschlagen. DiscVault versucht es später erneut.",
   "contribute.disabledTitle": "Beitragen ist ausgeschaltet",
   "contribute.disabledLead": "Dieses DiscVault sendet nichts an MovieVault. Das ist eine Eigentümereinstellung und keine persönliche, eine Zustimmung hier würde also nichts ändern.",

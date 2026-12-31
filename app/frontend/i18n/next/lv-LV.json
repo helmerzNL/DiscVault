@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault vēl nepazīst {unknown} no taviem {total} svītrkodiem. Ja tos kopīgosi, nākamais, kas skenēs kādu no šiem diskiem, to uzreiz atradīs. DiscVault ir bez maksas, un tā tu vari kaut ko dot pretī.",
   "preferences.sharedBarcodesAskPrivacy": "Tiek sūtīti svītrkodi un tas, kas ir diskā, piemēram, audio celiņi. Kopā tie tomēr parāda, kas tev pieder. To atkal atradīsiet sadaļā Profils → Iestatījumi → Bibliotēka.",
   "preferences.sharedBarcodesAskServer": "Tas šajā serverī atļauj arī ieguldījumus MovieVault.",
+  "preferences.sharedBarcodesOwnCopies": "Filmas no mana CLZ importa ir mani eksemplāri, un arī to disku datus drīkst kopīgot",
+  "preferences.sharedBarcodesOwnCopiesHelp": "Filmas no CLZ importa: {count}. Bez šī tiek kopīgoti tikai to svītrkodi.",
   "preferences.sharedBarcodesRetry": "Pēdējais sūtīšanas mēģinājums neizdevās. DiscVault vēlāk mēģinās vēlreiz.",
   "contribute.disabledTitle": "Ieguldījuma sniegšana ir izslēgta",
   "contribute.disabledLead": "Šis DiscVault nesūta uz MovieVault neko. Tas ir īpašnieka, nevis personisks iestatījums, tāpēc piekrišana kopīgošanai šeit neko nemainītu.",

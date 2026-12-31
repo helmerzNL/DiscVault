@@ -55896,6 +55896,14 @@ def ui_preview_html(
       if (data.enabled && data.lastError) parts.push(tNext("preferences.sharedBarcodesRetry", "The last attempt to send failed. DiscVault tries again later."));
       return parts.join(" ");
     }
+    // A statement of its own, so never ticked beforehand.
+    function sharedBarcodesOwnCopiesLabel() {
+      return tNext("preferences.sharedBarcodesOwnCopies", "The films from my CLZ import are my own copies, and their disc details may be shared too");
+    }
+    function sharedBarcodesOwnCopiesHelp(data) {
+      return tNext("preferences.sharedBarcodesOwnCopiesHelp", "Films from a CLZ import: {count}. Without this, only their barcodes are shared.")
+        .replace("{count}", Number(data.clzFilms || 0).toLocaleString(localeState.locale || undefined));
+    }
     function renderSharedBarcodes() {
       const row = document.getElementById("sharedBarcodesRow");
       if (!row) return;
@@ -55920,19 +55928,27 @@ def ui_preview_html(
               </span>
               <button type="button" class="switch ${data.enabled ? "on" : ""}" id="sharedBarcodesToggle" aria-label="${escapeHtml(label)}" aria-describedby="sharedBarcodesStatus" aria-pressed="${data.enabled ? "true" : "false"}" ${locked ? "disabled" : ""}></button>
             </div>
+            ${data.enabled && data.clzFilms ? `<div class="preference-row">
+              <span>
+                <strong id="sharedBarcodesOwnLabel">${escapeHtml(sharedBarcodesOwnCopiesLabel())}</strong>
+                <span id="sharedBarcodesOwnHelp">${escapeHtml(sharedBarcodesOwnCopiesHelp(data))}</span>
+              </span>
+              <button type="button" class="switch ${data.ownCopies ? "on" : ""}" id="sharedBarcodesOwnToggle" aria-labelledby="sharedBarcodesOwnLabel" aria-describedby="sharedBarcodesOwnHelp" aria-pressed="${data.ownCopies ? "true" : "false"}" ${sharedBarcodes.busy ? "disabled" : ""}></button>
+            </div>` : ""}
           </div>
         </section>
       `;
-      document.getElementById("sharedBarcodesToggle").addEventListener("click", () => toggleSharedBarcodes(!data.enabled));
+      document.getElementById("sharedBarcodesToggle").addEventListener("click", () => saveSharedBarcodes({enabled: !data.enabled}));
+      document.getElementById("sharedBarcodesOwnToggle")?.addEventListener("click", () => saveSharedBarcodes({enabled: true, ownCopies: !data.ownCopies}));
     }
-    async function toggleSharedBarcodes(enabled) {
+    async function saveSharedBarcodes(answer) {
       sharedBarcodes.busy = true;
       renderSharedBarcodes();
       try {
         const payload = await authApiJson(SHARED_BARCODES_URL, {
           method: "PUT",
           headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({enabled})
+          body: JSON.stringify(answer)
         });
         sharedBarcodes.data = payload.sharedBarcodes || {};
         setPreferencesMessage(tNext("preferences.saved", "Saved."), "good");
@@ -55961,7 +55977,10 @@ def ui_preview_html(
         return;
       }
       // Below ten it is not worth interrupting somebody who just opened the app.
-      if (!data.available || data.answered || !data.ownerAllows || !(data.unknown >= (afterImport ? 1 : 10))) return;
+      // Somebody who already shares is asked again only for what a CLZ import adds.
+      const askOwnCopies = Boolean(data.clzFilms) && data.ownCopies === null;
+      if (!data.available || !data.ownerAllows || !(data.unknown >= (afterImport ? 1 : 10))) return;
+      if (data.answered && !(afterImport && data.enabled && askOwnCopies)) return;
       const busy = () => document.hidden
         || document.querySelector('dialog[open], [role="dialog"]:not(.hidden):not([hidden]), .movie-editing, .container-editing, .series-editing')
         || document.activeElement?.matches("input, textarea, select, [contenteditable]");
@@ -55977,6 +55996,8 @@ def ui_preview_html(
           <div class="problem-report-step">
             <p>${escapeHtml(tNext("preferences.sharedBarcodesAskBody", "MovieVault does not know {unknown} of your {total} barcodes yet. Share them, and the next person who scans one of those discs finds it at once. DiscVault is free, and this is a way to give something back.").replace("{unknown}", number(data.unknown)).replace("{total}", number(data.total)))}</p>
             <label class="problem-report-check"><input type="checkbox" id="sharedBarcodesAskShare" checked><span>${escapeHtml(tNext("preferences.sharedBarcodes", "Share the barcodes and disc details of my collection"))}</span></label>
+            ${askOwnCopies ? `<label class="problem-report-check"><input type="checkbox" id="sharedBarcodesAskOwn" aria-describedby="sharedBarcodesAskOwnHelp"><span>${escapeHtml(sharedBarcodesOwnCopiesLabel())}</span></label>
+            <p id="sharedBarcodesAskOwnHelp">${escapeHtml(sharedBarcodesOwnCopiesHelp(data))}</p>` : ""}
             <p>${escapeHtml(tNext("preferences.sharedBarcodesAskPrivacy", "The barcodes are sent, and what is on the disc, such as the audio tracks. Together they do show what you own. You can find this again under Profile → Preferences → Library."))}${data.opensServer ? ` ${escapeHtml(tNext("preferences.sharedBarcodesAskServer", "This also allows contributions to MovieVault on this server."))}` : ""}</p>
           </div>
           <div class="whatsnew-actions"><button class="primary-button" id="sharedBarcodesAskSave" value="save" autofocus>${escapeHtml(tNext("common.save", "Save"))}</button></div>
@@ -55994,7 +56015,10 @@ def ui_preview_html(
           await authApiJson(SHARED_BARCODES_URL, {
             method: "PUT",
             headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({enabled: document.getElementById("sharedBarcodesAskShare").checked})
+            body: JSON.stringify({
+              enabled: document.getElementById("sharedBarcodesAskShare").checked,
+              ownCopies: askOwnCopies ? document.getElementById("sharedBarcodesAskOwn").checked : null
+            })
           });
           movieVaultContribution.loaded = false;
         } catch (error) {

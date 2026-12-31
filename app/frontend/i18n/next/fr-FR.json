@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault ne connaît pas encore {unknown} de vos {total} codes-barres. Si vous les partagez, la prochaine personne qui scanne l'un de ces disques le trouve aussitôt. DiscVault est gratuit, et c'est une façon de donner en retour.",
   "preferences.sharedBarcodesAskPrivacy": "Sont envoyés les codes-barres et le contenu du disque, comme les pistes audio. Ensemble, ils montrent toutefois ce que vous possédez. Vous retrouverez ceci dans Profil → Préférences → Bibliotheque.",
   "preferences.sharedBarcodesAskServer": "Cela autorise aussi les contributions à MovieVault sur ce serveur.",
+  "preferences.sharedBarcodesOwnCopies": "Les films de mon import CLZ sont mes propres exemplaires, et les informations de leurs disques peuvent aussi être partagées",
+  "preferences.sharedBarcodesOwnCopiesHelp": "Films issus d’un import CLZ : {count}. Sans cela, seuls leurs codes-barres sont partagés.",
   "preferences.sharedBarcodesRetry": "La dernière tentative d'envoi a échoué. DiscVault réessaiera plus tard.",
   "contribute.disabledTitle": "La contribution est désactivée",
   "contribute.disabledLead": "Ce DiscVault n'envoie rien à MovieVault. C'est un réglage du propriétaire et non un réglage personnel : accepter le partage ici ne changerait rien.",

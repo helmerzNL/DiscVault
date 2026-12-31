@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault does not know {unknown} of your {total} barcodes yet. Share them, and the next person who scans one of those discs finds it at once. DiscVault is free, and this is a way to give something back.",
   "preferences.sharedBarcodesAskPrivacy": "The barcodes are sent, and what is on the disc, such as the audio tracks. Together they do show what you own. You can find this again under Profile → Preferences → Library.",
   "preferences.sharedBarcodesAskServer": "This also allows contributions to MovieVault on this server.",
+  "preferences.sharedBarcodesOwnCopies": "The films from my CLZ import are my own copies, and their disc details may be shared too",
+  "preferences.sharedBarcodesOwnCopiesHelp": "Films from a CLZ import: {count}. Without this, only their barcodes are shared.",
   "preferences.sharedBarcodesRetry": "The last attempt to send failed. DiscVault tries again later.",
   "contribute.disabledTitle": "Contributing is switched off",
   "contribute.disabledLead": "This DiscVault does not send anything to MovieVault. That is an owner setting, not a personal one, so agreeing to share here would change nothing.",

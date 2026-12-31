@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault kent {unknown} van je {total} barcodes nog niet. Deel je ze, dan vindt de volgende die zo'n schijf scant hem meteen. DiscVault is gratis, en zo doe je iets terug.",
   "preferences.sharedBarcodesAskPrivacy": "Verstuurd worden de barcodes en wat er op de schijf staat, zoals de audiotracks. Samen laten ze wel zien wat je hebt. Je vindt dit terug onder Profiel → Voorkeuren → Bibliotheek.",
   "preferences.sharedBarcodesAskServer": "Hiermee sta je ook bijdragen aan MovieVault toe op deze server.",
+  "preferences.sharedBarcodesOwnCopies": "De films uit mijn CLZ-import zijn mijn eigen exemplaren, en hun schijfgegevens mogen ook gedeeld worden",
+  "preferences.sharedBarcodesOwnCopiesHelp": "Films uit een CLZ-import: {count}. Zonder dit worden alleen hun barcodes gedeeld.",
   "preferences.sharedBarcodesRetry": "De laatste poging om te versturen is mislukt. DiscVault probeert het later opnieuw.",
   "contribute.disabledTitle": "Bijdragen staat uit",
   "contribute.disabledLead": "Deze DiscVault stuurt niets naar MovieVault. Dat is een eigenaar-instelling en geen persoonlijke, dus hier akkoord gaan met delen verandert niets.",

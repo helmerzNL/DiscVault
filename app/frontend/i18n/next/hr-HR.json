@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault još ne poznaje {unknown} od tvojih {total} barkodova. Ako ih podijeliš, sljedeća osoba koja skenira takav disk odmah će ga pronaći. DiscVault je besplatan, a ovako možeš nešto uzvratiti.",
   "preferences.sharedBarcodesAskPrivacy": "Šalju se barkodovi i ono što je na disku, primjerice zvučni zapisi. Zajedno ipak pokazuju što posjeduješ. Ovo ćete ponovno naći u Profil → Postavke → Biblioteka.",
   "preferences.sharedBarcodesAskServer": "Time se na ovom poslužitelju dopuštaju i doprinosi MovieVaultu.",
+  "preferences.sharedBarcodesOwnCopies": "Filmovi iz mog uvoza iz CLZ-a moji su vlastiti primjerci, a podaci o njihovim diskovima također se smiju dijeliti",
+  "preferences.sharedBarcodesOwnCopiesHelp": "Filmovi iz uvoza iz CLZ-a: {count}. Bez toga se dijele samo njihovi crtični kodovi.",
   "preferences.sharedBarcodesRetry": "Posljednji pokušaj slanja nije uspio. DiscVault će pokušati ponovno kasnije.",
   "contribute.disabledTitle": "Doprinos je isključen",
   "contribute.disabledLead": "Ovaj DiscVault ne šalje ništa u MovieVault. To je postavka vlasnika, a ne osobna, pa pristanak na dijeljenje ovdje ne bi ništa promijenio.",

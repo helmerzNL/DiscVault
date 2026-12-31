@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault, {total} barkodundan {unknown} tanesini henüz bilmiyor. Paylaşırsan o disklerden birini tarayan bir sonraki kişi onu hemen bulur. DiscVault ücretsizdir ve bu, karşılık vermenin bir yoludur.",
   "preferences.sharedBarcodesAskPrivacy": "Barkodlar ve diskte bulunanlar, örneğin ses parçaları gönderilir. Yine de birlikte neye sahip olduğunu gösterirler. Bunu tekrar Profil → Tercihler → Kitaplık bölümünde bulabilirsiniz.",
   "preferences.sharedBarcodesAskServer": "Bu, bu sunucuda MovieVault'a katkılara da izin verir.",
+  "preferences.sharedBarcodesOwnCopies": "CLZ içe aktarmamdaki filmler kendi kopyalarım ve disk bilgileri de paylaşılabilir",
+  "preferences.sharedBarcodesOwnCopiesHelp": "CLZ içe aktarmasından gelen filmler: {count}. Bu olmadan yalnızca barkodları paylaşılır.",
   "preferences.sharedBarcodesRetry": "Son gönderme denemesi başarısız oldu. DiscVault daha sonra yeniden deneyecek.",
   "contribute.disabledTitle": "Katkıda bulunma kapalı",
   "contribute.disabledLead": "Bu DiscVault MovieVault'a hiçbir şey göndermiyor. Bu kişisel değil, sahip ayarıdır; bu yüzden burada paylaşımı kabul etmek hiçbir şeyi değiştirmez.",

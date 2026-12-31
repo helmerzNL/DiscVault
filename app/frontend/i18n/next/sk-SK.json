@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault ešte nepozná {unknown} z tvojich {total} čiarových kódov. Ak ich zdieľaš, ďalší človek, ktorý taký disk naskenuje, ho hneď nájde. DiscVault je zadarmo a takto môžeš niečo vrátiť.",
   "preferences.sharedBarcodesAskPrivacy": "Odosielajú sa čiarové kódy a to, čo je na disku, napríklad zvukové stopy. Spolu však ukazujú, čo vlastníš. Znova to nájdete v Profil → Predvoľby → Knižnica.",
   "preferences.sharedBarcodesAskServer": "Tým sa na tomto serveri povolia aj príspevky do MovieVault.",
+  "preferences.sharedBarcodesOwnCopies": "Filmy z môjho importu z CLZ sú moje vlastné kusy a údaje o ich diskoch sa tiež môžu zdieľať",
+  "preferences.sharedBarcodesOwnCopiesHelp": "Filmy z importu z CLZ: {count}. Bez toho sa zdieľajú len ich čiarové kódy.",
   "preferences.sharedBarcodesRetry": "Posledný pokus o odoslanie zlyhal. DiscVault to neskôr skúsi znova.",
   "contribute.disabledTitle": "Prispievanie je vypnuté",
   "contribute.disabledLead": "Tento DiscVault neposiela do MovieVault nič. Je to nastavenie vlastníka, nie osobné, takže súhlas so zdieľaním by tu nič nezmenil.",

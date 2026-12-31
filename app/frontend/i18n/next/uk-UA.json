@@ -3040,6 +3040,8 @@
   "preferences.sharedBarcodesAskBody": "MovieVault ще не знає {unknown} із твоїх {total} штрихкодів. Якщо поширити їх, наступна людина, яка відсканує такий диск, одразу його знайде. DiscVault безкоштовний, і так можна віддячити.",
   "preferences.sharedBarcodesAskPrivacy": "Надсилаються штрихкоди й те, що є на диску, наприклад звукові доріжки. Разом вони все ж показують, що в тебе є. Ви знайдете це знову в Профіль → Налаштування → Бібліотека.",
   "preferences.sharedBarcodesAskServer": "Це також дозволяє внески до MovieVault на цьому сервері.",
+  "preferences.sharedBarcodesOwnCopies": "Фільми з мого імпорту з CLZ — це мої власні примірники, і дані їхніх дисків теж можна передавати",
+  "preferences.sharedBarcodesOwnCopiesHelp": "Фільми з імпорту з CLZ: {count}. Без цього передаються лише їхні штрихкоди.",
   "preferences.sharedBarcodesRetry": "Остання спроба надсилання не вдалася. DiscVault спробує ще раз пізніше.",
   "contribute.disabledTitle": "Внески вимкнено",
   "contribute.disabledLead": "Цей DiscVault нічого не надсилає до MovieVault. Це налаштування власника, а не особисте, тож згода на поширення тут нічого не змінить.",

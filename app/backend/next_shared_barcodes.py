@@ -1,8 +1,9 @@
 """Barcodes of a collection, shared with MovieVault after consent.
 
 MovieVault looks them up at its own sources, so the next person who scans that disc gets an
-answer at once. Only numbers the downloaded catalogue does not know are sent, and never anything
-beside them. Rules: App-Guidance ``projects/movievault/shared-collections.md``.
+answer at once. Only numbers the downloaded catalogue does not know are sent. The audio tracks
+and discs of those releases follow in requests of their own, when somebody here recorded them.
+Rules: App-Guidance ``projects/movievault/shared-collections.md``.
 
 What was sent is stored here (``movievault_shared_barcodes``). Every pass compares that with what
 may be shared now and first takes back the difference: MovieVault forgets who sent those
@@ -12,6 +13,7 @@ account and the owner's switch all end up there, so none of them needs code of i
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import random
 import re
@@ -22,14 +24,22 @@ from typing import Any
 try:  # pragma: no cover - package import for tests and local tooling
     from . import next_movievault_v2_contributions as contributions
     from .next_audit import audit_event
-    from .next_movievault_v2_field_corrections import _active_generation, _barcode_lookup_hashes
+    from .next_movievault_v2_field_corrections import (
+        _active_generation,
+        _audio_tracks,
+        _barcode_lookup_hashes,
+    )
     from .next_ownership import actor_or_instance_owner_id
     from .next_product_identifiers import gs1_check_digit_ok
     from .next_settings_store import _set_setting, _setting_value, _table_exists
 except ImportError:  # pragma: no cover - direct module execution
     import next_movievault_v2_contributions as contributions
     from next_audit import audit_event
-    from next_movievault_v2_field_corrections import _active_generation, _barcode_lookup_hashes
+    from next_movievault_v2_field_corrections import (
+        _active_generation,
+        _audio_tracks,
+        _barcode_lookup_hashes,
+    )
     from next_ownership import actor_or_instance_owner_id
     from next_product_identifiers import gs1_check_digit_ok
     from next_settings_store import _set_setting, _setting_value, _table_exists
@@ -48,6 +58,16 @@ SPREAD_MINUTES = (10, 20)
 PASS_SECONDS = 60
 #: A reset waits for the withdrawal, but not for ever.
 RESET_SECONDS = 20
+#: One request with tracks and discs, and the size it stays under (the route takes 256 KiB).
+DISC_BATCH = 25
+DISC_BYTES = 200_000
+#: What `shared-discs-1` takes for one release.
+MAX_TRACKS = 50
+MAX_DISCS = 30
+#: How long to wait before looking again, when every disc was sent.
+DISCS_IDLE = timedelta(hours=1)
+#: The import plugin whose details need the declaration, and are marked as coming from there.
+CLZ_IMPORT = "import_clz_movies"
 #: MovieVault refuses everything from this identity, a withdrawal included.
 IDENTITY_GONE = frozenset({"instance_blocked", "instance_retired"})
 
@@ -108,6 +128,134 @@ def unknown_barcodes(conn, barcodes: set[str]) -> set[str] | None:
     return {barcode for barcode, values in hashes.items() if not known.intersection(values)}
 
 
+# --- What is on them ---------------------------------------------------------------
+
+#: The films whose disc details may travel. Without `import_source` somebody entered them here.
+#: The last import wins that key, so any other import means the barcode alone.
+_DISC_FILMS = f"""
+    FROM movies m
+    LEFT JOIN movie_technical_specs s ON s.movie_id = m.id
+    LEFT JOIN {CONSENTS} c ON c.user_id = COALESCE(m.owner_id, %(owner)s)
+    WHERE m.deleted_at IS NULL AND m.barcode IS NOT NULL
+      AND COALESCE(m.owner_id, %(owner)s) = ANY(%(users)s::uuid[])
+      AND COALESCE(m.metadata->>'demo_library', '') <> 'true'
+"""
+
+
+def _disc_type(value: Any) -> str | None:
+    text = str(value or "").strip()
+    return text if re.fullmatch(r"[a-z0-9_]{1,40}", text) else None
+
+
+def _shared_discs(rows: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+    """The discs of a release in order, or None when one of them cannot be told in full."""
+    if not 0 < len(rows) <= MAX_DISCS:
+        return None
+    discs = []
+    for row in rows:
+        disc: dict[str, Any] = {}
+        for wire, column in (("discType", "disc_type"), ("discRole", "disc_role")):
+            if value := _disc_type(row.get(column)):
+                disc[wire] = value
+        if row.get("audio_tracks"):
+            tracks = _audio_tracks(row["audio_tracks"])
+            if tracks is None or len(tracks) > MAX_TRACKS:
+                return None
+            disc["audioTracks"] = tracks
+        discs.append(disc)
+    return discs
+
+
+def disc_item(row: dict[str, Any]) -> dict[str, Any] | None:
+    """What this release may tell about its discs, or None when that is nothing.
+
+    A value a source filled in stays home: MovieVault would hear its own answer back as if
+    somebody had read it off the disc.
+    """
+    source = row.get("import_source")
+    if source and not (source == CLZ_IMPORT and row.get("own_copies")):
+        return None
+    barcode = printed_barcode(row["barcode"])
+    if barcode is None:
+        return None
+    filled = set(row.get("filled_by_source") or ())
+    item: dict[str, Any] = {}
+    if not filled & {"audio_tracks", "audioTracks", "discs"}:
+        tracks = _audio_tracks(row.get("audio_tracks"))
+        if tracks and len(tracks) <= MAX_TRACKS:
+            item["audioTracks"] = tracks
+        if discs := _shared_discs(row.get("discs") or []):
+            item["discs"] = discs
+    if "discs" in item:
+        item["discCount"] = len(item["discs"])
+    elif not filled & {"disc_count", "discCount"} and row.get("disc_count") in range(1, 100):
+        item["discCount"] = row["disc_count"]
+    if not item:
+        return None
+    return {"barcode": barcode, "origin": "clz" if source else "own", **item}
+
+
+def _item_hash(item: dict[str, Any]) -> str:
+    return hashlib.sha256(contributions.canonical_json(item)).hexdigest()
+
+
+def _waiting_discs(conn, users: list[Any], *, owner_id: Any) -> dict[str, dict[str, Any]]:
+    """Per shared barcode what MovieVault was not told yet, by the hash of what it would get."""
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT barcode, discs_hash FROM {TABLE}")
+        told = {row["barcode"]: row["discs_hash"] for row in cur.fetchall()}
+        if not told or not users:
+            return {}
+        cur.execute(
+            f"""
+            SELECT m.barcode, m.disc_count, m.metadata->>'import_source' AS import_source,
+                   s.audio_tracks, c.own_copies,
+                   (SELECT jsonb_agg(jsonb_build_object(
+                               'disc_type', d.disc_type, 'disc_role', d.disc_role,
+                               'audio_tracks', d.audio_tracks) ORDER BY d.sort_order, d.created_at)
+                      FROM movie_discs d WHERE d.movie_id = m.id) AS discs,
+                   (SELECT array_agg(DISTINCT p.field_name) FROM metadata_field_provenance p
+                     WHERE p.entity_type = 'movie' AND p.entity_id = m.id) AS filled_by_source
+            {_DISC_FILMS}
+            ORDER BY m.created_at, m.id
+            """,
+            {"owner": owner_id, "users": [str(user) for user in users]},
+        )
+        rows = cur.fetchall()
+    waiting: dict[str, dict[str, Any]] = {}
+    # Of two copies of one release the first with something to tell speaks for both.
+    seen: set[str] = set()
+    for row in rows:
+        item = disc_item(row)
+        if item is None or item["barcode"] not in told or item["barcode"] in seen:
+            continue
+        seen.add(item["barcode"])
+        digest = _item_hash(item)
+        if digest != told[item["barcode"]]:
+            waiting[digest] = item
+    return waiting
+
+
+def _send_discs(conn, users: list[Any], *, owner_id: Any) -> int:
+    waiting = _waiting_discs(conn, users, owner_id=owner_id)
+    if not waiting:
+        return 0
+    batch: list[tuple[str, dict[str, Any]]] = []
+    size = 0
+    for digest, item in random.sample(sorted(waiting.items()), min(DISC_BATCH, len(waiting))):
+        size += len(contributions.canonical_json(item)) + 1
+        if batch and size > DISC_BYTES:
+            break
+        batch.append((digest, item))
+    contributions.submit_shared_discs(conn, [item for _, item in batch])
+    with conn.cursor() as cur:
+        cur.executemany(
+            f"UPDATE {TABLE} SET discs_hash = %s WHERE barcode = %s",
+            [(digest, item["barcode"]) for digest, item in batch],
+        )
+    return len(batch)
+
+
 def _sent(conn) -> set[str]:
     with conn.cursor() as cur:
         cur.execute(f"SELECT barcode FROM {TABLE}")
@@ -161,9 +309,9 @@ def _withdraw(conn, barcodes: list[str]) -> None:
 
 
 def run_pass(conn, *, now: datetime | None = None) -> dict[str, int]:
-    """One step: take back at most one batch, else send at most one."""
+    """One step: take back at most one batch, else send at most one of barcodes or of discs."""
     now = now or datetime.now(timezone.utc)
-    result = {"sent": 0, "withdrawn": 0}
+    result = {"sent": 0, "withdrawn": 0, "discs": 0}
     if not available(conn):
         return result
     with conn.cursor() as cur:
@@ -198,6 +346,21 @@ def run_pass(conn, *, now: datetime | None = None) -> dict[str, int]:
                         [(barcode,) for barcode in batch],
                     )
                 result["sent"] = len(batch)
+            elif users and _due(state, "discsAfter", now):
+                try:
+                    result["discs"] = _send_discs(conn, users, owner_id=owner_id)
+                except contributions.MovieVaultContributionError as exc:
+                    if exc.code in IDENTITY_GONE:
+                        raise
+                    # A MovieVault without this route still takes barcodes.
+                    logger.warning("Sharing discs with MovieVault stopped for now: %s", exc.code)
+                    state["discsAfter"] = (now + _wait_after(exc)).isoformat()
+                    _set_setting(conn, STATE_KEY, state)
+                    return result
+                if not result["discs"]:
+                    state["discsAfter"] = (now + DISCS_IDLE).isoformat()
+                    _set_setting(conn, STATE_KEY, state)
+            if result["sent"] or result["discs"]:
                 state["sendAfter"] = (now + timedelta(minutes=random.uniform(*SPREAD_MINUTES))).isoformat()
     except contributions.MovieVaultContributionError as exc:
         logger.warning("Sharing barcodes with MovieVault stopped for now: %s", exc.code)
@@ -208,7 +371,7 @@ def run_pass(conn, *, now: datetime | None = None) -> dict[str, int]:
         state["lastError"] = exc.code
         _set_setting(conn, STATE_KEY, state)
         return result
-    if result["sent"] or result["withdrawn"]:
+    if any(result.values()):
         state.pop("retryAt", None)
         state.pop("lastError", None)
         _set_setting(conn, STATE_KEY, state)
@@ -261,9 +424,14 @@ def overview(conn, user_id: Any) -> dict[str, Any]:
     if not user_id or not available(conn):
         return {"available": False}
     with conn.cursor() as cur:
-        cur.execute(f"SELECT enabled FROM {CONSENTS} WHERE user_id = %s", (user_id,))
+        cur.execute(f"SELECT enabled, own_copies FROM {CONSENTS} WHERE user_id = %s", (user_id,))
         answer = cur.fetchone()
-    owner_id = actor_or_instance_owner_id(conn)
+        owner_id = actor_or_instance_owner_id(conn)
+        cur.execute(
+            f"SELECT count(*) AS films {_DISC_FILMS} AND m.metadata->>'import_source' = %(clz)s",
+            {"owner": owner_id, "users": [str(user_id)], "clz": CLZ_IMPORT},
+        )
+        from_clz = cur.fetchone()["films"]
     owner_allows = contributions.owner_contribution_enabled(conn)
     # The owner answers for the server as well, as long as they never set that switch. A switch
     # they turned off themselves stays off.
@@ -276,6 +444,9 @@ def overview(conn, user_id: Any) -> dict[str, Any]:
         "opensServer": opens_server,
         "answered": answer is not None,
         "enabled": bool(answer and answer["enabled"]),
+        "clzFilms": from_clz,
+        # None: not asked yet.
+        "ownCopies": answer["own_copies"] if answer else None,
         "total": len(mine),
         "unknown": None if unknown is None else len(unknown),
         "sent": len(mine & _sent(conn)),
@@ -283,13 +454,19 @@ def overview(conn, user_id: Any) -> dict[str, Any]:
     }
 
 
-def set_consent(conn, user_id: Any, enabled: bool) -> None:
+def set_consent(conn, user_id: Any, enabled: bool, own_copies: bool | None = None) -> None:
+    """Store the answer. Without `own_copies` that part stays as it was."""
     with conn.cursor() as cur:
         cur.execute(
-            f"INSERT INTO {CONSENTS} (user_id, enabled) VALUES (%s, %s)"
-            " ON CONFLICT (user_id) DO UPDATE SET enabled = EXCLUDED.enabled",
-            (user_id, enabled),
+            f"INSERT INTO {CONSENTS} (user_id, enabled, own_copies) VALUES (%s, %s, %s)"
+            " ON CONFLICT (user_id) DO UPDATE SET enabled = EXCLUDED.enabled,"
+            f" own_copies = COALESCE(EXCLUDED.own_copies, {CONSENTS}.own_copies)",
+            (user_id, enabled, own_copies),
         )
+    # What may travel changed, so do not wait for the next look.
+    state = _state(conn)
+    if state.pop("discsAfter", None):
+        _set_setting(conn, STATE_KEY, state)
 
 
 def register_shared_barcode_routes(flask_app, *, connect, api) -> None:
@@ -306,6 +483,8 @@ def register_shared_barcode_routes(flask_app, *, connect, api) -> None:
                 body = request.get_json(silent=True)
                 if not isinstance(body, dict) or not isinstance(body.get("enabled"), bool):
                     raise api.NextApiError("enabled must be true or false", 422)
+                if not isinstance(body.get("ownCopies"), (bool, type(None))):
+                    raise api.NextApiError("ownCopies must be true or false", 422)
                 if not user_id or not available(conn):
                     raise api.NextApiError("Sharing barcodes is not available on this server yet", 503)
                 state = overview(conn, user_id)
@@ -324,5 +503,5 @@ def register_shared_barcode_routes(flask_app, *, connect, api) -> None:
                             summary="MovieVault release contribution setting changed",
                             metadata={"enabled": True},
                         )
-                    set_consent(conn, user_id, body["enabled"])
+                    set_consent(conn, user_id, body["enabled"], body.get("ownCopies"))
             return api.response({"status": "ok", "sharedBarcodes": overview(conn, user_id)})
