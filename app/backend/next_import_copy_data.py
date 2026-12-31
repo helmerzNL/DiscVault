@@ -29,6 +29,7 @@ an importer who may not.
 from __future__ import annotations
 
 import re
+import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -37,7 +38,9 @@ from psycopg.types.json import Jsonb
 
 try:  # pragma: no cover - import shape depends on runtime layout
     from .next_common import json_ready, table_exists
+    from . import next_cast_edits
     from .next_custom_fields import (
+        CHOICE_TYPES,
         MAX_SELECT_OPTIONS,
         NAME_LIMIT,
         custom_field_definition_rows,
@@ -49,7 +52,9 @@ try:  # pragma: no cover - import shape depends on runtime layout
     from .next_purchases import MAX_PLACE_NAME, MAX_PRICE, clean_place_name, use_place
 except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_common import json_ready, table_exists
+    import next_cast_edits
     from next_custom_fields import (
+        CHOICE_TYPES,
         MAX_SELECT_OPTIONS,
         NAME_LIMIT,
         custom_field_definition_rows,
@@ -175,14 +180,14 @@ def ensure_import_custom_fields(
                 key = normalize_field_key(key)
                 options = (
                     normalize_options(import_option_entries(labels), field_type=field_type)
-                    if field_type == "select"
+                    if field_type in CHOICE_TYPES
                     else []
                 )
             except Exception:
                 # A choice list whose labels make no keys is kept as text
                 # rather than lost.
                 field_type, options = "text", []
-            if field_type == "select" and (
+            if field_type in CHOICE_TYPES and (
                 not options
                 or len(options) > MAX_SELECT_OPTIONS
                 # A label too long for an option would be cut, and a cut label
@@ -208,7 +213,7 @@ def ensure_import_custom_fields(
             emit = emit or _api().emit_custom_field_change
             emit(conn, row["id"])
         entry: dict[str, Any] = {"key": clean_text(row.get("key")), "fieldType": clean_text(row.get("field_type"))}
-        if entry["fieldType"] == "select":
+        if entry["fieldType"] in CHOICE_TYPES:
             options = [option for option in (row.get("options") or []) if isinstance(option, dict)]
             option_keys = {_option_label_key(option.get("label")): clean_text(option.get("key")) for option in options}
             option_keys.update({clean_text(option.get("key")): clean_text(option.get("key")) for option in options})
@@ -225,7 +230,7 @@ def ensure_import_custom_fields(
                             *options,
                             *import_option_entries(missing, {clean_text(option.get("key")) for option in options}),
                         ],
-                        field_type="select",
+                        field_type=entry["fieldType"],
                     )
                 except Exception:
                     merged = None
@@ -255,8 +260,17 @@ def remap_import_custom_values(values: Any, mapping: dict[str, dict[str, Any]]) 
         if entry is None:
             remapped[key] = value
             continue
+        options = entry.get("options") or {}
+        if entry.get("fieldType") == "multiselect":
+            # Each value is one choice; one that is not a choice here stays as
+            # it is, and the field then refuses the value with a reason.
+            chosen = value if isinstance(value, list) else [value]
+            value = [options.get(_option_label_key(item), item) for item in chosen if clean_text(item)]
+        elif isinstance(value, list):
+            # Several values for a field that holds one: the text of them.
+            value = ", ".join(clean_text(item) for item in value if clean_text(item))
         if entry.get("fieldType") == "select":
-            value = (entry.get("options") or {}).get(_option_label_key(value), value)
+            value = options.get(_option_label_key(value), value)
         remapped[entry["key"]] = value
     return remapped
 
@@ -514,6 +528,60 @@ def fill_import_copy_data(
     counts["technical"] = fill_movie_technical_specs(conn, movie_id, item.get("technical"))
     counts.update(fill_movie_personal_data(conn, movie_id, item, user_id))
     return counts
+
+
+#: Names the import's cast and crew changes, so that a rerun stores none twice.
+_CREDIT_EDIT_NAMESPACE = uuid.UUID("6a0f6d0e-3f0b-4a55-9d0a-2f6f5a1c7b11")
+
+
+def fill_import_credits(conn, movie_id, credits: Any, *, plugin_id: str, user_id: Any) -> int:
+    """Add the cast and crew a row lists to the film, as changes beside its list.
+
+    A line the film already has is left alone, and so is one an earlier run
+    added. Each added line is marked with the import it came from: such a line
+    is the file's, not something the owner typed here, and is not sent to
+    MovieVault with the owner's own changes. Returns how many were added.
+    """
+    if not isinstance(credits, list) or not credits or not next_cast_edits.available(conn):
+        return 0
+    if not next_cast_edits.has_import_source(conn):
+        return 0
+    added = 0
+    for raw in credits[:200]:
+        if not isinstance(raw, dict):
+            continue
+        try:
+            line = next_cast_edits.parse_line(
+                {
+                    "person": {"name": raw.get("name")},
+                    "job": raw.get("job"),
+                    "character": raw.get("character"),
+                }
+            )
+        except next_cast_edits.CastEditError:
+            continue
+        if line is None or next_cast_edits.film_has_line(conn, movie_id, line):
+            continue
+        edit_id = uuid.uuid5(
+            _CREDIT_EDIT_NAMESPACE,
+            f"{movie_id}:{line['job']}:{line['person']['name'].casefold()}:{line.get('character', '')}",
+        )
+        try:
+            with conn.transaction():
+                if not next_cast_edits.put_edit(
+                    conn, movie_id=movie_id, edit_id=edit_id, before=None, after=line, user_id=user_id
+                ):
+                    continue
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "UPDATE movie_credit_edits SET import_source=%s WHERE id=%s",
+                        (clean_text(plugin_id)[:200] or "import", edit_id),
+                    )
+        except Exception:
+            # One line the database refuses costs that line, not the film.
+            continue
+        added += 1
+    return added
 
 
 def import_wishlist_items(conn, items: Any, *, user_id: Any, plugin_id: str) -> dict[str, int]:

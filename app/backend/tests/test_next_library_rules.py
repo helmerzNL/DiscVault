@@ -453,6 +453,34 @@ class MatchingTests(unittest.TestCase):
         offered = rules.field_payload(self.db, rules.rule_fields(self.db, self.me), visibility=self._mine())
         self.assertTrue(next(entry for entry in offered if entry["key"] == f"custom:{key}")["archived"])
 
+    def test_several_choices_are_asked_one_by_one_and_money_as_a_number(self):
+        options = [{"key": "atmos", "label": "Dolby Atmos"}, {"key": "dtsx", "label": "DTS:X"}, {"key": "auro", "label": "Auro"}]
+        key, field = self._custom("multiselect", options=options)
+        money, cost = self._custom("currency")
+        for name, text, amount in (("alien", "atmos dtsx", 3.95), ("aliens", "dtsx", 12)):
+            self.db.execute(
+                "INSERT INTO movie_custom_field_values (movie_id, field_id, value_text) VALUES (%s, %s, %s)",
+                (self._id(name), field, text),
+            )
+            self.db.execute(
+                "INSERT INTO movie_custom_field_values (movie_id, field_id, value_number) VALUES (%s, %s, %s)",
+                (self._id(name), cost, amount),
+            )
+        self.assertEqual(self._one(f"custom:{key}", "any", ["atmos"]), ["alien"])
+        self.assertEqual(sorted(self._one(f"custom:{key}", "any", ["atmos", "dtsx"])), ["alien", "aliens"])
+        # Both at once is only true of the film that has both.
+        self.assertEqual(self._one(f"custom:{key}", "all", ["atmos", "dtsx"]), ["alien"])
+        self.assertEqual(self._one(f"custom:{key}", "none", ["atmos"]), ["aliens", "empty"])
+        self.assertEqual(self._one(f"custom:{key}", "unset", None), ["empty"])
+        self.assertEqual(self._one(f"custom:{money}", "gte", 10), ["aliens"])
+        offered = {
+            entry["key"]: entry
+            for entry in rules.field_payload(self.db, rules.rule_fields(self.db, self.me), visibility=self._mine())
+        }
+        # "Has all of" is offered, which a single choice list never is.
+        self.assertTrue(offered[f"custom:{key}"]["multi"])
+        self.assertEqual((offered[f"custom:{key}"]["type"], offered[f"custom:{money}"]["type"]), ("choice", "number"))
+
     def test_a_field_of_the_box_set_reaches_the_films_in_it(self):
         key, field = self._custom("date", "{container}")
         box = self.db.execute(

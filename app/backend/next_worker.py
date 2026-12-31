@@ -69,6 +69,7 @@ try:
     from .next_price_alerts import run_price_alert_sweep
     from .next_artwork_trash import ARTWORK_TRASH_PURGE_JOB_TYPE
     from . import next_movie_credits
+    from . import next_import_provenance
     from . import next_shared_barcodes
     from . import next_movievault_credits
     from . import next_remote_artwork
@@ -153,6 +154,7 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_price_alerts import run_price_alert_sweep
     from next_artwork_trash import ARTWORK_TRASH_PURGE_JOB_TYPE
     import next_movie_credits
+    import next_import_provenance
     import next_shared_barcodes
     import next_movievault_credits
     import next_remote_artwork
@@ -2651,8 +2653,14 @@ def upsert_import_movie(
     actor: dict[str, Any] | None = None,
     exclude_ids: Any = None,
     notes: dict[str, Any] | None = None,
+    provenance: dict[str, Any] | None = None,
 ) -> tuple[UUID, bool]:
     """Write one import row as a film.
+
+    `provenance`: a caller that writes more onto the film after this (specs,
+    cast) passes a dict, gets the film's state from before the row under
+    `before`, and records what the run filled itself when it is done. Without
+    it this function records what it wrote.
 
     `exclude_ids`: films other rows of this import wrote; see
     `import_movie_existing_id`. `notes` receives what the caller must report:
@@ -2699,6 +2707,12 @@ def upsert_import_movie(
         movie_id = existing_id
     else:
         movie_id, existing_id = import_new_movie_id(conn, seed, owner_id)
+    # What the film said before this row wrote anything; a new film said nothing.
+    provenance_before = (
+        next_import_provenance.snapshot(conn, movie_id)
+        if existing_id and next_import_provenance.available(conn)
+        else {}
+    )
     public_id = proposed_public_id if external_id else source_public_id(f"import-{plugin_id}", str(movie_id), fallback=str(movie_id))
     if not existing_id:
         with conn.cursor() as cur:
@@ -2811,6 +2825,10 @@ def upsert_import_movie(
     # an earlier import; replacing the set would delete them. Same rule as every
     # other import field.
     add_movie_identifiers(conn, movie_id, import_product_identifiers(item))
+    if provenance is None:
+        next_import_provenance.record(conn, movie_id, plugin_id, provenance_before)
+    else:
+        provenance["before"] = provenance_before
     return movie_id, existing_id is None
 
 
@@ -3318,8 +3336,10 @@ def persist_collection_import(
                 begin_import_row(conn)
                 with conn.transaction():
                     row_notes: dict[str, Any] = {}
+                    row_provenance: dict[str, Any] = {}
                     movie_id, was_created = upsert_import_movie(
-                        conn, plugin_id, item, actor=actor, exclude_ids=written_by_this_run, notes=row_notes
+                        conn, plugin_id, item, actor=actor, exclude_ids=written_by_this_run, notes=row_notes,
+                        provenance=row_provenance,
                     )
                     # Fill-only, and never fatal: see fill_movie_custom_values.
                     # A column mapped to a field that has since been archived,
@@ -3348,6 +3368,21 @@ def persist_collection_import(
                     for name, count in row_copy_counts.items():
                         if count:
                             copy_data_counts[name] = copy_data_counts.get(name, 0) + int(count)
+                    # The cast and crew the file lists, as changes beside the
+                    # film's list and marked as the file's.
+                    credits_added = next_import_copy_data.fill_import_credits(
+                        conn, movie_id, item.get("credits"), plugin_id=plugin_id, user_id=copy_data_user_id
+                    )
+                    if credits_added:
+                        copy_data_counts["credits"] = copy_data_counts.get("credits", 0) + credits_added
+                        try:
+                            with conn.transaction():
+                                next_movie_credits.emit_movie_credits_change(conn, movie_id, only_if_changed=True)
+                        except Exception:
+                            # The lines are stored; the apps get them with the next change.
+                            pass
+                    # Last, so that it sees everything the row wrote.
+                    next_import_provenance.record(conn, movie_id, plugin_id, row_provenance.get("before"))
                     if table_exists(conn, "containers"):
                         for spec in import_item_container_specs(item):
                             key = import_container_release_key(
@@ -3600,7 +3635,7 @@ def persist_collection_import(
         # it held. Zero is reported too: silence would read as "not looked at".
         "copyData": {
             name: int(copy_data_counts.get(name) or 0)
-            for name in ("purchase", "notes", "technical", "tags", "watched", "rating", "failed")
+            for name in ("purchase", "notes", "technical", "tags", "watched", "rating", "credits", "failed")
         },
         "wishlist": wishlist_counts,
         "customFieldsCreated": int(custom_field_counts.get("created") or 0),

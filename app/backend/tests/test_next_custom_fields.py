@@ -40,8 +40,8 @@ DATABASE_URL = os.environ.get("DATABASE_URL")
 
 
 class VocabularyTests(unittest.TestCase):
-    def test_the_five_types_are_accepted_and_nothing_else(self):
-        for field_type in ("text", "number", "date", "boolean", "select"):
+    def test_the_seven_types_are_accepted_and_nothing_else(self):
+        for field_type in ("text", "number", "date", "boolean", "select", "multiselect", "currency"):
             self.assertEqual(cf.normalize_field_type(field_type), field_type)
         for bad in ("rating", "", None, "TEXT ", "json"):
             with self.subTest(value=bad):
@@ -57,6 +57,16 @@ class VocabularyTests(unittest.TestCase):
         self.assertEqual(cf.value_column_for_type("number"), "value_number")
         self.assertEqual(cf.value_column_for_type("date"), "value_date")
         self.assertEqual(cf.value_column_for_type("boolean"), "value_boolean")
+
+    def test_the_two_later_types_need_no_column_of_their_own(self):
+        # Several keys are one text, an amount is a number: the backup archive
+        # and the "exactly one value" CHECK stay as they were.
+        self.assertEqual(cf.value_column_for_type("multiselect"), "value_text")
+        self.assertEqual(cf.value_column_for_type("currency"), "value_number")
+        options = cf.normalize_options(
+            [{"key": "atmos", "label": "Dolby Atmos"}, {"key": "dtsx", "label": "DTS:X"}], field_type="multiselect"
+        )
+        self.assertEqual([option["label"] for option in options], ["Dolby Atmos", "DTS:X"])
 
     def test_a_key_is_derived_from_the_name_when_none_is_given(self):
         # An owner typing "Rip status" should not also have to invent an id.
@@ -153,6 +163,43 @@ class ValueTypingTests(unittest.TestCase):
         self.assertEqual(cf.normalize_field_value("ripped", field=field)[1], "ripped")
         with self.assertRaises(NextApiError):
             cf.normalize_field_value("pending", field=field)
+
+    def test_several_choices_are_stored_as_their_keys_in_the_fields_order(self):
+        field = self._field(
+            "multiselect",
+            options=[{"key": "atmos", "label": "Dolby Atmos"}, {"key": "dtsx", "label": "DTS:X"}, {"key": "auro", "label": "Auro"}],
+        )
+        # Whatever order they arrive in, and each one once.
+        self.assertEqual(cf.normalize_field_value(["dtsx", "atmos", "dtsx"], field=field), ("value_text", "atmos dtsx"))
+        # What was read back can be sent again as it is.
+        self.assertEqual(cf.normalize_field_value("atmos dtsx", field=field)[1], "atmos dtsx")
+        self.assertEqual(cf.multiselect_keys("atmos dtsx"), ["atmos", "dtsx"])
+        for nothing in ([], "", None):
+            with self.subTest(value=nothing):
+                self.assertIsNone(cf.normalize_field_value(nothing, field=field))
+        with self.assertRaises(NextApiError):
+            cf.normalize_field_value(["atmos", "mono"], field=field)
+
+    def test_an_archived_choice_stays_but_cannot_be_newly_chosen(self):
+        field = self._field(
+            "multiselect",
+            options=[{"key": "atmos", "label": "Dolby Atmos"}, {"key": "auro", "label": "Auro", "archived": True}],
+        )
+        with self.assertRaises(NextApiError):
+            cf.normalize_field_value(["atmos", "auro"], field=field)
+        kept = cf.normalize_field_value(["atmos", "auro"], field=field, stored_select_value="auro")
+        self.assertEqual(kept[1], "atmos auro")
+
+    def test_an_amount_of_money_is_a_number(self):
+        resolved = cf.normalize_field_value("3.95", field=self._field("currency"))
+        self.assertEqual((resolved[0], str(resolved[1])), ("value_number", "3.95"))
+        self.assertEqual(cf.normalize_field_value(0, field=self._field("currency"))[1], 0)
+        with self.assertRaises(NextApiError):
+            cf.normalize_field_value("3,95 euro", field=self._field("currency"))
+
+    def test_several_choices_travel_as_a_list(self):
+        entity = cf.value_entity({"field_id": "f", "key": "sound", "field_type": "multiselect", "value_text": "atmos dtsx"})
+        self.assertEqual((entity["type"], entity["value"]), ("multiselect", ["atmos", "dtsx"]))
 
     def test_booleans_accept_the_spellings_a_wire_actually_carries(self):
         for value, expected in (("true", True), ("YES", True), ("0", False), ("no", False)):

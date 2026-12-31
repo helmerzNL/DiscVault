@@ -30,7 +30,10 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
 #: control, and a person defining a field picks from a list. Contract §4e.4's
 #: "open at the edge" is a *client* rule about a type it has never heard of --
 #: an instance never receives a type it did not itself define.
-FIELD_TYPES: tuple[str, ...] = ("text", "number", "date", "boolean", "select")
+FIELD_TYPES: tuple[str, ...] = ("text", "number", "date", "boolean", "select", "multiselect", "currency")
+
+#: The types whose value is one or more of the field's own options.
+CHOICE_TYPES: frozenset[str] = frozenset({"select", "multiselect"})
 
 #: Which column a value of each type lands in. `select` shares `value_text` with
 #: `text` because what it stores is the chosen option's key -- store the code,
@@ -38,7 +41,13 @@ FIELD_TYPES: tuple[str, ...] = ("text", "number", "date", "boolean", "select")
 _VALUE_COLUMN_BY_TYPE: dict[str, str] = {
     "text": "value_text",
     "select": "value_text",
+    # Several chosen keys, separated by one space. A key cannot hold a space
+    # (`_KEY_RE`), so the text splits back without loss, and SQL can ask for one
+    # key with `string_to_array`. See `multiselect_keys`.
+    "multiselect": "value_text",
     "number": "value_number",
+    # An amount of money is a number; the type says how it is entered and shown.
+    "currency": "value_number",
     "date": "value_date",
     "boolean": "value_boolean",
 }
@@ -84,6 +93,11 @@ def value_column_for_type(field_type: str) -> str:
     return _VALUE_COLUMN_BY_TYPE[normalize_field_type(field_type)]
 
 
+def multiselect_keys(stored: Any) -> list[str]:
+    """The option keys a stored `multiselect` value holds, in stored order."""
+    return [key for key in str(stored or "").split(" ") if key]
+
+
 def normalize_field_key(value: Any, *, name: str = "") -> str:
     """Return a stable slug for a definition.
 
@@ -118,7 +132,7 @@ def normalize_options(
     field_archived: bool = False,
 ) -> list[SelectOption]:
     """Validate select choices and preserve all previously defined keys."""
-    if normalize_field_type(field_type) != "select":
+    if normalize_field_type(field_type) not in CHOICE_TYPES:
         return []
     if not isinstance(value, (list, tuple)):
         raise NextApiError("options must be an array for a select field", 400)
@@ -212,7 +226,7 @@ def normalize_field_value(
             return column, False
         raise NextApiError(f"{field.get('key')}: value must be true or false", 400)
 
-    if field_type == "number":
+    if field_type in ("number", "currency"):
         try:
             number = Decimal(str(value).strip())
         except (InvalidOperation, ValueError):
@@ -220,6 +234,34 @@ def normalize_field_value(
         if not number.is_finite():
             raise NextApiError(f"{field.get('key')}: value must be a finite number", 400)
         return column, number
+
+    if field_type == "multiselect":
+        # A list of keys from the edit form and the wire; one string of keys
+        # separated by spaces or commas is accepted too, which is how a value
+        # that was read back is sent again unchanged.
+        raw_keys = value if isinstance(value, (list, tuple)) else re.split(r"[\s,]+", str(value))
+        wanted = [str(item).strip() for item in raw_keys if str(item).strip()]
+        if not wanted:
+            return None
+        kept = set(multiselect_keys(stored_select_value))
+        options = {
+            str(option.get("key")): option
+            for option in (field.get("options") or [])
+            if isinstance(option, dict)
+        }
+        for chosen in wanted:
+            if chosen not in options:
+                raise NextApiError(
+                    f"{field.get('key')}: value must be among {', '.join(sorted(options)) or '(no options)'}",
+                    400,
+                )
+            # An archived choice a film already has stays; it cannot be newly chosen.
+            if options[chosen].get("archived", False) and chosen not in kept:
+                raise NextApiError(f"{field.get('key')}: option is archived: {chosen}", 400)
+        # Stored in the order the field lists its options, each key once, so the
+        # same set of choices is always the same text.
+        chosen_set = set(wanted)
+        return column, " ".join(key for key in options if key in chosen_set)
 
     if field_type == "date":
         if isinstance(value, datetime):
@@ -400,7 +442,9 @@ def value_entity(row: dict[str, Any]) -> dict[str, Any]:
     """
     field_type = str(row.get("field_type") or "text")
     raw = row.get(value_column_for_type(field_type))
-    if isinstance(raw, Decimal):
+    if field_type == "multiselect":
+        raw = multiselect_keys(raw)
+    elif isinstance(raw, Decimal):
         raw = float(raw)
     elif isinstance(raw, (date, datetime)):
         raw = raw.isoformat()[:10]
