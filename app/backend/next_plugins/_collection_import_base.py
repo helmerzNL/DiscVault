@@ -756,7 +756,7 @@ CLZ_CARRIER_TYPES = {
 }
 CLZ_OUTER_PACKAGING = {"slip case": "slipcover", "slipcover": "slipcover", "slipbox": "slipcase", "box": "rigid_box"}
 CLZ_WISHLIST_STATUSES = frozenset({"on wish list", "on order", "wish list"})
-CLZ_NOT_OWNED_STATUSES = frozenset({"not in collection"})
+CLZ_NOT_OWNED_STATUSES = frozenset({"not in collection", "sold"})
 CLZ_RATIO_RE = re.compile(r"(\d{1,2}(?:\.\d{1,3})?:\d{1,2}(?:\.\d{1,3})?)")
 
 
@@ -950,7 +950,9 @@ class CollectionImportPlugin:
         #                            header holds something else (`Media Type`
         #                            is "Movie", not a disc format).
         #   notOwned                 the column and the values that mark a row
-        #                            as a wish rather than a disc on the shelf.
+        #                            as a wish rather than a disc on the shelf;
+        #                            `leftOutValues` marks a disc that is gone
+        #                            (sold), which is neither.
         self.slash_dates_are_month_first = bool(config.get("slashDatesAreMonthFirst", False))
         self.format_is_list = bool(config.get("formatIsList", False))
         self.exclusive_alias_fields = frozenset(text(field) for field in config.get("exclusiveAliasFields") or ())
@@ -962,6 +964,7 @@ class CollectionImportPlugin:
         not_owned = config.get("notOwned") if isinstance(config.get("notOwned"), dict) else {}
         self.not_owned_aliases = tuple(text(alias) for alias in not_owned.get("aliases") or () if text(alias))
         self.not_owned_values = frozenset(text(item).casefold() for item in not_owned.get("values") or () if text(item))
+        self.left_out_values = frozenset(text(item).casefold() for item in not_owned.get("leftOutValues") or () if text(item))
 
     def settings(self, context: dict[str, Any] | None) -> dict[str, Any]:
         return (context or {}).get("settings") or {}
@@ -999,6 +1002,12 @@ class CollectionImportPlugin:
         if not self.not_owned_aliases or not self.not_owned_values:
             return False
         return text(first_value(row, self.not_owned_aliases)).casefold() in self.not_owned_values
+
+    def row_is_left_out(self, row: dict[str, Any]) -> bool:
+        """True for a row about a disc that is gone: neither owned nor wanted."""
+        if not self.not_owned_aliases or not self.left_out_values:
+            return False
+        return text(first_value(row, self.not_owned_aliases)).casefold() in self.left_out_values
 
     def product_identifiers(
         self,
@@ -1645,7 +1654,7 @@ class CollectionImportPlugin:
                         columns.append(column)
                 extras = row.get(IMPORT_EXTRAS_KEY) if isinstance(row.get(IMPORT_EXTRAS_KEY), dict) else {}
                 ownership = text(extras.get("ownership"))
-                if ownership == "not_owned":
+                if ownership == "not_owned" or self.row_is_left_out(row):
                     # Neither on the shelf nor wanted: a title the owner only
                     # keeps a record of. It is named in the report.
                     self.last_skipped["notInCollection"] += 1

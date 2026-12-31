@@ -1538,6 +1538,7 @@ def migration_dashboard_html() -> str:
         }
       };
       add(counts.wishlist, "importWizard.noteWishlist", "On your wishlist, so not imported as films you own: {count}");
+      add(counts.notInCollection, "importWizard.reasonNotInCollection", "Marked in the file as not in your collection: {count}");
       add(counts.rowsWithoutTitle, "importWizard.noteNoTitle", "Rows without a title, skipped: {count}");
       add(counts.duplicateRows, "importWizard.noteDuplicates", "Rows that are in the file more than once, imported once: {count}");
       add(counts.barcodesDropped, "importWizard.noteBarcodes", "Barcodes damaged by a spreadsheet program, left empty: {count}");
