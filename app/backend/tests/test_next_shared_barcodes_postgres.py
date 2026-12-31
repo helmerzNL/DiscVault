@@ -235,12 +235,42 @@ class SharedBarcodePostgresTests(unittest.TestCase):
         self.assertEqual(
             shared.overview(self.conn, self.user),
             {
-                "available": True, "ownerAllows": True, "enabled": False,
+                "available": True, "ownerAllows": True, "opensServer": False,
+                "answered": True, "enabled": False,
                 "total": 2, "unknown": 1, "sent": 0, "lastError": None,
             },
         )
 
-    def test_route(self):
+    def test_the_owner_answers_for_a_server_where_nobody_chose_yet(self):
+        code = self.film(barcode())
+        with patch.object(shared, "actor_or_instance_owner_id", lambda conn, actor=None: self.user):
+            before = shared.overview(self.conn, self.user)
+            self.assertEqual(
+                (before["ownerAllows"], before["opensServer"], before["answered"]), (True, True, False)
+            )
+            # Unanswered is not a yes.
+            self.assertEqual(self.step()["sent"], 0)
+            client = self.client({"id": self.user, "role": "owner", "permissions": []})
+            answer = client.put(self.URL, json={"enabled": True})
+            self.assertEqual(answer.status_code, 200, answer.data)
+            self.assertTrue(shared.contributions.owner_contribution_enabled(self.conn))
+            self.assertEqual(self.step()["sent"], 1)
+            self.assertEqual(self.calls, [("share", [code])])
+            # Turned off on purpose: the question does not turn it on again.
+            self.allow(owner=False, user=False)
+            self.assertFalse(shared.overview(self.conn, self.user)["ownerAllows"])
+            self.assertEqual(client.put(self.URL, json={"enabled": True}).status_code, 409)
+
+    def test_a_member_cannot_open_the_server(self):
+        member = self.new_user()
+        with patch.object(shared, "actor_or_instance_owner_id", lambda conn, actor=None: (actor or {}).get("id") or self.user):
+            self.assertFalse(shared.overview(self.conn, member)["ownerAllows"])
+            client = self.client({"id": member, "role": "user", "permissions": []})
+            self.assertEqual(client.put(self.URL, json={"enabled": True}).status_code, 409)
+
+    URL = "/api/next/movievault/shared-barcodes"
+
+    def client(self, actor):
         class Borrowed:
             """The route's own connection, inside this test's transaction."""
 
@@ -250,16 +280,20 @@ class SharedBarcodePostgresTests(unittest.TestCase):
             def __exit__(inner, *_):
                 return False
 
-        actor = {"id": self.user, "role": "user", "permissions": []}
-        url = "/api/next/movievault/shared-barcodes"
         flask_app = next_app.Flask("shared-barcodes")
         shared.register_shared_barcode_routes(flask_app, connect=Borrowed, api=next_app)
         flask_app.register_error_handler(
             next_app.NextApiError, lambda exc: ({"error": str(exc)}, exc.status_code)
         )
-        client = flask_app.test_client()
+        patcher = patch.object(next_app, "require_next_authenticated_user", return_value=actor)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return flask_app.test_client()
+
+    def test_route(self):
+        client, url = self.client({"id": self.user, "role": "user", "permissions": []}), self.URL
         self.film(barcode())
-        with patch.object(next_app, "require_next_authenticated_user", return_value=actor):
+        with self.subTest("off, on, off"):
             self.assertEqual(client.put(url, json={"enabled": True}).status_code, 409)
             self.allow(user=False)
             self.assertEqual(client.put(url, json={"enabled": "yes"}).status_code, 422)

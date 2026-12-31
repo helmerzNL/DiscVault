@@ -22259,6 +22259,7 @@ def ui_preview_html(
     </form>
   </dialog>
 """ if modern_invitation else "") + """
+  <dialog id="sharedBarcodesAsk" class="whatsnew-dialog" aria-labelledby="sharedBarcodesAskTitle"></dialog>
   <section class="location-qr-backdrop hidden" id="locationQrBackdrop" aria-modal="true" role="dialog" aria-labelledby="locationQrTitle">
     <div class="location-qr-panel">
       <div class="preferences-head location-qr-head">
@@ -44092,7 +44093,10 @@ def ui_preview_html(
       // The library and the history both changed; neither is on screen, so
       // refreshing them here costs the person nothing.
       loadImportCenter();
-      if (status === "completed") loadAppSnapshot();
+      if (status === "completed") {
+        loadAppSnapshot();
+        void askSharedBarcodes(true);
+      }
     }
     const IMPORT_MAPPING_FIELDS = [
       ["title", "Title"],
@@ -56666,7 +56670,7 @@ def ui_preview_html(
             <div class="preference-row">
               <span>
                 <strong>${escapeHtml(tNext("preferences.movieVaultContribution", "Allow contributions to MovieVault"))}</strong>
-                <span>${escapeHtml(tNext("preferences.movieVaultContributionHelp", "Covers everything users contribute. Turning it off stops all sending and asks MovieVault to forget shared barcodes."))}</span>
+                <span>${escapeHtml(tNext("preferences.movieVaultContributionHelp", "Covers everything users contribute. If you turn this off, nothing more is sent. Shared barcodes stay in MovieVault, but not who sent them."))}</span>
               </span>
               <button type="button" class="switch ${active ? "on" : ""}" id="movieVaultContributionToggle" aria-label="${escapeHtml(tNext("preferences.movieVaultContribution", "Allow contributions to MovieVault"))}" aria-pressed="${active ? "true" : "false"}"></button>
             </div>
@@ -56752,7 +56756,7 @@ def ui_preview_html(
         row.innerHTML = "";
         return;
       }
-      const label = tNext("preferences.sharedBarcodes", "Share the barcodes of my collection");
+      const label = tNext("preferences.sharedBarcodes", "Share the barcodes and disc details of my collection");
       // Switching off is always possible, also while the owner's switch is off.
       const locked = sharedBarcodes.busy || (!data.ownerAllows && !data.enabled);
       row.classList.remove("hidden");
@@ -56762,7 +56766,7 @@ def ui_preview_html(
             <div class="preference-row">
               <span>
                 <strong>${escapeHtml(label)}</strong>
-                <span>${escapeHtml(tNext("preferences.sharedBarcodesHelp", "MovieVault looks up the barcodes it does not know yet, so the next person who scans that disc finds it at once. Only the numbers are sent. Together they do show what you own. Turning this off asks MovieVault to forget them."))}</span>
+                <span>${escapeHtml(tNext("preferences.sharedBarcodesHelp", "MovieVault looks up the barcodes it does not know yet, so the next person who scans that disc finds it at once. The barcodes are sent, and what is on the disc, such as the audio tracks. Together they do show what you own. If you turn this off, nothing more is sent. Shared barcodes stay in MovieVault, but not who sent them."))}</span>
                 <span id="sharedBarcodesStatus" aria-live="polite" style="display: block; margin-top: 6px;">${escapeHtml(sharedBarcodesStatusLine(data))}</span>
               </span>
               <button type="button" class="switch ${data.enabled ? "on" : ""}" id="sharedBarcodesToggle" aria-label="${escapeHtml(label)}" aria-describedby="sharedBarcodesStatus" aria-pressed="${data.enabled ? "true" : "false"}" ${locked ? "disabled" : ""}></button>
@@ -56789,6 +56793,67 @@ def ui_preview_html(
         sharedBarcodes.busy = false;
         renderSharedBarcodes();
       }
+    }
+    // Asked once, with the box ticked; nothing is sent before the answer. Closing it is no
+    // answer: it comes back after the next import, or on another device.
+    const SHARED_BARCODES_ASK_KEY = "dv_next_shared_barcodes_asked";
+    async function askSharedBarcodes(afterImport = false) {
+      const dialog = document.getElementById("sharedBarcodesAsk");
+      if (!appMode || !dialog?.showModal || !currentAuthStatus.authenticated) return;
+      try {
+        if (!afterImport && localStorage.getItem(SHARED_BARCODES_ASK_KEY) === "1") return;
+      } catch (error) {
+        if (!afterImport) return;
+      }
+      let data;
+      try {
+        data = (await authApiJson(SHARED_BARCODES_URL)).sharedBarcodes || {};
+      } catch (error) {
+        return;
+      }
+      // Below ten it is not worth interrupting somebody who just opened the app.
+      if (!data.available || data.answered || !data.ownerAllows || !(data.unknown >= (afterImport ? 1 : 10))) return;
+      const busy = () => document.hidden
+        || document.querySelector('dialog[open], [role="dialog"]:not(.hidden):not([hidden]), .movie-editing, .container-editing, .series-editing')
+        || document.activeElement?.matches("input, textarea, select, [contenteditable]");
+      for (let attempt = 0; busy(); attempt += 1) {
+        if (attempt >= 60) return;
+        await new Promise((resolve) => window.setTimeout(resolve, 1000));
+      }
+      const number = (value) => Number(value || 0).toLocaleString(localeState.locale || undefined);
+      dialog.innerHTML = `
+        <form method="dialog" class="whatsnew-panel">
+          <button class="icon-button support-prompt-close" value="" aria-label="${escapeHtml(tNext("common.close", "Close"))}">×</button>
+          <h2 id="sharedBarcodesAskTitle">${escapeHtml(tNext("preferences.sharedBarcodesAskTitle", "Help more discs get recognised"))}</h2>
+          <div class="problem-report-step">
+            <p>${escapeHtml(tNext("preferences.sharedBarcodesAskBody", "MovieVault does not know {unknown} of your {total} barcodes yet. Share them, and the next person who scans one of those discs finds it at once. DiscVault is free, and this is a way to give something back.").replace("{unknown}", number(data.unknown)).replace("{total}", number(data.total)))}</p>
+            <label class="problem-report-check"><input type="checkbox" id="sharedBarcodesAskShare" checked><span>${escapeHtml(tNext("preferences.sharedBarcodes", "Share the barcodes and disc details of my collection"))}</span></label>
+            <p>${escapeHtml(tNext("preferences.sharedBarcodesAskPrivacy", "The barcodes are sent, and what is on the disc, such as the audio tracks. Together they do show what you own. You can find this again under Profile → Preferences → Library."))}${data.opensServer ? ` ${escapeHtml(tNext("preferences.sharedBarcodesAskServer", "This also allows contributions to MovieVault on this server."))}` : ""}</p>
+          </div>
+          <div class="whatsnew-actions"><button class="primary-button" id="sharedBarcodesAskSave" value="save" autofocus>${escapeHtml(tNext("common.save", "Save"))}</button></div>
+        </form>
+      `;
+      dialog.returnValue = "";
+      dialog.onclose = async () => {
+        try {
+          localStorage.setItem(SHARED_BARCODES_ASK_KEY, "1");
+        } catch (error) {
+          /* Nothing to remember it with; an answer is kept on the server. */
+        }
+        if (dialog.returnValue !== "save") return;
+        try {
+          await authApiJson(SHARED_BARCODES_URL, {
+            method: "PUT",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({enabled: document.getElementById("sharedBarcodesAskShare").checked})
+          });
+          movieVaultContribution.loaded = false;
+        } catch (error) {
+          // Not stored, so nothing is shared. Ask again next time.
+          try { localStorage.removeItem(SHARED_BARCODES_ASK_KEY); } catch (ignored) { /* as above */ }
+        }
+      };
+      dialog.showModal();
     }
     // ---- Contribution history --------------------------------------------
     //
@@ -59864,6 +59929,8 @@ def ui_preview_html(
 """ + ("      maybeShowModernPrompt(route, supportScheduled);" if modern_invitation else "") + """
       // After the prompts above: whatsnew.js waits for any dialog that is open, and never retries a failed fetch.
       if (window.DiscVaultWhatsNew) window.DiscVaultWhatsNew.maybeShow();
+      // Last, and it waits for the ones above.
+      if (route.view === "library" && !supportScheduled) window.setTimeout(askSharedBarcodes, 4000);
       renderOidcCallbackFeedback(route.view === "profile");
     }
     function movieMeta(movie) {

@@ -5,7 +5,8 @@ answer at once. Only numbers the downloaded catalogue does not know are sent, an
 beside them. Rules: App-Guidance ``projects/movievault/shared-collections.md``.
 
 What was sent is stored here (``movievault_shared_barcodes``). Every pass compares that with what
-may be shared now and first takes back the difference. Switching off, deleting a film, removing an
+may be shared now and first takes back the difference: MovieVault forgets who sent those
+barcodes and keeps the numbers. Switching off, deleting a film, removing an
 account and the owner's switch all end up there, so none of them needs code of its own.
 """
 
@@ -20,12 +21,14 @@ from typing import Any
 
 try:  # pragma: no cover - package import for tests and local tooling
     from . import next_movievault_v2_contributions as contributions
+    from .next_audit import audit_event
     from .next_movievault_v2_field_corrections import _active_generation, _barcode_lookup_hashes
     from .next_ownership import actor_or_instance_owner_id
     from .next_product_identifiers import gs1_check_digit_ok
     from .next_settings_store import _set_setting, _setting_value, _table_exists
 except ImportError:  # pragma: no cover - direct module execution
     import next_movievault_v2_contributions as contributions
+    from next_audit import audit_event
     from next_movievault_v2_field_corrections import _active_generation, _barcode_lookup_hashes
     from next_ownership import actor_or_instance_owner_id
     from next_product_identifiers import gs1_check_digit_ok
@@ -117,6 +120,7 @@ def _consenting_users(conn) -> list[Any]:
     with conn.cursor() as cur:
         cur.execute(
             f"SELECT c.user_id FROM {CONSENTS} c JOIN users u ON u.id = c.user_id AND u.status = 'active'"
+            " WHERE c.enabled"
         )
         return [row["user_id"] for row in cur.fetchall()]
 
@@ -248,19 +252,30 @@ def run_worker_pass(connect) -> None:
 # --- The screen --------------------------------------------------------------------
 
 
+def _owner_never_chose(conn) -> bool:
+    return _setting_value(conn, contributions.CONTRIBUTION_ENABLED_KEY, None) is None
+
+
 def overview(conn, user_id: Any) -> dict[str, Any]:
     """The numbers somebody sees before deciding, and afterwards how far it is."""
     if not user_id or not available(conn):
         return {"available": False}
     with conn.cursor() as cur:
-        cur.execute(f"SELECT 1 FROM {CONSENTS} WHERE user_id = %s", (user_id,))
-        enabled = cur.fetchone() is not None
-    mine = _collection(conn, [user_id], owner_id=actor_or_instance_owner_id(conn))
+        cur.execute(f"SELECT enabled FROM {CONSENTS} WHERE user_id = %s", (user_id,))
+        answer = cur.fetchone()
+    owner_id = actor_or_instance_owner_id(conn)
+    owner_allows = contributions.owner_contribution_enabled(conn)
+    # The owner answers for the server as well, as long as they never set that switch. A switch
+    # they turned off themselves stays off.
+    opens_server = not owner_allows and str(user_id) == str(owner_id) and _owner_never_chose(conn)
+    mine = _collection(conn, [user_id], owner_id=owner_id)
     unknown = unknown_barcodes(conn, mine)
     return {
         "available": True,
-        "ownerAllows": contributions.owner_contribution_enabled(conn),
-        "enabled": enabled,
+        "ownerAllows": owner_allows or opens_server,
+        "opensServer": opens_server,
+        "answered": answer is not None,
+        "enabled": bool(answer and answer["enabled"]),
         "total": len(mine),
         "unknown": None if unknown is None else len(unknown),
         "sent": len(mine & _sent(conn)),
@@ -270,10 +285,11 @@ def overview(conn, user_id: Any) -> dict[str, Any]:
 
 def set_consent(conn, user_id: Any, enabled: bool) -> None:
     with conn.cursor() as cur:
-        if enabled:
-            cur.execute(f"INSERT INTO {CONSENTS} (user_id) VALUES (%s) ON CONFLICT DO NOTHING", (user_id,))
-        else:
-            cur.execute(f"DELETE FROM {CONSENTS} WHERE user_id = %s", (user_id,))
+        cur.execute(
+            f"INSERT INTO {CONSENTS} (user_id, enabled) VALUES (%s, %s)"
+            " ON CONFLICT (user_id) DO UPDATE SET enabled = EXCLUDED.enabled",
+            (user_id, enabled),
+        )
 
 
 def register_shared_barcode_routes(flask_app, *, connect, api) -> None:
@@ -292,8 +308,21 @@ def register_shared_barcode_routes(flask_app, *, connect, api) -> None:
                     raise api.NextApiError("enabled must be true or false", 422)
                 if not user_id or not available(conn):
                     raise api.NextApiError("Sharing barcodes is not available on this server yet", 503)
-                if body["enabled"] and not contributions.owner_contribution_enabled(conn):
+                state = overview(conn, user_id)
+                if body["enabled"] and not state["ownerAllows"]:
                     raise api.NextApiError("The owner has not allowed contributions to MovieVault", 409)
                 with conn.transaction():
+                    if body["enabled"] and state["opensServer"]:
+                        _set_setting(conn, contributions.CONTRIBUTION_ENABLED_KEY, True)
+                        audit_event(
+                            conn,
+                            event_type="movievault.release_contribution_setting_changed",
+                            category="plugins",
+                            actor=actor,
+                            target_type="setting",
+                            target_id=contributions.CONTRIBUTION_ENABLED_KEY,
+                            summary="MovieVault release contribution setting changed",
+                            metadata={"enabled": True},
+                        )
                     set_consent(conn, user_id, body["enabled"])
             return api.response({"status": "ok", "sharedBarcodes": overview(conn, user_id)})
