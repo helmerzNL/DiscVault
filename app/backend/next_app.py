@@ -20559,7 +20559,8 @@ def refresh_person_metadata(
     preview_metadata = preview_person.get("metadata") if isinstance(preview_person.get("metadata"), dict) else {}
     preview_metadata = dict(preview_metadata)
     for key in ("name", "birth_date", "death_date", "place_of_birth", "known_for"):
-        if updates.get(key):
+        # A name somebody already has is theirs; a provider only fills a missing one.
+        if updates.get(key) and not (key == "name" and preview_person.get("name")):
             preview_person[key] = updates[key]
     if updates["profile_url"]:
         preview_person["profile_url"] = updates["profile_url"]
@@ -20598,7 +20599,7 @@ def refresh_person_metadata(
                 """
                 UPDATE people
                 SET
-                    name=COALESCE(NULLIF(%s, ''), name),
+                    name=COALESCE(NULLIF(name, ''), NULLIF(%s, ''), name),
                     birth_date=COALESCE(NULLIF(%s, '')::date, birth_date),
                     death_date=COALESCE(NULLIF(%s, '')::date, death_date),
                     place_of_birth=COALESCE(NULLIF(%s, ''), place_of_birth),
