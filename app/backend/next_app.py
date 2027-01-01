@@ -10029,6 +10029,22 @@ def require_season_for_episodes(conn, season_uuid: UUID) -> None:
             raise NextApiError("Season not found", 404)
 
 
+def series_disc_scope_sql(conn, actor: dict[str, Any] | None) -> tuple[str, list[Any]]:
+    """Which discs (alias ``m``) may be counted or pointed at under a series.
+
+    A series is shared; the discs under it are not. ``None`` is for internal
+    callers that answer nobody.
+    """
+    return visible_movie_where_sql(conn, actor, "m") if actor else ("m.deleted_at IS NULL", [])
+
+
+def series_refresh_result_for(actor: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+    """The refresh report without its disc count, which spans every user's discs."""
+    if actor_collection_visibility_scope(actor)["all"]:
+        return result
+    return {key: value for key, value in result.items() if key != "discPostersInherited"}
+
+
 def season_episode_entities(conn, season_uuid: UUID, actor: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """One season's episodes, with what this user has done with them.
 
@@ -10071,6 +10087,9 @@ def season_episode_entities(conn, season_uuid: UUID, actor: dict[str, Any] | Non
         if watchlist_ready
         else "                   false AS on_watchlist,\n"
     )
+    disc_where, disc_params = series_disc_scope_sql(conn, actor)
+    # This query binds by name, and every visibility parameter is the actor's id.
+    disc_where = disc_where.replace("%s", "%(actor)s") if disc_params else disc_where
     with conn.cursor() as cur:
         cur.execute(
             f"""
@@ -10078,7 +10097,7 @@ def season_episode_entities(conn, season_uuid: UUID, actor: dict[str, Any] | Non
                    e.air_date, e.runtime_minutes, e.still_url,
                    EXISTS (
                        SELECT 1 FROM movie_episodes me
-                       JOIN movies m ON m.id = me.movie_id AND m.deleted_at IS NULL
+                       JOIN movies m ON m.id = me.movie_id AND {disc_where}
                        WHERE me.episode_id = e.id
                    ) AS on_disc,
 {watchlist_select}
@@ -10106,7 +10125,7 @@ def season_episode_entities(conn, season_uuid: UUID, actor: dict[str, Any] | Non
             LEFT JOIN LATERAL (
                 SELECT m.id
                 FROM movie_episodes me
-                JOIN movies m ON m.id = me.movie_id AND m.deleted_at IS NULL
+                JOIN movies m ON m.id = me.movie_id AND {disc_where}
                 WHERE me.episode_id = e.id
                 ORDER BY m.created_at
                 LIMIT 1
@@ -10114,7 +10133,7 @@ def season_episode_entities(conn, season_uuid: UUID, actor: dict[str, Any] | Non
             LEFT JOIN LATERAL (
                 SELECT m.id
                 FROM movie_seasons ms
-                JOIN movies m ON m.id = ms.movie_id AND m.deleted_at IS NULL
+                JOIN movies m ON m.id = ms.movie_id AND {disc_where}
                 WHERE ms.season_id = e.season_id
                 ORDER BY m.created_at
                 LIMIT 1
@@ -14449,10 +14468,11 @@ def series_tables_available(conn) -> bool:
     return table_exists(conn, "series") and table_exists(conn, "series_seasons")
 
 
-def season_entities(conn, series_id: UUID) -> list[dict[str, Any]]:
+def season_entities(conn, series_id: UUID, actor: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    disc_where, disc_params = series_disc_scope_sql(conn, actor)
     with conn.cursor() as cur:
         cur.execute(
-            """
+            f"""
             SELECT s.id,
                    s.public_id,
                    s.season_number,
@@ -14463,7 +14483,7 @@ def season_entities(conn, series_id: UUID) -> list[dict[str, Any]]:
                    (
                        SELECT count(*)
                        FROM movie_seasons ms
-                       JOIN movies m ON m.id = ms.movie_id AND m.deleted_at IS NULL
+                       JOIN movies m ON m.id = ms.movie_id AND {disc_where}
                        WHERE ms.season_id = s.id
                    ) AS disc_count,
                    poster.id AS poster_id,
@@ -14491,7 +14511,7 @@ def season_entities(conn, series_id: UUID) -> list[dict[str, Any]]:
             WHERE s.series_id = %s AND s.deleted_at IS NULL
             ORDER BY s.season_number
             """,
-            (series_id,),
+            (*disc_params, series_id),
         )
         rows = cur.fetchall()
     digital = season_digital_items(conn, series_id) if rows else {}
@@ -14521,7 +14541,9 @@ def season_entities(conn, series_id: UUID) -> list[dict[str, Any]]:
     ]
 
 
-def series_entity(conn, series_id: UUID, *, with_seasons: bool = True) -> dict[str, Any] | None:
+def series_entity(
+    conn, series_id: UUID, *, with_seasons: bool = True, actor: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -14546,12 +14568,13 @@ def series_entity(conn, series_id: UUID, *, with_seasons: bool = True) -> dict[s
         "overview": row["overview"],
     }
     if with_seasons:
-        entity["seasons"] = season_entities(conn, series_id)
+        entity["seasons"] = season_entities(conn, series_id, actor=actor)
     return entity
 
 
 def series_list_entities(
-    conn, *, query: str | None = None, limit: int = 500, offset: int = 0
+    conn, *, query: str | None = None, limit: int = 500, offset: int = 0,
+    actor: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], bool]:
     """One page of the series list, and whether another page follows.
 
@@ -14574,6 +14597,7 @@ def series_list_entities(
     if query:
         filters.append("lower(s.title) LIKE %s")
         params.append(f"%{query.casefold()}%")
+    disc_where, disc_params = series_disc_scope_sql(conn, actor)
     with conn.cursor() as cur:
         cur.execute(
             f"""
@@ -14584,7 +14608,7 @@ def series_list_entities(
                    ) AS season_count,
                    (
                        SELECT count(*) FROM movies m
-                       WHERE m.series_id = s.id AND m.deleted_at IS NULL
+                       WHERE m.series_id = s.id AND {disc_where}
                    ) AS disc_count,
                    poster_asset.id AS poster_asset_id,
                    poster_asset.storage_backend AS poster_asset_storage_backend,
@@ -14610,7 +14634,7 @@ def series_list_entities(
             ORDER BY lower(COALESCE(s.sort_title, s.title))
             LIMIT %s OFFSET %s
             """,
-            (*params, limit + 1, offset),
+            (*disc_params, *params, limit + 1, offset),
         )
         rows = cur.fetchall()
     has_more = len(rows) > limit
@@ -18468,7 +18492,7 @@ def personal_list_movie_entities(conn, user_id: UUID | str, *, kind: str, limit:
 
 
 def personal_list_episode_entities(
-    conn, user_id: UUID | str, *, kind: str, limit: int = 200
+    conn, user_id: UUID | str, *, kind: str, limit: int = 200, actor: dict[str, Any] | None = None
 ) -> list[dict[str, Any]]:
     """The episode half of the watchlist and the watched list.
 
@@ -18495,7 +18519,8 @@ def personal_list_episode_entities(
     # The same fallback chain `season_episode_entities` documents, over the same
     # two artwork joins. Repeated rather than shared because the surrounding
     # queries differ; the chain itself is asserted in one place by the tests.
-    artwork_joins = """
+    disc_where, disc_params = series_disc_scope_sql(conn, actor)
+    artwork_joins = f"""
             LEFT JOIN LATERAL (
                 SELECT ma.id, ma.storage_backend, ma.storage_key, ma.source_url
                 FROM entity_media em
@@ -18519,7 +18544,7 @@ def personal_list_episode_entities(
             LEFT JOIN LATERAL (
                 SELECT m.id
                 FROM movie_episodes me
-                JOIN movies m ON m.id = me.movie_id AND m.deleted_at IS NULL
+                JOIN movies m ON m.id = me.movie_id AND {disc_where}
                 WHERE me.episode_id = e.id
                 ORDER BY m.created_at
                 LIMIT 1
@@ -18527,7 +18552,7 @@ def personal_list_episode_entities(
             LEFT JOIN LATERAL (
                 SELECT m.id
                 FROM movie_seasons ms
-                JOIN movies m ON m.id = ms.movie_id AND m.deleted_at IS NULL
+                JOIN movies m ON m.id = ms.movie_id AND {disc_where}
                 WHERE ms.season_id = e.season_id
                 ORDER BY m.created_at
                 LIMIT 1
@@ -18612,7 +18637,8 @@ def personal_list_episode_entities(
         return []
 
     with conn.cursor() as cur:
-        cur.execute(sql, (user_id, limit))
+        # The two disc joins precede the WHERE clause in the statement.
+        cur.execute(sql, (*disc_params, *disc_params, user_id, limit))
         rows = cur.fetchall()
 
     entities = []
@@ -24919,7 +24945,7 @@ def series_detail_entity(
     inherited asset arrives labelled with the disc it came from, which is what
     keeps "the series' poster" from quietly meaning "some disc's poster".
     """
-    series = series_entity(conn, series_id)
+    series = series_entity(conn, series_id, actor=actor)
     if not series:
         return None
     discs = series_disc_entities(conn, series_id, actor=actor)
@@ -31870,11 +31896,11 @@ def register_routes(flask_app: Flask) -> None:
         limit = parse_int_arg("limit", 500, minimum=1, maximum=500)
         offset = parse_int_arg("offset", 0, minimum=0, maximum=9_000_000)
         with connect() as conn:
-            require_next_permission(conn, "collection.view")
+            actor = require_next_permission(conn, "collection.view")
             if not series_tables_available(conn):
                 raise NextApiError("Series tables are not available", 503)
             series, has_more = series_list_entities(
-                conn, query=query, limit=limit, offset=offset
+                conn, query=query, limit=limit, offset=offset, actor=actor
             )
             return response(
                 {
@@ -31894,10 +31920,10 @@ def register_routes(flask_app: Flask) -> None:
     def get_series(series_id):
         series_uuid = parse_uuid(series_id, "series id")
         with connect() as conn:
-            require_next_permission(conn, "collection.view")
+            actor = require_next_permission(conn, "collection.view")
             if not series_tables_available(conn):
                 raise NextApiError("Series tables are not available", 503)
-            entity = series_entity(conn, series_uuid)
+            entity = series_entity(conn, series_uuid, actor=actor)
             if entity is None:
                 raise NextApiError("Series not found", 404)
             return response({"status": "ok", "series": entity})
@@ -31955,7 +31981,7 @@ def register_routes(flask_app: Flask) -> None:
                 # the path anyone testing by hand exercises, so the gap only shows
                 # up on a fresh install.
                 emit_series_change(conn, series_uuid, operation="upsert")
-            return response({"status": "ok", "series": series_entity(conn, series_uuid)}, 201)
+            return response({"status": "ok", "series": series_entity(conn, series_uuid, actor=actor)}, 201)
 
     @flask_app.patch("/api/next/series/<series_id>")
     def update_series(series_id):
@@ -32019,7 +32045,7 @@ def register_routes(flask_app: Flask) -> None:
                 # the path anyone testing by hand exercises, so the gap only shows
                 # up on a fresh install.
                 emit_series_change(conn, series_uuid, operation="upsert")
-            return response({"status": "ok", "series": series_entity(conn, series_uuid)})
+            return response({"status": "ok", "series": series_entity(conn, series_uuid, actor=actor)})
 
     @flask_app.delete("/api/next/series/<series_id>")
     def delete_series(series_id):
@@ -32136,7 +32162,7 @@ def register_routes(flask_app: Flask) -> None:
                 # the path anyone testing by hand exercises, so the gap only shows
                 # up on a fresh install.
                 emit_series_change(conn, series_uuid, operation="upsert")
-            return response({"status": "ok", "series": series_entity(conn, series_uuid)}, 201)
+            return response({"status": "ok", "series": series_entity(conn, series_uuid, actor=actor)}, 201)
 
     @flask_app.delete("/api/next/series/<series_id>/seasons/<season_id>")
     def delete_series_season(series_id, season_id):
@@ -32186,7 +32212,7 @@ def register_routes(flask_app: Flask) -> None:
                 # The discs carry their seasons themselves.
                 for movie_id in season_movie_ids:
                     emit_movie_change(conn, movie_id)
-            return response({"status": "ok", "series": series_entity(conn, series_uuid)})
+            return response({"status": "ok", "series": series_entity(conn, series_uuid, actor=actor)})
 
     # A sibling of GET /api/next/series/<id> rather than a reshaping of it. That
     # route answers under the key `series` and the movie edit form's season
@@ -32233,6 +32259,7 @@ def register_routes(flask_app: Flask) -> None:
                 summary="Refreshed series metadata",
                 metadata=result,
             )
+            result = series_refresh_result_for(actor, result)
             detail = series_detail_entity(conn, series_uuid, actor=actor)
         return response({"status": "ok", "result": result, "detail": detail})
 
@@ -32400,6 +32427,7 @@ def register_routes(flask_app: Flask) -> None:
                 summary="Refreshed series metadata",
                 metadata=result,
             )
+            result = series_refresh_result_for(actor, result)
             detail = series_detail_entity(conn, series_uuid, actor=actor)
         return response({"status": "ok", "result": result, "detail": detail})
 
@@ -37209,13 +37237,13 @@ def register_routes(flask_app: Flask) -> None:
                     "counts": personal_list_counts(conn, user_id),
                     "watchlist": merge_personal_list_entries(
                         personal_list_movie_entities(conn, user_id, kind="watchlist", limit=limit),
-                        personal_list_episode_entities(conn, user_id, kind="watchlist", limit=limit),
+                        personal_list_episode_entities(conn, user_id, kind="watchlist", limit=limit, actor=actor),
                         kind="watchlist",
                         limit=limit,
                     ),
                     "watched": merge_personal_list_entries(
                         personal_list_movie_entities(conn, user_id, kind="watched", limit=limit),
-                        personal_list_episode_entities(conn, user_id, kind="watched", limit=limit),
+                        personal_list_episode_entities(conn, user_id, kind="watched", limit=limit, actor=actor),
                         kind="watched",
                         limit=limit,
                     ),
@@ -37232,7 +37260,7 @@ def register_routes(flask_app: Flask) -> None:
                     "status": "ok",
                     "items": merge_personal_list_entries(
                         personal_list_movie_entities(conn, actor.get("id"), kind="watchlist", limit=limit),
-                        personal_list_episode_entities(conn, actor.get("id"), kind="watchlist", limit=limit),
+                        personal_list_episode_entities(conn, actor.get("id"), kind="watchlist", limit=limit, actor=actor),
                         kind="watchlist",
                         limit=limit,
                     ),
@@ -37250,7 +37278,7 @@ def register_routes(flask_app: Flask) -> None:
                     "status": "ok",
                     "items": merge_personal_list_entries(
                         personal_list_movie_entities(conn, actor.get("id"), kind="watched", limit=limit),
-                        personal_list_episode_entities(conn, actor.get("id"), kind="watched", limit=limit),
+                        personal_list_episode_entities(conn, actor.get("id"), kind="watched", limit=limit, actor=actor),
                         kind="watched",
                         limit=limit,
                     ),
