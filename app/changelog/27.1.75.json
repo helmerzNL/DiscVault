@@ -1,0 +1,16 @@
+{
+  "version": "27.1.75",
+  "date": "2027-01-01",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "The server now lets the mobile app sign in over http when you use DiscVault only on your own network. This needs password sign-in; passkeys and public addresses still require https.",
+      "nl": "De server laat de mobiele app nu ook via http inloggen als je DiscVault alleen in je eigen netwerk gebruikt. Daarvoor is inloggen met wachtwoord nodig; passkeys en openbare adressen vragen nog steeds https."
+    },
+    {
+      "type": "fix",
+      "en": "The watchlist and watched history now follow the same library view as the rest of DiscVault.",
+      "nl": "De kijklijst en de gezien-lijst volgen nu dezelfde bibliotheekweergave als de rest van DiscVault."
+    }
+  ]
+}
