@@ -1,0 +1,11 @@
+{
+  "version": "27.1.74",
+  "date": "2027-01-01",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "Series counts and disc links now match what you can see in the collection.",
+      "nl": "Bij series kloppen de aantallen en disc-koppelingen nu met wat jij in de collectie kunt zien."
+    }
+  ]
+}
