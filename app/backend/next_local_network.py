@@ -34,16 +34,7 @@ _OWN_NETWORKS = tuple(
 )
 
 # ".home.arpa" is spelled out for readers; ".arpa" as a whole stays public.
-_OWN_NAME_SUFFIXES = (
-    ".local",
-    ".lan",
-    ".home",
-    ".home.arpa",
-    ".internal",
-    ".localdomain",
-    ".fritz.box",
-    ".localhost",
-)
+_OWN_NAME_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".internal")
 
 _NAME_LABEL = re.compile(r"[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?")
 # A last label like this makes browsers and resolvers read a name as an IPv4

@@ -38,7 +38,7 @@ class OwnNetworkRules(unittest.TestCase):
             "127.0.0.1", "169.254.4.4", "[::1]:5000", "[fe80::1]", "[fd12:3456::1]:80",
             "[::ffff:192.168.1.20]", "localhost:5000", "tower", "Tower:5000",
             "nas.local", "nas.local.", "disc.lan", "disc.home", "disc.home.arpa",
-            "disc.internal", "disc.localdomain", "nas.fritz.box", "app.localhost",
+            "disc.internal",
         ):
             self.assertTrue(host_is_own_network(host), host)
 
@@ -46,7 +46,8 @@ class OwnNetworkRules(unittest.TestCase):
         for host in (
             "", "8.8.8.8", "172.32.0.1", "100.64.0.1", "192.0.2.10", "[2001:db8::1]",
             "[::ffff:8.8.8.8]", "discvault.example.com", "example.com:5000",
-            "nas.local.example.com", "evillocal.com", "box.arpa", "fritz.box.example.com",
+            "nas.local.example.com", "evillocal.com", "box.arpa", "disc.localdomain",
+            "nas.fritz.box", "app.localhost",
             "134744072", "0x08080808", "010.8.8.8", "8.8.8.8.nip.io",
             "user@192.168.1.20", "192.168.1.20@example.com", "192.168.1.20/..",
             "192.168.1.20:abc", "a..local", ".local",
