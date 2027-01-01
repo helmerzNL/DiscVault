@@ -82,6 +82,7 @@ try:
     )
     from .next_audit import client_address_is_per_client, request_ip_details, trusted_client_ip
     from .next_common import table_exists as _shared_table_exists
+    from .next_local_network import request_is_within_own_network
     from .next_installation_count import (
         ENABLED_KEY as INSTALLATION_COUNT_ENABLED_KEY,
         disabled_by_environment as installation_count_disabled_by_environment,
@@ -144,6 +145,7 @@ except ImportError:  # pragma: no cover - direct module execution compatibility
     )
     from next_audit import client_address_is_per_client, request_ip_details, trusted_client_ip
     from next_common import table_exists as _shared_table_exists
+    from next_local_network import request_is_within_own_network
     from next_installation_count import (
         ENABLED_KEY as INSTALLATION_COUNT_ENABLED_KEY,
         disabled_by_environment as installation_count_disabled_by_environment,
@@ -1629,8 +1631,12 @@ def register_next_auth_routes(
             cur.execute("DELETE FROM mobile_auth_flows WHERE expires_at < now()")
 
     def validate_mobile_flow_start_params() -> dict[str, str]:
-        host = (request.headers.get("X-Forwarded-Host") or request.host or "").split(":", 1)[0].lower()
-        if not _request_is_secure() and host not in {"localhost", "127.0.0.1", "::1"}:
+        # Plain http is for servers that are only reachable at home (#1026).
+        if not _request_is_secure() and not request_is_within_own_network(
+            remote_addr=request.remote_addr,
+            host=request.host,
+            headers=request.headers,
+        ):
             raise next_api_error("Mobile auth requires HTTPS", 400)
         callback_scheme = str(request.args.get("callback_scheme") or "").strip().lower()
         if callback_scheme not in mobile_allowed_callback_schemes():
