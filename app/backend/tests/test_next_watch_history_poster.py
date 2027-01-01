@@ -59,6 +59,8 @@ DATABASE_URL = os.environ.get("DATABASE_URL")
 REMOTE_POSTER = "https://images.example.test/poster-719.jpg"
 REMOTE_BACKDROP = "https://images.example.test/backdrop-719.jpg"
 
+SEES_ALL = {"permissions": ["*"]}
+
 
 @unittest.skipUnless(
     DATABASE_URL and psycopg is not None and next_app is not None,
@@ -150,7 +152,7 @@ class WatchHistoryPosterTests(unittest.TestCase):
             return (cur.fetchone() or {}).get("snapshot") or {}
 
     def _watched_rows(self, conn, user_id):
-        return next_app.personal_list_movie_entities(conn, user_id, kind="watched")
+        return next_app.personal_list_movie_entities(conn, user_id, kind="watched", actor=SEES_ALL)
 
     # -- the delete-time freeze -------------------------------------------
 
@@ -379,7 +381,7 @@ class WatchHistoryPosterTests(unittest.TestCase):
             _, deleted = next_app.delete_movie_records(conn, movie)
 
             self.assertEqual(deleted.get("watchlist_items"), 1)
-            self.assertEqual(next_app.personal_list_movie_entities(conn, user, kind="watchlist"), [])
+            self.assertEqual(next_app.personal_list_movie_entities(conn, user, kind="watchlist", actor=SEES_ALL), [])
             self.assertEqual(len(self._watched_rows(conn, user)), 1)
 
 
