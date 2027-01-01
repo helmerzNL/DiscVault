@@ -22,6 +22,8 @@ from app.backend import next_metadata
 
 from .sync_wizard_support import WizardCase, na, needs_database
 
+SEES_ALL = {"permissions": ["*"]}
+
 
 @needs_database
 class SmallFixesTestCase(WizardCase):
@@ -128,9 +130,9 @@ class SmallFixesTestCase(WizardCase):
     def test_a_title_without_a_year_relinks_only_when_it_is_unambiguous(self):
         first = self.make_movie("twin")
         snapshot = {"title": f"{self.prefix} twin"}
-        self.assertEqual(str(na.personal_list_snapshot_match_movie(self.db, snapshot)), first)
+        self.assertEqual(str(na.personal_list_snapshot_match_movie(self.db, snapshot, actor=SEES_ALL)), first)
         self.make_movie("twin")
-        self.assertIsNone(na.personal_list_snapshot_match_movie(self.db, snapshot))
+        self.assertIsNone(na.personal_list_snapshot_match_movie(self.db, snapshot, actor=SEES_ALL))
 
     def test_empty_box_sets_are_counted_over_all_of_them(self):
         before = na.admin_operations_container_summary(self.db)["counts"]

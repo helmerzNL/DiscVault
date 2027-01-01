@@ -39,6 +39,8 @@ from app.backend.next_plugins.tmdb import plugin as tmdb
 DATABASE_URL = os.environ.get("DATABASE_URL")
 PREFIX = "series-episodes-test"
 
+SEES_ALL = {"permissions": ["*"]}
+
 
 class SeasonEpisodesSourceTests(unittest.TestCase):
     """The plugin side. No network, no database."""
@@ -688,7 +690,7 @@ class EpisodesOnThePersonalListsTests(EpisodePresentationTests):
 
         with self.connect() as conn:
             for kind in ("watchlist", "watched"):
-                rows = next_app.personal_list_movie_entities(conn, self.user_id, kind=kind)
+                rows = next_app.personal_list_movie_entities(conn, self.user_id, kind=kind, actor=SEES_ALL)
                 self.assertEqual(rows, [], f"the film query must not claim the episode ({kind})")
 
     def test_the_two_lists_are_ordered_together_rather_than_appended(self):

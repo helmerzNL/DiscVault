@@ -6706,7 +6706,7 @@ def collection_dashboard_snapshot(conn, user: dict[str, Any] | None = None) -> d
         "digitalMediaItems": count_table(conn, "digital_media_items"),
         "users": count_table(conn, "users"),
     }
-    counts["personalLists"] = personal_list_counts(conn, user_id)
+    counts["personalLists"] = personal_list_counts(conn, user_id, actor=user)
     counts["notifications"] = notification_counts(conn, user_id)
     movies = collection_movie_preview_entities(conn, limit=COLLECTION_MOVIE_PAGE_SIZE, actor=user)
     movies = attach_library_movie_enrichments(conn, movies, user)
@@ -16447,7 +16447,9 @@ def attach_personal_list_state(conn, rows: list[dict[str, Any]], user_id: UUID |
     return rows
 
 
-def personal_list_counts(conn, user_id: UUID | str | None) -> dict[str, int]:
+def personal_list_counts(
+    conn, user_id: UUID | str | None, *, actor: dict[str, Any] | None
+) -> dict[str, int]:
     if not user_id:
         return {
             "watchlist": 0,
@@ -16471,15 +16473,16 @@ def personal_list_counts(conn, user_id: UUID | str | None) -> dict[str, int]:
         with conn.cursor() as cur:
             if table_exists(conn, "movies"):
                 # Counted the way the list renders (#719): a movie entry whose
-                # movie is hard-deleted or tombstoned is hidden by
+                # movie is hard-deleted, tombstoned or out of view is hidden by
                 # finalize_personal_list_rows, so it must not be counted
                 # either. Episode entries count on their own terms; their
                 # "episode gone" state stays visible in the list.
+                visible_sql, visible_params = visible_movie_where_sql(conn, actor, "m")
                 cur.execute(
-                    """
+                    f"""
                     SELECT COUNT(*)::int AS count
                     FROM watchlist_items w
-                    LEFT JOIN movies m ON m.id = w.movie_id AND m.deleted_at IS NULL
+                    LEFT JOIN movies m ON m.id = w.movie_id AND {visible_sql}
                     WHERE w.user_id=%s
                       AND (
                         m.id IS NOT NULL
@@ -16487,7 +16490,7 @@ def personal_list_counts(conn, user_id: UUID | str | None) -> dict[str, int]:
                         OR w.snapshot->>'kind' = 'episode'
                       )
                     """,
-                    (user_id,),
+                    (*visible_params, user_id),
                 )
             else:
                 cur.execute("SELECT COUNT(*)::int AS count FROM watchlist_items WHERE user_id=%s", (user_id,))
@@ -16769,24 +16772,34 @@ def freeze_surviving_snapshot_images(conn, movie_id: UUID) -> int:
         return max(int(cur.rowcount or 0), 0)
 
 
-def personal_list_snapshot_match_movie(conn, snapshot: dict[str, Any]) -> UUID | None:
+def personal_list_snapshot_match_movie(
+    conn, snapshot: dict[str, Any], *, actor: dict[str, Any] | None
+) -> UUID | None:
     if not snapshot or not table_exists(conn, "movies"):
         return None
     barcode = clean_text(snapshot.get("barcode"))
     public_id = clean_text(snapshot.get("public_id"))
     title = clean_text(snapshot.get("title") or snapshot.get("movie_title"))
     year = clean_text(snapshot.get("year") or snapshot.get("movie_year"))
-    # Every lookup below excludes tombstoned movies: relinking a list entry to
-    # a movie that is itself deleted would only rebuild the orphan this
-    # function exists to repair (#719).
+    # Every lookup below is limited to films the actor may see, which also
+    # excludes tombstoned ones: relinking a list entry to a movie that is
+    # itself deleted would only rebuild the orphan this function exists to
+    # repair (#719).
+    visible_sql, visible_params = visible_movie_where_sql(conn, actor, "mv")
     with conn.cursor() as cur:
         if barcode:
-            cur.execute("SELECT id FROM movies WHERE barcode=%s AND deleted_at IS NULL LIMIT 1", (barcode,))
+            cur.execute(
+                f"SELECT mv.id FROM movies mv WHERE mv.barcode=%s AND {visible_sql} LIMIT 1",
+                (barcode, *visible_params),
+            )
             row = cur.fetchone()
             if row:
                 return row["id"]
         if public_id:
-            cur.execute("SELECT id FROM movies WHERE public_id=%s AND deleted_at IS NULL LIMIT 1", (public_id,))
+            cur.execute(
+                f"SELECT mv.id FROM movies mv WHERE mv.public_id=%s AND {visible_sql} LIMIT 1",
+                (public_id, *visible_params),
+            )
             row = cur.fetchone()
             if row:
                 return row["id"]
@@ -16801,14 +16814,14 @@ def personal_list_snapshot_match_movie(conn, snapshot: dict[str, Any]) -> UUID |
                 if not provider_id or not identifier:
                     continue
                 cur.execute(
-                    """
+                    f"""
                     SELECT mi.movie_id AS id
                     FROM movie_identifiers mi
-                    JOIN movies mv ON mv.id = mi.movie_id AND mv.deleted_at IS NULL
+                    JOIN movies mv ON mv.id = mi.movie_id AND {visible_sql}
                     WHERE mi.provider_id=%s AND mi.identifier_type=%s AND mi.identifier=%s
                     LIMIT 1
                     """,
-                    (provider_id, identifier_type, identifier),
+                    (*visible_params, provider_id, identifier_type, identifier),
                 )
                 row = cur.fetchone()
                 if row:
@@ -16816,24 +16829,24 @@ def personal_list_snapshot_match_movie(conn, snapshot: dict[str, Any]) -> UUID |
         if title:
             if year:
                 cur.execute(
-                    """
-                    SELECT id
-                    FROM movies
-                    WHERE lower(title)=lower(%s) AND year=%s AND deleted_at IS NULL
-                    ORDER BY updated_at DESC
+                    f"""
+                    SELECT mv.id
+                    FROM movies mv
+                    WHERE lower(mv.title)=lower(%s) AND mv.year=%s AND {visible_sql}
+                    ORDER BY mv.updated_at DESC
                     LIMIT 1
                     """,
-                    (title, year),
+                    (title, year, *visible_params),
                 )
             else:
                 cur.execute(
-                    """
-                    SELECT id
-                    FROM movies
-                    WHERE lower(title)=lower(%s) AND deleted_at IS NULL
+                    f"""
+                    SELECT mv.id
+                    FROM movies mv
+                    WHERE lower(mv.title)=lower(%s) AND {visible_sql}
                     LIMIT 2
                     """,
-                    (title,),
+                    (title, *visible_params),
                 )
             # Without a year, a title two films share says nothing about which one.
             rows = cur.fetchall()
@@ -16929,11 +16942,13 @@ def repair_orphaned_snapshot_images(conn, rows: list[dict[str, Any]]) -> None:
         row[key] = recovered.get(asset_id) or None
 
 
-def relink_personal_list_snapshot(conn, row: dict[str, Any], *, kind: str) -> dict[str, Any]:
+def relink_personal_list_snapshot(
+    conn, row: dict[str, Any], *, kind: str, actor: dict[str, Any] | None
+) -> dict[str, Any]:
     if row.get("movie_exists") is not False:
         return row
     snapshot = row.get("snapshot") if isinstance(row.get("snapshot"), dict) else {}
-    matched_movie_id = personal_list_snapshot_match_movie(conn, snapshot)
+    matched_movie_id = personal_list_snapshot_match_movie(conn, snapshot, actor=actor)
     if not matched_movie_id:
         return row
     row["id"] = matched_movie_id
@@ -16962,25 +16977,32 @@ def relink_personal_list_snapshot(conn, row: dict[str, Any], *, kind: str) -> di
     return row
 
 
-def finalize_personal_list_rows(conn, rows: list[dict[str, Any]], *, kind: str) -> list[dict[str, Any]]:
+def finalize_personal_list_rows(
+    conn, rows: list[dict[str, Any]], *, kind: str, actor: dict[str, Any] | None
+) -> list[dict[str, Any]]:
     finalized: list[dict[str, Any]] = []
     for row in rows:
         with_preview = with_preview_media_urls(row)
+        # True while the linked film exists, whether or not it is in view.
+        movie_live = bool(with_preview.pop("movie_live", False))
         apply_personal_list_snapshot_fallback(with_preview)
-        relink_personal_list_snapshot(conn, with_preview, kind=kind)
+        if not movie_live:
+            relink_personal_list_snapshot(conn, with_preview, kind=kind, actor=actor)
         apply_personal_list_snapshot_fallback(with_preview)
         if kind == "watchlist" and with_preview.get("movie_exists") is False:
             # A watchlist entry whose movie is gone is hidden, not shown as a
             # dead card (#719): deletion now removes the rows outright, but
             # entries orphaned before that change -- or whose movie was
-            # tombstoned by a sync client -- still exist in the table. The
-            # relink above already gave a re-added copy of the movie its
+            # tombstoned by a sync client -- still exist in the table. An entry
+            # whose film is out of view is hidden too. The relink above already gave a re-added copy of the movie its
             # chance to reclaim the row. Watched is the deliberate contrast:
             # history keeps its snapshot entries.
             continue
         if (
             kind == "watched"
             and with_preview.get("movie_exists") is False
+            # The preference is about deleted films, not ones out of view.
+            and not movie_live
             and user_delete_removes_watch_history(conn, with_preview.get("list_user_id"))
         ):
             # Same treatment the watchlist gets above, but only for a user who
@@ -18316,9 +18338,17 @@ def create_loan_from_request(conn, request_row: dict[str, Any], actor: dict[str,
     return loan_id
 
 
-def personal_list_movie_entities(conn, user_id: UUID | str, *, kind: str, limit: int = 200) -> list[dict[str, Any]]:
+def personal_list_movie_entities(
+    conn, user_id: UUID | str, *, kind: str, actor: dict[str, Any] | None, limit: int = 200
+) -> list[dict[str, Any]]:
+    """The film half of the watchlist and the watched list.
+
+    Films are joined within `actor`'s library view; without one, an entry is
+    read from its own stored snapshot.
+    """
     if not user_id or not table_exists(conn, "movies"):
         return []
+    visible_sql, visible_params = visible_movie_where_sql(conn, actor, "m")
     limit = min(max(int(limit or 200), 1), PERSONAL_LIST_MAX_PAGE_SIZE)
     media_join = table_exists(conn, "entity_media") and table_exists(conn, "media_assets")
     poster_select = (
@@ -18408,14 +18438,17 @@ def personal_list_movie_entities(conn, user_id: UUID | str, *, kind: str, limit:
                     w.added_at AS watchlist_added_at,
                     true AS on_watchlist,
                     latest.watched_at AS last_watched,
-                    m.id IS NOT NULL AS movie_exists
+                    m.id IS NOT NULL AS movie_exists,
+                    EXISTS (
+                        SELECT 1 FROM movies live WHERE live.id=w.movie_id AND live.deleted_at IS NULL
+                    ) AS movie_live
                 FROM watchlist_items w
                 -- A movie tombstoned by a sync client (deleted_at set) is as
                 -- gone as a hard-deleted one for watchlist purposes: the join
                 -- misses, movie_exists reads false, and the row is dropped by
                 -- finalize_personal_list_rows unless the relink finds a live
                 -- replacement (#719).
-                LEFT JOIN movies m ON m.id = w.movie_id AND m.deleted_at IS NULL
+                LEFT JOIN movies m ON m.id = w.movie_id AND {visible_sql}
                 {poster_join}
                 LEFT JOIN LATERAL (
                     SELECT MAX(watched_at) AS watched_at
@@ -18435,9 +18468,9 @@ def personal_list_movie_entities(conn, user_id: UUID | str, *, kind: str, limit:
                 ORDER BY w.added_at DESC
                 LIMIT %s
                 """,
-                (user_id, limit),
+                (*visible_params, user_id, limit),
             )
-            rows = finalize_personal_list_rows(conn, cur.fetchall(), kind="watchlist")
+            rows = finalize_personal_list_rows(conn, cur.fetchall(), kind="watchlist", actor=actor)
         return attach_movie_search_credits(
             conn,
             attach_media_group_availability(conn, attach_digital_availability(conn, rows)),
@@ -18461,7 +18494,10 @@ def personal_list_movie_entities(conn, user_id: UUID | str, *, kind: str, limit:
                         WHERE w.user_id=wh.user_id AND w.movie_id=wh.movie_id
                     ) AS on_watchlist,
                     wh.watched_at AS last_watched,
-                    m.id IS NOT NULL AS movie_exists
+                    m.id IS NOT NULL AS movie_exists,
+                    EXISTS (
+                        SELECT 1 FROM movies live WHERE live.id=wh.movie_id AND live.deleted_at IS NULL
+                    ) AS movie_live
                 FROM watch_history wh
                 -- `deleted_at IS NULL` here too, matching the watchlist branch.
                 -- Without it a movie tombstoned by a sync client still joined
@@ -18472,7 +18508,7 @@ def personal_list_movie_entities(conn, user_id: UUID | str, *, kind: str, limit:
                 -- the open question left in personal-lists-on-deletion.md.
                 -- The entry itself still survives (§2): it merely stops
                 -- pretending its film is still here.
-                LEFT JOIN movies m ON m.id = wh.movie_id AND m.deleted_at IS NULL
+                LEFT JOIN movies m ON m.id = wh.movie_id AND {visible_sql}
                 {poster_join}
                 -- Same exclusion as the watchlist branch above, and the same
                 -- reason. An episode watch deliberately carries `movie_id IS
@@ -18484,9 +18520,9 @@ def personal_list_movie_entities(conn, user_id: UUID | str, *, kind: str, limit:
                 ORDER BY wh.watched_at DESC, wh.created_at DESC
                 LIMIT %s
                 """,
-                (user_id, limit),
+                (*visible_params, user_id, limit),
             )
-            rows = finalize_personal_list_rows(conn, cur.fetchall(), kind="watched")
+            rows = finalize_personal_list_rows(conn, cur.fetchall(), kind="watched", actor=actor)
         return attach_movie_search_credits(conn, attach_media_group_availability(conn, attach_digital_availability(conn, rows)))
     return []
 
@@ -35519,8 +35555,8 @@ def register_routes(flask_app: Flask) -> None:
         limit = parse_int_arg("limit", 200, minimum=1, maximum=PERSONAL_LIST_MAX_PAGE_SIZE)
         with connect() as conn:
             actor = require_any_next_permission(conn, ("api.read", "mcp.tool.get_watchlist"))
-            items = personal_list_movie_entities(conn, actor.get("id"), kind="watchlist", limit=limit)
-            counts = personal_list_counts(conn, actor.get("id"))
+            items = personal_list_movie_entities(conn, actor.get("id"), kind="watchlist", limit=limit, actor=actor)
+            counts = personal_list_counts(conn, actor.get("id"), actor=actor)
             audit_api_interaction(
                 conn,
                 actor,
@@ -35542,8 +35578,8 @@ def register_routes(flask_app: Flask) -> None:
         limit = parse_int_arg("limit", 200, minimum=1, maximum=PERSONAL_LIST_MAX_PAGE_SIZE)
         with connect() as conn:
             actor = require_any_next_permission(conn, ("api.read", "mcp.tool.get_watch_history"))
-            items = personal_list_movie_entities(conn, actor.get("id"), kind="watched", limit=limit)
-            counts = personal_list_counts(conn, actor.get("id"))
+            items = personal_list_movie_entities(conn, actor.get("id"), kind="watched", limit=limit, actor=actor)
+            counts = personal_list_counts(conn, actor.get("id"), actor=actor)
             audit_api_interaction(
                 conn,
                 actor,
@@ -37234,15 +37270,15 @@ def register_routes(flask_app: Flask) -> None:
             return response(
                 {
                     "status": "ok",
-                    "counts": personal_list_counts(conn, user_id),
+                    "counts": personal_list_counts(conn, user_id, actor=actor),
                     "watchlist": merge_personal_list_entries(
-                        personal_list_movie_entities(conn, user_id, kind="watchlist", limit=limit),
+                        personal_list_movie_entities(conn, user_id, kind="watchlist", limit=limit, actor=actor),
                         personal_list_episode_entities(conn, user_id, kind="watchlist", limit=limit, actor=actor),
                         kind="watchlist",
                         limit=limit,
                     ),
                     "watched": merge_personal_list_entries(
-                        personal_list_movie_entities(conn, user_id, kind="watched", limit=limit),
+                        personal_list_movie_entities(conn, user_id, kind="watched", limit=limit, actor=actor),
                         personal_list_episode_entities(conn, user_id, kind="watched", limit=limit, actor=actor),
                         kind="watched",
                         limit=limit,
@@ -37259,12 +37295,12 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "items": merge_personal_list_entries(
-                        personal_list_movie_entities(conn, actor.get("id"), kind="watchlist", limit=limit),
+                        personal_list_movie_entities(conn, actor.get("id"), kind="watchlist", limit=limit, actor=actor),
                         personal_list_episode_entities(conn, actor.get("id"), kind="watchlist", limit=limit, actor=actor),
                         kind="watchlist",
                         limit=limit,
                     ),
-                    "counts": personal_list_counts(conn, actor.get("id")),
+                    "counts": personal_list_counts(conn, actor.get("id"), actor=actor),
                 }
             )
 
@@ -37277,12 +37313,12 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "items": merge_personal_list_entries(
-                        personal_list_movie_entities(conn, actor.get("id"), kind="watched", limit=limit),
+                        personal_list_movie_entities(conn, actor.get("id"), kind="watched", limit=limit, actor=actor),
                         personal_list_episode_entities(conn, actor.get("id"), kind="watched", limit=limit, actor=actor),
                         kind="watched",
                         limit=limit,
                     ),
-                    "counts": personal_list_counts(conn, actor.get("id")),
+                    "counts": personal_list_counts(conn, actor.get("id"), actor=actor),
                 }
             )
 
@@ -37609,7 +37645,7 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "items": all_wishlist_sync_entities(conn, user_id),
-                    "counts": personal_list_counts(conn, user_id),
+                    "counts": personal_list_counts(conn, user_id, actor=actor),
                 }
             )
 
@@ -37653,7 +37689,7 @@ def register_routes(flask_app: Flask) -> None:
                     "state": "created" if created else "already_exists",
                     "alreadyExists": not created,
                     "entry": wishlist_sync_entity(conn, user_id, item_id),
-                    "counts": personal_list_counts(conn, user_id),
+                    "counts": personal_list_counts(conn, user_id, actor=actor),
                 },
                 201 if created else 200,
             )
@@ -37685,7 +37721,7 @@ def register_routes(flask_app: Flask) -> None:
                         summary="Removed wishlist entry",
                         metadata={},
                     )
-            return response({"status": "ok", "deleted": deleted, "counts": personal_list_counts(conn, user_id)})
+            return response({"status": "ok", "deleted": deleted, "counts": personal_list_counts(conn, user_id, actor=actor)})
 
     @flask_app.post("/api/next/lists/wishlist/<item_id>/acquire")
     def acquire_wishlist_item(item_id: str):
@@ -37730,7 +37766,7 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "entry": wishlist_sync_entity(conn, user_id, item_uuid),
-                    "counts": personal_list_counts(conn, user_id),
+                    "counts": personal_list_counts(conn, user_id, actor=actor),
                 }
             )
 
@@ -37893,7 +37929,7 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "entry": wishlist_sync_entity(conn, user_id, item_uuid),
-                    "counts": personal_list_counts(conn, user_id),
+                    "counts": personal_list_counts(conn, user_id, actor=actor),
                 }
             )
 
@@ -38783,7 +38819,7 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "loans": loans,
-                    "counts": personal_list_counts(conn, user_id),
+                    "counts": personal_list_counts(conn, user_id, actor=actor),
                 }
             )
 
