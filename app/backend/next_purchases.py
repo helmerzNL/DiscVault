@@ -77,17 +77,20 @@ def place_entity(row: dict[str, Any] | None) -> dict[str, Any] | None:
     }
 
 
-def list_places(conn) -> list[dict[str, Any]]:
+def list_places(
+    conn, *, movie_where: str = "m.deleted_at IS NULL", movie_params: tuple[Any, ...] | list[Any] = ()
+) -> list[dict[str, Any]]:
+    """Every shop, each counting the films ``movie_where`` lets through."""
     with conn.cursor() as cur:
         cur.execute(
-            """
-            SELECT p.id, p.name, p.last_used_at,
-                   COUNT(m.id) FILTER (WHERE m.deleted_at IS NULL)::int AS movie_count
+            f"""
+            SELECT p.id, p.name, p.last_used_at, COUNT(m.id)::int AS movie_count
             FROM purchase_places p
-            LEFT JOIN movies m ON m.purchase_place_id = p.id
+            LEFT JOIN movies m ON m.purchase_place_id = p.id AND {movie_where}
             GROUP BY p.id
             ORDER BY p.last_used_at DESC, p.name
-            """
+            """,
+            list(movie_params),
         )
         return [place_entity(row) for row in cur.fetchall()]
 
@@ -202,7 +205,18 @@ def purchase_totals(conn, *, movie_where: str, movie_params: list[Any], group_by
     }
 
 
-def rename_place(conn, place_id: UUID, name: str, *, api) -> dict[str, Any]:
+def require_films_editable(conn, cur, place_ids: list[UUID], *, actor: dict[str, Any], api) -> None:
+    """A change to a shop reaches its films, so the actor must be able to edit each.
+
+    Deleted films count: they can be restored, and they still name the shop.
+    """
+    cur.execute("SELECT id, owner_id FROM movies WHERE purchase_place_id = ANY(%s)", (place_ids,))
+    for movie in cur.fetchall():
+        if not api.sync_access.can_edit_movie(api, conn, actor, movie):
+            raise api.NextApiError("Permission required: collection.edit_all", 403)
+
+
+def rename_place(conn, place_id: UUID, name: str, *, actor: dict[str, Any], api) -> dict[str, Any]:
     """Rename a shop; onto the name of another shop, the two become one."""
     name = clean_place_name(name)
     if not name:
@@ -216,10 +230,13 @@ def rename_place(conn, place_id: UUID, name: str, *, api) -> dict[str, Any]:
             if not current:
                 raise api.NextApiError("Purchase place not found", 404)
             cur.execute(
-                "SELECT id FROM purchase_places WHERE name_key=%s AND id<>%s FOR UPDATE",
+                "SELECT id, name FROM purchase_places WHERE name_key=%s AND id<>%s FOR UPDATE",
                 (place_name_key(name), place_id),
             )
             other = cur.fetchone()
+            # A merge also respells the other shop when the name differs.
+            affected = [place_id, other["id"]] if other and other["name"] != name else [place_id]
+            require_films_editable(conn, cur, affected, actor=actor, api=api)
             if other:
                 cur.execute(
                     "UPDATE movies SET purchase_place_id=%s WHERE purchase_place_id=%s",
@@ -235,14 +252,18 @@ def rename_place(conn, place_id: UUID, name: str, *, api) -> dict[str, Any]:
     return {"merged": bool(other), "from": current["name"], "to": name}
 
 
-def delete_place(conn, place_id: UUID, *, api) -> str:
+def delete_place(conn, place_id: UUID, *, actor: dict[str, Any], api) -> str:
     """Remove a shop. Films keep their date and price (ON DELETE SET NULL)."""
-    with conn.cursor() as cur:
-        cur.execute("DELETE FROM purchase_places WHERE id=%s RETURNING name", (place_id,))
-        removed = cur.fetchone()
-    if not removed:
-        raise api.NextApiError("Purchase place not found", 404)
-    return removed["name"]
+    with conn.transaction():
+        with conn.cursor() as cur:
+            # The lock keeps another film from taking the shop after the check.
+            cur.execute("SELECT name FROM purchase_places WHERE id=%s FOR UPDATE", (place_id,))
+            current = cur.fetchone()
+            if not current:
+                raise api.NextApiError("Purchase place not found", 404)
+            require_films_editable(conn, cur, [place_id], actor=actor, api=api)
+            cur.execute("DELETE FROM purchase_places WHERE id=%s", (place_id,))
+    return current["name"]
 
 
 def parse_purchase_update(body: dict[str, Any], *, api) -> tuple[dict[str, Any], str | None]:
@@ -301,6 +322,10 @@ def register_purchase_routes(flask_app, *, connect, api) -> None:
     def available(conn) -> bool:
         return api.table_exists(conn, "purchase_places")
 
+    def visible_places(conn, actor) -> list[dict[str, Any]]:
+        where, params = api.visible_movie_where_sql(conn, actor, "m")
+        return list_places(conn, movie_where=where, movie_params=params)
+
     def json_body() -> dict[str, Any]:
         body = request.get_json(silent=True)
         if not isinstance(body, dict):
@@ -310,8 +335,8 @@ def register_purchase_routes(flask_app, *, connect, api) -> None:
     @flask_app.get("/api/next/purchase-places")
     def purchase_places_list():
         with connect() as conn:
-            api.require_next_permission(conn, "watchlist.manage")
-            places = list_places(conn) if available(conn) else []
+            actor = api.require_next_permission(conn, "watchlist.manage")
+            places = visible_places(conn, actor) if available(conn) else []
             return api.response({"status": "ok", "places": places})
 
     @flask_app.patch("/api/next/purchase-places/<place_id>")
@@ -322,7 +347,7 @@ def register_purchase_routes(flask_app, *, connect, api) -> None:
             actor = edit_actor(conn)
             if not available(conn):
                 raise api.NextApiError("Purchase places are not available", 503)
-            result = rename_place(conn, place_uuid, body.get("name"), api=api)
+            result = rename_place(conn, place_uuid, body.get("name"), actor=actor, api=api)
             api.audit_event(
                 conn,
                 event_type="purchase_place.merged" if result["merged"] else "purchase_place.renamed",
@@ -333,7 +358,7 @@ def register_purchase_routes(flask_app, *, connect, api) -> None:
                 summary="Merged purchase place" if result["merged"] else "Renamed purchase place",
                 metadata={"from": result["from"], "to": result["to"]},
             )
-            return api.response({"status": "ok", "merged": result["merged"], "places": list_places(conn)})
+            return api.response({"status": "ok", "merged": result["merged"], "places": visible_places(conn, actor)})
 
     @flask_app.delete("/api/next/purchase-places/<place_id>")
     def purchase_place_delete(place_id: str):
@@ -342,7 +367,7 @@ def register_purchase_routes(flask_app, *, connect, api) -> None:
             actor = edit_actor(conn)
             if not available(conn):
                 raise api.NextApiError("Purchase places are not available", 503)
-            name = delete_place(conn, place_uuid, api=api)
+            name = delete_place(conn, place_uuid, actor=actor, api=api)
             api.audit_event(
                 conn,
                 event_type="purchase_place.deleted",
@@ -353,7 +378,7 @@ def register_purchase_routes(flask_app, *, connect, api) -> None:
                 summary="Deleted purchase place",
                 metadata={"name": name},
             )
-            return api.response({"status": "ok", "places": list_places(conn)})
+            return api.response({"status": "ok", "places": visible_places(conn, actor)})
 
     @flask_app.put("/api/next/movies/<movie_id>/purchase")
     def movie_purchase_update(movie_id: str):
@@ -372,7 +397,7 @@ def register_purchase_routes(flask_app, *, connect, api) -> None:
                 # Date and price are on the sync payload.
                 api.emit_movie_change(conn, movie_uuid)
             return api.response(
-                {"status": "ok", "purchase": movie_purchase_entity(conn, movie_uuid), "places": list_places(conn)}
+                {"status": "ok", "purchase": movie_purchase_entity(conn, movie_uuid), "places": visible_places(conn, actor)}
             )
 
     @flask_app.get("/api/next/stats/purchases")

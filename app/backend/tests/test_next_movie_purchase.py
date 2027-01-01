@@ -16,8 +16,12 @@ import subprocess
 import sys
 import unittest
 import uuid
+from contextlib import nullcontext
 from datetime import date
 from decimal import Decimal
+from unittest.mock import patch
+
+from flask import Flask
 
 try:
     import psycopg
@@ -39,6 +43,7 @@ import next_purchases as purchases  # noqa: E402
 from next_static import NEXT_SCRIPT_ASSETS  # noqa: E402
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
+OWNER = {"id": None, "role": "owner", "permissions": ["*"]}
 
 
 def _read(path: str) -> str:
@@ -188,7 +193,7 @@ class PurchasePlaceTests(unittest.TestCase):
         films = [self._movie() for _ in range(3)]
         for film in films:
             self._buy(film, purchasePlace=old)
-        result = purchases.rename_place(self.db, self._place(old)["id"], new, api=na)
+        result = purchases.rename_place(self.db, self._place(old)["id"], new, actor=OWNER, api=na)
         self.assertFalse(result["merged"])
         for film in films:
             self.assertEqual(purchases.movie_purchase_entity(self.db, film)["place"]["name"], new)
@@ -199,7 +204,7 @@ class PurchasePlaceTests(unittest.TestCase):
         film_one, film_other = self._movie(), self._movie()
         self._buy(film_one, purchasePlace=one)
         self._buy(film_other, purchasePlace=other)
-        result = purchases.rename_place(self.db, self._place(one)["id"], other.upper(), api=na)
+        result = purchases.rename_place(self.db, self._place(one)["id"], other.upper(), actor=OWNER, api=na)
         self.assertTrue(result["merged"])
         self.assertEqual(self._names(), [other.upper()])
         kept = self._place(other)["id"]
@@ -210,7 +215,7 @@ class PurchasePlaceTests(unittest.TestCase):
         name = f"Kringloop {self.tag}"
         film = self._movie()
         self._buy(film, purchaseDate="2025-06-11", purchasePrice="8", purchasePriceCurrency="EUR", purchasePlace=name)
-        purchases.delete_place(self.db, self._place(name)["id"], api=na)
+        purchases.delete_place(self.db, self._place(name)["id"], actor=OWNER, api=na)
         after = purchases.movie_purchase_entity(self.db, film)
         self.assertEqual((after["date"], after["price"], after["currency"], after["place"]), (date(2025, 6, 11), "8.00", "EUR", None))
 
@@ -262,6 +267,114 @@ class PurchasePlaceTests(unittest.TestCase):
         self.assertEqual(mapping[archived], live)
         self.assertEqual(mapping[live], live)
         self.assertNotIn(str(uuid.uuid4()), mapping)
+
+
+@unittest.skipUnless(DATABASE_URL and psycopg is not None, "PostgreSQL test database is not configured")
+class PurchasePlaceAccessTests(unittest.TestCase):
+    """The shop routes against real rows: a shop reaches every film that names it."""
+
+    def setUp(self):
+        # Everything is rolled back, the users included.
+        self.db = psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=False)
+        self.addCleanup(self.db.close)
+        self.addCleanup(self.db.rollback)
+        self.tag = uuid.uuid4().hex[:8]
+        app = Flask(__name__)
+        app.register_error_handler(na.NextApiError, lambda error: ({"error": str(error)}, error.status_code))
+        purchases.register_purchase_routes(app, connect=lambda: nullcontext(self.db), api=na)
+        self.client = app.test_client()
+        self.mine, self.theirs = self._user(), self._user()
+
+    def _user(self):
+        return self.db.execute(
+            "INSERT INTO users (username) VALUES (%s) RETURNING id", (f"purchase-{uuid.uuid4().hex}",)
+        ).fetchone()["id"]
+
+    def _movie(self, owner, shop, *, deleted=False):
+        movie_id = self.db.execute(
+            "INSERT INTO movies (public_id, title, owner_id, deleted_at) "
+            "VALUES (%s, %s, %s, CASE WHEN %s THEN now() END) RETURNING id",
+            (f"purchase-{uuid.uuid4().hex}", f"Purchase test {self.tag}", owner, deleted),
+        ).fetchone()["id"]
+        purchases.write_movie_purchase(self.db, movie_id, {}, shop)
+        return movie_id
+
+    def _shop(self, movie_id):
+        place = purchases.movie_purchase_entity(self.db, movie_id)["place"]
+        return place and place["name"]
+
+    def _place_id(self, name):
+        return self.db.execute(
+            "SELECT id FROM purchase_places WHERE name_key=%s", (purchases.place_name_key(name),)
+        ).fetchone()["id"]
+
+    def _call(self, method, path, *permissions, **kwargs):
+        actor = {
+            "id": self.mine,
+            "username": "purchase-test",
+            "role": "member",
+            "permissions": ["watchlist.manage", *(permissions or ("collection.view_all", "collection.edit_own"))],
+        }
+        with patch.object(na, "require_any_next_permission", return_value=actor), \
+                patch.object(na, "require_next_permission", return_value=actor):
+            return self.client.open(f"/api/next/purchase-places{path}", method=method, **kwargs)
+
+    def _rename(self, shop, new, *permissions):
+        return self._call("PATCH", f"/{self._place_id(shop)}", *permissions, json={"name": new})
+
+    def _delete(self, shop, *permissions):
+        return self._call("DELETE", f"/{self._place_id(shop)}", *permissions)
+
+    def test_a_shop_on_another_persons_film_is_not_changed(self):
+        shop = f"Shared {self.tag}"
+        films = [self._movie(self.mine, shop), self._movie(self.theirs, shop)]
+        self.assertEqual(self._rename(shop, f"Renamed {self.tag}").status_code, 403)
+        self.assertEqual(self._delete(shop).status_code, 403)
+        self.assertEqual([self._shop(film) for film in films], [shop, shop])
+
+    def test_a_deleted_film_of_another_person_counts_too(self):
+        # It can be restored, and removing the shop would have emptied it.
+        shop = f"Binned {self.tag}"
+        film = self._movie(self.theirs, shop, deleted=True)
+        self.assertEqual(self._delete(shop).status_code, 403)
+        self.assertEqual(self._shop(film), shop)
+
+    def test_a_merge_may_not_respell_another_persons_shop(self):
+        own, other = f"Mine {self.tag}", f"Theirs {self.tag}"
+        films = [self._movie(self.mine, own), self._movie(self.theirs, other)]
+        self.assertEqual(self._rename(own, other.upper()).status_code, 403)
+        self.assertEqual([self._shop(film) for film in films], [own, other])
+        # Joining it under its own spelling leaves the other films as they were.
+        self.assertEqual(self._rename(own, other).status_code, 200)
+        self.assertEqual([self._shop(film) for film in films], [other, other])
+
+    def test_a_shop_used_only_by_own_films_can_be_renamed_and_removed(self):
+        shop, new = f"Own {self.tag}", f"Own renamed {self.tag}"
+        film = self._movie(self.mine, shop)
+        self.assertEqual(self._rename(shop, new).status_code, 200)
+        self.assertEqual(self._shop(film), new)
+        self.assertEqual(self._delete(new).status_code, 200)
+        self.assertIsNone(self._shop(film))
+
+    def test_who_edits_every_film_changes_a_shared_shop(self):
+        shop, new = f"House {self.tag}", f"House renamed {self.tag}"
+        films = [self._movie(self.mine, shop), self._movie(self.theirs, shop)]
+        rights = ("collection.view_all", "collection.edit_all")
+        self.assertEqual(self._rename(shop, new, *rights).status_code, 200)
+        self.assertEqual([self._shop(film) for film in films], [new, new])
+        self.assertEqual(self._delete(new, *rights).status_code, 200)
+
+    def test_the_count_covers_only_films_the_person_can_see(self):
+        shop = f"Counted {self.tag}"
+        self._movie(self.mine, shop)
+        self._movie(self.theirs, shop)
+
+        def count(*permissions):
+            places = self._call("GET", "", *permissions).get_json()["places"]
+            return next(place["movieCount"] for place in places if place["name"] == shop)
+
+        self.assertEqual(count("collection.view_own", "collection.edit_own"), 1)
+        self.assertEqual(count("collection.view_all"), 2)
 
 
 if __name__ == "__main__":
