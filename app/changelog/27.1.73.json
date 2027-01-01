@@ -1,0 +1,16 @@
+{
+  "version": "27.1.73",
+  "date": "2027-01-01",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "Refreshing a person no longer overwrites the name you had recorded.",
+      "nl": "Het verversen van een persoon overschrijft de naam die je had vastgelegd niet meer."
+    },
+    {
+      "type": "fix",
+      "en": "Managing shops and the film count per shop now follow your account's permissions.",
+      "nl": "Winkels beheren en het aantal films per winkel volgen nu de rechten van je account."
+    }
+  ]
+}
