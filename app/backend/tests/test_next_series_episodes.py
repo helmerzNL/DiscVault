@@ -315,14 +315,15 @@ class EpisodePresentationTests(EpisodeSchemaTests):
             conn.commit()
         permission = patch(
             "app.backend.next_app.require_next_permission",
-            return_value={"id": self.user_id},
+            return_value={"id": self.user_id, "role": "owner", "permissions": ["*"]},
         )
         permission.start()
         self.addCleanup(permission.stop)
         self.client = next_app.app.test_client()
 
     def episodes(self, conn, season_id):
-        return next_app.season_episode_entities(conn, season_id, actor={"id": self.user_id})
+        actor = {"id": self.user_id, "role": "owner", "permissions": ["*"]}
+        return next_app.season_episode_entities(conn, season_id, actor=actor)
 
     def _artwork(self, cur, entity_type, entity_id, url):
         """A remote asset, which is what a season poster actually is today: the

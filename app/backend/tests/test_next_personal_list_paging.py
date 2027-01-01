@@ -79,7 +79,7 @@ class PersonalListCeilingContractTests(unittest.TestCase):
         for builder in ("personal_list_movie_entities", "personal_list_episode_entities"):
             with self.subTest(builder=builder):
                 start = self.app_source.index(f"def {builder}(")
-                body = self.app_source[start:start + 1200]
+                body = self.app_source[start:start + 1300]
                 self.assertIn("PERSONAL_LIST_MAX_PAGE_SIZE)", body)
                 self.assertNotIn("), 500)", body)
 
