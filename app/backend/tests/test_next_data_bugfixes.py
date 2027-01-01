@@ -21,6 +21,7 @@ except ModuleNotFoundError:  # pragma: no cover
     psycopg = None
 
 from app.backend import next_app
+from app.backend import next_cast_edits
 from app.backend import next_metadata
 from app.backend import next_movievault_v2
 from app.backend import next_price_alerts
@@ -197,6 +198,41 @@ class DataPostgresTests(unittest.TestCase):
                 "Corrected",
             )
             conn.rollback()
+
+    def test_a_person_refresh_keeps_a_name_the_person_recorded(self):
+        tmdb_id = str(uuid.uuid4().int)[:12]
+        plugin = {"id": "tmdb", "enabled": True}
+        details = {"status": "ok", "result": {"provider": "tmdb", "name": "Provider Name", "placeOfBirth": "Utrecht"}}
+        with self.connect() as conn:
+            # The name as somebody typed it in a cast edit.
+            person_id = next_cast_edits._person(
+                conn, uuid.uuid4(), {"name": "Recorded Name", "providerIds": {"tmdb": tmdb_id}}
+            )
+            # refresh_person_metadata commits before it calls the provider.
+            conn.commit()
+            try:
+                with mock.patch.multiple(
+                    next_app,
+                    person_metadata_source_plugins=mock.Mock(return_value=[plugin]),
+                    plugin_config_from_db=mock.Mock(return_value={}),
+                    plugin_requires_config_for_entrypoint=mock.Mock(return_value=False),
+                    plugin_execution_context=mock.Mock(return_value={}),
+                    run_plugin_entrypoint=mock.Mock(
+                        side_effect=lambda _id, entrypoint, *_: details
+                        if entrypoint == "person_details"
+                        else {"status": "miss"}
+                    ),
+                    sync_person_profile_media=mock.Mock(),
+                ):
+                    preview = next_app.refresh_person_metadata(conn, person_id, dry_run=True)
+                    refreshed = next_app.refresh_person_metadata(conn, person_id)
+                for result in (preview, refreshed):
+                    self.assertEqual(result["detail"]["person"]["name"], "Recorded Name")
+                row = conn.execute("SELECT name, place_of_birth FROM people WHERE id=%s", (person_id,)).fetchone()
+                self.assertEqual(row, {"name": "Recorded Name", "place_of_birth": "Utrecht"})
+            finally:
+                conn.execute("DELETE FROM people WHERE id=%s", (person_id,))
+                conn.commit()
 
     def test_an_identity_lookup_fills_the_discs(self):
         stated = [{"position": 1, "discType": "bluray", "role": "feature"}]
