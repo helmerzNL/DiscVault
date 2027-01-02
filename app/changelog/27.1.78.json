@@ -1,0 +1,16 @@
+{
+  "version": "27.1.78",
+  "date": "2027-01-02",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "A full restore of an older backup brings back films and box sets that you removed afterwards.",
+      "nl": "Een volledige restore van een oudere back-up haalt films en boxsets die je daarna hebt verwijderd weer terug."
+    },
+    {
+      "type": "fix",
+      "en": "Your watchlist now shows and counts a film through your own or replacement copy, and entries on your watchlist and watched list keep their title.",
+      "nl": "Je kijklijst toont en telt een film nu ook via je eigen of vervangende exemplaar, en regels in je kijk- en gezien-lijst houden hun titel."
+    }
+  ]
+}
