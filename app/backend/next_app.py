@@ -16487,6 +16487,8 @@ def personal_list_counts(
             else:
                 cur.execute("SELECT COUNT(*)::int AS count FROM watchlist_items WHERE user_id=%s", (user_id,))
             counts["watchlist"] = int((cur.fetchone() or {}).get("count") or 0)
+        if table_exists(conn, "movies"):
+            counts["watchlist"] += len(watchlist_stand_in_rows(conn, user_id, actor=actor))
     if table_exists(conn, "watch_history"):
         # A count must be computed the way the list renders it, or the badge
         # becomes the one element on screen that confirms the truncation it
@@ -16764,8 +16766,35 @@ def freeze_surviving_snapshot_images(conn, movie_id: UUID) -> int:
         return max(int(cur.rowcount or 0), 0)
 
 
+def personal_list_film_identifiers(
+    conn, snapshot: dict[str, Any], stored_movie_id
+) -> dict[tuple[str, str], set[str]]:
+    """The TMDB and IMDb ids known for an entry's film, per provider and type.
+
+    Taken from the snapshot and, while it still exists, from the stored film.
+    """
+    listed = snapshot.get("identifiers") if isinstance(snapshot.get("identifiers"), list) else []
+    items = [item for item in listed if isinstance(item, dict)]
+    items += [{"provider_id": name, "identifier": snapshot.get(f"{name}_id")} for name in ("tmdb", "imdb")]
+    if stored_movie_id and table_exists(conn, "movie_identifiers"):
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT provider_id, identifier_type, identifier FROM movie_identifiers WHERE movie_id=%s",
+                (stored_movie_id,),
+            )
+            items += cur.fetchall()
+    known: dict[tuple[str, str], set[str]] = {}
+    for item in items:
+        provider_id = (clean_text(item.get("provider_id") or item.get("provider")) or "").lower()
+        identifier = clean_text(item.get("identifier") or item.get("value"))
+        identifier_type = clean_text(item.get("identifier_type") or item.get("identifierType")) or "movie_id"
+        if provider_id in ("tmdb", "imdb") and identifier:
+            known.setdefault((provider_id, identifier_type), set()).add(identifier.lower())
+    return known
+
+
 def personal_list_snapshot_match_movie(
-    conn, snapshot: dict[str, Any], *, actor: dict[str, Any] | None
+    conn, snapshot: dict[str, Any], *, actor: dict[str, Any] | None, stored_movie_id=None
 ) -> UUID | None:
     if not snapshot or not table_exists(conn, "movies"):
         return None
@@ -16819,26 +16848,41 @@ def personal_list_snapshot_match_movie(
                 if row:
                     return row["id"]
         if title:
+            # A film with another TMDB or IMDb id is another film, whatever its title.
+            other_sql = ""
+            other_params: list[Any] = []
+            if table_exists(conn, "movie_identifiers"):
+                known = personal_list_film_identifiers(conn, snapshot, stored_movie_id)
+                for (provider_id, identifier_type), values in known.items():
+                    other_sql += """
+                      AND NOT COALESCE((
+                          SELECT bool_and(lower(other.identifier) <> ALL(%s::text[]))
+                          FROM movie_identifiers other
+                          WHERE other.movie_id = mv.id
+                            AND other.provider_id=%s AND other.identifier_type=%s
+                      ), false)
+                    """
+                    other_params += [sorted(values), provider_id, identifier_type]
             if year:
                 cur.execute(
                     f"""
                     SELECT mv.id
                     FROM movies mv
-                    WHERE lower(mv.title)=lower(%s) AND mv.year=%s AND {visible_sql}
+                    WHERE lower(mv.title)=lower(%s) AND mv.year=%s AND {visible_sql}{other_sql}
                     ORDER BY mv.updated_at DESC
                     LIMIT 1
                     """,
-                    (title, year, *visible_params),
+                    (title, year, *visible_params, *other_params),
                 )
             else:
                 cur.execute(
                     f"""
                     SELECT mv.id
                     FROM movies mv
-                    WHERE lower(mv.title)=lower(%s) AND {visible_sql}
+                    WHERE lower(mv.title)=lower(%s) AND {visible_sql}{other_sql}
                     LIMIT 2
                     """,
-                    (title, *visible_params),
+                    (title, *visible_params, *other_params),
                 )
             # Without a year, a title two films share says nothing about which one.
             rows = cur.fetchall()
@@ -16940,7 +16984,9 @@ def relink_personal_list_snapshot(
     if row.get("movie_exists") is not False:
         return row
     snapshot = row.get("snapshot") if isinstance(row.get("snapshot"), dict) else {}
-    matched_movie_id = personal_list_snapshot_match_movie(conn, snapshot, actor=actor)
+    matched_movie_id = personal_list_snapshot_match_movie(
+        conn, snapshot, actor=actor, stored_movie_id=row.get("list_movie_id")
+    )
     if not matched_movie_id:
         return row
     row["id"] = matched_movie_id
@@ -16969,18 +17015,146 @@ def relink_personal_list_snapshot(
     return row
 
 
+def watchlist_stand_ins(conn, user_id, *, actor: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Film entries whose stored link is not in view but that match a film that is.
+
+    Each result carries the entry's `id`, its stored `movie_id`, `added_at` and
+    the `stand_in_id` the entry is read as. The stored link is not rewritten.
+    """
+    if not user_id or not table_exists(conn, "watchlist_items") or not table_exists(conn, "movies"):
+        return []
+    visible_sql, visible_params = visible_movie_where_sql(conn, actor, "m")
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT w.id, w.movie_id, w.added_at, w.snapshot
+            FROM watchlist_items w
+            WHERE w.user_id=%s
+              AND w.episode_id IS NULL
+              AND w.snapshot->>'kind' IS DISTINCT FROM 'episode'
+              AND NOT EXISTS (SELECT 1 FROM movies m WHERE m.id = w.movie_id AND {visible_sql})
+            ORDER BY w.added_at DESC
+            """,
+            (user_id, *visible_params),
+        )
+        rows = cur.fetchall()
+    stand_ins = []
+    for row in rows:
+        snapshot = row.get("snapshot") if isinstance(row.get("snapshot"), dict) else {}
+        matched = personal_list_snapshot_match_movie(
+            conn, snapshot, actor=actor, stored_movie_id=row.get("movie_id")
+        )
+        if matched:
+            stand_ins.append({**row, "stand_in_id": matched})
+    return stand_ins
+
+
+def watchlist_stand_in_rows(conn, user_id, *, actor: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """The stand-ins the list shows: one per film, none for a film with its own entry."""
+    stand_ins = watchlist_stand_ins(conn, user_id, actor=actor)
+    if not stand_ins:
+        return []
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT movie_id FROM watchlist_items WHERE user_id=%s AND movie_id = ANY(%s)",
+            (user_id, [row["stand_in_id"] for row in stand_ins]),
+        )
+        taken = {row["movie_id"] for row in cur.fetchall()}
+    shown = []
+    for row in stand_ins:
+        if row["stand_in_id"] not in taken:
+            taken.add(row["stand_in_id"])
+            shown.append(row)
+    return shown
+
+
+def delete_watchlist_movie_entries(
+    conn, user_id, movie_id: UUID, *, actor: dict[str, Any] | None, include_stand_ins: bool
+) -> list[Any]:
+    """Delete the user's entries that are this film.
+
+    Entries stored on another film and only read as this one are kept unless
+    `include_stand_ins` is set.
+
+    Returns the stored film id of every deleted row, which is what the sync
+    stream knows the entry by.
+    """
+    entry_ids = [
+        row["id"]
+        for row in (watchlist_stand_ins(conn, user_id, actor=actor) if actor and include_stand_ins else [])
+        if str(row["stand_in_id"]) == str(movie_id)
+    ]
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            DELETE FROM watchlist_items
+            WHERE user_id IS NOT DISTINCT FROM %s
+              AND episode_id IS NULL
+              AND (movie_id = %s OR id = ANY(%s::uuid[]))
+            RETURNING movie_id
+            """,
+            (user_id, movie_id, entry_ids),
+        )
+        return [row["movie_id"] for row in cur.fetchall()]
+
+
+def keep_entry_title(conn, row: dict[str, Any], *, kind: str) -> None:
+    """Give an entry without a stored title one, while its film is in view.
+
+    The entry is then still named once the film no longer is.
+    """
+    snapshot = row.get("snapshot") if isinstance(row.get("snapshot"), dict) else {}
+    if not row.get("movie_exists") or not row.get("title") or snapshot.get("title") or snapshot.get("movie_title"):
+        return
+    table, key = (
+        ("watchlist_items", "watchlist_item_id") if kind == "watchlist" else ("watch_history", "watch_history_id")
+    )
+    if not row.get(key):
+        return
+    kept = {"title": row["title"], **({"year": row["year"]} if row.get("year") else {})}
+    row["snapshot"] = {**snapshot, **kept}
+    try:
+        with conn.transaction():
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"UPDATE {table} SET snapshot = snapshot || %s WHERE id=%s AND user_id=%s",
+                    (Jsonb(json_ready(kept)), row[key], row.get("list_user_id")),
+                )
+    except Exception:
+        current_app.logger.warning("Unable to keep personal list title", exc_info=True)
+
+
 def finalize_personal_list_rows(
     conn, rows: list[dict[str, Any]], *, kind: str, actor: dict[str, Any] | None
 ) -> list[dict[str, Any]]:
     finalized: list[dict[str, Any]] = []
+    listed = {row.get("id") for row in rows if row.get("movie_exists")}
     for row in rows:
+        relinkable = not row.get("movie_exists")
+        # Read as another film than the stored one: its snapshot describes a
+        # different record, so it neither fills this row nor travels with it.
+        stand_in = bool(
+            kind == "watchlist"
+            and row.get("movie_exists")
+            and row.get("list_movie_id")
+            and str(row.get("id")) != str(row.get("list_movie_id"))
+        )
         with_preview = with_preview_media_urls(row)
+        if stand_in:
+            with_preview["snapshot"] = {}
         # True while the linked film exists, whether or not it is in view.
         movie_live = bool(with_preview.pop("movie_live", False))
         apply_personal_list_snapshot_fallback(with_preview)
         if not movie_live:
             relink_personal_list_snapshot(conn, with_preview, kind=kind, actor=actor)
         apply_personal_list_snapshot_fallback(with_preview)
+        if not stand_in:
+            keep_entry_title(conn, with_preview, kind=kind)
+        if kind == "watchlist" and relinkable and with_preview.get("movie_exists"):
+            # A replacement found just now is not listed a second time.
+            if with_preview.get("id") in listed:
+                continue
+            listed.add(with_preview.get("id"))
         if kind == "watchlist" and with_preview.get("movie_exists") is False:
             # A watchlist entry whose movie is gone is hidden, not shown as a
             # dead card (#719): deletion now removes the rows outright, but
@@ -17012,12 +17186,18 @@ def finalize_personal_list_rows(
 
 
 def personal_movie_state(
-    conn, movie_id: UUID, user_id: UUID | str | None, *, film_in_view: bool = True
+    conn,
+    movie_id: UUID,
+    user_id: UUID | str | None,
+    *,
+    film_in_view: bool = True,
+    actor: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The user's own state for a film, plus what the film says about others.
 
     With `film_in_view=False` only the user's own entries are filled; the
-    owner, owner rating and borrowing fields keep their empty values.
+    owner, owner rating and borrowing fields keep their empty values. With
+    `actor`, a watchlist entry read as this film counts as on the watchlist.
     """
     state: dict[str, Any] = {
         "onWatchlist": False,
@@ -17054,6 +17234,12 @@ def personal_movie_state(
         if row:
             state["onWatchlist"] = True
             state["watchlistAddedAt"] = row.get("added_at")
+        elif actor and film_in_view:
+            for entry in watchlist_stand_ins(conn, user_id, actor=actor):
+                if str(entry["stand_in_id"]) == str(movie_id):
+                    state["onWatchlist"] = True
+                    state["watchlistAddedAt"] = entry.get("added_at")
+                    break
     if table_exists(conn, "watch_history"):
         with conn.cursor() as cur:
             cur.execute(
@@ -17154,12 +17340,23 @@ def personal_movie_state(
     # a bare owner_id comparison because movies created via the sync/import path carry
     # a NULL owner_id, which would make every viewer look like the owner. Compute the
     # decision here where group membership is known.
-    actor = {"id": user_id}
+    borrower = {"id": user_id}
     owner_id = resolve_movie_owner_id(conn, movie_id, viewer_id=user_id)
     state["ownerUserId"] = str(owner_id) if owner_id else None
     state["isOwnMovie"] = bool(owner_id) and str(owner_id) == str(user_id)
-    state["canRequestBorrow"] = movie_borrowable_from_other(conn, actor, movie_id)
+    state["canRequestBorrow"] = movie_borrowable_from_other(conn, borrower, movie_id)
     return state
+
+
+def actor_movie_state(conn, movie_id: UUID, actor: dict[str, Any] | None) -> dict[str, Any]:
+    """`personal_movie_state` for a route's actor, within their library view."""
+    return personal_movie_state(
+        conn,
+        movie_id,
+        actor.get("id") if actor else None,
+        film_in_view=actor_can_view_movie(conn, actor, movie_id),
+        actor=actor,
+    )
 
 
 def watchlist_sync_entity(conn, user_id, movie_id) -> dict[str, Any] | None:
@@ -17268,7 +17465,7 @@ def all_watch_history_sync_entities(conn, user_id) -> list[dict[str, Any]]:
     return entities
 
 
-def clear_watchlist_after_watch(conn, user_id, *, movie_id=None, episode_id=None) -> int:
+def clear_watchlist_after_watch(conn, user_id, *, movie_id=None, episode_id=None, actor=None) -> int:
     """Recording a watch takes its subject off the watchlist.
 
     The two lists answer different questions -- the watchlist is an intention,
@@ -17293,20 +17490,13 @@ def clear_watchlist_after_watch(conn, user_id, *, movie_id=None, episode_id=None
     if not table_exists(conn, "watchlist_items"):
         return 0
     if movie_id is not None:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                DELETE FROM watchlist_items
-                WHERE user_id IS NOT DISTINCT FROM %s
-                  AND movie_id = %s
-                  AND episode_id IS NULL
-                """,
-                (user_id, movie_id),
-            )
-            removed = max(int(cur.rowcount or 0), 0)
-        if removed and user_id is not None:
-            emit_watchlist_change(conn, user_id, movie_id, operation="delete")
-        return removed
+        stored = delete_watchlist_movie_entries(
+            conn, user_id, movie_id, actor=actor, include_stand_ins=True
+        )
+        if user_id is not None:
+            for stored_id in {item for item in stored if item}:
+                emit_watchlist_change(conn, user_id, stored_id, operation="delete")
+        return len(stored)
     if episode_id is not None:
         with conn.cursor() as cur:
             cur.execute(
@@ -18427,6 +18617,10 @@ def personal_list_movie_entities(
     if kind == "watchlist":
         if not table_exists(conn, "watchlist_items"):
             return []
+        # An entry without a stored link is left to the relink, which stores one.
+        stand_ins = [
+            row for row in watchlist_stand_in_rows(conn, user_id, actor=actor) if row["movie_id"]
+        ]
         with conn.cursor() as cur:
             cur.execute(
                 f"""
@@ -18448,13 +18642,16 @@ def personal_list_movie_entities(
                 -- gone as a hard-deleted one for watchlist purposes: the join
                 -- misses, movie_exists reads false, and the row is dropped by
                 -- finalize_personal_list_rows unless the relink finds a live
-                -- replacement (#719).
-                LEFT JOIN movies m ON m.id = w.movie_id AND {visible_sql}
+                -- replacement (#719). `stand_in` names the film an entry is
+                -- read as when its own is not in view.
+                LEFT JOIN unnest(%s::uuid[], %s::uuid[]) AS stand_in(item_id, movie_id)
+                    ON stand_in.item_id = w.id
+                LEFT JOIN movies m ON m.id = COALESCE(stand_in.movie_id, w.movie_id) AND {visible_sql}
                 {poster_join}
                 LEFT JOIN LATERAL (
                     SELECT MAX(watched_at) AS watched_at
                     FROM watch_history wh
-                    WHERE wh.user_id=w.user_id AND wh.movie_id=w.movie_id
+                    WHERE wh.user_id=w.user_id AND wh.movie_id=COALESCE(stand_in.movie_id, w.movie_id)
                 ) latest ON true
                 -- Episode entries are a different shape and are built by
                 -- `personal_list_episode_entities`. Without this they would not
@@ -18469,7 +18666,13 @@ def personal_list_movie_entities(
                 ORDER BY w.added_at DESC
                 LIMIT %s
                 """,
-                (*visible_params, user_id, limit),
+                (
+                    [row["id"] for row in stand_ins],
+                    [row["stand_in_id"] for row in stand_ins],
+                    *visible_params,
+                    user_id,
+                    limit,
+                ),
             )
             rows = finalize_personal_list_rows(conn, cur.fetchall(), kind="watchlist", actor=actor)
         return attach_movie_search_credits(
@@ -36846,7 +37049,7 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("Movie not found", 404)
             detail = movie_detail_entity(conn, movie_uuid, actor=actor)
             if detail:
-                detail["userState"] = personal_movie_state(conn, movie_uuid, actor.get("id") if actor else None)
+                detail["userState"] = actor_movie_state(conn, movie_uuid, actor)
                 requests_for_movie = cover_requests_for_actor(conn, actor, movie_uuid=movie_uuid)
                 detail["coverRequest"] = requests_for_movie[0] if requests_for_movie else None
         if not detail:
@@ -37396,22 +37599,23 @@ def register_routes(flask_app: Flask) -> None:
                     summary="Added movie to watchlist",
                     metadata={},
                 )
-            return response({"status": "ok", "userState": personal_movie_state(conn, movie_uuid, actor.get("id"))})
+            return response({"status": "ok", "userState": actor_movie_state(conn, movie_uuid, actor)})
 
     @flask_app.delete("/api/next/movies/<movie_id>/watchlist")
     def remove_movie_from_watchlist(movie_id: str):
         movie_uuid = parse_uuid(movie_id, "movieId")
+        # Sent by the web list. Apps send their current state without it.
+        include_stand_ins = request.args.get("includeStandIns") == "true"
         with connect() as conn:
             actor = require_next_permission(conn, "watchlist.manage")
             if not table_exists(conn, "watchlist_items"):
                 raise NextApiError("Watchlist table is not available", 503)
             with conn.transaction():
-                with conn.cursor() as cur:
-                    cur.execute(
-                        "DELETE FROM watchlist_items WHERE user_id=%s AND movie_id=%s",
-                        (actor.get("id"), movie_uuid),
-                    )
-                emit_watchlist_change(conn, actor.get("id"), movie_uuid, operation="delete")
+                stored = delete_watchlist_movie_entries(
+                    conn, actor.get("id"), movie_uuid, actor=actor, include_stand_ins=include_stand_ins
+                )
+                for stored_id in {movie_uuid, *(item for item in stored if item)}:
+                    emit_watchlist_change(conn, actor.get("id"), stored_id, operation="delete")
                 audit_event(
                     conn,
                     event_type="watchlist.removed",
@@ -37422,9 +37626,7 @@ def register_routes(flask_app: Flask) -> None:
                     summary="Removed movie from watchlist",
                     metadata={},
                 )
-            state = personal_movie_state(
-                conn, movie_uuid, actor.get("id"), film_in_view=actor_can_view_movie(conn, actor, movie_uuid)
-            )
+            state = actor_movie_state(conn, movie_uuid, actor)
             return response({"status": "ok", "userState": state})
 
     @flask_app.get("/api/next/movies/<movie_id>/watched")
@@ -37434,7 +37636,7 @@ def register_routes(flask_app: Flask) -> None:
             actor = require_next_permission(conn, "watchlist.manage")
             if not actor_can_view_movie(conn, actor, movie_uuid):
                 raise NextApiError("Movie not found", 404)
-            return response({"status": "ok", "userState": personal_movie_state(conn, movie_uuid, actor.get("id"))})
+            return response({"status": "ok", "userState": actor_movie_state(conn, movie_uuid, actor)})
 
     @flask_app.post("/api/next/movies/<movie_id>/watched")
     def mark_movie_watched(movie_id: str):
@@ -37476,7 +37678,7 @@ def register_routes(flask_app: Flask) -> None:
                 # state #719 called an oxymoron, and a half-applied one is
                 # worse than either whole one.
                 watchlist_cleared = clear_watchlist_after_watch(
-                    conn, actor.get("id"), movie_id=movie_uuid
+                    conn, actor.get("id"), movie_id=movie_uuid, actor=actor
                 )
                 audit_event(
                     conn,
@@ -37497,7 +37699,7 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "entry": entry,
-                    "userState": personal_movie_state(conn, movie_uuid, actor.get("id")),
+                    "userState": actor_movie_state(conn, movie_uuid, actor),
                 },
                 201,
             )
@@ -37538,9 +37740,7 @@ def register_routes(flask_app: Flask) -> None:
                     summary="Removed watched entry",
                     metadata={"entryId": str(entry_uuid), "deleted": deleted},
                 )
-            state = personal_movie_state(
-                conn, movie_uuid, actor.get("id"), film_in_view=actor_can_view_movie(conn, actor, movie_uuid)
-            )
+            state = actor_movie_state(conn, movie_uuid, actor)
             return response({"status": "ok", "deleted": deleted, "userState": state})
 
     # ------------------------------------------------------------------
@@ -38602,7 +38802,7 @@ def register_routes(flask_app: Flask) -> None:
                         summary="Attached tag to movie",
                         metadata={"tagId": str(tag_id)},
                     )
-            return response({"status": "ok", "userState": personal_movie_state(conn, movie_uuid, actor.get("id"))})
+            return response({"status": "ok", "userState": actor_movie_state(conn, movie_uuid, actor)})
 
     @flask_app.put("/api/next/movies/<movie_id>/rating")
     def set_movie_rating(movie_id: str):
@@ -38654,7 +38854,7 @@ def register_routes(flask_app: Flask) -> None:
                     summary="Set personal rating",
                     metadata={"score": float(score)},
                 )
-            return response({"status": "ok", "userState": personal_movie_state(conn, movie_uuid, user_id)})
+            return response({"status": "ok", "userState": actor_movie_state(conn, movie_uuid, actor)})
 
     @flask_app.delete("/api/next/movies/<movie_id>/rating")
     def clear_movie_rating(movie_id: str):
@@ -38688,7 +38888,7 @@ def register_routes(flask_app: Flask) -> None:
                         target_id=movie_uuid,
                         summary="Cleared personal rating",
                     )
-            return response({"status": "ok", "userState": personal_movie_state(conn, movie_uuid, user_id)})
+            return response({"status": "ok", "userState": actor_movie_state(conn, movie_uuid, actor)})
 
     @flask_app.delete("/api/next/movies/<movie_id>/tags/<tag_id>")
     def remove_tag_from_movie(movie_id: str, tag_id: str):
@@ -38725,7 +38925,7 @@ def register_routes(flask_app: Flask) -> None:
                         summary="Detached tag from movie",
                         metadata={"tagId": str(tag_uuid)},
                     )
-            return response({"status": "ok", "userState": personal_movie_state(conn, movie_uuid, actor.get("id"))})
+            return response({"status": "ok", "userState": actor_movie_state(conn, movie_uuid, actor)})
 
     @flask_app.post("/api/next/bulk/tags")
     def bulk_tags():
@@ -38943,7 +39143,7 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "loan": loan_sync_entity(conn, user_id, loan_id) if loan_id is not None else None,
-                    "userState": personal_movie_state(conn, movie_uuid, actor.get("id")),
+                    "userState": actor_movie_state(conn, movie_uuid, actor),
                 },
                 201,
             )
@@ -39289,7 +39489,7 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "loanRequest": loan_request_entity(conn, request_uuid) if request_uuid else None,
-                    "userState": personal_movie_state(conn, movie_uuid, requester_id),
+                    "userState": actor_movie_state(conn, movie_uuid, actor),
                 },
                 201,
             )
@@ -39491,7 +39691,7 @@ def register_routes(flask_app: Flask) -> None:
                     "status": "ok",
                     "loanRequest": loan_request_entity(conn, request_uuid),
                     "userState": (
-                        personal_movie_state(conn, movie_uuid, actor_id) if movie_uuid else None
+                        actor_movie_state(conn, movie_uuid, actor) if movie_uuid else None
                     ),
                 }
             )

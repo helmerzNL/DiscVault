@@ -1550,11 +1550,14 @@ class NextImporter:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    INSERT INTO watchlist_items (user_id, movie_id, added_at)
-                    VALUES (%s, %s, COALESCE(%s, now()))
+                    INSERT INTO watchlist_items (user_id, movie_id, added_at, snapshot)
+                    SELECT %s, m.id, COALESCE(%s, now()),
+                           jsonb_strip_nulls(jsonb_build_object('title', m.title, 'year', m.year))
+                    FROM movies m
+                    WHERE m.id=%s
                     ON CONFLICT DO NOTHING
                     """,
-                    (user_id, movie_id, clean_text(row["added_at"])),
+                    (user_id, clean_text(row["added_at"]), movie_id),
                 )
             self.summary.counters["watchlist_items"] += 1
 
@@ -1576,7 +1579,15 @@ class NextImporter:
                         created_at,
                         snapshot
                     )
-                    VALUES (%s, %s, %s, COALESCE(%s, now()), COALESCE(%s, now()), %s)
+                    VALUES (
+                        %s, %s, %s, COALESCE(%s, now()), COALESCE(%s, now()),
+                        -- The film's title and year, where the old row names none.
+                        COALESCE(
+                            (SELECT jsonb_strip_nulls(jsonb_build_object('title', title, 'year', year))
+                             FROM movies WHERE id=%s),
+                            '{}'::jsonb
+                        ) || %s::jsonb
+                    )
                     ON CONFLICT DO NOTHING
                     """,
                     (
@@ -1585,6 +1596,7 @@ class NextImporter:
                         movie_id,
                         clean_text(row["watched_at"]),
                         clean_text(row["created_at"]),
+                        movie_id,
                         self.Jsonb(snapshot),
                     ),
                 )
