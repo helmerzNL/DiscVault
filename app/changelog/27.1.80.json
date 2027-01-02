@@ -1,0 +1,11 @@
+{
+  "version": "27.1.80",
+  "date": "2027-01-02",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "TMDb now offers posters in the language set for the plugin first, and always English posters as well.",
+      "nl": "TMDb biedt nu eerst posters aan in de taal die voor de plugin is ingesteld, en altijd ook Engelse posters."
+    }
+  ]
+}
