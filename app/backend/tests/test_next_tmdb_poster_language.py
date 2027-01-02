@@ -113,6 +113,34 @@ class PosterLanguageTests(unittest.TestCase):
             _names(record["posters"]), [f"german_{n}" for n in range(19, 10, -1)] + ["english"]
         )
 
+    def test_the_best_english_posters_survive_around_the_list_limit(self):
+        for german in (0, 6, 7, 8, 9, 10, 11):
+            for english in (0, 1, 2, 3, 4, 5):
+                posters = [(f"german_{n}", "de", n) for n in range(german)]
+                posters += [(f"english_{n}", "en", n) for n in range(english)]
+                # English gets what the German ones leave open, and never less than its three places.
+                kept = min(english, max(3, 10 - german))
+                expected = [f"german_{n}" for n in reversed(range(german))][: 10 - kept]
+                expected += [f"english_{n}" for n in reversed(range(english))][:kept]
+                with self.subTest(german=german, english=english):
+                    record = _call("lookup_external_id", {"tmdbId": "1"}, GERMAN, posters=posters)
+
+                    self.assertEqual(_names(record["posters"]), expected)
+
+    def test_eight_or_nine_posters_in_the_language_do_not_push_out_english(self):
+        english = [(f"english_{n}", "en", n) for n in range(5)]
+        for german, kept in ((8, [4, 3, 2]), (9, [4, 3, 2])):
+            posters = [(f"german_{n}", "de", n) for n in range(german)] + english
+            for entrypoint, payload in self.ENTRYPOINTS:
+                with self.subTest(german=german, entrypoint=entrypoint):
+                    record = _call(entrypoint, payload, GERMAN, posters=posters)
+
+                    self.assertEqual(
+                        _names(record["posters"]),
+                        [f"german_{n}" for n in range(german - 1, german - 8, -1)]
+                        + [f"english_{n}" for n in kept],
+                    )
+
     def test_without_the_configured_language_english_leads_and_fills_the_list(self):
         posters = [(f"textless_{n}", None, 9) for n in range(12)] + [(f"english_{n}", "en", n) for n in range(12)]
         for entrypoint, payload in self.ENTRYPOINTS:

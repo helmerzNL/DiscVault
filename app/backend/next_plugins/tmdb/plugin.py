@@ -301,11 +301,11 @@ def _artwork_urls(data, key, fallback_path, language=""):
         return tier, item.get("vote_average") or 0
 
     entries.sort(key=rank, reverse=True)
-    chosen = entries[:_ARTWORK_LIMIT]
-    if language:
-        english = [item for item in entries if item.get("iso_639_1") == "en"][:_ENGLISH_POSTER_SLOTS]
-        missing = [item for item in english if item not in chosen]
-        chosen = chosen[: _ARTWORK_LIMIT - len(missing)] + missing
+    # Reserve the English places first: trimming the top ten afterwards would
+    # drop the English posters that were already in it.
+    keep = [item for item in entries if language and item.get("iso_639_1") == "en"][:_ENGLISH_POSTER_SLOTS]
+    others = [item for item in entries if item not in keep][: _ARTWORK_LIMIT - len(keep)]
+    chosen = sorted(keep + others, key=rank, reverse=True)
     urls = [_image(item.get("file_path")) for item in chosen]
     if not urls and data.get(fallback_path):
         urls = [_image(data.get(fallback_path))]
