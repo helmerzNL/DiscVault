@@ -15,6 +15,7 @@ import re
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
+import unicodedata
 from uuid import UUID
 
 from flask import jsonify, request
@@ -38,10 +39,53 @@ def parse_duration_minutes(value: Any) -> int | None:
 class NextApiError(RuntimeError):
     """Expected API error with a caller-facing status code."""
 
-    def __init__(self, message: str, status_code: int = 500, code: str | None = None) -> None:
+    def __init__(
+        self, message: str, status_code: int = 500, code: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.code = code
+        self.details = details
+
+
+#: Longest edition the movie editor accepts. The column itself is unbounded.
+EDITION_MAX_LENGTH = 160
+
+
+def shorten_text(value: str, limit: int) -> str:
+    """Cut to `limit` characters, at a word boundary where that keeps half of it."""
+    if len(value) <= limit:
+        return value
+    cut = limit
+    # Never leave a base character without its accent.
+    while cut > 1 and unicodedata.combining(value[cut]):
+        cut -= 1
+    if not value[cut].isspace():
+        space = next((i for i in range(cut - 1, limit // 2 - 1, -1) if value[i].isspace()), None)
+        if space is not None:
+            cut = space
+    return value[:cut].rstrip(" \t\r\n-–—,;:/|+&([")
+
+
+def shorten_edition(value: Any) -> tuple[Any, bool]:
+    """An imported edition that the editor will accept, and whether it was cut.
+
+    Only for imported values: what a person types is refused instead, so nothing
+    they wrote disappears without them seeing it.
+    """
+    if not isinstance(value, str) or len(value.strip()) <= EDITION_MAX_LENGTH:
+        return value, False
+    return shorten_text(value.strip(), EDITION_MAX_LENGTH), True
+
+
+def edition_shortened_warning() -> dict[str, Any]:
+    return {
+        "code": "import_edition_shortened",
+        "field": "edition",
+        "limit": EDITION_MAX_LENGTH,
+        "message": f"The edition was longer than {EDITION_MAX_LENGTH} characters and was shortened.",
+    }
 
 
 def json_ready(value: Any) -> Any:

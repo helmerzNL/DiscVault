@@ -3957,5 +3957,9 @@
   "importManual.submit": "Tilføj manuelt",
   "importChoice.boxSetAlso": "Også som bokssæt",
   "importChoice.boxSetPick": "Vælg dette bokssæt",
-  "importChoice.boxSetUnpick": "Alligevel kun filmen"
+  "importChoice.boxSetUnpick": "Alligevel kun filmen",
+  "importCenter.editionShortened": "Udgaven var længere end {limit} tegn og er blevet forkortet.",
+  "importWizard.rowReasonEditionShortened": "Udgave forkortet til {limit} tegn",
+  "importWizard.noteEditionShortened": "Titler med en udgave på mere end {limit} tegn, forkortet ved importen: {count}",
+  "movieDetail.fieldTooLong": "{field} må højst være {limit} tegn. Forkort teksten, og gem igen."
 }

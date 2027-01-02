@@ -41812,7 +41812,7 @@ def ui_preview_html(
         } else if (already && changed) {
           msg = tNext("containerDetail.memberVaultLinked", "Already in your vault \u2014 linked here.");
         }
-        await refreshActiveContainerDetail(msg, tone);
+        await refreshActiveContainerDetail(msg + importShortenedNote(payload), tone);
       } catch (error) {
         setContainerDetailMessage(error.message || String(error), "bad");
       }
@@ -42729,6 +42729,7 @@ def ui_preview_html(
               : (already && changed)
                 ? tNext("importCenter.boxSetBuilderMemberVaultLinked", "Already in your vault \u2014 linked to this box-set.")
                 : tNext("importCenter.boxSetBuilderMemberLinked", "Member added.");
+            row.message += importShortenedNote(payload);
             added += 1;
           } catch (error) {
             row.status = "error";
@@ -42799,7 +42800,7 @@ def ui_preview_html(
           tone = "good";
         }
         const prefix = movieTitle ? `${movieTitle}: ` : "";
-        setBoxSetBuilderMessage("boxSetBuilderMemberMessage", `${prefix}${tNext(messageKey, messageFallback)}`, tone);
+        setBoxSetBuilderMessage("boxSetBuilderMemberMessage", `${prefix}${tNext(messageKey, messageFallback)}${importShortenedNote(payload)}`, tone);
         if (barcodeInput) barcodeInput.value = "";
         if (titleInput) titleInput.value = "";
         if (yearInput) yearInput.value = "";
@@ -42912,6 +42913,11 @@ def ui_preview_html(
         importCenter.wizard = {step: "source", existing: "update", boxSets: "skip", rowOverrides: {}, busy: false, uploading: false, suggestedSourceId: "", jobId: "", job: null, pollTimer: 0, pollError: "", leftOut: null};
       }
       return importCenter.wizard;
+    }
+    function importShortenedNote(payload) {
+      const warning = (payload?.warnings || []).find((item) => item.code === "import_edition_shortened");
+      if (!warning) return "";
+      return " " + importWizardText("importCenter.editionShortened", "The edition was longer than {limit} characters and has been shortened.", {limit: warning.limit});
     }
     function importWizardText(key, fallback, values) {
       let message = tNext(key, fallback);
@@ -43340,6 +43346,9 @@ def ui_preview_html(
         if (entry.reason === "shared_barcode") {
           return tNext("importWizard.rowReasonSharedBarcode", "Imported without its barcode, because another row has the same one");
         }
+        if (entry.reason === "edition_shortened") {
+          return importWizardText("importWizard.rowReasonEditionShortened", "Edition shortened to {limit} characters", {limit: 160});
+        }
         if (entry.reason === "wishlist") return tNext("importWizard.rowReasonWishlist", "On your wishlist");
         if (entry.reason === "not_in_collection") return tNext("importWizard.rowReasonNotInCollection", "Marked in the file as not in your collection");
         if (entry.reason === "id_title_differs") {
@@ -43367,6 +43376,7 @@ def ui_preview_html(
       ].filter(([count]) => Number(count || 0) > 0)
         .map(([count, key, fallback]) => importWizardText(key, fallback, {count: formatNumber(count)}));
       const sharedBarcodeRows = Number((persistence.rowReportCounts || {}).shared_barcode || 0);
+      const shortenedEditionRows = Number((persistence.rowReportCounts || {}).edition_shortened || 0);
       const rolledBack = importJobRollback(job).status === "completed";
       const emptyBoxSetList = Array.isArray(persistence.emptyBoxSets) ? persistence.emptyBoxSets : [];
       const emptyBoxSets = Number(persistence.emptyBoxSetCount ?? persistence.emptyBoxSetsCreated ?? 0);
@@ -43392,6 +43402,7 @@ def ui_preview_html(
         ${kept.length && !rolledBack ? `<div><p class="import-source-meta">${escapeHtml(tNext("importWizard.keptTitle", "Also taken from your file:"))}</p><ul class="import-wizard-notes">${kept.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul></div>` : ""}
         ${reasons.length ? `<div><p class="import-source-meta">${escapeHtml(tNext("importWizard.leftOutTitle", "Left out:"))}</p><ul class="import-wizard-notes">${reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join("")}</ul></div>` : ""}
         ${sharedBarcodeRows ? `<p class="import-source-meta" data-import-wizard-shared-barcodes>${escapeHtml(importWizardText("importWizard.noteSharedBarcode", "Titles that share a barcode with another row, imported without it: {count}", {count: formatNumber(sharedBarcodeRows)}))}</p>` : ""}
+        ${shortenedEditionRows ? `<p class="import-source-meta" data-import-wizard-shortened-editions>${escapeHtml(importWizardText("importWizard.noteEditionShortened", "Titles with an edition longer than {limit} characters, shortened during the import: {count}", {limit: 160, count: formatNumber(shortenedEditionRows)}))}</p>` : ""}
         ${rowReport.length ? `
           <details class="import-wizard-details" data-import-wizard-row-report${rowReport.some((entry) => rowReportRank(entry) === 0) ? " open" : ""}>
             <summary>${escapeHtml(tNext("importWizard.rowListTitle", "Show these rows"))}</summary>
@@ -47710,7 +47721,12 @@ def ui_preview_html(
         if (!review.supplement && payload.state !== "already_exists") await globalThis.DiscVaultWishOrder?.saved(movieId);
         closePhotoReview();
         resetImportSingleSearch();
-        if (copySaved) openAppMovieDetail(movieId);
+        if (copySaved) {
+          const shortenedNote = importShortenedNote(payload);
+          openAppMovieDetail(movieId).then(() => {
+            if (shortenedNote) setMovieDetailMessage(shortenedNote.trim(), "warn");
+          });
+        }
         loadAppSnapshot().catch((error) => console.warn("Snapshot refresh after photo import failed", error));
       } catch (error) {
         if (activePhotoReview === review) photoAiMessage("ReviewStatus", error.status === 409
@@ -47918,8 +47934,9 @@ def ui_preview_html(
           : payload.state === "box_set_created"
             ? "Box-set added."
             : "Title added.";
-        setImportLookupActionMessage(tNext(messageKey, messageFallback), "good");
-        setImportCenterMessage(tNext(messageKey, messageFallback), "good");
+        const shortenedNote = importShortenedNote(payload);
+        setImportLookupActionMessage(tNext(messageKey, messageFallback) + shortenedNote, "good");
+        setImportCenterMessage(tNext(messageKey, messageFallback) + shortenedNote, "good");
         // A film that was already there keeps its own purchase and location.
         const copySaved = wantsBoxSet || payload.state === "already_exists" || !globalThis.DiscVaultImportCopy?.apply
           ? true
@@ -47943,6 +47960,7 @@ def ui_preview_html(
           if (!openNextImportBatchRow(barcode)) {
             setImportBatchMessage(tNext("importCenter.batchWorkflowNext", "Added. Pick the next barcode to continue."), "good");
           }
+          if (shortenedNote) setImportBatchMessage(shortenedNote.trim(), "warn");
         } else {
           // Single (non-batch) add: the view now leaves for the library, so
           // clear the search form and its result before navigating -- otherwise
@@ -47951,7 +47969,10 @@ def ui_preview_html(
           if (importedContainerId) {
             openAppContainerDetail(importedContainerId);
           } else if (movie.id && copySaved) {
-            openAppMovieDetail(movie.id);
+            // After the page has loaded: the add screen's message is left behind.
+            openAppMovieDetail(movie.id).then(() => {
+              if (shortenedNote) setMovieDetailMessage(shortenedNote.trim(), "warn");
+            });
           }
         }
         loadAppSnapshot().catch((error) => {
@@ -52773,8 +52794,23 @@ def ui_preview_html(
           await refreshActiveMovieMetadata(false);
         }
       } catch (error) {
+        if (error.payload?.errorCode === "field_too_long") {
+          showMovieEditFieldTooLong(error.payload);
+          return;
+        }
         setMovieDetailMessage(error.message || String(error), "bad");
       }
+    }
+    function showMovieEditFieldTooLong(payload) {
+      const camel = String(payload.field || "").replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
+      const input = document.getElementById("movieEdit" + camel.charAt(0).toUpperCase() + camel.slice(1));
+      const section = input?.closest("[data-detail-panel-group='movieEditSections']");
+      if (section) activateDetailTab("movieEditSections", section.id);
+      input?.focus();
+      setMovieDetailMessage(importWizardText("movieDetail.fieldTooLong", "{field} can be at most {limit} characters. Shorten it and save again.", {
+        field: input?.closest("label")?.querySelector("span")?.textContent.trim() || camel,
+        limit: payload.limit
+      }), "bad");
     }
     function previousMovieEditFieldValue(field, movie, metadata, specs) {
       switch (field) {

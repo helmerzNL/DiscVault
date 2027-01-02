@@ -3957,5 +3957,9 @@
   "importManual.submit": "Dodaj ręcznie",
   "importChoice.boxSetAlso": "Dostępne także w boxie",
   "importChoice.boxSetPick": "Wybierz ten box",
-  "importChoice.boxSetUnpick": "Jednak tylko film"
+  "importChoice.boxSetUnpick": "Jednak tylko film",
+  "importCenter.editionShortened": "Wydanie było dłuższe niż {limit} znaków i zostało skrócone.",
+  "importWizard.rowReasonEditionShortened": "Wydanie skrócone do {limit} znaków",
+  "importWizard.noteEditionShortened": "Tytuły z wydaniem dłuższym niż {limit} znaków, skróconym podczas importu: {count}",
+  "movieDetail.fieldTooLong": "Pole {field} może mieć najwyżej {limit} znaków. Skróć tekst i zapisz ponownie."
 }

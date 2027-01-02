@@ -3957,5 +3957,9 @@
   "importManual.submit": "Lägg till för hand",
   "importChoice.boxSetAlso": "Finns även som box",
   "importChoice.boxSetPick": "Välj den här boxen",
-  "importChoice.boxSetUnpick": "Bara filmen ändå"
+  "importChoice.boxSetUnpick": "Bara filmen ändå",
+  "importCenter.editionShortened": "Utgåvan var längre än {limit} tecken och har kortats.",
+  "importWizard.rowReasonEditionShortened": "Utgåvan kortad till {limit} tecken",
+  "importWizard.noteEditionShortened": "Titlar med en utgåva på mer än {limit} tecken, kortad vid importen: {count}",
+  "movieDetail.fieldTooLong": "{field} får vara högst {limit} tecken. Korta texten och spara igen."
 }

@@ -264,6 +264,9 @@ try:
     from .versioning import backend_version
     from .versioning import build_sha as version_build_sha
     from .next_common import NextApiError
+    from .next_common import EDITION_MAX_LENGTH
+    from .next_common import edition_shortened_warning
+    from .next_common import shorten_edition
     from .next_common import count_table
     from .next_common import json_ready
     from .next_common import parse_bool_value
@@ -646,6 +649,9 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from versioning import backend_version
     from versioning import build_sha as version_build_sha
     from next_common import NextApiError
+    from next_common import EDITION_MAX_LENGTH
+    from next_common import edition_shortened_warning
+    from next_common import shorten_edition
     from next_common import count_table
     from next_common import json_ready
     from next_common import parse_bool_value
@@ -13949,7 +13955,7 @@ MOVIE_EDIT_FIELD_LIMITS = {
     "year": 40,
     "barcode": 160,
     "format": 80,
-    "edition": 160,
+    "edition": EDITION_MAX_LENGTH,
     "country": 80,
     "language": 80,
     "location": 160,
@@ -15483,7 +15489,11 @@ def movie_update_payload(body: dict[str, Any], *, existing: dict[str, Any]) -> d
         else:
             value = existing.get(column)
         if value and len(str(value)) > MOVIE_EDIT_FIELD_LIMITS[column]:
-            raise NextApiError(f"{column} must be {MOVIE_EDIT_FIELD_LIMITS[column]} characters or fewer", 400)
+            limit = MOVIE_EDIT_FIELD_LIMITS[column]
+            raise NextApiError(
+                f"{column} must be {limit} characters or fewer", 400,
+                code="field_too_long", details={"field": column, "limit": limit},
+            )
         return value
 
     if "releaseDate" in body or "release_date" in body:
@@ -30612,6 +30622,8 @@ def register_routes(flask_app: Flask) -> None:
         payload = {"status": "error", "error": str(error)}
         if error.code:
             payload["errorCode"] = error.code
+        if error.details:
+            payload.update(error.details)
         body, status = response(payload, error.status_code)
         retry_after = getattr(error, "retry_after", None)
         if retry_after:
@@ -42906,6 +42918,11 @@ def register_routes(flask_app: Flask) -> None:
                 if holder and not sync_access.can_edit_movie(sys.modules[__name__], conn, actor, holder):
                     raise NextApiError(BARCODE_TAKEN_MESSAGE, 409)
 
+                # A source or the catalogue can name a longer edition than the
+                # editor accepts; stored as is, the title could not be saved.
+                edition, edition_shortened = shorten_edition(payload.get("edition"))
+                if edition_shortened:
+                    payload = {**payload, "edition": edition}
                 mutation_id = f"import-movie-{uuid.uuid4()}"
                 # A reviewed new edition must never adopt an existing row,
                 # even if a concurrent import claims the barcode first.
@@ -42932,6 +42949,10 @@ def register_routes(flask_app: Flask) -> None:
                     {"changed": False, "revision": 0, "applied": {}}
                     if demo_movie
                     else apply_metadata_proposal(conn, movie_id, proposal, actor=actor)
+                )
+                edition_shortened = edition_shortened or (
+                    not demo_movie
+                    and shorten_edition((proposal.get("movieUpdates") or {}).get("edition"))[1]
                 )
                 if catalogue_release_id and not demo_movie:
                     # After the proposal, so a source's own match cannot
@@ -43030,6 +43051,8 @@ def register_routes(flask_app: Flask) -> None:
             "metadataRefreshQueued": bool(metadata_refresh_job),
             "metadataJob": metadata_refresh_job,
         }
+        if edition_shortened:
+            created_payload["warnings"] = [edition_shortened_warning()]
         if target_container_uuid:
             created_payload["linkedToContainer"] = str(target_container_uuid)
             created_payload["containerType"] = target_container_type

@@ -3957,5 +3957,9 @@
   "importManual.submit": "Elle ekle",
   "importChoice.boxSetAlso": "Kutu seti olarak da var",
   "importChoice.boxSetPick": "Bu kutu setini seç",
-  "importChoice.boxSetUnpick": "Yine de yalnızca film"
+  "importChoice.boxSetUnpick": "Yine de yalnızca film",
+  "importCenter.editionShortened": "Sürüm bilgisi {limit} karakterden uzundu ve kısaltıldı.",
+  "importWizard.rowReasonEditionShortened": "Sürüm bilgisi {limit} karaktere kısaltıldı",
+  "importWizard.noteEditionShortened": "Sürüm bilgisi {limit} karakterden uzun olduğu için içe aktarırken kısaltılan başlıklar: {count}",
+  "movieDetail.fieldTooLong": "{field} en fazla {limit} karakter olabilir. Kısaltıp yeniden kaydedin."
 }

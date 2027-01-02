@@ -1,0 +1,9 @@
+{
+ "entries": [
+  {
+   "type": "fix",
+   "nl": "Importeren kort een te lange editie nu in tot 160 tekens en meldt dat, zodat je de titel daarna gewoon kunt opslaan.",
+   "en": "Importing now shortens an edition that is too long to 160 characters and tells you, so the title can still be saved."
+  }
+ ]
+}

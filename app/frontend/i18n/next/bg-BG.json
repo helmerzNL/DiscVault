@@ -3957,5 +3957,9 @@
   "importManual.submit": "Добави ръчно",
   "importChoice.boxSetAlso": "Има и като бокс сет",
   "importChoice.boxSetPick": "Избери този бокс сет",
-  "importChoice.boxSetUnpick": "Все пак само филма"
+  "importChoice.boxSetUnpick": "Все пак само филма",
+  "importCenter.editionShortened": "Изданието беше по-дълго от {limit} знака и беше съкратено.",
+  "importWizard.rowReasonEditionShortened": "Изданието е съкратено до {limit} знака",
+  "importWizard.noteEditionShortened": "Заглавия с издание, по-дълго от {limit} знака, съкратено при импортирането: {count}",
+  "movieDetail.fieldTooLong": "{field} може да бъде най-много {limit} знака. Съкратете го и запазете отново."
 }

@@ -3957,5 +3957,9 @@
   "importManual.submit": "Handmatig toevoegen",
   "importChoice.boxSetAlso": "Ook als boxset",
   "importChoice.boxSetPick": "Deze boxset kiezen",
-  "importChoice.boxSetUnpick": "Toch alleen de film"
+  "importChoice.boxSetUnpick": "Toch alleen de film",
+  "importCenter.editionShortened": "De editie was langer dan {limit} tekens en is ingekort.",
+  "importWizard.rowReasonEditionShortened": "Editie ingekort tot {limit} tekens",
+  "importWizard.noteEditionShortened": "Titels met een editie van meer dan {limit} tekens, ingekort bij het importeren: {count}",
+  "movieDetail.fieldTooLong": "{field} mag maximaal {limit} tekens zijn. Kort het in en sla opnieuw op."
 }

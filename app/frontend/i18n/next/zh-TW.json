@@ -3957,5 +3957,9 @@
   "importManual.submit": "手動新增",
   "importChoice.boxSetAlso": "也有套裝版",
   "importChoice.boxSetPick": "選擇此套裝",
-  "importChoice.boxSetUnpick": "還是只新增影片"
+  "importChoice.boxSetUnpick": "還是只新增影片",
+  "importCenter.editionShortened": "版本資訊超過 {limit} 個字元，已縮短。",
+  "importWizard.rowReasonEditionShortened": "版本資訊已縮短為 {limit} 個字元",
+  "importWizard.noteEditionShortened": "版本資訊超過 {limit} 個字元、匯入時已縮短的作品：{count}",
+  "movieDetail.fieldTooLong": "{field}最多 {limit} 個字元。請縮短後重新儲存。"
 }
