@@ -3679,39 +3679,59 @@ def persist_collection_import(
     return summary
 
 
-def match_digital_movie(conn, *, tmdb_id: str = "", imdb_id: str = "", title: str = "", year: str = ""):
+def match_digital_movie(
+    conn,
+    *,
+    tmdb_id: str = "",
+    imdb_id: str = "",
+    title: str = "",
+    year: str = "",
+    viewer: dict[str, Any] | None = None,
+):
+    """Find the film for an external title.
+
+    The library sync matches the whole library. A personal list belongs to one
+    user, so it passes that user as `viewer` and matches their library view.
+    """
+    view_sql, view_params = "m.deleted_at IS NULL", []
+    if viewer is not None:
+        try:  # pragma: no cover - package import for tests and local tooling
+            from .next_app import visible_movie_where_sql
+        except ImportError:  # pragma: no cover - supports direct module execution
+            from next_app import visible_movie_where_sql
+        view_sql, view_params = visible_movie_where_sql(conn, viewer, "m")
     with conn.cursor() as cur:
         for provider, identifier in (("tmdb", tmdb_id), ("imdb", imdb_id)):
             if not identifier:
                 continue
             cur.execute(
-                """
+                f"""
                 SELECT mi.movie_id
                 FROM movie_identifiers mi
                 JOIN movies m ON m.id=mi.movie_id
                 WHERE mi.provider_id=%s
                   AND mi.identifier_type='movie_id'
                   AND mi.identifier=%s
-                  AND m.media_type='MOVIE' AND m.deleted_at IS NULL
+                  AND m.media_type='MOVIE' AND {view_sql}
                 LIMIT 1
                 """,
-                (provider, str(identifier)),
+                (provider, str(identifier), *view_params),
             )
             row = cur.fetchone()
             if row:
                 return row["movie_id"]
         if title and year:
             cur.execute(
-                """
-                SELECT id
-                FROM movies
-                WHERE lower(title)=lower(%s)
-                  AND year=%s
-                  AND media_type='MOVIE' AND deleted_at IS NULL
-                ORDER BY updated_at DESC
+                f"""
+                SELECT m.id
+                FROM movies m
+                WHERE lower(m.title)=lower(%s)
+                  AND m.year=%s
+                  AND m.media_type='MOVIE' AND {view_sql}
+                ORDER BY m.updated_at DESC
                 LIMIT 1
                 """,
-                (title, str(year)),
+                (title, str(year), *view_params),
             )
             row = cur.fetchone()
             if row:
@@ -3742,9 +3762,27 @@ def personal_list_items(result: dict[str, Any], key: str) -> list[dict[str, Any]
     return [item for item in values if isinstance(item, dict)] if isinstance(values, list) else []
 
 
-def personal_list_match_movie(conn, item: dict[str, Any]):
+def personal_list_viewer(conn, user_id: str) -> dict[str, Any]:
+    """The queued user with their current role and permissions.
+
+    The job payload only names the user, which is not enough to tell what they
+    may see.
+    """
+    try:  # pragma: no cover - package import for tests and local tooling
+        from .next_app import next_user_permission_keys, next_user_primary_role
+    except ImportError:  # pragma: no cover - supports direct module execution
+        from next_app import next_user_permission_keys, next_user_primary_role
+    return {
+        "id": user_id,
+        "role": next_user_primary_role(conn, user_id),
+        "permissions": sorted(next_user_permission_keys(conn, user_id)),
+    }
+
+
+def personal_list_match_movie(conn, item: dict[str, Any], *, viewer: dict[str, Any]):
     return match_digital_movie(
         conn,
+        viewer=viewer,
         tmdb_id=clean_text(item.get("tmdbId") or item.get("tmdb_id")),
         imdb_id=clean_text(item.get("imdbId") or item.get("imdb_id")),
         title=clean_text(item.get("title")),
@@ -3853,6 +3891,45 @@ def personal_list_movie_snapshot(conn, movie_id: UUID | str | None, item: dict[s
     return json_ready({key: value for key, value in snapshot.items() if value not in (None, "", [], {})})
 
 
+def personal_list_watch_recorded(
+    conn, user_id: str, movie_id: Any, watched_at: str, item: dict[str, Any]
+) -> bool:
+    """Whether this viewing is already in the user's history.
+
+    The same viewing can be stored against another copy of the film than the
+    one matched now, so the user's own stored snapshot counts as well.
+    """
+    title = clean_text(item.get("title"))
+    year = clean_text(item.get("year"))
+    same_film = ["movie_id=%s"]
+    params: list[Any] = [movie_id]
+    if title and year:
+        same_film.append("(lower(snapshot->>'title')=lower(%s) AND snapshot->>'year'=%s)")
+        params.extend((title, year))
+    for provider in ("tmdb", "imdb"):
+        identifier = clean_text(item.get(f"{provider}Id") or item.get(f"{provider}_id"))
+        if not identifier:
+            continue
+        stored = {"provider_id": provider, "identifier_type": "movie_id", "identifier": identifier}
+        same_film.append(f"snapshot->>'{provider}Id'=%s OR snapshot->'identifiers' @> %s")
+        params.extend((identifier, Jsonb([stored])))
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT 1
+            FROM watch_history
+            WHERE user_id=%s
+              AND episode_id IS NULL
+              AND watched_at BETWEEN (%s::timestamptz - interval '2 minutes')
+                               AND (%s::timestamptz + interval '2 minutes')
+              AND ({' OR '.join(same_film)})
+            LIMIT 1
+            """,
+            (user_id, watched_at, watched_at, *params),
+        )
+        return cur.fetchone() is not None
+
+
 def persist_personal_list_sync(
     plugin_id: str,
     result: dict[str, Any],
@@ -3871,11 +3948,12 @@ def persist_personal_list_sync(
     with connect() as conn:
         if not table_exists(conn, "watchlist_items") or not table_exists(conn, "watch_history"):
             return {"skipped": True, "reason": "personal list tables are not initialized"}
+        viewer = personal_list_viewer(conn, actor_id)
 
         with conn.transaction():
             with conn.cursor() as cur:
                 for item in watchlist:
-                    movie_id = personal_list_match_movie(conn, item)
+                    movie_id = personal_list_match_movie(conn, item, viewer=viewer)
                     if not movie_id:
                         summary["watchlist"]["unmatched"].append(
                             {
@@ -3919,7 +3997,7 @@ def persist_personal_list_sync(
                     summary["watchlist"]["upserted"] += 1
 
                 for item in watched:
-                    movie_id = personal_list_match_movie(conn, item)
+                    movie_id = personal_list_match_movie(conn, item, viewer=viewer)
                     watched_at = parsed_plugin_datetime(item.get("watchedAt") or item.get("lastWatchedAt"))
                     if not movie_id or not watched_at:
                         summary["watched"]["unmatched"].append(
@@ -3933,19 +4011,7 @@ def persist_personal_list_sync(
                         )
                         continue
                     summary["watched"]["matched"] += 1
-                    cur.execute(
-                        """
-                        SELECT id
-                        FROM watch_history
-                        WHERE user_id=%s
-                          AND movie_id=%s
-                          AND watched_at BETWEEN (%s::timestamptz - interval '2 minutes')
-                                           AND (%s::timestamptz + interval '2 minutes')
-                        LIMIT 1
-                        """,
-                        (actor_id, movie_id, watched_at, watched_at),
-                    )
-                    if cur.fetchone():
+                    if personal_list_watch_recorded(conn, actor_id, movie_id, watched_at, item):
                         summary["watched"]["existing"] += 1
                         continue
                     snapshot = personal_list_movie_snapshot(conn, movie_id, item, plugin_id=plugin_id)

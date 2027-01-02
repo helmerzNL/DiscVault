@@ -17019,7 +17019,14 @@ def finalize_personal_list_rows(
     return finalized
 
 
-def personal_movie_state(conn, movie_id: UUID, user_id: UUID | str | None) -> dict[str, Any]:
+def personal_movie_state(
+    conn, movie_id: UUID, user_id: UUID | str | None, *, film_in_view: bool = True
+) -> dict[str, Any]:
+    """The user's own state for a film, plus what the film says about others.
+
+    With `film_in_view=False` only the user's own entries are filled; the
+    owner, owner rating and borrowing fields keep their empty values.
+    """
     state: dict[str, Any] = {
         "onWatchlist": False,
         "watchlistAddedAt": None,
@@ -17117,10 +17124,10 @@ def personal_movie_state(conn, movie_id: UUID, user_id: UUID | str | None) -> di
                 WHERE r.movie_id=%s
                   AND (
                     r.user_id = %s
-                    OR (m.owner_id IS NOT NULL AND m.owner_id <> %s AND r.user_id = m.owner_id)
+                    OR (%s AND m.owner_id IS NOT NULL AND m.owner_id <> %s AND r.user_id = m.owner_id)
                   )
                 """,
-                (movie_id, user_id, user_id),
+                (movie_id, user_id, film_in_view, user_id),
             )
             rating_rows = cur.fetchall()
         for r in rating_rows:
@@ -17145,6 +17152,8 @@ def personal_movie_state(conn, movie_id: UUID, user_id: UUID | str | None) -> di
             loan_row = cur.fetchone()
         if loan_row:
             state["activeLoan"] = _loan_row_entity(loan_row)
+    if not film_in_view:
+        return state
     if table_exists(conn, "loan_requests"):
         request_state = personal_movie_loan_request_state(conn, movie_id, user_id)
         state["loanRequest"] = request_state.get("outgoing")
@@ -37398,7 +37407,10 @@ def register_routes(flask_app: Flask) -> None:
                     summary="Removed movie from watchlist",
                     metadata={},
                 )
-            return response({"status": "ok", "userState": personal_movie_state(conn, movie_uuid, actor.get("id"))})
+            state = personal_movie_state(
+                conn, movie_uuid, actor.get("id"), film_in_view=actor_can_view_movie(conn, actor, movie_uuid)
+            )
+            return response({"status": "ok", "userState": state})
 
     @flask_app.get("/api/next/movies/<movie_id>/watched")
     def movie_watch_history(movie_id: str):
@@ -37511,7 +37523,10 @@ def register_routes(flask_app: Flask) -> None:
                     summary="Removed watched entry",
                     metadata={"entryId": str(entry_uuid), "deleted": deleted},
                 )
-            return response({"status": "ok", "deleted": deleted, "userState": personal_movie_state(conn, movie_uuid, actor.get("id"))})
+            state = personal_movie_state(
+                conn, movie_uuid, actor.get("id"), film_in_view=actor_can_view_movie(conn, actor, movie_uuid)
+            )
+            return response({"status": "ok", "deleted": deleted, "userState": state})
 
     # ------------------------------------------------------------------
     # Wishlist: metadata-only "want to acquire" entries.
