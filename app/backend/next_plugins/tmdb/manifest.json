@@ -1,7 +1,7 @@
 {
   "id": "tmdb",
   "name": "TMDb",
-  "version": "1.14.2",
+  "version": "1.14.3",
   "manifestVersion": 1,
   "discVaultPluginApi": "next-1",
   "categories": [
