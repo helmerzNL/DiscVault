@@ -180,18 +180,10 @@ class PluginInstallPermissionDataTests(unittest.TestCase):
                     f"{role} must not hold any of {na.PLUGIN_REGISTRY_INSTALL_PERMISSIONS}",
                 )
 
-    def test_old_broad_manage_permissions_would_have_leaked_to_ordinary_roles(self):
-        # Regression guard: documents *why* the fix was necessary. If this
-        # ever starts failing it means PLUGIN_REGISTRY_MANAGE_PERMISSIONS was
-        # narrowed -- which is fine -- but it must never be reintroduced as
-        # the gate for install/update/rollback/import.
-        vulnerable_roles = {
-            role
-            for role, permissions in ORDINARY_ROLE_PERMISSIONS.items()
-            if permissions.intersection(na.PLUGIN_REGISTRY_MANAGE_PERMISSIONS)
-        }
-        self.assertIn("media_viewer", vulnerable_roles)
-        self.assertIn("api_reader", vulnerable_roles)
+    def test_settings_permissions_exclude_ordinary_roles(self):
+        for role, permissions in ORDINARY_ROLE_PERMISSIONS.items():
+            with self.subTest(role=role):
+                self.assertFalse(permissions.intersection(na.PLUGIN_REGISTRY_MANAGE_PERMISSIONS))
 
     def test_actor_effective_has_any_permission_denies_ordinary_roles(self):
         for role, permissions in ORDINARY_ROLE_PERMISSIONS.items():

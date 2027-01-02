@@ -25368,18 +25368,13 @@ def ui_preview_html(
       return Math.min(10000, siblingOrder + 1);
     }
     function appAdminCanManagePlugin(plugin) {
-      if (appAdminPluginHasCategory(plugin, "system") || appAdminPluginHasCategory(plugin, "mcp") || appAdminPluginHasCategory(plugin, "api")) {
-        return hasActualAnyPermission(["mcp.use", "api.tokens.manage", "admin.view_settings"]);
-      }
+      const permissions = [];
       if (appAdminPluginHasCategory(plugin, "metadata_source") || appAdminPluginHasCategory(plugin, "metadata_receiver")) {
-        return hasActualAnyPermission(["metadata.manage_plugins", "metadata.manage_plugin_order", "metadata.manage_plugin_settings", "metadata.manage_receivers"]);
+        permissions.push("metadata.manage_plugins", "metadata.manage_plugin_settings");
       }
-      if (appAdminPluginHasCategory(plugin, "digital_media_source")) {
-        return hasActualAnyPermission(["digital_sources.connect", "digital_sources.manage"]);
-      }
-      if (appAdminPluginHasCategory(plugin, "personal_list_source")) return hasActualPermission("watchlist.manage");
-      if (appAdminPluginHasCategory(plugin, "import_source")) return hasActualPermission("collection.import");
-      return hasActualPermission("metadata.manage_plugins");
+      if (appAdminPluginHasCategory(plugin, "metadata_receiver")) permissions.push("metadata.manage_receivers");
+      if (appAdminPluginHasCategory(plugin, "digital_media_source")) permissions.push("digital_sources.connect", "digital_sources.manage");
+      return hasActualAnyPermission(permissions.length ? permissions : ["metadata.manage_plugins"]);
     }
     function appAdminCanDeletePlugin(plugin) {
       const manifest = plugin.manifest || {};
@@ -25393,17 +25388,12 @@ def ui_preview_html(
     }
     function appAdminCanConfigurePlugin(plugin) {
       if (appAdminPluginHasCategory(plugin, "system") || appAdminPluginHasCategory(plugin, "mcp") || appAdminPluginHasCategory(plugin, "api")) return false;
-      if (appAdminPluginHasCategory(plugin, "metadata_source")) return hasActualPermission("metadata.manage_plugin_settings");
-      if (appAdminPluginHasCategory(plugin, "metadata_receiver")) return hasActualAnyPermission(["metadata.manage_plugin_settings", "metadata.manage_receivers"]);
-      if (appAdminPluginHasCategory(plugin, "digital_media_source")) return hasActualAnyPermission(["digital_sources.connect", "digital_sources.manage"]);
-      if (appAdminPluginHasCategory(plugin, "personal_list_source")) return hasActualPermission("watchlist.manage");
-      if (appAdminPluginHasCategory(plugin, "import_source")) return hasActualPermission("collection.import");
       return appAdminCanManagePlugin(plugin);
     }
     function appAdminCanViewPluginHealth(plugin) {
       if (appAdminPluginHasCategory(plugin, "system") || appAdminPluginHasCategory(plugin, "mcp") || appAdminPluginHasCategory(plugin, "api")) return hasActualAnyPermission(["mcp.use", "api.read", "api.write", "api.tokens.manage", "admin.view_settings"]);
       if (appAdminPluginHasCategory(plugin, "digital_media_source")) return hasActualAnyPermission(["digital_sources.view", "digital_sources.connect", "digital_sources.manage"]);
-      if (appAdminPluginHasCategory(plugin, "personal_list_source")) return hasActualAnyPermission(["watchlist.manage", "admin.view_settings"]);
+      if (appAdminPluginHasCategory(plugin, "personal_list_source")) return hasActualPermission("admin.view_settings");
       if (appAdminPluginHasCategory(plugin, "import_source")) return hasActualPermission("collection.import");
       return hasActualAnyPermission(["metadata.view_plugin_health", "metadata.manage_plugins", "metadata.manage_plugin_settings"]);
     }

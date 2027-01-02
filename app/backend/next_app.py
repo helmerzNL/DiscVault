@@ -12203,25 +12203,23 @@ PLUGIN_REGISTRY_VIEW_PERMISSIONS = (
     "api.tokens.manage",
     "admin.view_settings",
 )
+# Plugin settings, secrets and state apply to the whole instance, so only
+# administrator permissions belong here: never one that a member or an API
+# role holds to use a plugin.
 PLUGIN_REGISTRY_MANAGE_PERMISSIONS = (
     "metadata.manage_plugins",
     "metadata.manage_plugin_settings",
     "metadata.manage_receivers",
     "digital_sources.connect",
     "digital_sources.manage",
-    "watchlist.manage",
-    "collection.import",
-    "mcp.use",
-    "api.tokens.manage",
 )
+# Reading a plugin's stored configuration: whoever manages plugins, or may view
+# the instance settings.
+PLUGIN_CONFIG_READ_PERMISSIONS = (*PLUGIN_REGISTRY_MANAGE_PERMISSIONS, "admin.view_settings")
 # Executable-code write operations (import/install, force-update to bundled,
 # rollback, and the auto-update toggle that can immediately trigger one of
 # those writes) must NOT be gated by PLUGIN_REGISTRY_MANAGE_PERMISSIONS: that
-# tuple exists to cover per-plugin *settings* management and intentionally
-# includes broad, low-privilege permissions such as "watchlist.manage" and
-# "collection.import" that ordinary roles (down to media_viewer) and even
-# read-only API-token roles (api_reader has "api.tokens.manage") legitimately
-# hold. A plugin's ``plugin.py`` is executed unconditionally by
+# tuple covers per-plugin *settings* management. A plugin's ``plugin.py`` is executed unconditionally by
 # ``discover_plugins`` the moment it exists on disk, regardless of its
 # "enabled" flag, so writing that file is equivalent to remote code execution
 # in the backend process and must be reserved for owner/admin.
@@ -12295,7 +12293,7 @@ def plugin_action_permissions(plugin: dict[str, Any], entrypoint: str = "") -> t
         if "digital_media_source" in categories:
             permissions.extend(["digital_sources.view", "digital_sources.connect", "digital_sources.manage"])
         if "personal_list_source" in categories:
-            permissions.extend(["watchlist.manage", "admin.view_settings"])
+            permissions.append("admin.view_settings")
         if "import_source" in categories:
             permissions.extend(["collection.import", "admin.restore_functional"])
         return tuple(dict.fromkeys(permissions))
@@ -12316,23 +12314,17 @@ def plugin_action_permissions(plugin: dict[str, Any], entrypoint: str = "") -> t
 
 
 def plugin_manage_permissions(plugin: dict[str, Any]) -> tuple[str, ...]:
+    """Who may configure, enable, disable, export or delete this plugin."""
+
     categories = plugin_category_set(plugin)
     permissions: list[str] = []
-    if {"mcp", "api", "system"}.intersection(categories):
-        permissions.extend(["mcp.use", "api.tokens.manage", "admin.view_settings"])
     if {"metadata_source", "metadata_receiver"}.intersection(categories):
         permissions.extend(["metadata.manage_plugins", "metadata.manage_plugin_settings"])
     if "metadata_receiver" in categories:
         permissions.append("metadata.manage_receivers")
     if "digital_media_source" in categories:
         permissions.extend(["digital_sources.connect", "digital_sources.manage"])
-    if "personal_list_source" in categories:
-        permissions.append("watchlist.manage")
-    if "price_provider" in categories:
-        permissions.append("watchlist.manage")
-    if "import_source" in categories:
-        permissions.append("collection.import")
-    return tuple(dict.fromkeys(permissions or list(PLUGIN_REGISTRY_MANAGE_PERMISSIONS)))
+    return tuple(dict.fromkeys(permissions or ["metadata.manage_plugins"]))
 
 
 def require_plugin_action_permission(conn, plugin: dict[str, Any], entrypoint: str = "") -> dict[str, Any]:
@@ -35756,7 +35748,7 @@ def register_routes(flask_app: Flask) -> None:
         enabled = parse_bool_value(body.get("enabled"), default=True)
 
         with connect() as conn:
-            require_any_next_permission(conn, ("watchlist.manage", "metadata.manage_plugins"))
+            require_any_next_permission(conn, ("metadata.manage_plugins",))
             if not table_exists(conn, "plugins"):
                 raise NextApiError("Plugin registry table is not available", 503)
             if table_exists(conn, "metadata_plugins"):
@@ -35799,7 +35791,7 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("Provider id is required", 400)
 
         with connect() as conn:
-            require_any_next_permission(conn, ("watchlist.manage", "metadata.manage_plugins", "admin.view_settings"))
+            require_any_next_permission(conn, ("metadata.manage_plugins", "admin.view_settings"))
             if not table_exists(conn, "plugins"):
                 raise NextApiError("Plugin registry table is not available", 503)
             if table_exists(conn, "metadata_plugins"):
@@ -35825,7 +35817,7 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("Supply settings and/or secrets", 400)
 
         with connect() as conn:
-            require_any_next_permission(conn, ("watchlist.manage", "metadata.manage_plugins"))
+            require_any_next_permission(conn, ("metadata.manage_plugins",))
             if not table_exists(conn, "plugins"):
                 raise NextApiError("Plugin registry table is not available", 503)
             if table_exists(conn, "metadata_plugins"):
@@ -36299,7 +36291,7 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("orderIndex must be an integer", 400) from exc
 
         with connect() as conn:
-            require_any_next_permission(conn, PLUGIN_REGISTRY_VIEW_PERMISSIONS)
+            require_any_next_permission(conn, PLUGIN_REGISTRY_MANAGE_PERMISSIONS)
             if not table_exists(conn, "plugins"):
                 raise NextApiError("Plugin registry table is not available", 503)
             if table_exists(conn, "metadata_plugins"):
@@ -36425,7 +36417,7 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("Plugin id is required", 400)
 
         with connect() as conn:
-            require_any_next_permission(conn, PLUGIN_REGISTRY_VIEW_PERMISSIONS)
+            require_any_next_permission(conn, PLUGIN_CONFIG_READ_PERMISSIONS)
             if not table_exists(conn, "plugins"):
                 raise NextApiError("Plugin registry table is not available", 503)
             if table_exists(conn, "metadata_plugins"):
@@ -36437,6 +36429,9 @@ def register_routes(flask_app: Flask) -> None:
             plugin = next((item for item in registry["plugins"] if item["id"] == plugin_id), None)
             if not plugin:
                 raise NextApiError("Plugin not found", 404)
+            require_any_next_permission(
+                conn, (*plugin_manage_permissions(plugin), "admin.view_settings")
+            )
             config = plugin_config_from_db(conn, plugin_id)
         return response({"status": "ok", "plugin": plugin, "config": config})
 
@@ -36452,7 +36447,7 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("Supply settings and/or secrets", 400)
 
         with connect() as conn:
-            require_any_next_permission(conn, PLUGIN_REGISTRY_VIEW_PERMISSIONS)
+            require_any_next_permission(conn, PLUGIN_REGISTRY_MANAGE_PERMISSIONS)
             if not table_exists(conn, "plugins"):
                 raise NextApiError("Plugin registry table is not available", 503)
             if table_exists(conn, "metadata_plugins"):
