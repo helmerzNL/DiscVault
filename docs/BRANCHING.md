@@ -77,19 +77,20 @@ so promotion always goes through a PR — never via a direct push. After the mer
 
 ## Cutting a release
 
-`app/VERSION` is the single source of truth for the version number. After
-promotion PR(s) have landed on `main` and the version-guard has bumped
-`app/VERSION`, review and commit the version-specific release notes at
-`docs/releases/vX.Y.Z.md`, then cut a release via the **`Release (tag main)`**
+`app/VERSION` is the single source of truth for the version number. Every promotion PR
+carries `docs/releases/v<VERSION>.md`, one overview of what is new and fixed since the
+previous `main` (the rule is in [`AGENTS.md` §13](../AGENTS.md#every-promotion-carries-one-release-overview)).
+After the promotion has landed on `main`, cut a release via the **`Release (tag main)`**
 workflow:
 
 1. GitHub -> **Actions** -> **Release (tag main)** -> **Run workflow**.
 2. Choose branch **`main`** and start.
 
-The workflow reads `app/VERSION`, requires the matching reviewed
-`docs/releases/v<VERSION>.md` file, checks that the tag doesn't exist yet, puts
-`v<VERSION>` on the current `main` commit, and publishes that file verbatim as
-the GitHub Release notes. The tag push then triggers `docker-publish.yml`, which
+The workflow reads `app/VERSION`, checks that the tag doesn't exist yet, puts
+`v<VERSION>` on the current `main` commit, and publishes `docs/releases/v<VERSION>.md`
+verbatim as the GitHub Release notes. If that file is missing it does not stop: it
+generates the notes from `app/changelog/`, version by version, and fails only when there
+is nothing to generate from. The tag push then triggers `docker-publish.yml`, which
 builds the release snapshot (`:v27.x.x` + refreshed `:v27`/`:stable`) from
 exactly that commit.
 
