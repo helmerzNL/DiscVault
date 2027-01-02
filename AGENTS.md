@@ -619,6 +619,8 @@ python scripts/check_agent_instructions.py
 1. Confirm the change landed on `beta` first.
 2. Promote via a PR merged with `--merge` (a merge commit). **Never squash a
    promotion.**
+   The promotion PR carries `docs/releases/v<VERSION>.md`, one overview of everything
+   since the previous `main` (§13).
 3. Treat `beta` as the source of truth; if beta and main diverge, use
    the recovery recipe in §4.
 4. After promotion, verify `main` and `beta` are content-identical
@@ -655,6 +657,26 @@ is the GitHub release notes. It follows App-Guidance
 - **The image** copies `app/changelog/` (`COPY changelog` in `Dockerfile.v26`), so an
   installation needs no change. The release workflow prints the notes from the same files,
   English first, then Dutch; a hand-written `docs/releases/v<VERSION>.md` still wins.
+
+### Every promotion carries one release overview
+
+Every promotion PR from `beta` to `main` contains `docs/releases/v<VERSION>.md`: **one
+overview** of the new features and fixes since the previous `main`, **not** a list per beta
+version. Without that file the release workflow strings the notes of every beta version
+together, which is not what a release on `main` should read like.
+
+- **`<VERSION>`** is `app/VERSION` as the promotion carries it. Add the file through a pull
+  request into `beta`; a change under `docs/` alone raises no version. If `app/VERSION`
+  moves before the promotion merges, rename the file and bring the text up to date.
+- **Range:** from the `app/VERSION` on `main` up to the one being promoted. The
+  `app/changelog/*.json` files in that range are the source, not the text: combine and
+  rewrite them.
+- **Leave out fixes to features that are new in this range.** Nobody on `main` ever had the
+  broken version; describe the feature as it ships.
+- **Form:** English first, then Dutch, written for the person using the app, with anything
+  they must do (update order, backup) up front. Start from
+  [`.github/RELEASE_NOTE_TEMPLATE.md`](.github/RELEASE_NOTE_TEMPLATE.md);
+  [`v27.1.0.md`](docs/releases/v27.1.0.md) is an earlier example.
 
 ---
 
