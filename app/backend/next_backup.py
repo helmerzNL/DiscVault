@@ -2728,6 +2728,10 @@ def restore_functional_backup(
                     row["purchase_place_id"] = mapped
                 else:
                     del row["purchase_place_id"]
+            # An archive without the deletion column cannot say what was removed,
+            # so a full restore brings its items back. A merge leaves them removed.
+            if mode == "full":
+                row.setdefault("deleted_at", None)
             return row
 
         def link_transform(row: dict[str, Any]) -> dict[str, Any]:

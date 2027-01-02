@@ -191,6 +191,28 @@ class BackupRestoreRoundTripTests(MigratedDatabase):
         self.restore()
         self.assertIsNotNone(self.one("SELECT deleted_at FROM movies WHERE id=%s", self.gone))
 
+    def test_full_restore_of_an_older_backup_brings_back_removed_items(self):
+        # Older backups have no deletion column. Everything here was live.
+        self.seed()
+        self.conn.execute("UPDATE movies SET deleted_at=NULL")
+        self.conn.execute("UPDATE containers SET deleted_at=NULL")
+        self.export()
+        self.downgrade_archive()
+        self.conn.execute("UPDATE movies SET deleted_at=now()")
+        self.conn.execute("UPDATE containers SET deleted_at=now()")
+        self.restore()
+        for table in ("movies", "containers"):
+            with self.subTest(table=table):
+                self.assertEqual(self.one(f"SELECT count(*) FROM {table} WHERE deleted_at IS NOT NULL"), 0)
+
+    def test_merge_of_an_older_backup_does_not_undo_a_deletion(self):
+        self.seed()
+        self.export()
+        self.downgrade_archive()
+        self.conn.execute("UPDATE movies SET deleted_at=now() WHERE id=%s", (self.movie,))
+        self.restore(mode="merge")
+        self.assertIsNotNone(self.one("SELECT deleted_at FROM movies WHERE id=%s", self.movie))
+
     def test_merge_does_not_undo_a_deletion(self):
         self.seed()
         self.export()
@@ -349,6 +371,12 @@ class BackupRestoreRoundTripTests(MigratedDatabase):
         kept = ("movie_genres", "movie_discs", "movie_seasons", "movie_episodes", "movie_tags",
                 "loans", "series", "locations", "entity_media", "media_assets", "movies")
         before = {table: self.rows(table) for table in kept}
+        # The archive cannot say this film was removed, so it comes back, as
+        # the deletion warning of such a backup says.
+        for row in before["movies"]:
+            if row["id"] == str(self.gone):
+                row["deleted_at"] = None
+        before["movies"].sort(key=lambda row: json.dumps(row, sort_keys=True))
         self.restore()
         for table in kept:
             with self.subTest(table=table):
