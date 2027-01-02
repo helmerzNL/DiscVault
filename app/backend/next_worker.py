@@ -9,6 +9,7 @@ without processing the same job twice.
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import os
@@ -80,6 +81,7 @@ try:
     from .next_custom_fields import custom_field_definition_rows
     from .next_custom_fields import fill_movie_custom_values
     from .next_database import db_wait_timeout
+    from .next_database import discover_migrations
     from .next_database import wait_for_database
     from .next_runtime_secrets import validate_runtime_secrets
     from .next_movievault_v2 import RELEASE_CONTRIBUTION_JOB_TYPE
@@ -165,6 +167,7 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_custom_fields import custom_field_definition_rows
     from next_custom_fields import fill_movie_custom_values
     from next_database import db_wait_timeout
+    from next_database import discover_migrations
     from next_database import wait_for_database
     from next_runtime_secrets import validate_runtime_secrets
     from next_movievault_v2 import RELEASE_CONTRIBUTION_JOB_TYPE
@@ -228,7 +231,27 @@ def background_jobs_ready(conn) -> bool:
     return bool(row and row.get("table_name"))
 
 
-def wait_for_background_jobs_table(
+@functools.lru_cache(maxsize=None)
+def shipped_migration_versions() -> tuple[str, ...]:
+    """The migrations this code was built with, read once per process."""
+    return tuple(migration.version for migration in discover_migrations())
+
+
+def pending_migrations(conn) -> list[str]:
+    """Shipped migrations that `schema_migrations` does not record yet.
+
+    Versions in the database that this code does not know are ignored: a newer
+    release may already have migrated it.
+    """
+    applied: set[str] = set()
+    if table_exists(conn, "schema_migrations"):
+        with conn.cursor() as cur:
+            cur.execute("SELECT version FROM schema_migrations")
+            applied = {row["version"] for row in cur.fetchall()}
+    return [version for version in shipped_migration_versions() if version not in applied]
+
+
+def wait_for_migrations(
     connect_fn,
     timeout: float | None = None,
     *,
@@ -237,41 +260,43 @@ def wait_for_background_jobs_table(
     sleep=time.sleep,
     monotonic=time.monotonic,
     log=None,
-) -> None:
-    """Poll until `background_jobs` exists, or the timeout expires.
+) -> bool:
+    """Poll until every shipped migration is applied; True once it is.
 
-    `next-api` creates the table as part of its migration run, which can still
-    be in progress when the worker starts (it only waits for postgres to have
-    *started*). Without this, `work_loop()` would call `run_once()` every
-    `poll_interval` while it returns its "waiting" status, which is needless
-    DB polling and log spam until the migration catches up. This is
-    best-effort: on timeout the loop starts anyway and `run_once()` keeps
-    reporting "waiting" as it already did before this wait existed.
+    `next-api` applies the migrations while the worker is already starting.
+    On an upgrade the tables and the queue exist from the start, so a job queued
+    by one migration could be claimed before the later ones it needs have run,
+    and fail for good. There is therefore no giving up: a slow or failed
+    migration keeps the worker here, saying so once per `timeout`. Returns
+    False only when the worker is asked to stop while waiting.
     """
     log = log or (lambda message: print(message, file=sys.stderr, flush=True))
     if timeout is None:
         timeout = db_wait_timeout()
 
-    deadline = monotonic() + timeout
+    started = monotonic()
+    next_report = started
     delay = initial_delay
-    attempt = 0
 
-    while True:
-        attempt += 1
+    while not STOP:
         with connect_fn() as conn:
-            if background_jobs_ready(conn):
-                return
-        remaining = deadline - monotonic()
-        if remaining <= 0:
+            pending = pending_migrations(conn)
+        if not pending:
+            if next_report > started:
+                log("Database migrations are complete; starting to claim jobs.")
+            return True
+        now = monotonic()
+        if now >= next_report:
             log(
-                "Gave up waiting for the background_jobs table after "
-                f"{timeout:g}s ({attempt} attempts); starting the poll loop anyway."
+                f"Waiting for {len(pending)} database migration(s) "
+                f"({pending[0]} to {pending[-1]}) after {now - started:.0f}s; "
+                "no jobs are claimed until they are applied. If this lasts, "
+                "check the next-api log for a failed migration."
             )
-            return
-        if attempt == 1:
-            log("Waiting for migrations to create background_jobs...")
-        sleep(min(delay, max_delay, remaining))
+            next_report = now + timeout
+        sleep(min(delay, max_delay))
         delay = min(delay * 2, max_delay)
+    return False
 
 
 def table_exists(conn, table_name: str) -> bool:
@@ -4315,6 +4340,18 @@ def run_once(worker_id: str, *, quiet_idle: bool = False) -> int:
                 )
             )
             return 2
+        pending = pending_migrations(conn)
+        if pending:
+            print(
+                json.dumps(
+                    {
+                        "status": "waiting",
+                        "reason": "database migrations are not complete",
+                        "pending": pending,
+                    }
+                )
+            )
+            return 2
         recover_orphaned_jobs(conn)
         job = claim_job(conn, worker_id)
         if not job:
@@ -4696,10 +4733,10 @@ def main(argv: list[str] | None = None) -> int:
     # already up, so it fails fast instead — the same split the `tools`-profile
     # compose services use.
     wait_for_database(connect_fn=connect).close()
-    # next-api creates background_jobs as part of its migration run, which may
-    # still be in progress here. Without this, work_loop() would spam
-    # run_once()'s "waiting" status every poll interval until it catches up.
-    wait_for_background_jobs_table(connect)
+    # next-api may still be applying migrations. Nothing in the loop may run
+    # against a half-upgraded schema, least of all claiming a job.
+    if not wait_for_migrations(connect):
+        return 0
     return work_loop(args.worker_id, args.poll_interval)
 
 
