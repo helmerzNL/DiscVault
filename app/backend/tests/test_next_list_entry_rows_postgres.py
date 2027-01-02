@@ -6,6 +6,7 @@ Real roles from the migrations and real rows, read through the routes. Point
 
 import sqlite3
 from collections import Counter
+from pathlib import Path
 from types import SimpleNamespace
 
 from psycopg.types.json import Jsonb
@@ -83,6 +84,16 @@ class ListEntryRowTests(WizardCase):
         self.assertLess(resp.status_code, 300, resp.get_data(as_text=True))
         return resp.get_json()
 
+    def remove_in_web_list(self, movie_id):
+        return self.call("delete", f"/api/next/movies/{movie_id}/watchlist?includeStandIns=true")
+
+    def tmdb(self, movie_id, value, provider="tmdb"):
+        self.sql(
+            "INSERT INTO movie_identifiers (movie_id, provider_id, identifier_type, identifier) "
+            "VALUES (%s, %s, 'movie_id', %s)",
+            movie_id, provider, f"{self.prefix}-{value}",
+        )
+
     def removals_sent(self):
         return {
             row["entity_id"]
@@ -107,7 +118,7 @@ class ListEntryRowTests(WizardCase):
 
     def test_the_entry_can_be_removed_through_the_own_copy(self):
         theirs, own = self.listed_for_someone_else("remove")
-        state = self.call("delete", f"/api/next/movies/{own}/watchlist")["userState"]
+        state = self.remove_in_web_list(own)["userState"]
         self.assertFalse(state["onWatchlist"])
         self.assertEqual(self.stored(), [])
         self.assertIn(theirs, self.removals_sent())
@@ -122,8 +133,102 @@ class ListEntryRowTests(WizardCase):
         _, own = self.listed_for_someone_else("both")
         self.add(own, "watchlist")
         self.assertEqual(self.watchlist(), ([own], 1))
-        self.call("delete", f"/api/next/movies/{own}/watchlist")
+        self.remove_in_web_list(own)
         self.assertEqual(self.stored(), [])
+
+    def test_a_plain_removal_keeps_an_entry_stored_on_another_film(self):
+        theirs, own = self.listed_for_someone_else("plain")
+        state = self.call("delete", f"/api/next/movies/{own}/watchlist")["userState"]
+        self.assertTrue(state["onWatchlist"])
+        self.assertEqual(self.stored(), [theirs])
+        self.assertNotIn(theirs, self.removals_sent())
+
+    def test_a_plain_removal_still_removes_the_films_own_entry(self):
+        theirs, own = self.listed_for_someone_else("mixed")
+        self.add(own, "watchlist")
+        self.call("delete", f"/api/next/movies/{own}/watchlist")
+        self.assertEqual(self.stored(), [theirs])
+
+    def test_the_web_list_asks_for_the_removal_explicitly(self):
+        page = (Path(__file__).resolve().parents[1] / "next_views_ui.py").read_text(encoding="utf-8")
+        self.assertIn('current ? "?includeStandIns=true" : ""', page)
+        self.assertIn("/watchlist${query}`", page)
+
+    # -- another film with the same title ----------------------------------
+
+    def assert_not_a_stand_in(self, theirs, own):
+        self.assertEqual(self.watchlist(), ([], 0))
+        self.call("post", f"/api/next/movies/{own}/watched", json={})
+        self.assertEqual(self.stored(), [theirs])
+
+    def other_film_with_the_same_title(self, label, provider, *, in_snapshot):
+        theirs = self.film(label, self.other_id)
+        if in_snapshot:
+            self.tmdb(theirs, "first", provider)
+        self.share(self.group_id, theirs)
+        self.add(theirs, "watchlist")
+        self.unshare(theirs)
+        if not in_snapshot:
+            self.tmdb(theirs, "first", provider)
+        own = self.copy_of(label, self.member_id)
+        self.tmdb(own, "second", provider)
+        return theirs, own
+
+    def test_another_tmdb_id_is_another_film(self):
+        self.assert_not_a_stand_in(*self.other_film_with_the_same_title("remake", "tmdb", in_snapshot=True))
+
+    def test_another_imdb_id_is_another_film(self):
+        self.assert_not_a_stand_in(*self.other_film_with_the_same_title("reboot", "imdb", in_snapshot=True))
+
+    def test_the_stored_films_id_counts_when_the_snapshot_has_none(self):
+        self.assert_not_a_stand_in(*self.other_film_with_the_same_title("later", "tmdb", in_snapshot=False))
+
+    def test_a_deleted_film_is_not_replaced_by_another_one(self):
+        old = self.film("gone", self.member_id)
+        self.add(old, "watchlist")
+        self.tmdb(old, "first")
+        new = self.copy_of("gone", self.member_id)
+        self.tmdb(new, "second")
+        self.sql("UPDATE movies SET deleted_at=now() WHERE id=%s", old)
+        self.assertEqual(self.watchlist(), ([], 0))
+
+    def test_the_same_id_still_stands_in(self):
+        theirs = self.film("same", self.other_id)
+        self.tmdb(theirs, "one")
+        self.share(self.group_id, theirs)
+        self.add(theirs, "watchlist")
+        self.unshare(theirs)
+        own = self.copy_of("same", self.member_id)
+        self.tmdb(own, "one")
+        self.assertEqual(self.watchlist(), ([own], 1))
+
+    # -- what a stand-in row shows -----------------------------------------
+
+    def test_a_stand_in_row_shows_only_the_shown_film(self):
+        theirs = self.film("details", self.other_id)
+        self.share(self.group_id, theirs)
+        self.add(theirs, "watchlist")
+        self.sql(
+            "UPDATE watchlist_items SET snapshot = snapshot || %s WHERE user_id=%s",
+            Jsonb({
+                "barcode": f"{self.prefix}-old", "public_id": f"{self.prefix}-old",
+                "edition": "Old edition", "edition_type": "steelbook",
+                "poster_url": "https://example.invalid/old.jpg",
+                "digital_sources": [{"source_name": "Old server", "library_name": "Old library"}],
+            }),
+            self.member_id,
+        )
+        self.unshare(theirs)
+        own = self.copy_of("details", self.member_id)
+        self.sql("UPDATE movies SET barcode=NULL, edition=NULL, edition_type=NULL WHERE id=%s", own)
+        body, _ = self.read("/api/next/lists/watchlist")
+        (row,) = body["items"]
+        self.assertEqual(str(row["id"]), own)
+        self.assertEqual(row["snapshot"], {})
+        for field in ("barcode", "edition", "edition_type", "poster_url", "digital_items", "digital_sources"):
+            self.assertFalse(row.get(field), field)
+        self.assertNotIn(f"{self.prefix}-old", str(row))
+        self.assertNotIn("Old ", str(row))
 
     # -- replacement copy --------------------------------------------------
 

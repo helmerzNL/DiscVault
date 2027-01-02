@@ -16774,8 +16774,35 @@ def freeze_surviving_snapshot_images(conn, movie_id: UUID) -> int:
         return max(int(cur.rowcount or 0), 0)
 
 
+def personal_list_film_identifiers(
+    conn, snapshot: dict[str, Any], stored_movie_id
+) -> dict[tuple[str, str], set[str]]:
+    """The TMDB and IMDb ids known for an entry's film, per provider and type.
+
+    Taken from the snapshot and, while it still exists, from the stored film.
+    """
+    listed = snapshot.get("identifiers") if isinstance(snapshot.get("identifiers"), list) else []
+    items = [item for item in listed if isinstance(item, dict)]
+    items += [{"provider_id": name, "identifier": snapshot.get(f"{name}_id")} for name in ("tmdb", "imdb")]
+    if stored_movie_id and table_exists(conn, "movie_identifiers"):
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT provider_id, identifier_type, identifier FROM movie_identifiers WHERE movie_id=%s",
+                (stored_movie_id,),
+            )
+            items += cur.fetchall()
+    known: dict[tuple[str, str], set[str]] = {}
+    for item in items:
+        provider_id = (clean_text(item.get("provider_id") or item.get("provider")) or "").lower()
+        identifier = clean_text(item.get("identifier") or item.get("value"))
+        identifier_type = clean_text(item.get("identifier_type") or item.get("identifierType")) or "movie_id"
+        if provider_id in ("tmdb", "imdb") and identifier:
+            known.setdefault((provider_id, identifier_type), set()).add(identifier.lower())
+    return known
+
+
 def personal_list_snapshot_match_movie(
-    conn, snapshot: dict[str, Any], *, actor: dict[str, Any] | None
+    conn, snapshot: dict[str, Any], *, actor: dict[str, Any] | None, stored_movie_id=None
 ) -> UUID | None:
     if not snapshot or not table_exists(conn, "movies"):
         return None
@@ -16829,26 +16856,41 @@ def personal_list_snapshot_match_movie(
                 if row:
                     return row["id"]
         if title:
+            # A film with another TMDB or IMDb id is another film, whatever its title.
+            other_sql = ""
+            other_params: list[Any] = []
+            if table_exists(conn, "movie_identifiers"):
+                known = personal_list_film_identifiers(conn, snapshot, stored_movie_id)
+                for (provider_id, identifier_type), values in known.items():
+                    other_sql += """
+                      AND NOT COALESCE((
+                          SELECT bool_and(lower(other.identifier) <> ALL(%s::text[]))
+                          FROM movie_identifiers other
+                          WHERE other.movie_id = mv.id
+                            AND other.provider_id=%s AND other.identifier_type=%s
+                      ), false)
+                    """
+                    other_params += [sorted(values), provider_id, identifier_type]
             if year:
                 cur.execute(
                     f"""
                     SELECT mv.id
                     FROM movies mv
-                    WHERE lower(mv.title)=lower(%s) AND mv.year=%s AND {visible_sql}
+                    WHERE lower(mv.title)=lower(%s) AND mv.year=%s AND {visible_sql}{other_sql}
                     ORDER BY mv.updated_at DESC
                     LIMIT 1
                     """,
-                    (title, year, *visible_params),
+                    (title, year, *visible_params, *other_params),
                 )
             else:
                 cur.execute(
                     f"""
                     SELECT mv.id
                     FROM movies mv
-                    WHERE lower(mv.title)=lower(%s) AND {visible_sql}
+                    WHERE lower(mv.title)=lower(%s) AND {visible_sql}{other_sql}
                     LIMIT 2
                     """,
-                    (title, *visible_params),
+                    (title, *visible_params, *other_params),
                 )
             # Without a year, a title two films share says nothing about which one.
             rows = cur.fetchall()
@@ -16950,7 +16992,9 @@ def relink_personal_list_snapshot(
     if row.get("movie_exists") is not False:
         return row
     snapshot = row.get("snapshot") if isinstance(row.get("snapshot"), dict) else {}
-    matched_movie_id = personal_list_snapshot_match_movie(conn, snapshot, actor=actor)
+    matched_movie_id = personal_list_snapshot_match_movie(
+        conn, snapshot, actor=actor, stored_movie_id=row.get("list_movie_id")
+    )
     if not matched_movie_id:
         return row
     row["id"] = matched_movie_id
@@ -17005,7 +17049,9 @@ def watchlist_stand_ins(conn, user_id, *, actor: dict[str, Any] | None) -> list[
     stand_ins = []
     for row in rows:
         snapshot = row.get("snapshot") if isinstance(row.get("snapshot"), dict) else {}
-        matched = personal_list_snapshot_match_movie(conn, snapshot, actor=actor)
+        matched = personal_list_snapshot_match_movie(
+            conn, snapshot, actor=actor, stored_movie_id=row.get("movie_id")
+        )
         if matched:
             stand_ins.append({**row, "stand_in_id": matched})
     return stand_ins
@@ -17030,15 +17076,20 @@ def watchlist_stand_in_rows(conn, user_id, *, actor: dict[str, Any] | None) -> l
     return shown
 
 
-def delete_watchlist_movie_entries(conn, user_id, movie_id: UUID, *, actor: dict[str, Any] | None) -> list[Any]:
-    """Delete the user's entries that are this film, stand-ins included.
+def delete_watchlist_movie_entries(
+    conn, user_id, movie_id: UUID, *, actor: dict[str, Any] | None, include_stand_ins: bool
+) -> list[Any]:
+    """Delete the user's entries that are this film.
+
+    Entries stored on another film and only read as this one are kept unless
+    `include_stand_ins` is set.
 
     Returns the stored film id of every deleted row, which is what the sync
     stream knows the entry by.
     """
     entry_ids = [
         row["id"]
-        for row in (watchlist_stand_ins(conn, user_id, actor=actor) if actor else [])
+        for row in (watchlist_stand_ins(conn, user_id, actor=actor) if actor and include_stand_ins else [])
         if str(row["stand_in_id"]) == str(movie_id)
     ]
     with conn.cursor() as cur:
@@ -17088,14 +17139,25 @@ def finalize_personal_list_rows(
     listed = {row.get("id") for row in rows if row.get("movie_exists")}
     for row in rows:
         relinkable = not row.get("movie_exists")
+        # Read as another film than the stored one: its snapshot describes a
+        # different record, so it neither fills this row nor travels with it.
+        stand_in = bool(
+            kind == "watchlist"
+            and row.get("movie_exists")
+            and row.get("list_movie_id")
+            and str(row.get("id")) != str(row.get("list_movie_id"))
+        )
         with_preview = with_preview_media_urls(row)
+        if stand_in:
+            with_preview["snapshot"] = {}
         # True while the linked film exists, whether or not it is in view.
         movie_live = bool(with_preview.pop("movie_live", False))
         apply_personal_list_snapshot_fallback(with_preview)
         if not movie_live:
             relink_personal_list_snapshot(conn, with_preview, kind=kind, actor=actor)
         apply_personal_list_snapshot_fallback(with_preview)
-        keep_entry_title(conn, with_preview, kind=kind)
+        if not stand_in:
+            keep_entry_title(conn, with_preview, kind=kind)
         if kind == "watchlist" and relinkable and with_preview.get("movie_exists"):
             # A replacement found just now is not listed a second time.
             if with_preview.get("id") in listed:
@@ -17436,7 +17498,9 @@ def clear_watchlist_after_watch(conn, user_id, *, movie_id=None, episode_id=None
     if not table_exists(conn, "watchlist_items"):
         return 0
     if movie_id is not None:
-        stored = delete_watchlist_movie_entries(conn, user_id, movie_id, actor=actor)
+        stored = delete_watchlist_movie_entries(
+            conn, user_id, movie_id, actor=actor, include_stand_ins=True
+        )
         if user_id is not None:
             for stored_id in {item for item in stored if item}:
                 emit_watchlist_change(conn, user_id, stored_id, operation="delete")
@@ -37525,12 +37589,16 @@ def register_routes(flask_app: Flask) -> None:
     @flask_app.delete("/api/next/movies/<movie_id>/watchlist")
     def remove_movie_from_watchlist(movie_id: str):
         movie_uuid = parse_uuid(movie_id, "movieId")
+        # Sent by the web list. Apps send their current state without it.
+        include_stand_ins = request.args.get("includeStandIns") == "true"
         with connect() as conn:
             actor = require_next_permission(conn, "watchlist.manage")
             if not table_exists(conn, "watchlist_items"):
                 raise NextApiError("Watchlist table is not available", 503)
             with conn.transaction():
-                stored = delete_watchlist_movie_entries(conn, actor.get("id"), movie_uuid, actor=actor)
+                stored = delete_watchlist_movie_entries(
+                    conn, actor.get("id"), movie_uuid, actor=actor, include_stand_ins=include_stand_ins
+                )
                 for stored_id in {movie_uuid, *(item for item in stored if item)}:
                     emit_watchlist_change(conn, actor.get("id"), stored_id, operation="delete")
                 audit_event(

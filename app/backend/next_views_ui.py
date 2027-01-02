@@ -37381,7 +37381,8 @@ def ui_preview_html(
       const current = !!(activeDetailPayload?.userState || {}).onWatchlist;
       setMovieDetailMessage(current ? tNext("lists.removingWatchlist", "Removing from Watchlist...") : tNext("lists.addingWatchlist", "Adding to Watchlist..."));
       try {
-        const payload = await authApiJson(`/api/next/movies/${encodeURIComponent(activeDetailMovieId)}/watchlist`, {
+        const query = current ? "?includeStandIns=true" : "";
+        const payload = await authApiJson(`/api/next/movies/${encodeURIComponent(activeDetailMovieId)}/watchlist${query}`, {
           method: current ? "DELETE" : "POST"
         });
         activeDetailPayload.userState = payload.userState || {};
