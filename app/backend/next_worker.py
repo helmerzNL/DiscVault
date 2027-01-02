@@ -1583,6 +1583,11 @@ def process_plugin_execute(payload: dict[str, Any], worker_id: str) -> dict[str,
     if not isinstance(legacy_context, dict):
         legacy_context = {}
     with connect() as conn:
+        user_id = clean_text((queued_actor or {}).get("id"))
+        # The role as it is now, not as it was when the job was queued.
+        if entrypoint == "sync_personal_lists" and user_id:
+            if personal_list_viewer(conn, user_id)["role"] not in {"owner", "admin"}:
+                raise RuntimeError("Only an owner or administrator can sync personal lists")
         context = plugin_execution_context_from_db(conn, plugin_id, entrypoint, queued_actor)
     if legacy_context:
         # Backward compatibility for jobs queued before context was loaded at worker time.

@@ -11,6 +11,14 @@ from unittest.mock import patch
 from . import test_next_sync_access_postgres as access
 from .sync_wizard_support import WizardCase, na, needs_database
 
+try:
+    from psycopg.types.json import Jsonb
+    from app.backend import next_worker
+except ModuleNotFoundError as exc:  # pragma: no cover - minimal environments
+    if exc.name not in {"flask", "psycopg", "cbor2", "argon2", "jwt", "segno", "PIL"}:
+        raise
+    next_worker = None
+
 BUILT_IN_ROLES = ("media_editor", "media_fan", "media_viewer", "api_reader", "api_writer", "mcp_user")
 #: Synthetic stored configuration per plugin.
 CONFIGURED = {
@@ -195,30 +203,97 @@ class PluginSettingsAccessTests(WizardCase):
                 self.assertEqual(self.call(role, "patch", f"{base}/config", json={"settings": {}}).status_code, 200)
         self.assertTrue(any(url.startswith("https://media.internal.test") for url, _ in self.sent))
 
-    def test_member_keeps_list_sync_and_price_check(self):
-        for plugin_id in ("plex", "jellyfin"):
-            with self.subTest(plugin=plugin_id):
-                self.sent.clear()
-                resp = self.call(
-                    "media_viewer", "post", f"/api/next/plugins/{plugin_id}/execute",
-                    json={
-                        "entrypoint": "sync_personal_lists",
-                        "payload": {"baseUrl": "https://other.example.com"},
-                        "settings": {"baseUrl": "https://other.example.com"},
-                    },
-                )
-                self.assertIn(resp.status_code, (200, 422), resp.get_json())
-                self.assertTrue(self.sent)
-                for url, _ in self.sent:
-                    self.assertTrue(url.startswith("https://media.internal.test/"), url)
-                self.assertNotIn(f"synthetic-{plugin_id}", resp.get_data(as_text=True))
-                queued = self.call("media_viewer", "post", f"/api/next/plugins/{plugin_id}/jobs",
-                                   json={"entrypoint": "sync_personal_lists"})
-                self.assertEqual(queued.status_code, 201, queued.get_json())
-                self.rows("DELETE FROM background_jobs WHERE id=%s", queued.get_json()["job"]["id"])
-        resp = self.call("media_viewer", "post", "/api/next/plugins/trakt/execute",
-                         json={"entrypoint": "sync_personal_lists"})
-        self.assertIn(resp.status_code, (200, 422), resp.get_json())
+    def assert_list_sync_refused(self, role, **kwargs):
+        for plugin_id in ("plex", "jellyfin", "trakt"):
+            for route in ("execute", "jobs"):
+                with self.subTest(role=role, plugin=plugin_id, route=route):
+                    self.sent.clear()
+                    resp = self.call(role, "post", f"/api/next/plugins/{plugin_id}/{route}",
+                                     json={"entrypoint": "sync_personal_lists"}, **kwargs)
+                    self.assertEqual(resp.status_code, 403, resp.get_json())
+                    self.assertNotIn("media.internal.test", resp.get_data(as_text=True))
+                    self.assertEqual(self.sent, [])
+        self.assertEqual(self.list_sync_jobs(), [])
+
+    def list_sync_jobs(self):
+        return self.rows("SELECT id FROM background_jobs WHERE payload->>'entrypoint'='sync_personal_lists'")
+
+    def test_list_sync_needs_owner_or_admin(self):
+        self.rows("DELETE FROM background_jobs WHERE payload->>'entrypoint'='sync_personal_lists'")
+        for role in BUILT_IN_ROLES:
+            self.assert_list_sync_refused(role)
+        for role in ("owner", "admin"):
+            self.assert_list_sync_refused(role, token_keys=("watchlist.manage",))
+        for role in ("owner", "admin"):
+            for plugin_id in ("plex", "jellyfin", "trakt"):
+                with self.subTest(role=role, plugin=plugin_id):
+                    base = f"/api/next/plugins/{plugin_id}"
+                    body = {"entrypoint": "sync_personal_lists"}
+                    resp = self.call(role, "post", f"{base}/execute", json=body)
+                    self.assertIn(resp.status_code, (200, 422), resp.get_json())
+                    queued = self.call(role, "post", f"{base}/jobs", json=body)
+                    self.assertEqual(queued.status_code, 201, queued.get_json())
+                    self.rows("DELETE FROM background_jobs WHERE id=%s", queued.get_json()["job"]["id"])
+
+    def give_role(self, user_id, role):
+        self.rows("DELETE FROM user_roles WHERE user_id=%s", user_id)
+        self.rows("INSERT INTO user_roles (user_id, role_id) SELECT %s, id FROM roles WHERE key=%s", user_id, role)
+
+    def test_queued_list_sync_checks_the_current_role(self):
+        payload = {
+            "pluginId": "plex",
+            "entrypoint": "sync_personal_lists",
+            # The role stored with the job is not trusted.
+            "requestedBy": {"id": self.member_id, "username": "member", "role": "owner"},
+        }
+        self.give_role(self.member_id, "media_viewer")
+        self.sent.clear()
+        with self.assertRaisesRegex(RuntimeError, "owner or administrator"):
+            next_worker.process_plugin_execute(payload, "test-worker")
+        self.assertEqual(self.sent, [])
+        self.give_role(self.member_id, "admin")
+        try:
+            next_worker.process_plugin_execute(payload, "test-worker")
+        except RuntimeError as exc:  # the recorded request is never answered
+            self.assertNotIn("owner or administrator", str(exc))
+        self.assertTrue(self.sent)
+
+    def test_schedule_does_not_give_others_a_list_sync(self):
+        before = self.rows("SELECT value FROM app_settings WHERE key='scheduled_jobs'")
+
+        def restore():
+            self.rows("DELETE FROM app_settings WHERE key='scheduled_jobs'")
+            for row in before:
+                self.rows("INSERT INTO app_settings (key, value) VALUES ('scheduled_jobs', %s)", Jsonb(row["value"]))
+
+        self.addCleanup(restore)
+
+        def put(role, section, **kwargs):
+            with patch.object(self, "permissions_of", return_value={"digital_sources.sync"}):
+                return self.call(role, "put", "/api/next/scheduled-jobs", json={"plex": section}, **kwargs)
+
+        def stored():
+            return self.rows("SELECT value FROM app_settings WHERE key='scheduled_jobs'")[0]["value"]["plex"]
+
+        resp = self.call("owner", "put", "/api/next/scheduled-jobs",
+                         json={"plex": {"enabled": False, "intervalHours": 24, "includeWatched": True}})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        owner_choice = stored()
+        self.assertEqual(owner_choice["requestedBy"]["id"], self.owner_id)
+
+        self.assertEqual(put("media_viewer", {"includeWatched": True}).status_code, 403)
+        self.assertEqual(
+            self.call("owner", "put", "/api/next/scheduled-jobs", token_keys=("digital_sources.sync",),
+                      json={"plex": {"includeWatched": True}}).status_code,
+            403,
+        )
+        self.assertEqual(stored(), owner_choice)
+        resp = put("media_viewer", {"intervalHours": 12, "includeWatched": False,
+                                    "requestedBy": {"id": self.member_id}})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(stored(), {**owner_choice, "intervalHours": 12})
+
+    def test_member_keeps_price_check(self):
         self.sent.clear()
         resp = self.call("media_viewer", "post", "/api/next/plugins/priceapi/execute",
                          json={"entrypoint": "price_check", "payload": {"providerProductRef": "B000000000"}})
