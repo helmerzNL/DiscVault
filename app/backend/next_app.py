@@ -42829,6 +42829,10 @@ def register_routes(flask_app: Flask) -> None:
                         draft["discCount"] = clamp_disc_count(release_candidate["discCount"])
                     if release_candidate and catalog_barcode:
                         draft["barcode"] = catalog_barcode
+                    # Proposed as it would be stored; confirming refuses a longer one.
+                    draft_edition, draft_edition_shortened = shorten_edition(draft.get("edition"))
+                    if draft_edition_shortened:
+                        draft["edition"] = draft_edition
                     identity_tmdb = tmdb_id or clean_text(metadata_updates.get("tmdb_id"))
                     identity_imdb = imdb_id or clean_text(metadata_updates.get("imdb_id"))
                     if photo_review_mode == "preview":
@@ -42871,6 +42875,7 @@ def register_routes(flask_app: Flask) -> None:
                             "draft": json_ready(draft),
                             "editions": editions,
                             "supplement": supplement,
+                            **({"warnings": [edition_shortened_warning()]} if draft_edition_shortened else {}),
                         })
                     assert reviewed is not None
                     # Validate through the movie editor before feeding the

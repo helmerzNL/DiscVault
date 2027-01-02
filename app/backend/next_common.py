@@ -12,10 +12,10 @@ from __future__ import annotations
 import json
 
 import re
+import unicodedata
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
-import unicodedata
 from uuid import UUID
 
 from flask import jsonify, request

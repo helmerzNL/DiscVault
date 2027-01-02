@@ -42914,11 +42914,6 @@ def ui_preview_html(
       }
       return importCenter.wizard;
     }
-    function importShortenedNote(payload) {
-      const warning = (payload?.warnings || []).find((item) => item.code === "import_edition_shortened");
-      if (!warning) return "";
-      return " " + importWizardText("importCenter.editionShortened", "The edition was longer than {limit} characters and has been shortened.", {limit: warning.limit});
-    }
     function importWizardText(key, fallback, values) {
       let message = tNext(key, fallback);
       Object.entries(values || {}).forEach(([name, value]) => {
@@ -47132,6 +47127,13 @@ def ui_preview_html(
       activePhotoReview = null;
     }
 
+    function importShortenedNote(payload) {
+      const warning = (payload?.warnings || []).find((item) => item.code === "import_edition_shortened");
+      if (!warning) return "";
+      return " " + tNext("importCenter.editionShortened", "The edition was longer than {limit} characters and has been shortened.")
+        .split("{limit}").join(String(warning.limit));
+    }
+
     function postPhotoReview(body) {
       return authApiJson("/api/next/import/movie", {
         method: "POST", headers: {"Content-Type": "application/json"}, timeoutMs: 45000,
@@ -47313,15 +47315,17 @@ def ui_preview_html(
       photoAiNode("ReviewConfirm").disabled = true;
       photoAiMessage("ReviewStatus", tNext("common.loading", "Loading"));
       try {
-        const {draft, editions} = await postPhotoReview({
+        const preview = await postPhotoReview({
           ...request, photoReviewMode: "preview",
           photoSuggestedEdition: evidence.edition
         });
+        const {draft, editions} = preview;
         if (activePhotoReview !== review) return;
         review.catalogue = draft;
         review.draft = photoReviewSuggestions(draft, evidence);
         review.editions = editions;
-        photoAiMessage("ReviewStatus", "");
+        const shortenedNote = importShortenedNote(preview).trim();
+        photoAiMessage("ReviewStatus", shortenedNote, shortenedNote ? "warn" : "");
         if (!editions.length) {
           renderPhotoReviewDraft(review, "new");
           return;
@@ -47723,7 +47727,7 @@ def ui_preview_html(
         resetImportSingleSearch();
         if (copySaved) {
           const shortenedNote = importShortenedNote(payload);
-          openAppMovieDetail(movieId).then(() => {
+          Promise.resolve(openAppMovieDetail(movieId)).then(() => {
             if (shortenedNote) setMovieDetailMessage(shortenedNote.trim(), "warn");
           });
         }

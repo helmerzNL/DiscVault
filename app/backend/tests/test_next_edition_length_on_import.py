@@ -159,6 +159,25 @@ class EditionImportTests(unittest.TestCase):
     def test_adding_a_title_with_a_short_edition_warns_about_nothing(self):
         self.assertNotIn("warnings", self._add({"edition": "Steelbook"}, {"edition": "Steelbook"}))
 
+    def test_the_photo_review_proposes_an_edition_that_can_be_confirmed(self):
+        preview = self._post_photo_review({"photoReviewMode": "preview"})
+        self.assertEqual(preview["draft"]["edition"], CUT)
+        self.assertEqual([item["code"] for item in preview["warnings"]], ["import_edition_shortened"])
+
+    def _post_photo_review(self, body):
+        with mock.patch.object(na, "lookup_metadata_sources", lambda *args, **kwargs: {"proposal": {}, "sources": []}):
+            response = self.client.post(
+                "/api/next/import/movie",
+                json={
+                    "title": f"Photo {self.tag}",
+                    "importMode": "movie",
+                    "releaseCandidate": {"title": f"Photo {self.tag}", "edition": WORDS},
+                    **body,
+                },
+            )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        return response.get_json()
+
     def test_a_metadata_refresh_cuts_a_long_edition(self):
         movie_id = self._movie(None)
         with psycopg.connect(DATABASE_URL, row_factory=dict_row) as conn:
