@@ -18,6 +18,16 @@ def _language(context):
     return str(_settings(context).get("language") or "en-US").strip() or "en-US"
 
 
+def _poster_language(context):
+    """The two-letter code TMDb tags images with, from the configured locale."""
+    return _language(context).replace("_", "-").split("-")[0].lower()
+
+
+def _image_languages(context):
+    """`include_image_language`: the configured language, English and textless."""
+    return ",".join(dict.fromkeys([_poster_language(context), "en", "null"]))
+
+
 _SESSION = None
 _SESSION_LOCK = __import__("threading").Lock()
 
@@ -244,7 +254,7 @@ def _person_localizations(data):
     return rows
 
 
-def _artwork_urls(data, key, fallback_path):
+def _artwork_urls(data, key, fallback_path, language=""):
     """The image URLs a TMDB payload offers for one kind, best first.
 
     Shared by the movie and the series path deliberately. The two ask `/movie/{id}`
@@ -256,10 +266,21 @@ def _artwork_urls(data, key, fallback_path):
     judgement rather than ours. The single `poster_path` / `backdrop_path` is the
     fallback rather than the primary: it is what TMDB shows by default, but the
     `images` list is ordered by what people actually preferred.
+
+    Posters carry a title, so the caller passes the configured `language` and
+    those come first, ahead of the English and textless ones. Backdrops are
+    asked for without one and stay English or textless, although the request
+    that brings them in now also names the configured language.
     """
+    entries = (data.get("images") or {}).get(key) or []
+    if not language:
+        entries = [item for item in entries if item.get("iso_639_1") in (None, "en")]
     entries = sorted(
-        (data.get("images") or {}).get(key) or [],
-        key=lambda item: item.get("vote_average") or 0,
+        entries,
+        key=lambda item: (
+            bool(language) and item.get("iso_639_1") == language,
+            item.get("vote_average") or 0,
+        ),
         reverse=True,
     )
     urls = [_image(item.get("file_path")) for item in entries[:10] if item.get("file_path")]
@@ -294,7 +315,7 @@ def _film_origin(data):
     }
 
 
-def _normalize_details(data):
+def _normalize_details(data, language="en"):
     # TMDB genre ids are the source of truth for the canonical genre catalog
     # (see next_genres.py). Returning ids here -- instead of localized names
     # -- keeps the stored association independent of the TMDB request
@@ -308,7 +329,7 @@ def _normalize_details(data):
     directors = [item.get("name") for item in crew if item.get("job") == "Director" and item.get("name")]
     producers = [item.get("name") for item in crew if item.get("job") == "Producer" and item.get("name")]
     actors = [item.get("name") for item in cast[:5] if item.get("name")]
-    poster_urls = _artwork_urls(data, "posters", "poster_path")
+    poster_urls = _artwork_urls(data, "posters", "poster_path", language)
     backdrop_urls = _artwork_urls(data, "backdrops", "backdrop_path")
     trailer, extra_videos = _videos(data)
     ratings = _certifications(data.get("release_dates") or {})
@@ -383,7 +404,7 @@ def _details(context, tmdb_id):
         f"/movie/{tmdb_id}",
         language=_language(context),
         append_to_response="credits,videos,images,release_dates,translations,alternative_titles",
-        include_image_language="null,en",
+        include_image_language=_image_languages(context),
     )
 
 
@@ -633,14 +654,14 @@ def lookup_external_id(payload, context=None):
         details = _details(context or {}, tmdb_id)
         if details is None:
             return {"status": "miss", "provider": "tmdb"}
-        return _normalize_details(details)
+        return _normalize_details(details, _poster_language(context or {}))
     if imdb_id:
         found = _request(context or {}, f"/find/{imdb_id}", external_source="imdb_id", language=_language(context))
         movies = found.get("movie_results") or []
         if movies:
             details = _details(context or {}, movies[0]["id"])
             if details is not None:
-                return _normalize_details(details)
+                return _normalize_details(details, _poster_language(context or {}))
     return {"status": "miss", "provider": "tmdb"}
 
 
@@ -709,7 +730,7 @@ def movie_details(payload, context=None):
         # search found something, the detail did not, and neither is a fault of
         # the caller's.
         return {"status": "miss", "provider": "tmdb"}
-    return _normalize_details(details)
+    return _normalize_details(details, _poster_language(context or {}))
 
 
 def _series_details_request(context, tmdb_tv_id):
@@ -737,7 +758,7 @@ def _series_details_request(context, tmdb_tv_id):
         # media-type-and-series-hierarchy §7r), so a show picked from TMDB is
         # found again when MovieVault later names it by its TheTVDB id.
         append_to_response="images,external_ids",
-        include_image_language="null,en",
+        include_image_language=_image_languages(context),
     )
 
 
@@ -761,7 +782,7 @@ def _series_external_ids(data):
     return result
 
 
-def _normalize_series(data):
+def _normalize_series(data, language="en"):
     """Shape a TMDB television payload into the little this feature stores.
 
     Still deliberately narrow. TMDB returns creators, networks and ratings here
@@ -799,7 +820,7 @@ def _normalize_series(data):
                 "posterUrl": _image(season.get("poster_path")) if season.get("poster_path") else "",
             }
         )
-    poster_urls = _artwork_urls(data, "posters", "poster_path")
+    poster_urls = _artwork_urls(data, "posters", "poster_path", language)
     backdrop_urls = _artwork_urls(data, "backdrops", "backdrop_path")
     return {
         "status": "hit",
@@ -876,7 +897,7 @@ def series_details(payload, context=None):
         resolved = bool(tmdb_tv_id)
     if not tmdb_tv_id.isdigit():
         return {"status": "miss", "provider": "tmdb"}
-    result = _normalize_series(_series_details_request(context or {}, tmdb_tv_id))
+    result = _normalize_series(_series_details_request(context or {}, tmdb_tv_id), _poster_language(context or {}))
     if resolved and isinstance(result.get("seriesIdentifiers"), dict):
         result["seriesIdentifiers"]["tmdb_tv"] = tmdb_tv_id
     return result
@@ -1003,7 +1024,7 @@ def _crew_names_by_job(data, job, limit):
     return names[:limit]
 
 
-def _normalize_show(data):
+def _normalize_show(data, language="en"):
     """A series described in the shape a film's description takes.
 
     The refresh of a title record merges one shape, the one `_normalize_details`
@@ -1025,7 +1046,7 @@ def _normalize_show(data):
       the disc's runtime is the whole set's. Writing the first as the second
       would be a new wrong value replacing an old one.
     """
-    poster_urls = _artwork_urls(data, "posters", "poster_path")
+    poster_urls = _artwork_urls(data, "posters", "poster_path", language)
     backdrop_urls = _artwork_urls(data, "backdrops", "backdrop_path")
     trailer, extra_videos = _videos(data)
     ratings = _show_content_ratings(data)
@@ -1114,11 +1135,11 @@ def show_details(payload, context=None):
         f"/tv/{tmdb_tv_id}",
         language=_language(context),
         append_to_response="aggregate_credits,videos,images,content_ratings,translations,external_ids",
-        include_image_language="null,en",
+        include_image_language=_image_languages(context),
     )
     if data is None:
         return {"status": "miss", "provider": "tmdb"}
-    return _normalize_show(data)
+    return _normalize_show(data, _poster_language(context or {}))
 
 
 def season_episodes(payload, context=None):
