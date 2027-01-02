@@ -5,8 +5,12 @@ or a metadata source may name a longer one. Every import writer cuts it and says
 so; a value that is already too long is refused on save with the field and limit.
 """
 
+import json
 import os
+import re
+import shutil
 import sqlite3
+import subprocess
 import unittest
 import uuid
 from unittest import mock
@@ -41,6 +45,7 @@ except ModuleNotFoundError as exc:  # pragma: no cover
     except ModuleNotFoundError:  # minimal environments
         na = common = metadata = worker = legacy_import = None
 
+UI_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "next_views_ui.py")
 DATABASE_URL = os.environ.get("DATABASE_URL")
 READY = bool(DATABASE_URL and psycopg is not None and na is not None)
 
@@ -65,6 +70,85 @@ class ShortenTextTests(unittest.TestCase):
     def test_characters_are_counted_and_an_accent_stays_with_its_letter(self):
         self.assertEqual(common.shorten_edition("\N{OPTICAL DISC}" * 161)[0], "\N{OPTICAL DISC}" * 160)
         self.assertEqual(common.shorten_edition("x" * 159 + "e\N{COMBINING ACUTE ACCENT}")[0], "x" * 159)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class EditionMessageTests(unittest.TestCase):
+    """Runs the web app's own statements, cut out of next_views_ui.py."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(UI_PATH, encoding="utf-8") as handle:
+            cls.source = handle.read()
+
+    def _function(self, name):
+        match = re.search(rf"^    (async )?function {name}\(.*?^    }}$", self.source, re.M | re.S)
+        return match.group(0) if match else ""
+
+    def _node(self, script):
+        done = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+        return json.loads(done.stdout)
+
+    def _messages_after_the_refresh(self, statements):
+        """Run an add path's last statements, then let the queued refresh finish."""
+        functions = "\n".join(self._function(name) for name in (
+            "setMovieDetailMessage", "setMovieImportNotice",
+            "awaitMovieMetadataJob", "queueMovieDetailMetadataRefresh"))
+        return self._node(functions + """
+            const nodes = {};
+            const document = {getElementById: (id) => nodes[id] ||= {textContent: ""}};
+            const tNext = (key, fallback) => fallback;
+            const authApiJson = async () => ({job: {id: "j", status: "completed"}, detail: {}});
+            const renderMovieDetail = () => {};
+            global.setTimeout = (done) => setImmediate(done);
+            let activeDetailMovieId = "";
+            // What opening the page does: clear, wait for the film, queue the refresh.
+            async function openAppMovieDetail(movieId) {
+              activeDetailMovieId = movieId;
+              setMovieDetailMessage("");
+              if (typeof setMovieImportNotice === "function") setMovieImportNotice("");
+              await null;
+              queueMovieDetailMetadataRefresh(movieId);
+            }
+            const movie = {id: "m"}, movieId = "m", shortenedNote = " Edition shortened.";
+            process.once("beforeExit", () => console.log(JSON.stringify(
+              Object.values(nodes).map((node) => node.textContent))));
+        """ + statements)
+
+    def test_the_shortening_notice_survives_the_refresh_after_adding_a_title(self):
+        start = self.source.index("} else if (movie.id && copySaved) {")
+        start = self.source.index("\n", start)
+        messages = self._messages_after_the_refresh(
+            self.source[start:self.source.index("\n          }\n", start)])
+        self.assertIn("Metadata refreshed.", messages)
+        self.assertIn("Edition shortened.", messages)
+
+    def test_the_shortening_notice_survives_the_refresh_after_a_photo_import(self):
+        marker = "const shortenedNote = importShortenedNote(payload);\n          "
+        start = self.source.index(marker) + len(marker)
+        messages = self._messages_after_the_refresh(
+            self.source[start:self.source.index("\n        }\n", start)])
+        self.assertIn("Metadata refreshed.", messages)
+        self.assertIn("Edition shortened.", messages)
+
+    def test_the_notice_has_its_own_element_and_goes_when_a_page_is_opened(self):
+        self.assertTrue('id="movieDetailImportNotice"' in self.source)
+        self.assertIn('setMovieImportNotice("");', self._function("showMovieDetailLoading"))
+
+    def test_the_too_long_message_names_the_field_without_its_lock_button(self):
+        message = self._node(self._function("showMovieEditFieldTooLong") + """
+            // The span as setupMovieEditLocks leaves it: its text, then the button.
+            const span = {textContent: "Edition\\u{1F513}", childNodes: [
+              {nodeType: 3, textContent: "Edition"}, {nodeType: 1, textContent: "\\u{1F513}"}]};
+            const input = {focus() {}, closest: (selector) =>
+              selector === "label" ? {querySelector: () => span} : null};
+            const document = {getElementById: () => input};
+            const importWizardText = (key, text, values) =>
+              text.replace(/\\{(\\w+)\\}/g, (_, name) => values[name]);
+            const setMovieDetailMessage = (text) => console.log(JSON.stringify(text));
+            showMovieEditFieldTooLong({field: "edition", limit: 160});
+        """)
+        self.assertTrue(message.startswith("Edition can be at most 160 characters."), message)
 
 
 @unittest.skipUnless(READY, "PostgreSQL test database is not configured")
