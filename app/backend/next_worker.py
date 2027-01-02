@@ -33,6 +33,8 @@ try:
     from .next_import import clean_text
     from .next_series import SERIES_IDENTIFIER_TYPE, normalize_series_identifier
     from .next_common import physical_media_format_key
+    from .next_common import EDITION_MAX_LENGTH
+    from .next_common import shorten_edition
     from .next_common import physical_media_formats_compatible
     from .next_common import import_writer_identifiers
     from .next_common import resolve_import_identity_match
@@ -119,6 +121,8 @@ except ImportError:  # pragma: no cover - supports python next_worker.py
     from next_import import clean_text
     from next_series import SERIES_IDENTIFIER_TYPE, normalize_series_identifier
     from next_common import physical_media_format_key
+    from next_common import EDITION_MAX_LENGTH
+    from next_common import shorten_edition
     from next_common import physical_media_formats_compatible
     from next_common import import_writer_identifiers
     from next_common import resolve_import_identity_match
@@ -2699,6 +2703,7 @@ def upsert_import_movie(
     title = clean_text(item.get("title"))
     if not title:
         raise RuntimeError("Import item is missing title")
+    edition, edition_shortened = shorten_edition(clean_text(item.get("edition")))
     external_id = clean_text(item.get("externalId") or item.get("external_id"))
     raw_release_date = item.get("releaseDate") or item.get("release_date")
     year = clean_text(item.get("year")) or import_year(raw_release_date)
@@ -2812,7 +2817,7 @@ def upsert_import_movie(
                 year or None,
                 release_date,
                 clean_text(item.get("format")) or None,
-                clean_text(item.get("edition")) or None,
+                edition or None,
                 clean_text(item.get("country")) or None,
                 clean_text(item.get("language")) or None,
                 item.get("runtimeMinutes") or item.get("runtime_minutes") or None,
@@ -2850,6 +2855,13 @@ def upsert_import_movie(
     # an earlier import; replacing the set would delete them. Same rule as every
     # other import field.
     add_movie_identifiers(conn, movie_id, import_product_identifiers(item))
+    if edition_shortened and notes is not None:
+        # An import fills and does not overwrite: only report the cut when the
+        # film now actually holds the shortened text.
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM movies WHERE id=%s AND edition=%s", (movie_id, edition))
+            if cur.fetchone():
+                notes["editionShortened"] = True
     if provenance is None:
         next_import_provenance.record(conn, movie_id, plugin_id, provenance_before)
     else:
@@ -3456,6 +3468,7 @@ def persist_collection_import(
                     ("shared_barcode", row_notes.get("barcodeLeftOut")),
                     ("id_title_differs", row_notes.get("idMatchTitleDiffers")),
                     ("id_other_film", row_notes.get("idHeldByOtherFilm")),
+                    ("edition_shortened", row_notes.get("editionShortened")),
                 ):
                     if note:
                         row_report.append(
@@ -3609,6 +3622,18 @@ def persist_collection_import(
                 "items": [
                     entry for entry in row_report if entry.get("reason") in ("id_title_differs", "id_other_film")
                 ][:20],
+            },
+        ]
+    if row_report_counts.get("edition_shortened"):
+        warnings = [
+            *warnings,
+            {
+                "code": "import_edition_shortened",
+                "message": (
+                    f"{row_report_counts['edition_shortened']} title(s) had an edition longer than "
+                    f"{EDITION_MAX_LENGTH} characters; it was shortened."
+                ),
+                "items": [entry for entry in row_report if entry.get("reason") == "edition_shortened"][:20],
             },
         ]
     rows_not_imported = max(total_items - IMPORT_ROW_LIMIT, 0)

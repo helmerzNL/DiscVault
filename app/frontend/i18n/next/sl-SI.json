@@ -3957,5 +3957,9 @@
   "importManual.submit": "Dodaj ročno",
   "importChoice.boxSetAlso": "Tudi v kompletu",
   "importChoice.boxSetPick": "Izberi ta komplet",
-  "importChoice.boxSetUnpick": "Vseeno samo film"
+  "importChoice.boxSetUnpick": "Vseeno samo film",
+  "importCenter.editionShortened": "Izdaja je bila daljša od {limit} znakov in je bila skrajšana.",
+  "importWizard.rowReasonEditionShortened": "Izdaja skrajšana na {limit} znakov",
+  "importWizard.noteEditionShortened": "Naslovi z izdajo, daljšo od {limit} znakov, ki je bila ob uvozu skrajšana: {count}",
+  "movieDetail.fieldTooLong": "Polje {field} ima lahko največ {limit} znakov. Skrajšajte ga in znova shranite."
 }

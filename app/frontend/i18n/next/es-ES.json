@@ -3957,5 +3957,9 @@
   "importManual.submit": "Añadir a mano",
   "importChoice.boxSetAlso": "También en pack",
   "importChoice.boxSetPick": "Elegir este pack",
-  "importChoice.boxSetUnpick": "Al final solo la película"
+  "importChoice.boxSetUnpick": "Al final solo la película",
+  "importCenter.editionShortened": "La edición superaba los {limit} caracteres y se ha acortado.",
+  "importWizard.rowReasonEditionShortened": "Edición acortada a {limit} caracteres",
+  "importWizard.noteEditionShortened": "Títulos con una edición de más de {limit} caracteres, acortada al importar: {count}",
+  "movieDetail.fieldTooLong": "{field} puede tener como máximo {limit} caracteres. Acórtalo y vuelve a guardar."
 }

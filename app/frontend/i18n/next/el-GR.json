@@ -3957,5 +3957,9 @@
   "importManual.submit": "Προσθήκη με το χέρι",
   "importChoice.boxSetAlso": "Και ως κασετίνα",
   "importChoice.boxSetPick": "Επιλογή αυτής της κασετίνας",
-  "importChoice.boxSetUnpick": "Τελικά μόνο την ταινία"
+  "importChoice.boxSetUnpick": "Τελικά μόνο την ταινία",
+  "importCenter.editionShortened": "Η έκδοση ξεπερνούσε τους {limit} χαρακτήρες και συντομεύτηκε.",
+  "importWizard.rowReasonEditionShortened": "Η έκδοση συντομεύτηκε σε {limit} χαρακτήρες",
+  "importWizard.noteEditionShortened": "Τίτλοι με έκδοση άνω των {limit} χαρακτήρων, που συντομεύτηκε κατά την εισαγωγή: {count}",
+  "movieDetail.fieldTooLong": "Το πεδίο {field} μπορεί να έχει έως {limit} χαρακτήρες. Συντομεύστε το και αποθηκεύστε ξανά."
 }

@@ -23,10 +23,12 @@ from pathlib import Path
 from typing import Any
 
 try:
+    from .next_common import shorten_edition
     from .next_genres import map_legacy_genre_text
     from .next_genres import normalize_genre_keys
     from .next_ownership import actor_or_instance_owner_id
 except ImportError:  # pragma: no cover - supports direct script execution
+    from next_common import shorten_edition
     from next_genres import map_legacy_genre_text
     from next_genres import normalize_genre_keys
     from next_ownership import actor_or_instance_owner_id
@@ -884,6 +886,7 @@ class NextImporter:
             self.summary.counters["people"] += 1
 
     def import_movies(self, conn, run_id: uuid.UUID) -> None:
+        shortened: list[str] = []
         for row in rows(self.sqlite, "movies"):
             source_id = str(row["id"])
             movie_id = stable_uuid("movies", source_id)
@@ -918,6 +921,9 @@ class NextImporter:
                     "sync_revision",
                 ),
             )
+            edition, edition_shortened = shorten_edition(clean_text(row["edition"]))
+            if edition_shortened:
+                shortened.append(clean_text(row["title"]) or source_id)
             with conn.cursor() as cur:
                 cur.execute(
                     """
@@ -985,7 +991,7 @@ class NextImporter:
                         clean_text(row["year"]),
                         clean_date(row["release_date"]),
                         clean_text(row["format"]),
-                        clean_text(row["edition"]),
+                        edition,
                         clean_text(row["edition_type"]),
                         clean_text(row["country"]),
                         clean_text(row["language"]),
@@ -1053,6 +1059,11 @@ class NextImporter:
             if self.import_media:
                 self.link_movie_media(conn, movie_id, row)
             self.summary.counters["movies"] += 1
+        if shortened:
+            self.summary.warnings.append(
+                f"The edition of {len(shortened)} title(s) was longer than 160 characters and was shortened: "
+                + ", ".join(shortened[:20])
+            )
 
     def import_legacy_genres(self, cur, movie_id: uuid.UUID, row: sqlite3.Row) -> None:
         """Migrate the legacy scalar genre column into movie_genres.

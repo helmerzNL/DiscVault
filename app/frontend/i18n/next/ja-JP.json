@@ -3957,5 +3957,9 @@
   "importManual.submit": "手動で追加",
   "importChoice.boxSetAlso": "ボックスセットもあります",
   "importChoice.boxSetPick": "このボックスセットを選ぶ",
-  "importChoice.boxSetUnpick": "やはり作品だけにする"
+  "importChoice.boxSetUnpick": "やはり作品だけにする",
+  "importCenter.editionShortened": "エディションが{limit}文字を超えていたため、短縮しました。",
+  "importWizard.rowReasonEditionShortened": "エディションを{limit}文字に短縮しました",
+  "importWizard.noteEditionShortened": "エディションが{limit}文字を超え、インポート時に短縮したタイトル: {count}",
+  "movieDetail.fieldTooLong": "{field}は{limit}文字以内で入力してください。短くしてからもう一度保存してください。"
 }

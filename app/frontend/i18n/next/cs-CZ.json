@@ -3957,5 +3957,9 @@
   "importManual.submit": "Přidat ručně",
   "importChoice.boxSetAlso": "Také jako box set",
   "importChoice.boxSetPick": "Vybrat tento box set",
-  "importChoice.boxSetUnpick": "Přece jen pouze film"
+  "importChoice.boxSetUnpick": "Přece jen pouze film",
+  "importCenter.editionShortened": "Edice byla delší než {limit} znaků a byla zkrácena.",
+  "importWizard.rowReasonEditionShortened": "Edice zkrácena na {limit} znaků",
+  "importWizard.noteEditionShortened": "Tituly s edicí delší než {limit} znaků, zkrácenou při importu: {count}",
+  "movieDetail.fieldTooLong": "{field} může mít nejvýše {limit} znaků. Zkraťte text a uložte znovu."
 }

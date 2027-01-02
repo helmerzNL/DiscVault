@@ -3957,5 +3957,9 @@
   "importManual.submit": "Legg til manuelt",
   "importChoice.boxSetAlso": "Også som samleboks",
   "importChoice.boxSetPick": "Velg denne samleboksen",
-  "importChoice.boxSetUnpick": "Bare filmen likevel"
+  "importChoice.boxSetUnpick": "Bare filmen likevel",
+  "importCenter.editionShortened": "Utgaven var lengre enn {limit} tegn og er blitt forkortet.",
+  "importWizard.rowReasonEditionShortened": "Utgave forkortet til {limit} tegn",
+  "importWizard.noteEditionShortened": "Titler med en utgave på mer enn {limit} tegn, forkortet ved importen: {count}",
+  "movieDetail.fieldTooLong": "{field} kan ha maks {limit} tegn. Forkort teksten og lagre på nytt."
 }

@@ -3957,5 +3957,9 @@
   "importManual.submit": "Hozzáadás kézzel",
   "importChoice.boxSetAlso": "Díszdobozban is",
   "importChoice.boxSetPick": "Ezt a díszdobozt választom",
-  "importChoice.boxSetUnpick": "Mégis csak a filmet"
+  "importChoice.boxSetUnpick": "Mégis csak a filmet",
+  "importCenter.editionShortened": "A kiadás hosszabb volt {limit} karakternél, ezért lerövidült.",
+  "importWizard.rowReasonEditionShortened": "Kiadás {limit} karakterre rövidítve",
+  "importWizard.noteEditionShortened": "{limit} karakternél hosszabb kiadású, importáláskor lerövidített címek: {count}",
+  "movieDetail.fieldTooLong": "A(z) {field} mező legfeljebb {limit} karakter lehet. Rövidítsd le, és mentsd újra."
 }

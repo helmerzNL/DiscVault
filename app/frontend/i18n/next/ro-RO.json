@@ -3957,5 +3957,9 @@
   "importManual.submit": "Adaugă manual",
   "importChoice.boxSetAlso": "Și ca box set",
   "importChoice.boxSetPick": "Alege acest box set",
-  "importChoice.boxSetUnpick": "Totuși doar filmul"
+  "importChoice.boxSetUnpick": "Totuși doar filmul",
+  "importCenter.editionShortened": "Ediția depășea {limit} caractere și a fost scurtată.",
+  "importWizard.rowReasonEditionShortened": "Ediție scurtată la {limit} caractere",
+  "importWizard.noteEditionShortened": "Titluri cu o ediție de peste {limit} caractere, scurtată la import: {count}",
+  "movieDetail.fieldTooLong": "{field} poate avea cel mult {limit} caractere. Scurtează textul și salvează din nou."
 }

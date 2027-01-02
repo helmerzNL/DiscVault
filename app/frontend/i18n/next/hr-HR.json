@@ -3957,5 +3957,9 @@
   "importManual.submit": "Dodaj ručno",
   "importChoice.boxSetAlso": "Također kao box set",
   "importChoice.boxSetPick": "Odaberi ovaj box set",
-  "importChoice.boxSetUnpick": "Ipak samo film"
+  "importChoice.boxSetUnpick": "Ipak samo film",
+  "importCenter.editionShortened": "Izdanje je bilo dulje od {limit} znakova i skraćeno je.",
+  "importWizard.rowReasonEditionShortened": "Izdanje skraćeno na {limit} znakova",
+  "importWizard.noteEditionShortened": "Naslovi s izdanjem duljim od {limit} znakova, skraćenim pri uvozu: {count}",
+  "movieDetail.fieldTooLong": "{field} može imati najviše {limit} znakova. Skratite tekst i ponovno spremite."
 }
