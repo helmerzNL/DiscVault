@@ -254,6 +254,10 @@ def _person_localizations(data):
     return rows
 
 
+_ARTWORK_LIMIT = 10
+_ENGLISH_POSTER_SLOTS = 3
+
+
 def _artwork_urls(data, key, fallback_path, language=""):
     """The image URLs a TMDB payload offers for one kind, best first.
 
@@ -267,23 +271,29 @@ def _artwork_urls(data, key, fallback_path, language=""):
     fallback rather than the primary: it is what TMDB shows by default, but the
     `images` list is ordered by what people actually preferred.
 
-    Posters carry a title, so the caller passes the configured `language` and
-    those come first, ahead of the English and textless ones. Backdrops are
-    asked for without one and stay English or textless, although the request
-    that brings them in now also names the configured language.
+    Posters carry a title, so the caller passes the configured `language`: those
+    come first, then English, then textless. English posters are always offered
+    as well, so the best few keep a place even when the configured language alone
+    would fill the list. Backdrops are asked for without a language and stay
+    English or textless, although the request that brings them in now also names
+    the configured language.
     """
-    entries = (data.get("images") or {}).get(key) or []
+    entries = [item for item in (data.get("images") or {}).get(key) or [] if item.get("file_path")]
     if not language:
         entries = [item for item in entries if item.get("iso_639_1") in (None, "en")]
-    entries = sorted(
-        entries,
-        key=lambda item: (
-            bool(language) and item.get("iso_639_1") == language,
-            item.get("vote_average") or 0,
-        ),
-        reverse=True,
-    )
-    urls = [_image(item.get("file_path")) for item in entries[:10] if item.get("file_path")]
+
+    def rank(item):
+        tag = item.get("iso_639_1")
+        tier = 0 if not language else (2 if tag == language else 1 if tag == "en" else 0)
+        return tier, item.get("vote_average") or 0
+
+    entries.sort(key=rank, reverse=True)
+    chosen = entries[:_ARTWORK_LIMIT]
+    if language:
+        english = [item for item in entries if item.get("iso_639_1") == "en"][:_ENGLISH_POSTER_SLOTS]
+        missing = [item for item in english if item not in chosen]
+        chosen = chosen[: _ARTWORK_LIMIT - len(missing)] + missing
+    urls = [_image(item.get("file_path")) for item in chosen]
     if not urls and data.get(fallback_path):
         urls = [_image(data.get(fallback_path))]
     return [url for url in urls if url]
