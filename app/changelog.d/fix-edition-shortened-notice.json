@@ -1,0 +1,4 @@
+{"entries": [
+  {"type": "fix", "nl": "De melding dat een editie bij het toevoegen is ingekort, blijft nu op de titelpagina staan.", "en": "The notice that an edition was shortened while adding a title now stays on the title page."},
+  {"type": "fix", "nl": "De foutmelding over een te lange editie toont geen slotje meer in de veldnaam.", "en": "The error about a too long edition no longer shows a lock icon in the field name."}
+]}

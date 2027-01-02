@@ -18739,6 +18739,7 @@ def ui_preview_html(
           <button type="button" class="secondary-button" id="movieCoverRequestButton" data-next-i18n="coverRequest.action">Scan the cover</button>
         </div>
         <div class="detail-message movie-detail-status" id="movieDetailMessage"></div>
+        <div class="detail-message movie-detail-status warn" id="movieDetailImportNotice"></div>
         <div id="movieDetailReleaseCandidates"></div>
         <section class="detail-card full movie-edition-panel hidden" id="movieEditionPanel"></section>
         <section class="movie-detail-body">
@@ -38928,6 +38929,13 @@ def ui_preview_html(
       document.getElementById("movieDetailPoster").innerHTML = `<span>${escapeHtml(tNext("collection.loading", "Loading..."))}</span>`;
       setBackdropImage(document.getElementById("movieDetailBackdrop"), "");
       setMovieDetailMessage("");
+      setMovieImportNotice("");
+    }
+    // Apart from movieDetailMessage: the metadata refresh that opening a page
+    // starts writes its outcome there, seconds after the import.
+    function setMovieImportNotice(message) {
+      const node = document.getElementById("movieDetailImportNotice");
+      if (node) node.textContent = message || "";
     }
     async function openAppMovieDetail(movieId, pushUrl = true) {
       if (!movieId) return;
@@ -47727,9 +47735,9 @@ def ui_preview_html(
         resetImportSingleSearch();
         if (copySaved) {
           const shortenedNote = importShortenedNote(payload);
-          Promise.resolve(openAppMovieDetail(movieId)).then(() => {
-            if (shortenedNote) setMovieDetailMessage(shortenedNote.trim(), "warn");
-          });
+          openAppMovieDetail(movieId);
+          // Opening the page clears the notice before its first await.
+          setMovieImportNotice(shortenedNote.trim());
         }
         loadAppSnapshot().catch((error) => console.warn("Snapshot refresh after photo import failed", error));
       } catch (error) {
@@ -47973,10 +47981,9 @@ def ui_preview_html(
           if (importedContainerId) {
             openAppContainerDetail(importedContainerId);
           } else if (movie.id && copySaved) {
-            // After the page has loaded: the add screen's message is left behind.
-            openAppMovieDetail(movie.id).then(() => {
-              if (shortenedNote) setMovieDetailMessage(shortenedNote.trim(), "warn");
-            });
+            openAppMovieDetail(movie.id);
+            // On the movie page: the add screen's message is left behind.
+            setMovieImportNotice(shortenedNote.trim());
           }
         }
         loadAppSnapshot().catch((error) => {
@@ -52811,8 +52818,11 @@ def ui_preview_html(
       const section = input?.closest("[data-detail-panel-group='movieEditSections']");
       if (section) activateDetailTab("movieEditSections", section.id);
       input?.focus();
+      // Only the span's own text: the lock button sits inside the same span.
+      const label = Array.from(input?.closest("label")?.querySelector("span")?.childNodes || [])
+        .filter((node) => node.nodeType === 3).map((node) => node.textContent).join("").trim();
       setMovieDetailMessage(importWizardText("movieDetail.fieldTooLong", "{field} can be at most {limit} characters. Shorten it and save again.", {
-        field: input?.closest("label")?.querySelector("span")?.textContent.trim() || camel,
+        field: label || camel,
         limit: payload.limit
       }), "bad");
     }
