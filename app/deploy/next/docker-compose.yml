@@ -128,7 +128,7 @@ services:
     depends_on:
       next-api:
         # Ordering only. The worker waits for PostgreSQL and for the
-        # background_jobs table itself, so it does not need next-api to be
+        # migrations itself, so it does not need next-api to be
         # *healthy* (migrated) before it starts.
         condition: service_started
     healthcheck:
