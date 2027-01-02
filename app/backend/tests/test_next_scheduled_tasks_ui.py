@@ -1,6 +1,8 @@
 """The Scheduled tasks admin tab: Jellyfin and Plex syncs on a timer (issue #812)."""
 
 import os
+import shutil
+import subprocess
 import sys
 import unittest
 
@@ -48,6 +50,26 @@ class ScheduledTasksUiTests(unittest.TestCase):
     def test_jellyfin_moved_out_of_the_backup_schedule(self):
         self.assertNotIn('id="appAdminScheduleJellyfinEnabled"', self.source)
         self.assertNotIn("appAdminScheduleJellyfin", self.source)
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_list_sync_is_offered_to_owner_and_admin_only(self):
+        start = self.source.index("    function appAdminCanSyncPersonalLists()")
+        functions = self.source[start : self.source.index("    function renderAppAdminPluginConfig(")]
+        script = """
+        let appMode = true, admin = false;
+        const isNativeAdminUser = () => admin;
+        const hasActualPermission = () => true, hasActualAnyPermission = () => true;
+        const appAdminPluginHasCategory = (plugin, category) => plugin === category;
+        const appAdminCanManagePlugin = () => true;
+        """ + functions + """
+        const offered = () => ["personal_list_source", "digital_media_source"].map(
+          (plugin) => appAdminCanExecutePlugin(plugin, "sync_personal_lists"));
+        const member = offered(); admin = true;
+        const administrator = offered(); admin = false; appMode = false;
+        process.stdout.write(JSON.stringify([member, administrator, offered()]));
+        """
+        result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30, check=True)
+        self.assertEqual(result.stdout, "[[false,false],[true,true],[true,true]]")
 
     def test_each_tab_saves_only_its_own_jobs(self):
         start = self.source.index("async function saveAppAdminSchedule(")

@@ -25397,8 +25397,12 @@ def ui_preview_html(
       if (appAdminPluginHasCategory(plugin, "import_source")) return hasActualPermission("collection.import");
       return hasActualAnyPermission(["metadata.view_plugin_health", "metadata.manage_plugins", "metadata.manage_plugin_settings"]);
     }
+    function appAdminCanSyncPersonalLists() {
+      return !appMode || isNativeAdminUser();
+    }
     function appAdminCanExecutePlugin(plugin, entrypoint) {
       const name = String(entrypoint || "");
+      if (name === "sync_personal_lists" && !appAdminCanSyncPersonalLists()) return false;
       if (appAdminPluginHasCategory(plugin, "digital_media_source")) {
         return name === "sync_library"
           ? hasActualAnyPermission(["digital_sources.sync", "digital_sources.manage"])
@@ -28984,7 +28988,10 @@ def ui_preview_html(
         const sync = config[job] || {};
         set(`appAdminTasks${key}Enabled`, (node) => { node.checked = !!sync.enabled; });
         set(`appAdminTasks${key}Interval`, (node) => { node.value = sync.intervalHours || 24; });
-        set(`appAdminTasks${key}Watched`, (node) => { node.checked = sync.includeWatched !== false; });
+        set(`appAdminTasks${key}Watched`, (node) => {
+          node.checked = sync.includeWatched !== false;
+          node.closest("label").classList.toggle("hidden", !appAdminCanSyncPersonalLists());
+        });
         set(`appAdminTasks${key}Status`, (node) => { node.textContent = appAdminScheduleRunText(state[job]); });
       });
     }
@@ -29034,7 +29041,7 @@ def ui_preview_html(
       const section = (key) => ({
         enabled: checked(`appAdminTasks${key}Enabled`),
         intervalHours: number(`appAdminTasks${key}Interval`),
-        includeWatched: checked(`appAdminTasks${key}Watched`)
+        includeWatched: appAdminCanSyncPersonalLists() ? checked(`appAdminTasks${key}Watched`) : undefined
       });
       try {
         await authApiJson("/api/next/scheduled-jobs", {

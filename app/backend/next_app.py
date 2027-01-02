@@ -12232,6 +12232,7 @@ PLUGIN_REGISTRY_INSTALL_PERMISSIONS = ("plugins.delete",)
 # Scheduled jobs: backups need admin.backup; the media-server syncs are also
 # open to whoever may sync digital sources.
 SCHEDULED_JOBS_PERMISSIONS = ("admin.backup", "digital_sources.sync")
+PERSONAL_LIST_SYNC_ROLES = frozenset({"owner", "admin"})
 
 
 def require_plugin_registry_install_permission(conn) -> dict[str, Any]:
@@ -12328,7 +12329,27 @@ def plugin_manage_permissions(plugin: dict[str, Any]) -> tuple[str, ...]:
 
 
 def require_plugin_action_permission(conn, plugin: dict[str, Any], entrypoint: str = "") -> dict[str, Any]:
-    return require_any_next_permission(conn, plugin_action_permissions(plugin, entrypoint))
+    actor = require_any_next_permission(conn, plugin_action_permissions(plugin, entrypoint))
+    if entrypoint == "sync_personal_lists":
+        require_personal_list_sync_actor(conn, actor)
+    return actor
+
+
+def require_personal_list_sync_actor(conn, actor: dict[str, Any]) -> None:
+    """Personal list sync uses the instance's account: owner or admin, no narrowed token."""
+
+    token_keys = actor_api_token_permission_keys(actor)
+    if actor.get("role") in PERSONAL_LIST_SYNC_ROLES and (not token_keys or "*" in token_keys):
+        return
+    message = "Only an owner or administrator can sync personal lists"
+    audit_permission_denied(
+        conn,
+        actor,
+        required_permissions=("watchlist.manage",),
+        reason="personal_list_sync_requires_administrator",
+        message=message,
+    )
+    raise NextApiError(message, 403)
 
 
 def require_plugin_delete_permission(conn, plugin: dict[str, Any]) -> dict[str, Any]:
@@ -45082,6 +45103,14 @@ def register_routes(flask_app: Flask) -> None:
                 update["backup"] = body["backup"]
             for key in SCHEDULED_SYNC_JOBS:
                 if isinstance(body.get(key), dict):
+                    if actor.get("role") not in PERSONAL_LIST_SYNC_ROLES or actor_api_token_permission_keys(actor):
+                        if parse_bool_value(body[key].get("includeWatched")):
+                            require_personal_list_sync_actor(conn, actor)
+                        # Leave the stored list sync choice and its user alone.
+                        update[key] = {
+                            k: v for k, v in body[key].items() if k not in ("includeWatched", "requestedBy")
+                        }
+                        continue
                     # The watched-history sync needs a user to attach history
                     # to: the admin saving the schedule.
                     update[key] = {
