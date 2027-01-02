@@ -3957,5 +3957,9 @@
   "importManual.submit": "Ajouter à la main",
   "importChoice.boxSetAlso": "Aussi en coffret",
   "importChoice.boxSetPick": "Choisir ce coffret",
-  "importChoice.boxSetUnpick": "Finalement, seulement le film"
+  "importChoice.boxSetUnpick": "Finalement, seulement le film",
+  "importCenter.editionShortened": "L’édition dépassait {limit} caractères et a été raccourcie.",
+  "importWizard.rowReasonEditionShortened": "Édition raccourcie à {limit} caractères",
+  "importWizard.noteEditionShortened": "Titres dont l’édition dépassait {limit} caractères, raccourcie à l’importation : {count}",
+  "movieDetail.fieldTooLong": "{field} ne peut pas dépasser {limit} caractères. Raccourcissez le texte et enregistrez à nouveau."
 }

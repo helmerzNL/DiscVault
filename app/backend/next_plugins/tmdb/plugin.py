@@ -158,6 +158,18 @@ def _videos(data):
 CREW_LIMIT = 75
 
 
+def _crew_within_limit(crew, is_director):
+    """The first `CREW_LIMIT` crew members, plus every director wherever TMDb lists them.
+
+    TMDb does not list crew by importance, so on a large production the director
+    can sit far past the cap. Directors go first so that the row limits further
+    down the line cannot drop them either.
+    """
+    directors = [item for item in crew if is_director(item)]
+    others = [item for item in crew if not is_director(item)]
+    return directors + others[:CREW_LIMIT]
+
+
 def _credits(data):
     credits = data.get("credits") or {}
     cast = []
@@ -178,15 +190,16 @@ def _credits(data):
     # person, unlike person_details(). Kept to a generous cap rather than a
     # job-title allowlist so departments beyond director/writer/producer show
     # up too, without one huge blockbuster's credits list growing unbounded.
-    for index, item in enumerate((credits.get("crew") or [])[:CREW_LIMIT]):
+    listed = _crew_within_limit(credits.get("crew") or [], lambda item: item.get("job") == "Director")
+    for index, item in enumerate(listed):
         crew.append(
             {
                 "role": "crew",
                 "name": item.get("name") or "",
                 "job": item.get("job") or "",
                 "tmdbId": item.get("id"),
-                # Offset past cast's own 0..19 range and kept in TMDb's original
-                # department/job order -- previously a constant 0 tied every crew
+                # Offset past cast's own 0..19 range; directors first, then TMDb's
+                # original order -- previously a constant 0 tied every crew
                 # member with cast member #1 in movie_credit_entities()'s
                 # `ORDER BY sort_order, name`, so the (sort_order, name)-ordered,
                 # LIMIT-ed query silently dropped crew alphabetically instead of
@@ -1000,13 +1013,23 @@ def _aggregate_credits(data):
                 "profileUrl": _image(item.get("profile_path")),
             }
         )
-    for index, item in enumerate((credits.get("crew") or [])[:CREW_LIMIT]):
+    # A long run has dozens of episode directors; the ones guaranteed a place are
+    # the ones the show's `director` field names.
+    directors = set(_crew_names_by_job(data, "Director", 5))
+
+    def directed(item):
+        return item.get("name") in directors and any(
+            isinstance(entry, dict) and entry.get("job") == "Director" for entry in item.get("jobs") or []
+        )
+
+    for index, item in enumerate(_crew_within_limit(credits.get("crew") or [], directed)):
         jobs = item.get("jobs") or []
+        job = (jobs[0].get("job") if jobs and isinstance(jobs[0], dict) else "") or ""
         crew.append(
             {
                 "role": "crew",
                 "name": item.get("name") or "",
-                "job": (jobs[0].get("job") if jobs and isinstance(jobs[0], dict) else "") or "",
+                "job": "Director" if directed(item) else job,
                 "tmdbId": item.get("id"),
                 "sortOrder": 20 + index,
                 "profileUrl": _image(item.get("profile_path")),

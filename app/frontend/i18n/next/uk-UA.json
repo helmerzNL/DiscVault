@@ -3957,5 +3957,9 @@
   "importManual.submit": "Додати вручну",
   "importChoice.boxSetAlso": "Є також у бокс-сеті",
   "importChoice.boxSetPick": "Обрати цей бокс-сет",
-  "importChoice.boxSetUnpick": "Все-таки лише фільм"
+  "importChoice.boxSetUnpick": "Все-таки лише фільм",
+  "importCenter.editionShortened": "Видання було довшим за {limit} символів, тому його скорочено.",
+  "importWizard.rowReasonEditionShortened": "Видання скорочено до {limit} символів",
+  "importWizard.noteEditionShortened": "Назви з виданням, довшим за {limit} символів, скороченим під час імпорту: {count}",
+  "movieDetail.fieldTooLong": "Поле «{field}» може містити не більше ніж {limit} символів. Скоротіть текст і збережіть знову."
 }

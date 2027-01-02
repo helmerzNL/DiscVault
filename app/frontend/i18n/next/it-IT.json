@@ -3957,5 +3957,9 @@
   "importManual.submit": "Aggiungi a mano",
   "importChoice.boxSetAlso": "Anche in cofanetto",
   "importChoice.boxSetPick": "Scegli questo cofanetto",
-  "importChoice.boxSetUnpick": "Alla fine solo il film"
+  "importChoice.boxSetUnpick": "Alla fine solo il film",
+  "importCenter.editionShortened": "L’edizione superava i {limit} caratteri ed è stata abbreviata.",
+  "importWizard.rowReasonEditionShortened": "Edizione abbreviata a {limit} caratteri",
+  "importWizard.noteEditionShortened": "Titoli con un’edizione di oltre {limit} caratteri, abbreviata durante l’importazione: {count}",
+  "movieDetail.fieldTooLong": "{field} può contenere al massimo {limit} caratteri. Abbrevia il testo e salva di nuovo."
 }

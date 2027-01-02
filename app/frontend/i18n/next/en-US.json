@@ -3957,5 +3957,9 @@
   "importManual.submit": "Add by hand",
   "importChoice.boxSetAlso": "Also as a box set",
   "importChoice.boxSetPick": "Choose this box set",
-  "importChoice.boxSetUnpick": "Just the film after all"
+  "importChoice.boxSetUnpick": "Just the film after all",
+  "importCenter.editionShortened": "The edition was longer than {limit} characters and has been shortened.",
+  "importWizard.rowReasonEditionShortened": "Edition shortened to {limit} characters",
+  "importWizard.noteEditionShortened": "Titles with an edition longer than {limit} characters, shortened during the import: {count}",
+  "movieDetail.fieldTooLong": "{field} can be at most {limit} characters. Shorten it and save again."
 }

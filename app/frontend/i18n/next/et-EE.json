@@ -3957,5 +3957,9 @@
   "importManual.submit": "Lisa käsitsi",
   "importChoice.boxSetAlso": "Saadaval ka kogumikuna",
   "importChoice.boxSetPick": "Vali see kogumik",
-  "importChoice.boxSetUnpick": "Siiski ainult film"
+  "importChoice.boxSetUnpick": "Siiski ainult film",
+  "importCenter.editionShortened": "Väljaanne oli pikem kui {limit} märki ja seda lühendati.",
+  "importWizard.rowReasonEditionShortened": "Väljaanne lühendatud {limit} märgini",
+  "importWizard.noteEditionShortened": "Nimetused, mille väljaanne oli pikem kui {limit} märki ja mida importimisel lühendati: {count}",
+  "movieDetail.fieldTooLong": "Väli „{field}” võib olla kuni {limit} märki. Lühendage seda ja salvestage uuesti."
 }

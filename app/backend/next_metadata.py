@@ -45,6 +45,7 @@ try:
     from .next_common import table_exists as _shared_table_exists
     from .next_common import extended_physical_format
     from .next_common import parse_duration_minutes
+    from .next_common import shorten_edition
     from . import next_media_pins as media_pins
     from .next_movievault_v2 import MOVIEVAULT_V2_PLUGIN_ID
     from .next_movievault_v2 import movievault_v2_plugin_context
@@ -75,6 +76,7 @@ except ImportError:  # pragma: no cover - supports direct module execution
     from next_common import table_exists as _shared_table_exists
     from next_common import extended_physical_format
     from next_common import parse_duration_minutes
+    from next_common import shorten_edition
     import next_media_pins as media_pins
     from next_movievault_v2 import MOVIEVAULT_V2_PLUGIN_ID
     from next_movievault_v2 import movievault_v2_plugin_context
@@ -6900,6 +6902,10 @@ def apply_metadata_proposal(
 ) -> dict[str, Any]:
     movie_uuid = UUID(str(movie_id))
     movie_updates = proposal.get("movieUpdates") or {}
+    # Sources allow longer editions than the editor does.
+    edition, edition_shortened = shorten_edition(movie_updates.get("edition"))
+    if edition_shortened:
+        movie_updates = {**movie_updates, "edition": edition}
     # The merge already refuses to demote a series to a film, but a proposal can
     # be built against a different context than the row it lands on — an import,
     # a box-set parent, an older preview — so the write path re-checks against

@@ -1,0 +1,16 @@
+{
+  "version": "27.1.79",
+  "date": "2027-01-02",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "Importing now shortens an edition that is too long to 160 characters and tells you, so the title can still be saved.",
+      "nl": "Importeren kort een te lange editie nu in tot 160 tekens en meldt dat, zodat je de titel daarna gewoon kunt opslaan."
+    },
+    {
+      "type": "fix",
+      "en": "The director of films and series with a large crew is saved again. Refresh the metadata to fill in a missing director.",
+      "nl": "De regisseur van films en series met een grote crew wordt weer opgeslagen. Haal de metadata opnieuw op om een ontbrekende regisseur aan te vullen."
+    }
+  ]
+}

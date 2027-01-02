@@ -3957,5 +3957,9 @@
   "importManual.submit": "Lisää käsin",
   "importChoice.boxSetAlso": "Myös boksina",
   "importChoice.boxSetPick": "Valitse tämä boksi",
-  "importChoice.boxSetUnpick": "Sittenkin vain elokuva"
+  "importChoice.boxSetUnpick": "Sittenkin vain elokuva",
+  "importCenter.editionShortened": "Julkaisuversio oli yli {limit} merkkiä pitkä, ja sitä lyhennettiin.",
+  "importWizard.rowReasonEditionShortened": "Julkaisuversio lyhennetty {limit} merkkiin",
+  "importWizard.noteEditionShortened": "Nimikkeet, joiden julkaisuversio oli yli {limit} merkkiä ja lyhennettiin tuonnissa: {count}",
+  "movieDetail.fieldTooLong": "{field} voi olla enintään {limit} merkkiä. Lyhennä tekstiä ja tallenna uudelleen."
 }

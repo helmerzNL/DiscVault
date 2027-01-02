@@ -3957,5 +3957,9 @@
   "importManual.submit": "Pievienot ar roku",
   "importChoice.boxSetAlso": "Ir arī komplektā",
   "importChoice.boxSetPick": "Izvēlēties šo komplektu",
-  "importChoice.boxSetUnpick": "Tomēr tikai filmu"
+  "importChoice.boxSetUnpick": "Tomēr tikai filmu",
+  "importCenter.editionShortened": "Izdevums bija garāks par {limit} rakstzīmēm un tika saīsināts.",
+  "importWizard.rowReasonEditionShortened": "Izdevums saīsināts līdz {limit} rakstzīmēm",
+  "importWizard.noteEditionShortened": "Nosaukumi ar izdevumu, kas pārsniedza {limit} rakstzīmes un tika saīsināts importējot: {count}",
+  "movieDetail.fieldTooLong": "Lauks “{field}” drīkst būt ne garāks par {limit} rakstzīmēm. Saīsiniet to un saglabājiet vēlreiz."
 }
