@@ -23999,7 +23999,8 @@ def ui_preview_html(
         access: ["security.toggle_auth", "security.manage_invite_only", "users.view", "users.invite", "users.manage_passkeys"],
         users: ["users.view", "users.invite", "users.disable", "users.delete", "users.assign_roles", "groups.view", "groups.create", "groups.invite"],
         roles: ["roles.view", "roles.manage", "security.manage_rbac_mode", "users.assign_roles"],
-        operations: ["admin.view_settings", "admin.view_audit", "admin.view_jobs", "metadata.refresh_one", "metadata.refresh_bulk", "metadata.manage_plugins", "metadata.manage_artwork_trash", "metadata.view_plugin_health", "collection.import", "collection.bulk_edit", "containers.edit", "api.tokens.manage", "digital_sources.view", "watchlist.manage"],
+        // Same key the /api/next/admin/operations route requires.
+        operations: ["admin.view_settings"],
         plugins: ["metadata.manage_plugins", "metadata.manage_plugin_order", "metadata.manage_plugin_settings", "metadata.manage_receivers", "metadata.view_plugin_health", "plugins.delete", "digital_sources.connect", "digital_sources.manage", "collection.import"],
         digital: ["digital_sources.view", "digital_sources.connect", "digital_sources.sync", "digital_sources.manage"],
         metadata: ["metadata.refresh_one", "metadata.refresh_bulk", "metadata.manage_artwork_trash", "admin.view_jobs"],

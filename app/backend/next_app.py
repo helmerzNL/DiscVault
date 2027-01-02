@@ -29126,25 +29126,26 @@ def origin_backfill_payload(conn) -> dict[str, Any]:
     }
 
 
-ADMIN_OPERATIONS_PERMISSIONS = (
-    "admin.view_settings",
-    "admin.view_audit",
-    "admin.view_jobs",
-    "metadata.refresh_one",
-    "metadata.refresh_bulk",
-    "metadata.manage_plugins",
-    "metadata.manage_plugin_settings",
-    "metadata.manage_receivers",
-    "metadata.manage_artwork_trash",
-    "metadata.view_plugin_health",
-    "collection.import",
-    "collection.add",
-    "collection.bulk_edit",
-    "containers.edit",
-    "api.tokens.manage",
-    "digital_sources.view",
-    "watchlist.manage",
-)
+#: Both are needed for the overview under Administration -> Operations, which
+#: describes the library as a whole.
+ADMIN_OPERATIONS_PERMISSIONS = ("admin.view_settings", "collection.view")
+
+
+def require_admin_operations_actor(conn) -> dict[str, Any]:
+    """The caller of the operations overview: an administrator of the whole library."""
+    actor = require_next_permission(conn, ADMIN_OPERATIONS_PERMISSIONS[0])
+    actor = require_next_permission(conn, ADMIN_OPERATIONS_PERMISSIONS[1])
+    if not actor_collection_visibility_scope(actor)["all"]:
+        message = "Permission required: collection.view_all"
+        audit_permission_denied(
+            conn,
+            actor,
+            required_permissions=("collection.view_all",),
+            reason="missing_required_permission",
+            message=message,
+        )
+        raise NextApiError(message, 403)
+    return actor
 
 
 def count_live(conn, table_name: str) -> int:
@@ -29170,28 +29171,38 @@ def admin_operations_count_rows(conn, table_name: str, where: str = "", params: 
     return int(row.get("count") or 0)
 
 
-def admin_operations_job_counts(conn) -> dict[str, int]:
+def admin_operations_job_counts(conn, *, requester_id: str | None = None) -> dict[str, int]:
     if not table_exists(conn, "background_jobs"):
         return {}
+    where = "" if requester_id is None else f"WHERE {JOB_REQUESTER_SQL}"
+    params = () if requester_id is None else (requester_id,)
     with conn.cursor() as cur:
         cur.execute(
-            """
+            f"""
             SELECT status, COUNT(*)::int AS count
             FROM background_jobs
+            {where}
             GROUP BY status
-            """
+            """,
+            params,
         )
         return {str(row["status"] or "unknown"): int(row["count"] or 0) for row in cur.fetchall()}
 
 
-def admin_operations_latest_jobs(conn, *, job_type: str | None = None, limit: int = 8) -> list[dict[str, Any]]:
+def admin_operations_latest_jobs(
+    conn, *, job_type: str | None = None, limit: int = 8, requester_id: str | None = None
+) -> list[dict[str, Any]]:
     if not table_exists(conn, "background_jobs"):
         return []
+    clauses: list[str] = []
     params: list[Any] = []
-    where = ""
     if job_type:
-        where = "WHERE job_type=%s"
+        clauses.append("job_type=%s")
         params.append(job_type)
+    if requester_id is not None:
+        clauses.append(JOB_REQUESTER_SQL)
+        params.append(requester_id)
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     with conn.cursor() as cur:
         cur.execute(
             f"""
@@ -29878,19 +29889,28 @@ def admin_operations_api_presets(conn, actor: dict[str, Any]) -> list[dict[str, 
 
 
 def admin_operations_payload(conn, actor: dict[str, Any]) -> dict[str, Any]:
-    job_counts = admin_operations_job_counts(conn)
-    latest_jobs = admin_operations_latest_jobs(conn, limit=10)
-    plugin_jobs = admin_operations_latest_jobs(conn, job_type=PLUGIN_EXECUTION_JOB_TYPE, limit=10)
-    metadata_jobs = admin_operations_latest_jobs(conn, job_type=METADATA_REFRESH_JOB_TYPE, limit=10)
+    requester_id = job_requester_scope(actor)
+    job_counts = admin_operations_job_counts(conn, requester_id=requester_id)
+    latest_jobs = admin_operations_latest_jobs(conn, limit=10, requester_id=requester_id)
+    plugin_jobs = admin_operations_latest_jobs(
+        conn, job_type=PLUGIN_EXECUTION_JOB_TYPE, limit=10, requester_id=requester_id
+    )
+    metadata_jobs = admin_operations_latest_jobs(
+        conn, job_type=METADATA_REFRESH_JOB_TYPE, limit=10, requester_id=requester_id
+    )
     duplicate_summary = admin_operations_duplicate_summary(conn)
     artwork_summary = admin_operations_artwork_summary(conn)
     container_summary = admin_operations_container_summary(conn)
     collection_health = admin_operations_collection_health(conn, duplicate_summary)
     watch_summary = admin_operations_watch_summary(conn)
     plugin_policy = admin_operations_plugin_policy(conn)
-    receiver_events = admin_operations_latest_audit_events(conn, category="metadata", event_type="metadata.receiver_pushed", limit=12)
-    metadata_events = admin_operations_latest_audit_events(conn, category="metadata", limit=12)
-    plugin_events = admin_operations_latest_audit_events(conn, category="plugins", limit=12)
+    receiver_events: list[dict[str, Any]] = []
+    metadata_events: list[dict[str, Any]] = []
+    plugin_events: list[dict[str, Any]] = []
+    if actor_effective_has_permission(actor, "admin.view_audit"):
+        receiver_events = admin_operations_latest_audit_events(conn, category="metadata", event_type="metadata.receiver_pushed", limit=12)
+        metadata_events = admin_operations_latest_audit_events(conn, category="metadata", limit=12)
+        plugin_events = admin_operations_latest_audit_events(conn, category="plugins", limit=12)
     pending_jobs = int(job_counts.get("pending") or 0)
     failed_jobs = int(job_counts.get("failed") or job_counts.get("error") or 0)
     health_status = operations_status_from_counts(failed_jobs, warning_threshold=0)
@@ -44161,7 +44181,7 @@ def register_routes(flask_app: Flask) -> None:
     @flask_app.get("/api/next/admin/operations")
     def admin_operations():
         with connect() as conn:
-            actor = require_any_next_permission(conn, ADMIN_OPERATIONS_PERMISSIONS)
+            actor = require_admin_operations_actor(conn)
             return response({"status": "ok", "operations": admin_operations_payload(conn, actor)})
 
     @flask_app.post("/api/next/jobs")
