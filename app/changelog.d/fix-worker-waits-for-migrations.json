@@ -1,1 +1,0 @@
-{"entries": [{"type": "fix", "nl": "Na een update start het achtergrondwerk pas als de database helemaal is bijgewerkt, zodat een taak niet meer voorgoed kan mislukken.", "en": "After an update, background work starts only once the database is fully upgraded, so a task can no longer fail for good."}]}
