@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import csv
 import io
+import itertools
+import os
 import re
 from datetime import datetime, timezone
 from typing import Any
@@ -180,7 +182,7 @@ def render_pdf(
     title_style = ParagraphStyle("DvExportTitle", fontName="Helvetica-Bold", fontSize=13, leading=16)
     meta_style = ParagraphStyle("DvExportMeta", fontName="Helvetica", fontSize=8, leading=10, textColor=colors.grey)
 
-    data: list[list[Any]] = [[Paragraph(_pdf_text(header), header_style) for header in headers]]
+    data: list[list[Any]] = [[Paragraph(_pdf_text(header, bold=True), header_style) for header in headers]]
     for row in rows:
         data.append([Paragraph(_pdf_text(value), cell_style) for value in row])
 
@@ -211,7 +213,7 @@ def render_pdf(
         title=title or DEFAULT_EXPORT_TITLE,
         author="DiscVault",
     )
-    story: list[Any] = [Paragraph(_pdf_text(title or DEFAULT_EXPORT_TITLE), title_style)]
+    story: list[Any] = [Paragraph(_pdf_text(title or DEFAULT_EXPORT_TITLE, bold=True), title_style)]
     if generated_label:
         story.append(Paragraph(_pdf_text(generated_label), meta_style))
     story.append(Spacer(1, 4 * mm))
@@ -228,14 +230,68 @@ def _pdf_page_number(canvas, document) -> None:  # pragma: no cover - drawing ca
     canvas.restoreState()
 
 
-def _pdf_text(value: str) -> str:
-    escaped = (
-        str(value or "")
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-    )
-    return escaped.replace("\n", "<br/>")
+# Helvetica covers Western European text only. Greek, Cyrillic and the like need
+# the DejaVu fonts the image installs; Chinese, Japanese and Korean use the
+# standard CID fonts, which the PDF names and the reader supplies.
+PDF_UNICODE_FONT_DIR = "/usr/share/fonts/truetype/dejavu"
+PDF_UNICODE_FONTS = {False: "DejaVuSans", True: "DejaVuSans-Bold"}
+
+
+def _pdf_unicode_font(bold: bool) -> str | None:
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    name = PDF_UNICODE_FONTS[bold]
+    if name not in pdfmetrics.getRegisteredFontNames():
+        path = os.path.join(PDF_UNICODE_FONT_DIR, f"{name}.ttf")
+        if not os.path.exists(path):
+            return None
+        pdfmetrics.registerFont(TTFont(name, path))
+    return name
+
+
+def _pdf_cjk_font(char: str, text: str) -> str | None:
+    code = ord(char)
+    if 0x1100 <= code <= 0x11FF or 0x3130 <= code <= 0x318F or 0xAC00 <= code <= 0xD7AF:
+        name = "HYSMyeongJo-Medium"
+    elif (
+        0x2E80 <= code <= 0x30FF
+        or 0x3400 <= code <= 0x9FFF
+        or 0xF900 <= code <= 0xFAFF
+        or 0xFF00 <= code <= 0xFFEF
+    ):
+        # A title with kana is Japanese, and its Han characters take that font too.
+        name = "HeiseiMin-W3" if re.search("[\u3040-\u30ff]", text) else "STSong-Light"
+    else:
+        return None
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+
+    if name not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(UnicodeCIDFont(name))
+    return name
+
+
+def _pdf_font_for(char: str, text: str, bold: bool) -> str | None:
+    """The font a character needs, or None where Helvetica has it."""
+    try:
+        char.encode("cp1252")
+        return None
+    except UnicodeEncodeError:
+        return _pdf_cjk_font(char, text) or _pdf_unicode_font(bold)
+
+
+def _pdf_escape(value: str) -> str:
+    return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _pdf_text(value: str, *, bold: bool = False) -> str:
+    text = str(value or "")
+    parts = []
+    for font, run in itertools.groupby(text, key=lambda char: _pdf_font_for(char, text, bold)):
+        escaped = _pdf_escape("".join(run))
+        parts.append(f'<font name="{font}">{escaped}</font>' if font else escaped)
+    return "".join(parts).replace("\n", "<br/>")
 
 
 def build_export(payload: dict[str, Any], custom_fields: Any = None) -> tuple[bytes, str, str]:
@@ -247,7 +303,7 @@ def build_export(payload: dict[str, Any], custom_fields: Any = None) -> tuple[by
     rows = normalize_rows(payload.get("rows"), columns)
     if not rows:
         raise NextApiError("There is nothing to export", 400)
-    headers = column_headers(columns, payload.get("labels"))
+    headers = column_headers(columns, payload.get("labels"), custom_fields)
     filename = export_filename(fmt, payload.get("filename"))
     title = str(payload.get("title") or "").strip() or DEFAULT_EXPORT_TITLE
 
@@ -265,7 +321,7 @@ def build_export(payload: dict[str, Any], custom_fields: Any = None) -> tuple[by
         body = render_pdf(
             headers,
             rows,
-            weights=column_weights(columns),
+            weights=column_weights(columns, custom_fields),
             title=title,
             generated_label=str(payload.get("subtitle") or "").strip(),
         )

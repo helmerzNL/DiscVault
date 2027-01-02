@@ -287,6 +287,7 @@ class NextCollectionReorderRouteTests(NextContainerMemberRouteTestCase):
             patch("app.backend.next_app.table_exists", return_value=True),
             patch("app.backend.next_app.container_type_for_id", return_value="collection"),
             patch("app.backend.next_app.container_detail_entity", return_value={"container": {"id": CONTAINER_ID}}),
+            patch("app.backend.next_app.emit_container_membership_change"),
         ):
             response = self.client.patch(
                 f"/api/next/collections/{CONTAINER_ID}/items/order",

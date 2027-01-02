@@ -63,7 +63,7 @@ _SERIES_SUFFIXES = frozenset(
     }
 )
 
-_FORMAT_RANK = {"4K UHD + Blu-ray": 0, "4K UHD": 0, "Blu-ray": 1, "HD DVD": 2, "DVD": 3}
+_FORMAT_RANK = {"4K UHD + Blu-ray": 0, "4K UHD": 0, "Blu-ray 3D": 1, "Blu-ray + DVD": 1, "Blu-ray": 1, "HD DVD": 2, "DVD": 3}
 
 
 def format_rank(format_key: str) -> int:

@@ -17,9 +17,11 @@ from uuid import UUID
 
 try:  # pragma: no cover - package import for tests and local tooling
     from . import next_metadata as metadata
+    from .next_common import _table_exists_cache
     from .next_people import person_credit_type_is_acting
 except ImportError:  # pragma: no cover - direct module execution
     import next_metadata as metadata
+    from next_common import _table_exists_cache
     from next_people import person_credit_type_is_acting
 
 logger = logging.getLogger(__name__)
@@ -45,6 +47,33 @@ class CastEditError(ValueError):
 
 def available(conn) -> bool:
     return metadata.table_exists(conn, "movie_credit_edits")
+
+
+def has_import_source(conn) -> bool:
+    """Whether changes can carry the mark of an import (migration 122).
+
+    A change with that mark is what a file said, not what the owner typed here:
+    it is shown like any other, and never sent to MovieVault by ``send_edits``.
+    """
+    if not available(conn):
+        return False
+    # Asked once per connection, in the memo ``table_exists`` keeps.
+    cache = _table_exists_cache(conn)
+    name = "movie_credit_edits.import_source"
+    if cache is not None and name in cache:
+        return cache[name]
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'movie_credit_edits'
+              AND column_name = 'import_source'
+            """
+        )
+        present = cur.fetchone() is not None
+    if cache is not None:
+        cache[name] = present
+    return present
 
 
 # --- A line ------------------------------------------------------------------------
@@ -316,6 +345,18 @@ def apply_edits(conn, movie_id: Any) -> None:
             )
 
 
+def film_has_line(conn, movie_id: Any, line: dict[str, Any]) -> bool:
+    """Whether the film's list already shows this person in this job."""
+    local_ids = _local_person_ids(conn, [line])
+    if line["job"] in CREW_JOBS:
+        return any(_matches(row, line, local_ids) for row in _rows(conn, movie_id))
+    # An actor is in the list whatever the part is called there.
+    return any(
+        person_credit_type_is_acting(row) and _same_person(row, line["person"], local_ids)
+        for row in _rows(conn, movie_id)
+    )
+
+
 def films_with_edits(conn, movie_ids: list[Any]) -> list[Any]:
     if not movie_ids or not available(conn):
         return []
@@ -332,8 +373,6 @@ def put_edit(conn, *, movie_id: Any, edit_id: Any, before: Any, after: Any, user
     before, after = parse_line(before), parse_line(after)
     if before is None and after is None:
         raise CastEditError("A change needs a line")
-    if before and after and before["person"]["name"].lower() != after["person"]["name"].lower():
-        raise CastEditError("Another person is a removal and an addition")
     with conn.cursor() as cur:
         cur.execute("SELECT movie_id, to_line, from_line FROM movie_credit_edits WHERE id=%s", (edit_id,))
         known = cur.fetchone()
@@ -347,7 +386,10 @@ def put_edit(conn, *, movie_id: Any, edit_id: Any, before: Any, after: Any, user
                 delete_edit(conn, movie_id=movie_id, edit_id=edit_id)
                 return True
             cur.execute(
-                "UPDATE movie_credit_edits SET to_line=%s, job_id=NULL, queued_at=NULL, created_by=%s WHERE id=%s",
+                # A line an import brought in that somebody changes here is theirs
+                # from then on, so the import's mark goes.
+                "UPDATE movie_credit_edits SET to_line=%s, job_id=NULL, queued_at=NULL, created_by=%s"
+                f"{', import_source=NULL' if has_import_source(conn) else ''} WHERE id=%s",
                 (metadata.Jsonb(after) if after else None, user_id, edit_id),
             )
         else:
@@ -496,6 +538,32 @@ def _same_person_and_job(published: list[dict[str, Any]], mine: dict[str, Any]) 
 
 def correction_for(conn, movie_id: Any, before: Any, after: Any) -> dict[str, Any] | None:
     """What to send for one change; None when MovieVault has nothing to learn from it."""
+    if before and after and before["person"]["name"].lower() != after["person"]["name"].lower():
+        return _renamed(conn, movie_id, before, after)
+    return _correction(conn, movie_id, before, after)
+
+
+def _renamed(conn, movie_id: Any, before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any] | None:
+    """MovieVault takes one person per line, so a changed name is a removal and an addition."""
+    removal = _correction(conn, movie_id, before, None)
+    addition = _correction(conn, movie_id, None, after)
+    if removal is None:
+        return addition
+    theirs = removal["changes"][0]["expected"]
+    if addition is None:
+        # Where they know both names as one person, removing would lose the line.
+        film = _published(conn, removal["target"]["entityId"])
+        return None if _same_person_and_job(film, _outgoing(conn, after)) == theirs else removal
+    if addition["changes"][0].get("expected") == theirs:
+        return addition
+    changes = [*removal["changes"], *addition["changes"]]
+    return {
+        "target": removal["target"],
+        "changes": [{**change, "field": f"credit:{number}"} for number, change in enumerate(changes, 1)],
+    }
+
+
+def _correction(conn, movie_id: Any, before: Any, after: Any) -> dict[str, Any] | None:
     film_id = movievault_film(conn, movie_id)
     if film_id is None:
         return None
@@ -555,6 +623,7 @@ def send_edits(conn, api, *, movie_id: Any = None, limit: int = 50) -> int:
             LEFT JOIN movievault_v2_contributions c ON c.job_id::text = e.job_id
             WHERE (e.job_id IS NULL OR (c.status = 'failed' AND e.queued_at < now() - interval '1 day'))
               AND COALESCE(m.metadata->>'demo_library', '') <> 'true'
+              {"AND e.import_source IS NULL" if has_import_source(conn) else ""}
               {"AND e.movie_id = %(movie)s" if movie_id else ""}
             ORDER BY e.created_at LIMIT %(limit)s
             """,

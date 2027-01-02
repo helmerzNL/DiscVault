@@ -1,0 +1,16 @@
+{
+  "version": "27.1.56",
+  "date": "2026-12-31",
+  "entries": [
+    {
+      "type": "new",
+      "en": "The film page can now show every specification and custom field at once, in two columns. Switch between Tabs and Specifications on the film page itself, in either interface style.",
+      "nl": "De filmpagina kan nu alle specificaties en eigen velden tegelijk tonen, in twee kolommen. Wissel op de filmpagina zelf tussen Tabbladen en Specificaties, in elke stijl van de interface."
+    },
+    {
+      "type": "improved",
+      "en": "The film page no longer shows the backdrop behind the title. To bring it back, turn on Backdrop on the film page in the Library preferences.",
+      "nl": "De filmpagina toont geen backdrop meer achter de titel. Wil je hem terug, zet dan Backdrop op de filmpagina aan bij de voorkeuren voor de bibliotheek."
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "version": "27.1.69",
+  "date": "2026-12-31",
+  "entries": [
+    {
+      "type": "improved",
+      "en": "Under \"Edit cast and crew\" you can now change the name on an existing line. It keeps its place and changes in that film only.",
+      "nl": "Bij \"Cast en crew bewerken\" kun je nu de naam op een bestaande regel aanpassen. De regel houdt zijn plek en verandert alleen bij die film."
+    }
+  ]
+}

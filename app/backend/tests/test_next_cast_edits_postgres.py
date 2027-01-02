@@ -149,7 +149,18 @@ class CastEditPostgresTests(base.MovieCreditsPostgresTests):
         movie_id, _ = self.film((*self.person(), "Neo"))
         self.put(movie_id, None, None, status=422)
         self.put(movie_id, None, {"person": {"name": "X"}, "job": "stunts"}, status=422)
-        self.put(movie_id, line("One"), line("Another"), status=422)
+
+    def test_a_changed_name_keeps_the_place_in_this_film_only(self):
+        first, second = self.person("First"), self.person("Second")
+        movie_id, _ = self.film((*first, "Lead"), (*second, "Side"))
+        other_id, _ = self.film((*first, "Lead"))
+        edit_id = str(uuid.uuid4())
+        before = line(first[1], character="Lead")
+        self.put(movie_id, before, line("Renamed Person", character="Lead"), edit_id=edit_id)
+        self.assertEqual([name for name, _ in self.cast(movie_id)], ["Renamed Person", second[1]])
+        self.assertEqual([name for name, _ in self.cast(other_id)], [first[1]])
+        self.call("delete", movie_id, edit_id)
+        self.assertEqual([name for name, _ in self.cast(movie_id)], [first[1], second[1]])
 
     def test_what_movievault_gets(self):
         keanu = self.person("Keanu")
@@ -186,6 +197,15 @@ class CastEditPostgresTests(base.MovieCreditsPostgresTests):
         self.assertEqual(item["expected"]["person"]["personId"], theirs)
         self.assertEqual(item["proposed"]["person"], item["expected"]["person"])
         self.assertEqual(item["proposed"]["character"], "Thomas")
+
+        # A changed name is their line removed and a new one added.
+        removal, addition = edits.correction_for(
+            self.db, movie_id, line(keanu[1], character="Neo"), line("Somebody New", character="Neo")
+        )["changes"]
+        self.assertEqual((removal["field"], addition["field"]), ("credit:1", "credit:2"))
+        self.assertNotIn("proposed", removal)
+        self.assertNotIn("expected", addition)
+        self.assertEqual(addition["proposed"]["person"]["name"], "Somebody New")
 
         # A line only another source has: sent as new when changed, not at all when removed.
         other = line("Somebody Else", "voice", "Robot (voice)")

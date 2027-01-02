@@ -9,6 +9,8 @@ same names from ``next_app``).
 
 from __future__ import annotations
 
+import json
+
 import re
 from datetime import date, datetime
 from decimal import Decimal
@@ -16,6 +18,21 @@ from typing import Any
 from uuid import UUID
 
 from flask import jsonify, request
+
+
+def parse_duration_minutes(value: Any) -> int | None:
+    """Minutes from "109", "109 min", "1h 49m", "PT1H49M" or "1:49"."""
+    text = str(value if value is not None else "").strip()
+    clock = re.fullmatch(r"(\d{1,3}):([0-5]\d)(?::[0-5]\d)?", text)
+    if clock:
+        return int(clock.group(1)) * 60 + int(clock.group(2))
+    hours = re.search(
+        r"(\d{1,2})\s*(?:hours?|hrs?|h|uur|u)(?![a-z])\.?\s*(?:and\s+|en\s+)?(\d{1,2})?", text, re.IGNORECASE
+    )
+    if hours:
+        return int(hours.group(1)) * 60 + int(hours.group(2) or 0)
+    number = re.search(r"\d+", text)
+    return int(number.group(0)) if number else None
 
 
 class NextApiError(RuntimeError):
@@ -155,6 +172,16 @@ def parse_uuid(value: Any, field_name: str) -> UUID | None:
         raise NextApiError(f"Invalid UUID for {field_name}", 400) from exc
 
 
+def script_json(value: Any) -> str:
+    """JSON that is safe inside a ``<script>`` element.
+
+    HTML entities are not decoded there, so ``html.escape`` would change the
+    data. JSON's own unicode escapes keep ``</script>`` impossible instead.
+    """
+    text = json.dumps(value, separators=(",", ":"))
+    return text.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+
+
 def parse_bool_value(value: Any, *, default: bool = False) -> bool:
     if value is None:
         return default
@@ -199,7 +226,7 @@ def parse_uuid_list(values: Any, field_name: str, *, maximum: int = 250) -> list
 # different things - which is how the statistics page came to show both
 # "4K UHD + Blu-Ray" and "4K UHD + Blu-ray".
 #
-# Only the four shapes the app agrees on are rewritten. Anything else is
+# Only the shapes the app agrees on are rewritten. Anything else is
 # returned as it was typed: inventing a spelling for a value nobody recognises
 # would merge things that are not the same, and that mistake is invisible.
 _FOUR_K_TOKENS = ("4k", "uhd", "ultra hd")
@@ -217,6 +244,59 @@ _FORMAT_COMBO_RE = re.compile(r"[+/&]")
 _FORMAT_COMBO_UNDERSCORE_RE = re.compile(r"_(?:blu[\s-]?ray|bd)\b|\bbd_|bluray_")
 
 
+_THREE_D_RE = re.compile(r"\b3\s?-?d\b")
+#: "HD DVD" contains the word and is another format.
+_PLAIN_DVD_RE = re.compile(r"(?<!hd )(?<!hd-)\bdvd\b")
+_TAPE_AND_UMD_FORMATS = (
+    (re.compile(r"\bbeta\s?max\b"), "Betamax"),
+    (re.compile(r"\bvhs\b"), "VHS"),
+    (re.compile(r"\bumd\b"), "UMD"),
+)
+#: The clients store `Blu-ray + DVD` as the single token `BLURAY_DVD`, the same
+#: way the 4K pack is one token: the underscore is the pack's own separator.
+_BLURAY_DVD_CODE_RE = re.compile(r"\bblu[\s-]?ray_dvd\b")
+
+#: The five formats added on 2026-12-31. A client built before that date does not
+#: know them and reads every one as Blu-ray; see `format_kept_from_older_client`.
+EXTENDED_FORMATS = frozenset({"Blu-ray 3D", "Blu-ray + DVD", "VHS", "Betamax", "UMD"})
+#: The number a client states once it knows them and has read the library again.
+FORMAT_VOCABULARY = 2
+
+
+def extended_physical_format(value: Any) -> str:
+    """One of `EXTENDED_FORMATS`, or `""` when the value names none of them.
+
+    The one place that recognises these five, used by every normaliser. 4K wins
+    over all of them: a 4K pack that also holds a 3D disc or a DVD is still the
+    4K pack.
+    """
+    raw = " ".join(str(value or "").lower().split())
+    text = raw.replace("_", " ")
+    if not text or any(token in text for token in _FOUR_K_TOKENS):
+        return ""
+    if _BLURAY_RE.search(text):
+        if _THREE_D_RE.search(text):
+            return "Blu-ray 3D"
+        joined = _FORMAT_COMBO_RE.search(text) or _BLURAY_DVD_CODE_RE.search(raw)
+        return "Blu-ray + DVD" if joined and _PLAIN_DVD_RE.search(text) else ""
+    if "dvd" in text:
+        return ""
+    return next((name for pattern, name in _TAPE_AND_UMD_FORMATS if pattern.search(text)), "")
+
+
+def format_kept_from_older_client(stored: Any, incoming: Any, vocabulary: Any) -> bool:
+    """Whether a pushed `Blu-ray` is an older app's misreading of the stored format.
+
+    An app from before `EXTENDED_FORMATS` shows a VHS as Blu-ray and sends its
+    whole record back when any field was edited. Taking that at its word would
+    erase the real format. A client that knows the five says so with
+    `format_vocabulary`, and then a stated Blu-ray is a choice.
+    """
+    if isinstance(vocabulary, int) and not isinstance(vocabulary, bool) and vocabulary >= FORMAT_VOCABULARY:
+        return False
+    return bool(extended_physical_format(stored)) and physical_format_label(incoming) == "Blu-ray"
+
+
 def physical_format_label(value: Any) -> str:
     """The display spelling of one physical format."""
     text = " ".join(str(value or "").split())
@@ -232,6 +312,9 @@ def physical_format_label(value: Any) -> str:
         return "4K UHD + Blu-ray"
     if has_four_k:
         return "4K UHD"
+    extended = extended_physical_format(text)
+    if extended:
+        return extended
     if has_bluray:
         return "Blu-ray"
     if "dvd" in lowered and "hd dvd" not in lowered:
@@ -272,6 +355,13 @@ def physical_media_format_key(value: Any) -> str:
     if "svcd" in text or "vcd" in text:
         return "vcd_svcd"
     return text
+
+
+#: Rows of one file an import takes. The writer stops there and says so, the
+#: preview classifies up to it, and both import screens state the same number.
+#: Measured at this size: writing takes about seven minutes and the preview
+#: under five seconds, both growing in step with the file.
+IMPORT_ROW_LIMIT = 50000
 
 
 def physical_media_formats_compatible(candidate: Any, expected: Any) -> bool:

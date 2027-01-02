@@ -55,6 +55,8 @@ except ModuleNotFoundError as exc:  # pragma: no cover - minimal environments
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
+SEES_ALL = {"permissions": ["*"]}
+
 
 class PersonalListCeilingContractTests(unittest.TestCase):
     """All four layers name the same ceiling, so none can silently cap the rest."""
@@ -79,7 +81,7 @@ class PersonalListCeilingContractTests(unittest.TestCase):
         for builder in ("personal_list_movie_entities", "personal_list_episode_entities"):
             with self.subTest(builder=builder):
                 start = self.app_source.index(f"def {builder}(")
-                body = self.app_source[start:start + 1200]
+                body = self.app_source[start:start + 1300]
                 self.assertIn("PERSONAL_LIST_MAX_PAGE_SIZE)", body)
                 self.assertNotIn("), 500)", body)
 
@@ -170,7 +172,7 @@ class PersonalListCeilingBehaviourTests(unittest.TestCase):
         limit = next_app.PERSONAL_LIST_MAX_PAGE_SIZE if limit is None else limit
         with self.connect() as conn:
             return next_app.personal_list_movie_entities(
-                conn, self.user_id, kind=kind, limit=limit
+                conn, self.user_id, kind=kind, limit=limit, actor=SEES_ALL
             )
 
     def test_the_watchlist_is_no_longer_cut_at_five_hundred(self):
@@ -191,7 +193,7 @@ class PersonalListCeilingBehaviourTests(unittest.TestCase):
         # The reported symptom was the pair disagreeing: 500 shown, the true
         # total counted. Below the ceiling they must be the same number.
         with self.connect() as conn:
-            counts = next_app.personal_list_counts(conn, self.user_id)
+            counts = next_app.personal_list_counts(conn, self.user_id, actor=SEES_ALL)
         self.assertEqual(counts["watchlist"], self.ROWS)
         self.assertEqual(len(self._entities("watchlist")), counts["watchlist"])
 
@@ -200,7 +202,7 @@ class PersonalListCeilingBehaviourTests(unittest.TestCase):
         # ceiling it must pass a 620-row list through intact.
         with self.connect() as conn:
             movies = next_app.personal_list_movie_entities(
-                conn, self.user_id, kind="watchlist", limit=next_app.PERSONAL_LIST_MAX_PAGE_SIZE
+                conn, self.user_id, kind="watchlist", limit=next_app.PERSONAL_LIST_MAX_PAGE_SIZE, actor=SEES_ALL
             )
             episodes = next_app.personal_list_episode_entities(
                 conn, self.user_id, kind="watchlist", limit=next_app.PERSONAL_LIST_MAX_PAGE_SIZE

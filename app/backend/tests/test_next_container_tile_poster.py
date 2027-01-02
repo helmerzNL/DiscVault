@@ -261,22 +261,6 @@ class ContainerTilePosterTests(unittest.TestCase):
 
     # --- what must not change ------------------------------------------------
 
-    def test_the_missing_poster_filter_still_asks_about_own_artwork(self):
-        """Borrowing is a display fallback, not ownership: the advanced-search
-        "missing poster" filter must keep reading the container's own value, or
-        a container with no artwork stops being findable as one."""
-        self.assertIn(
-            'if (filters.artwork === "missingPoster" && containerPosterValue(container)) return false;',
-            self.source,
-        )
-        match = re.search(
-            r"function containerPosterValue\(container\) \{(.*?)\n    \}",
-            self.source,
-            re.S,
-        )
-        self.assertIsNotNone(match)
-        self.assertNotIn("containerMemberMovies", match.group(1))
-
 
 if __name__ == "__main__":
     unittest.main()

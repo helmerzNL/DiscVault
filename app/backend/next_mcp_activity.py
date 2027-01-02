@@ -99,7 +99,8 @@ def mcp_proxy_base_url() -> str:
     return configured
 
 
-MCP_IOS_CLIENT_PATTERNS = ("ios", "discvault-ios", "discvault/ios")
+# "ios" as a word of its own: a token called "Helios" is not the iOS app.
+MCP_IOS_CLIENT_RE = re.compile(r"(?<![a-z])ios(?![a-z])|discvaultios")
 MCP_ANDROID_CLIENT_PATTERNS = ("android", "discvault-android", "discvault/android")
 MCP_WEB_CLIENT_PATTERNS = ("mozilla/", "chrome/", "safari/", "firefox/", "edg/", "applewebkit/")
 MCP_LOG_SENSITIVE_KEYS = {
@@ -387,7 +388,7 @@ def mcp_activity_log_client(metadata: dict[str, Any], user_agent: str) -> str:
         return explicit
     user_agent_lower = user_agent.lower()
     if user_agent_lower:
-        if any(pattern in user_agent_lower for pattern in MCP_IOS_CLIENT_PATTERNS):
+        if MCP_IOS_CLIENT_RE.search(user_agent_lower):
             return "DiscVault iOS"
         if any(pattern in user_agent_lower for pattern in MCP_ANDROID_CLIENT_PATTERNS):
             return "DiscVault Android"
@@ -401,7 +402,7 @@ def mcp_activity_log_is_ios(entry: dict[str, Any]) -> bool:
         str(entry.get(key) or "").lower()
         for key in ("source", "client", "user_agent")
     )
-    return any(pattern in haystack for pattern in MCP_IOS_CLIENT_PATTERNS)
+    return bool(MCP_IOS_CLIENT_RE.search(haystack))
 
 
 def register_next_mcp_routes(flask_app: Flask, *, connect) -> None:  # pragma: no cover - Flask integration

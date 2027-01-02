@@ -12,6 +12,66 @@ NEXT_VIEWS_UI_PATH = os.path.abspath(
 )
 
 
+class MigrationReviewCountsTests(unittest.TestCase):
+    """The first-run review screen must be able to show a file import's counts."""
+
+    @classmethod
+    def setUpClass(cls):
+        backend = os.path.dirname(NEXT_VIEWS_UI_PATH)
+        with open(os.path.join(backend, "next_views_migration.py"), encoding="utf-8") as handle:
+            cls.page = handle.read()
+        with open(os.path.join(backend, "next_common.py"), encoding="utf-8") as handle:
+            cls.worker = handle.read()
+        with open(NEXT_VIEWS_UI_PATH, encoding="utf-8") as handle:
+            cls.wizard = handle.read()
+
+    def test_box_set_tile_reads_the_counts_a_file_import_reports(self):
+        # It read `box_sets` only, the legacy database's name, so every file
+        # import showed zero box sets (helmerzNL/DiscVault#1048).
+        self.assertIn("counts.box_sets || counts.namedBoxSets || counts.boxSets", self.page)
+
+    def test_rows_left_out_are_listed_under_the_tiles(self):
+        self.assertIn('id="migrationFlowNotes"', self.page)
+        self.assertIn("renderMigrationFlowNotes(counts);", self.page)
+        for count, key in (
+            ("wishlist", "importWizard.noteWishlist"),
+            ("rowsWithoutTitle", "importWizard.noteNoTitle"),
+            ("duplicateRows", "importWizard.noteDuplicates"),
+            ("barcodesDropped", "importWizard.noteBarcodes"),
+        ):
+            self.assertIn(f'add(counts.{count}, "{key}"', self.page)
+        self.assertIn('"importWizard.noteLimit"', self.page)
+
+    def test_row_limit_is_the_writers(self):
+        limits = {
+            re.search(r"^IMPORT_ROW_LIMIT = (\d+)$", self.worker, re.M).group(1),
+            re.search(r"const IMPORT_WIZARD_ROW_LIMIT = (\d+);", self.wizard).group(1),
+            re.search(r"const MIGRATION_FILE_ROW_LIMIT = (\d+);", self.page).group(1),
+        }
+        self.assertEqual(len(limits), 1, limits)
+
+
+class ImportRowReasonTextTests(unittest.TestCase):
+    """The page script is a Python string, so a `\\"` written in it reaches the browser as a bare quote."""
+
+    def test_the_quoted_title_does_not_end_the_script_string(self):
+        import ast
+
+        with open(NEXT_VIEWS_UI_PATH, encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+        emitted = [
+            node.value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and "rowReasonIdRenamed" in node.value
+        ]
+        self.assertTrue(emitted)
+        for script in emitted:
+            # As the browser gets it: the fallback text is one string literal.
+            self.assertIn('"Taken as “{other}” in your library under a new title', script)
+            self.assertIn('"Has the id of “{other}” in your library but is another title', script)
+            self.assertIn('data-import-wizard-row-report${rowReport.some(', script)
+
+
 class NextImportCenterUiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

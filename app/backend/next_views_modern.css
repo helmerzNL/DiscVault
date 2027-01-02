@@ -532,6 +532,11 @@ html[data-ui-style="modern"] {
       border-radius: 20px;
       box-shadow: var(--ui-shadow);
     }
+    &#movieDetailPage .movie-detail-hero.is-flat {
+      --detail-gap: 14px;
+      min-height: 0;
+      padding-top: clamp(14px, 2.4vw, 34px);
+    }
     & .movie-detail-hero:not(.is-flat)::before {
       bottom: 0;
       height: auto;

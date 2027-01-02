@@ -2,6 +2,7 @@ import importlib.util
 import os
 import sys
 import unittest
+from unittest import mock
 
 
 repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -66,6 +67,12 @@ class McpProtocolNegotiationTests(unittest.TestCase):
             response["result"]["protocolVersion"],
             server.DEFAULT_PROTOCOL_VERSION,
         )
+
+
+class McpSlowApiTests(unittest.TestCase):
+    def test_a_slow_permission_check_answers_instead_of_raising(self):
+        with mock.patch.object(server, "api_get", side_effect=server.http_requests.exceptions.ReadTimeout()):
+            self.assertIn("did not answer in time", server.execute_tool("search_collection", {}))
 
 
 if __name__ == "__main__":

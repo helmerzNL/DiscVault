@@ -15,25 +15,15 @@ SOURCE = ROOT / 'backend/next_views_ui.py'
 class ScoreVisibilityTests(unittest.TestCase):
     def run_js(self, body):
         source = SOURCE.read_text(encoding='utf-8')
-        names = ['advancedSearchDefaults', 'normalizeAdvancedSearch', 'advancedSearchActiveCount',
-                 'normalizeScoreBound', 'scoreBoundNumber', 'normalizeVoteFloor', 'voteFloorNumber',
-                 'movieScoreNumber', 'movieVoteCount', 'itemExternalScoreValue', 'compareExternalScore',
-                 'libraryListExternalScoreHtml', 'libraryVisibleSlice', 'libraryRenderSentinelHtml',
-                 'setAdvancedControlValue', 'syncScoreAvailabilityControls', 'readAdvancedSearchControls',
-                 'movieMatchesAdvancedSearch', 'movieYearNumber', 'movieMatchesTagFilter',
-                 'containerMatchesAdvancedItemType', 'containerMatchesAdvancedArtwork',
-                 'advancedSearchNeedsMemberMovie', 'containerMatchesAdvancedSearch']
+        names = ['movieScoreNumber', 'itemExternalScoreValue', 'compareExternalScore',
+                 'libraryListExternalScoreHtml', 'libraryVisibleSlice', 'libraryRenderSentinelHtml']
         script = '\n'.join(_function_source(source, name) for name in names)
         paging = (ROOT / 'frontend/js/library-paging.js').read_text(encoding='utf-8')
         script += '\n' + '\n'.join(_function_source(paging, name) for name in ['requestRender', 'renderWithProgressFocus', 'warn', 'translate'])
         script += r'''
-const matches = movieMatchesAdvancedSearch;
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const normalizeTagSelection = x => Array.isArray(x) ? x : [];
-const normalizeOriginLanguageValue = x => x || 'any';
-const normalizeCustomFilters = x => x || {};
 const escapeHtml = x => String(x);
 const tNext = (key, fallback) => key === 'movieDetail.noScore' ? 'Geen score' : fallback;
 const movieScoreLabel = () => 'Score';
@@ -44,53 +34,6 @@ let movies = [];
 '''
         result = subprocess.run([shutil.which('node'), '-e', script + body], cwd=ROOT, capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_availability_filters_missing_zero_invalid_and_metadata_scores(self):
-        self.run_js(r'''
-const rows = [{}, {rating:'0'}, {rating:'n/a'}, {metadata:{rating:'7,5'}}, {rating:'10'}];
-assert.deepEqual(rows.map(m => matches(m, normalizeAdvancedSearch({scoreAvailability:'without', scoreFrom:'8', scoreTo:'9', minVotes:'500'}))), [true,true,true,false,false]);
-assert.deepEqual(rows.map(m => matches(m, normalizeAdvancedSearch({scoreAvailability:'with'}))), [false,false,false,true,true]);
-assert.deepEqual(rows.map(m => matches(m, normalizeAdvancedSearch({}))), [true,true,true,true,true]);
-assert.deepEqual(rows.map(m => matches(m, normalizeAdvancedSearch({scoreAvailability:'with', scoreFrom:'8'}))), [false,false,false,false,true]);
-const saved = normalizeAdvancedSearch({scoreAvailability:'without', scoreFrom:'8', minVotes:'500'});
-assert.equal(saved.scoreFrom, ''); assert.equal(saved.minVotes, '');
-assert.equal(advancedSearchActiveCount(saved), 1);
-assert.equal(normalizeAdvancedSearch({scoreAvailability:'bad'}).scoreAvailability, 'all');
-assert.deepEqual(normalizeAdvancedSearch(JSON.parse(JSON.stringify(saved))), saved);
-''')
-
-    def test_controls_clear_conflicts_and_restore_saved_scores(self):
-        self.run_js(r'''
-const nodes = Object.fromEntries(['advancedScoreAvailability','advancedScoreFrom','advancedScoreTo','advancedMinVotes'].map(id => [id, {value:'',disabled:false}]));
-const document = {getElementById:id => nodes[id]};
-const readTagFilterControls = () => [];
-const readCustomFilterControls = () => ({});
-syncScoreAvailabilityControls({scoreAvailability:'with', scoreFrom:'7,5', scoreTo:'20', minVotes:'1,000'});
-assert.equal(nodes.advancedScoreFrom.value, '7.5');
-assert.equal(nodes.advancedScoreTo.value, '10');
-assert.equal(nodes.advancedMinVotes.value, '1000');
-assert.equal(advancedSearchActiveCount(readAdvancedSearchControls()), 4);
-nodes.advancedScoreAvailability.value = 'without';
-syncScoreAvailabilityControls(readAdvancedSearchControls());
-for (const id of ['advancedScoreFrom','advancedScoreTo','advancedMinVotes']) {
-  assert.equal(nodes[id].value, ''); assert.equal(nodes[id].disabled, true);
-}
-assert.equal(readAdvancedSearchControls().scoreAvailability, 'without');
-syncScoreAvailabilityControls(advancedSearchDefaults());
-for (const id of ['advancedScoreFrom','advancedScoreTo','advancedMinVotes']) assert.equal(nodes[id].disabled, false);
-assert.equal(advancedSearchActiveCount(readAdvancedSearchControls()), 0);
-''')
-
-    def test_groups_match_member_availability_including_empty_groups(self):
-        self.run_js(r'''
-const containerGroupingEnabled = () => true;
-const members = {mixed:[{rating:'8'}, {}], scored:[{rating:'9'}], unscored:[{rating:'0'}], empty:[]};
-const containerMemberMovies = id => members[id];
-const groups = Object.keys(members).map(id => ({id}));
-assert.deepEqual(groups.map(c => containerMatchesAdvancedSearch(c, normalizeAdvancedSearch({scoreAvailability:'with'}))), [true,true,false,false]);
-assert.deepEqual(groups.map(c => containerMatchesAdvancedSearch(c, normalizeAdvancedSearch({scoreAvailability:'without'}))), [true,false,true,false]);
-assert.deepEqual(groups.map(c => containerMatchesAdvancedSearch(c, normalizeAdvancedSearch({}))), [true,true,true,true]);
-''')
 
     def test_no_score_is_translated_for_movies_but_not_groups(self):
         self.run_js(r'''

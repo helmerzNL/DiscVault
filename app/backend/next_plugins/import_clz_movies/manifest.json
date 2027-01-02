@@ -1,7 +1,7 @@
 {
   "id": "import_clz_movies",
   "name": "CLZ Movies Web Import",
-  "version": "1.3.1",
+  "version": "1.4.1",
   "manifestVersion": 1,
   "discVaultPluginApi": "next-1",
   "categories": ["import_source"],
@@ -17,7 +17,7 @@
         "type": "text",
         "required": false,
         "placeholder": "/data/import/clz_movies",
-        "description": "Directory or file containing CLZ Movies Web CSV, XML or JSON exports."
+        "description": "Directory or file containing a CLZ Movies backup (XML) or a CSV, XML or JSON export."
       }
     ],
     "secrets": []

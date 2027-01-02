@@ -159,7 +159,7 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "query": {"type": "string", "description": "Search term"},
-                "format": {"type": "string", "enum": ["4K UHD", "Blu-ray", "DVD", ""]},
+                "format": {"type": "string", "enum": ["4K UHD + Blu-ray", "4K UHD", "Blu-ray", "Blu-ray 3D", "Blu-ray + DVD", "DVD", "HD DVD", "LaserDisc", "VCD/SVCD", "VHS", "Betamax", "UMD", ""]},
                 "media_type": {
                     "type": "string",
                     "enum": ["MOVIE", "SHOW", ""],
@@ -208,7 +208,7 @@ TOOLS = [
                 "title": {"type": "string"},
                 "year": {"type": "string"},
                 "original_title": {"type": "string"},
-                "format": {"type": "string", "enum": ["4K UHD", "Blu-ray", "DVD"]},
+                "format": {"type": "string", "enum": ["4K UHD + Blu-ray", "4K UHD", "Blu-ray", "Blu-ray 3D", "Blu-ray + DVD", "DVD", "HD DVD", "LaserDisc", "VCD/SVCD", "VHS", "Betamax", "UMD"]},
                 "media_type": {
                     "type": "string",
                     "enum": ["MOVIE", "SHOW"],
@@ -566,6 +566,10 @@ def execute_tool(name: str, args: dict, bearer: str | None = None) -> str:
         return f"API error while checking MCP permissions: {exc}"
     except http_requests.exceptions.ConnectionError:
         return f"Cannot connect to DiscVault API at {API_BASE}."
+    except http_requests.exceptions.Timeout:
+        return "DiscVault did not answer in time while checking MCP permissions. Try again."
+    except (http_requests.exceptions.RequestException, ValueError) as exc:
+        return f"API error while checking MCP permissions: {exc}"
     return _execute_tool_inner(name, args or {}, bearer)
 
 

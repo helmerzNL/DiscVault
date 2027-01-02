@@ -19,6 +19,7 @@ import io
 import itertools
 import json as json_lib
 import logging
+import math
 import mimetypes
 import os
 import re
@@ -58,8 +59,15 @@ try:
     from .next_demo_library import is_demo_movie
     from .next_demo_library import is_demo_payload
     from .next_demo_library import register_demo_library_routes
+    from .next_purchases import movie_purchase_entity, register_purchase_routes
+    from .next_change_edition import register_change_edition_routes
+    from .next_import_editions import (body_for_edition, link_movie_to_release, picked_edition,
+                                        register_import_edition_routes)
     from .next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
     from .next_movie_credits import register_movie_credits_routes
+    from .next_shared_barcodes import register_shared_barcode_routes
+    from .next_movie_sale import register_movie_sale_routes
+    from .next_wishlist_order import order_entity, register_wishlist_order_routes
     from . import next_sync_access as sync_access
     from .next_movievault_credits import attributions as movievault_credit_attributions
     from .next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
@@ -141,6 +149,7 @@ try:
     from .next_metadata import search_series_candidates
     from .next_metadata import search_series_identifier_candidates
     from .next_metadata import (
+        keep_audio_track_types,
         normalize_audio_tracks,
         normalize_movie_field_locks,
         normalize_subtitles,
@@ -258,11 +267,14 @@ try:
     from .next_common import count_table
     from .next_common import json_ready
     from .next_common import parse_bool_value
+    from . import next_media_pins as media_pins
+    from .next_common import format_kept_from_older_client
     from .next_common import physical_format_label
     from .next_common import physical_media_format_key
     from .next_common import physical_media_formats_compatible
     from .next_common import import_writer_identifiers
     from .next_common import resolve_import_identity_match
+    from .next_common import IMPORT_ROW_LIMIT
     from .next_common import parse_int_arg
     from .next_common import parse_uuid
     from .next_common import parse_uuid_list
@@ -403,6 +415,7 @@ try:
     from .next_push import send_native_push_to_user
     from .next_push import send_push_to_user
     from .next_library_data import register_next_library_data_routes
+    from .next_library_rules import register_library_rules_routes
     from .next_export import register_next_export_routes
     from .next_static import NEXT_SCRIPT_URL_PREFIX
     from .next_static import register_next_static_routes
@@ -428,8 +441,15 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_demo_library import is_demo_movie
     from next_demo_library import is_demo_payload
     from next_demo_library import register_demo_library_routes
+    from next_purchases import movie_purchase_entity, register_purchase_routes
+    from next_change_edition import register_change_edition_routes
+    from next_import_editions import (body_for_edition, link_movie_to_release, picked_edition,
+                                       register_import_edition_routes)
     from next_film_grouping_store import register_film_grouping_routes, release_edition_vault, without_suggested_collections
     from next_movie_credits import register_movie_credits_routes
+    from next_shared_barcodes import register_shared_barcode_routes
+    from next_movie_sale import register_movie_sale_routes
+    from next_wishlist_order import order_entity, register_wishlist_order_routes
     import next_sync_access as sync_access
     from next_movievault_credits import attributions as movievault_credit_attributions
     from next_film_grouping import ACCEPTED_IDENTIFIERS as CONTAINER_IDENTIFIER_TYPES
@@ -511,6 +531,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_metadata import search_series_candidates
     from next_metadata import search_series_identifier_candidates
     from next_metadata import (
+        keep_audio_track_types,
         normalize_audio_tracks,
         normalize_movie_field_locks,
         normalize_subtitles,
@@ -628,11 +649,14 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_common import count_table
     from next_common import json_ready
     from next_common import parse_bool_value
+    import next_media_pins as media_pins
+    from next_common import format_kept_from_older_client
     from next_common import physical_format_label
     from next_common import physical_media_format_key
     from next_common import physical_media_formats_compatible
     from next_common import import_writer_identifiers
     from next_common import resolve_import_identity_match
+    from next_common import IMPORT_ROW_LIMIT
     from next_common import parse_int_arg
     from next_common import parse_uuid
     from next_common import parse_uuid_list
@@ -772,6 +796,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_push import send_native_push_to_user
     from next_push import send_push_to_user
     from next_library_data import register_next_library_data_routes
+    from next_library_rules import register_library_rules_routes
     from next_export import register_next_export_routes
     from next_static import NEXT_SCRIPT_URL_PREFIX
     from next_static import register_next_static_routes
@@ -931,6 +956,8 @@ MAX_SCAN_LABEL_LENGTH = 40
 # below is a guard against a typo turning into an unbounded disk, not a policy.
 DEFAULT_SCAN_LIMIT_PER_ENTITY = 10
 MAX_SCAN_LIMIT_PER_ENTITY = 200
+# Box-sets, collections and vaults shown by the web app, which does not page them.
+CONTAINER_LIST_LIMIT = 10000
 
 WISHLIST_POSTER_ASSET_SNAPSHOT_KEY = "_localPosterAssetId"
 NOTIFICATION_PREF_DEFAULTS: dict[str, bool] = {
@@ -1954,6 +1981,11 @@ def migration_legacy_token_from_request() -> str:
 def migration_legacy_grant_key(token: str) -> str:
     digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
     return f"{MIGRATION_LEGACY_AUTH_GRANT_PREFIX}{digest}"
+
+
+def migration_legacy_challenge_key(challenge: bytes) -> str:
+    """One row per attempt, so a second tab does not overwrite the first one's challenge."""
+    return f"{MIGRATION_LEGACY_AUTH_CHALLENGE_KEY}:{hashlib.sha256(challenge).hexdigest()}"
 
 
 def store_migration_challenge(conn, key: str, challenge: bytes, *, seconds: int = 300) -> None:
@@ -3172,22 +3204,23 @@ def import_source_conflicts(conn, items: list[dict[str, Any]], *, limit: int = 5
     find that row - same barcode/identifier/title+year precedence, same
     format-compatibility filter, same tmdb/imdb-only identifier scope.
 
-    The one thing a plain shared query cannot give it for free: the writer
-    processes a batch as a sequence of writes on one connection, so item 7 in
-    a batch can match the row item 3 just inserted. This preview never
-    writes, so it keeps an in-memory pool of every earlier item's own
-    barcode/identifiers/title+year and treats a pool hit as if it were the
-    most-recently-touched real row - which is exactly the role that row would
-    play once the writer had actually created or updated it (see #791).
+    Two rows of one file are two discs (collection-import-normalization.md,
+    section 15). The writer therefore never lets a row match a film that an
+    earlier row of the same run wrote, and neither does this preview: a
+    library film an earlier row matched is `claimed` and no longer a candidate,
+    and a row never matches another row. Before, a later row "matched" the
+    earlier one and was shown as already owned, while the writer put it on top
+    of that row's film (helmerzNL/DiscVault#1048).
     """
     if not table_exists(conn, "movies"):
         return []
     conflicts: list[dict[str, Any]] = []
     identifiers_available = table_exists(conn, "movie_identifiers")
 
-    pool_by_barcode: dict[str, dict[str, Any]] = {}
-    pool_by_identifier: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    pool_by_title_year: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    claimed: set[str] = set()
+
+    def unclaimed(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [row for row in rows if str(row.get("id")) not in claimed]
 
     with conn.cursor() as cur:
         for index, item in enumerate(items[:limit], start=1):
@@ -3200,51 +3233,39 @@ def import_source_conflicts(conn, items: list[dict[str, Any]], *, limit: int = 5
             identifiers = import_writer_identifiers(item)
 
             def barcode_candidates(_barcode: str = barcode) -> list[dict[str, Any]]:
-                pooled = pool_by_barcode.get(_barcode)
-                if pooled:
-                    return [pooled]
                 cur.execute(
-                    "SELECT id, title, year, barcode, format FROM movies WHERE barcode=%s LIMIT 1",
+                    "SELECT id, title, year, barcode, format FROM movies WHERE barcode=%s AND deleted_at IS NULL LIMIT 1",
                     (_barcode,),
                 )
-                return cur.fetchall()
+                return unclaimed(cur.fetchall())
 
-            def identifier_candidates(
-                provider: str,
-                identifier: str,
-                _pool: dict[tuple[str, str], list[dict[str, Any]]] = pool_by_identifier,
-            ) -> list[dict[str, Any]]:
-                pooled = list(reversed(_pool.get((provider, identifier), [])))
+            def identifier_candidates(provider: str, identifier: str) -> list[dict[str, Any]]:
                 if not identifiers_available:
-                    return pooled
+                    return []
                 cur.execute(
                     """
                     SELECT m.id, m.title, m.year, m.barcode, m.format
                     FROM movie_identifiers mi
                     JOIN movies m ON m.id=mi.movie_id
                     WHERE mi.provider_id=%s AND mi.identifier_type='movie_id' AND mi.identifier=%s
+                      AND m.deleted_at IS NULL
                     ORDER BY m.updated_at DESC
                     """,
                     (provider, identifier),
                 )
-                return pooled + cur.fetchall()
+                return unclaimed(cur.fetchall())
 
-            def title_year_candidates(
-                match_title: str,
-                match_year: str,
-                _pool: dict[tuple[str, str], list[dict[str, Any]]] = pool_by_title_year,
-            ) -> list[dict[str, Any]]:
-                pooled = list(reversed(_pool.get((match_title.casefold(), match_year), [])))
+            def title_year_candidates(match_title: str, match_year: str) -> list[dict[str, Any]]:
                 cur.execute(
                     """
                     SELECT id, title, year, barcode, format
                     FROM movies
-                    WHERE lower(title)=lower(%s) AND year=%s
+                    WHERE lower(title)=lower(%s) AND year=%s AND deleted_at IS NULL
                     ORDER BY updated_at DESC
                     """,
                     (match_title, match_year),
                 )
-                return pooled + cur.fetchall()
+                return unclaimed(cur.fetchall())
 
             result = resolve_import_identity_match(
                 barcode=barcode,
@@ -3279,26 +3300,8 @@ def import_source_conflicts(conn, items: list[dict[str, Any]], *, limit: int = 5
                 }
             )
 
-            # This item is about to be created or updated, so a later item in
-            # the same batch that shares its identity must see it - the same
-            # visibility the writer gets for free from processing the batch
-            # sequentially on one connection. A synthetic "pending-N" id is
-            # enough: this pool only ever feeds the classification above, and
-            # a match's `id` is a display fallback, never a navigable link.
-            pool_row = {
-                "id": f"pending-{index}",
-                "title": title,
-                "year": year,
-                "barcode": barcode,
-                "format": item_format,
-            }
-            if barcode:
-                pool_by_barcode[barcode] = pool_row
-            for provider, identifier in identifiers.items():
-                if identifier:
-                    pool_by_identifier.setdefault((provider, identifier), []).append(pool_row)
-            if title and year:
-                pool_by_title_year.setdefault((title.casefold(), year), []).append(pool_row)
+            if match:
+                claimed.add(match["id"])
 
     return conflicts
 
@@ -3334,6 +3337,9 @@ def import_source_item_container_specs(item: dict[str, Any]) -> list[dict[str, A
                         "boxSetProposal": item.get("boxSetProposal") if isinstance(item.get("boxSetProposal"), dict) else {},
                     }
                 )
+            elif container_type == "box_set" and clean_text(item.get("boxSetBarcode")):
+                # Same rule as the writer's `import_item_container_specs`.
+                spec["barcode"] = clean_text(item.get("boxSetBarcode"))
             specs.append(spec)
     for raw in item.get("containers") or []:
         if not isinstance(raw, dict):
@@ -3950,7 +3956,7 @@ def import_source_action_preview(
     include_metadata_suggestions: bool = True,
     metadata_suggestion_limit: int = 200,
 ) -> dict[str, Any]:
-    conflicts = import_source_conflicts(conn, items, limit=min(len(items), 5000))
+    conflicts = import_source_conflicts(conn, items, limit=min(len(items), IMPORT_ROW_LIMIT))
     conflict_by_index = {item["index"]: item for item in conflicts}
     review_queue = import_source_review_queue(
         plugin_id=plugin_id,
@@ -5839,6 +5845,8 @@ def normalize_movie_rating_score(value: Any) -> Decimal:
         score = Decimal(str(value).strip())
     except (InvalidOperation, ValueError):
         raise NextApiError("score must be a number between 0.5 and 10 in steps of 0.5", 400)
+    if not score.is_finite():
+        raise NextApiError("score must be a number between 0.5 and 10 in steps of 0.5", 400)
     if score < MOVIE_RATING_MIN or score > MOVIE_RATING_MAX:
         raise NextApiError("score must be between 0.5 and 10", 400)
     if (score / MOVIE_RATING_STEP) % 1 != 0:
@@ -6343,7 +6351,7 @@ def fold_container_member_poster(row: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
-def collection_container_preview_entities(conn, *, limit: int = 200, actor: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+def collection_container_preview_entities(conn, *, limit: int = CONTAINER_LIST_LIMIT, actor: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     if not table_exists(conn, "containers"):
         return []
     visibility_where, visibility_params = visible_container_where_sql(conn, actor, "c") if actor else ("TRUE", [])
@@ -6403,7 +6411,7 @@ def collection_container_preview_entities(conn, *, limit: int = 200, actor: dict
                     LIMIT 1
                 ) backdrop_asset ON true
 {member_poster_sql}
-                WHERE {visibility_where}
+                WHERE {visibility_where} AND c.deleted_at IS NULL
                 ORDER BY c.container_type, lower(c.title)
                 LIMIT %s
                 """,
@@ -6432,7 +6440,7 @@ def collection_container_preview_entities(conn, *, limit: int = 200, actor: dict
                 c.created_at,
                 c.updated_at
             FROM containers c
-            WHERE {visibility_where}
+            WHERE {visibility_where} AND c.deleted_at IS NULL
             ORDER BY c.container_type, lower(c.title)
             LIMIT %s
             """,
@@ -6441,10 +6449,20 @@ def collection_container_preview_entities(conn, *, limit: int = 200, actor: dict
         return attach_location_summaries(conn, cur.fetchall())
 
 
-def collection_container_membership_entities(conn, *, limit: int = 10000, actor: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+#: Most memberships one page of the container bootstrap carries.
+BOOTSTRAP_MEMBERSHIP_PAGE_CAP = 200000
+
+
+def collection_container_membership_entities(
+    conn, *, limit: int = 10000, actor: dict[str, Any] | None = None, container_ids: list[Any] | None = None
+) -> list[dict[str, Any]]:
     if not table_exists(conn, "containers") or not table_exists(conn, "movies"):
         return []
     links: list[dict[str, Any]] = []
+    only, only_params = "c.deleted_at IS NULL", []
+    if container_ids is not None:
+        only += " AND c.id = ANY(%s::uuid[])"
+        only_params = [container_ids]
     if table_exists(conn, "container_movies"):
         visibility_where, visibility_params = visible_movie_where_sql(conn, actor, "m") if actor else ("TRUE", [])
         with conn.cursor() as cur:
@@ -6460,11 +6478,11 @@ def collection_container_membership_entities(conn, *, limit: int = 10000, actor:
                 FROM container_movies cm
                 JOIN containers c ON c.id = cm.container_id
                 JOIN movies m ON m.id = cm.movie_id
-                WHERE {visibility_where}
+                WHERE {only} AND {visibility_where}
                 ORDER BY c.container_type, lower(c.title), cm.sort_order
                 LIMIT %s
                 """,
-                (*visibility_params, limit),
+                (*only_params, *visibility_params, limit),
             )
             links.extend(cur.fetchall())
     remaining = max(limit - len(links), 0)
@@ -6485,10 +6503,11 @@ def collection_container_membership_entities(conn, *, limit: int = 10000, actor:
                 JOIN movies m ON m.id = ci.item_id
                 WHERE ci.item_type='movie'
                   AND {visibility_where}
+                  AND {only}
                 ORDER BY lower(c.title), ci.sort_order
                 LIMIT %s
                 """,
-                (*visibility_params, remaining),
+                (*visibility_params, *only_params, remaining),
             )
             links.extend(cur.fetchall())
     remaining = max(limit - len(links), 0)
@@ -6509,10 +6528,11 @@ def collection_container_membership_entities(conn, *, limit: int = 10000, actor:
                 JOIN containers child_c ON child_c.id = ci.item_id
                 WHERE ci.item_type <> 'movie'
                   AND {visibility_where}
+                  AND {only}
                 ORDER BY lower(c.title), ci.sort_order
                 LIMIT %s
                 """,
-                (*visibility_params, remaining),
+                (*visibility_params, *only_params, remaining),
             )
             links.extend(cur.fetchall())
     remaining = max(limit - len(links), 0)
@@ -6534,10 +6554,11 @@ def collection_container_membership_entities(conn, *, limit: int = 10000, actor:
                 JOIN movies m ON m.id = cm.movie_id
                 WHERE ci.item_type <> 'movie'
                   AND {visibility_where}
+                  AND {only}
                 ORDER BY lower(c.title), ci.sort_order
                 LIMIT %s
                 """,
-                (*visibility_params, remaining),
+                (*visibility_params, *only_params, remaining),
             )
             links.extend(cur.fetchall())
     return links[:limit]
@@ -6674,10 +6695,10 @@ def collection_dashboard_snapshot(conn, user: dict[str, Any] | None = None) -> d
     user_id = user.get("id") if user else None
     preferences = app_effective_preferences(conn, user_id)
     counts = {
-        "movies": visible_movie_count(conn, user) if user else count_table(conn, "movies"),
+        "movies": visible_movie_count(conn, user) if user else count_live(conn, "movies"),
         "people": visible_people_count(conn, user) if user else count_table(conn, "people"),
         "movieCredits": visible_movie_credit_count(conn, user) if user else count_table(conn, "movie_credits"),
-        "containers": visible_container_count(conn, user) if user else count_table(conn, "containers"),
+        "containers": visible_container_count(conn, user) if user else count_live(conn, "containers"),
         "mediaGroups": visible_media_group_count(conn, user) if user else count_table(conn, "media_groups"),
         "mediaAssets": visible_media_asset_count(conn, user) if user else count_table(conn, "media_assets"),
         "metadataPlugins": count_table(conn, "metadata_plugins"),
@@ -6685,7 +6706,7 @@ def collection_dashboard_snapshot(conn, user: dict[str, Any] | None = None) -> d
         "digitalMediaItems": count_table(conn, "digital_media_items"),
         "users": count_table(conn, "users"),
     }
-    counts["personalLists"] = personal_list_counts(conn, user_id)
+    counts["personalLists"] = personal_list_counts(conn, user_id, actor=user)
     counts["notifications"] = notification_counts(conn, user_id)
     movies = collection_movie_preview_entities(conn, limit=COLLECTION_MOVIE_PAGE_SIZE, actor=user)
     movies = attach_library_movie_enrichments(conn, movies, user)
@@ -8489,6 +8510,38 @@ def delete_movie_records(conn, movie_id: UUID) -> tuple[dict[str, Any], dict[str
     return existing, deleted
 
 
+def remove_movie(conn, actor: dict[str, Any], movie_uuid: UUID) -> dict[str, int]:
+    """Delete one film and tell sync and the audit log. Run inside a transaction."""
+    existing, deleted = delete_movie_records(conn, movie_uuid)
+    revision = next_revision(conn) if table_exists(conn, "sync_state") else 0
+    if revision and table_exists(conn, "sync_changes"):
+        sync_change(
+            conn,
+            revision=revision,
+            entity_type="movie",
+            entity_id=str(movie_uuid),
+            operation="delete",
+            payload={
+                "id": str(movie_uuid),
+                "title": existing.get("title"),
+                "clientId": "next-app",
+                "clientMutationId": f"delete-movie-{uuid.uuid4()}",
+                "actor": actor_job_payload(actor),
+            },
+        )
+    audit_event(
+        conn,
+        event_type="movie.deleted",
+        category="admin",
+        actor=actor,
+        target_type="movie",
+        target_id=movie_uuid,
+        summary=f"Deleted movie {existing.get('title')}",
+        metadata={"title": existing.get("title"), "barcode": existing.get("barcode"), "deleted": deleted},
+    )
+    return deleted
+
+
 def container_direct_member_ids(conn, container_id: UUID, container_type: str) -> tuple[list[UUID], list[UUID]]:
     movie_ids: list[UUID] = []
     container_ids: list[UUID] = []
@@ -8529,8 +8582,15 @@ def delete_container_records(
     container_id: UUID,
     *,
     delete_members: bool = False,
+    actor: dict[str, Any] | None = None,
     visited_containers: set[UUID] | None = None,
 ) -> tuple[dict[str, Any], dict[str, int]]:
+    """Delete a container and, with `delete_members`, what is in it.
+
+    Members follow the delete rules of `next_sync_access`: a film goes only when
+    `actor` may both see and delete it, a nested container only when `actor` may
+    see it. Everything else stays, and only loses its place in this container.
+    """
     visited_containers = visited_containers or set()
     if container_id in visited_containers:
         return {"id": str(container_id), "title": "", "container_type": ""}, {"containers_skipped_cycle": 1}
@@ -8543,6 +8603,27 @@ def delete_container_records(
     member_container_ids: list[UUID] = []
     if delete_members and existing.get("container_type") in {"box_set", "vault", "collection"}:
         member_movie_ids, member_container_ids = container_direct_member_ids(conn, container_id, existing.get("container_type"))
+    # Decided before anything is removed: what somebody sees can hang on the
+    # very memberships this delete takes away.
+    movies_to_delete: list[tuple[UUID, dict[str, Any]]] = []
+    containers_to_delete: list[UUID] = []
+    movies_kept = 0
+    containers_kept = 0
+    for member_movie_id in member_movie_ids:
+        member = movie_entity(conn, member_movie_id)
+        if not member:
+            continue
+        if actor and sync_access.can_delete_movie(sys.modules[__name__], conn, actor, member):
+            movies_to_delete.append((member_movie_id, member))
+        else:
+            movies_kept += 1
+    for member_container_id in member_container_ids:
+        if member_container_id == container_id or not container_entity(conn, member_container_id):
+            continue
+        if actor and actor_can_view_container(conn, actor, member_container_id):
+            containers_to_delete.append(member_container_id)
+        else:
+            containers_kept += 1
     if not delete_members and existing.get("container_type") == "vault" and table_exists(conn, "collection_items"):
         release_edition_vault(sys.modules[__name__], conn, container_id)
     with conn.cursor() as cur:
@@ -8569,24 +8650,35 @@ def delete_container_records(
     if delete_members:
         deleted["member_movies_requested"] = len(member_movie_ids)
         deleted["member_containers_requested"] = len(member_container_ids)
-        for member_container_id in member_container_ids:
-            if member_container_id == container_id:
-                continue
-            nested = container_entity(conn, member_container_id)
-            if not nested:
+        deleted["member_movies_kept"] = movies_kept
+        deleted["member_containers_kept"] = containers_kept
+        for member_container_id in containers_to_delete:
+            if not container_entity(conn, member_container_id):
                 continue
             _nested_existing, nested_deleted = delete_container_records(
                 conn,
                 member_container_id,
                 delete_members=True,
+                actor=actor,
                 visited_containers=visited_containers,
             )
+            emit_container_change(conn, member_container_id, operation="delete")
             merge_deleted_counts(deleted, nested_deleted)
-        for member_movie_id in member_movie_ids:
+        for member_movie_id, member in movies_to_delete:
             if not movie_entity(conn, member_movie_id):
                 continue
             _movie, movie_deleted = delete_movie_records(conn, member_movie_id)
             merge_deleted_counts(deleted, movie_deleted)
+            # The film is gone from the server, so the apps have to hear it.
+            if table_exists(conn, "sync_state") and table_exists(conn, "sync_changes"):
+                sync_change(
+                    conn,
+                    revision=next_revision(conn),
+                    entity_type="movie",
+                    entity_id=str(member_movie_id),
+                    operation="delete",
+                    payload={"id": str(member_movie_id), "title": member.get("title")},
+                )
     return existing, deleted
 
 
@@ -8861,6 +8953,7 @@ def rollback_import_job_records(
             skipped.append({"type": "container", "id": str(container_id), "title": container.get("title"), "reason": "not_empty"})
             continue
         container, deleted = delete_container_records(conn, container_id)
+        emit_container_change(conn, container_id, operation="delete")
         deleted_containers.append(
             {
                 "id": str(container_id),
@@ -9535,7 +9628,7 @@ def replace_custom_values(conn, entity_id, values: Any, *, target: str, fields: 
             raise NextApiError(f"Custom field is archived: {field.get('key')}", 400)
         with conn.cursor() as cur:
             stored_select_value = None
-            if field.get("field_type") == "select" and raw_value is not None and str(raw_value).strip():
+            if field.get("field_type") in ("select", "multiselect") and raw_value not in (None, [], ()) and str(raw_value).strip():
                 cur.execute(
                     f"SELECT value_text FROM {table} WHERE {id_column}=%s AND field_id=%s",
                     (entity_id, field.get("id")),
@@ -9936,6 +10029,22 @@ def require_season_for_episodes(conn, season_uuid: UUID) -> None:
             raise NextApiError("Season not found", 404)
 
 
+def series_disc_scope_sql(conn, actor: dict[str, Any] | None) -> tuple[str, list[Any]]:
+    """Which discs (alias ``m``) may be counted or pointed at under a series.
+
+    A series is shared; the discs under it are not. ``None`` is for internal
+    callers that answer nobody.
+    """
+    return visible_movie_where_sql(conn, actor, "m") if actor else ("m.deleted_at IS NULL", [])
+
+
+def series_refresh_result_for(actor: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+    """The refresh report without its disc count, which spans every user's discs."""
+    if actor_collection_visibility_scope(actor)["all"]:
+        return result
+    return {key: value for key, value in result.items() if key != "discPostersInherited"}
+
+
 def season_episode_entities(conn, season_uuid: UUID, actor: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """One season's episodes, with what this user has done with them.
 
@@ -9978,6 +10087,9 @@ def season_episode_entities(conn, season_uuid: UUID, actor: dict[str, Any] | Non
         if watchlist_ready
         else "                   false AS on_watchlist,\n"
     )
+    disc_where, disc_params = series_disc_scope_sql(conn, actor)
+    # This query binds by name, and every visibility parameter is the actor's id.
+    disc_where = disc_where.replace("%s", "%(actor)s") if disc_params else disc_where
     with conn.cursor() as cur:
         cur.execute(
             f"""
@@ -9985,7 +10097,7 @@ def season_episode_entities(conn, season_uuid: UUID, actor: dict[str, Any] | Non
                    e.air_date, e.runtime_minutes, e.still_url,
                    EXISTS (
                        SELECT 1 FROM movie_episodes me
-                       JOIN movies m ON m.id = me.movie_id AND m.deleted_at IS NULL
+                       JOIN movies m ON m.id = me.movie_id AND {disc_where}
                        WHERE me.episode_id = e.id
                    ) AS on_disc,
 {watchlist_select}
@@ -10013,7 +10125,7 @@ def season_episode_entities(conn, season_uuid: UUID, actor: dict[str, Any] | Non
             LEFT JOIN LATERAL (
                 SELECT m.id
                 FROM movie_episodes me
-                JOIN movies m ON m.id = me.movie_id AND m.deleted_at IS NULL
+                JOIN movies m ON m.id = me.movie_id AND {disc_where}
                 WHERE me.episode_id = e.id
                 ORDER BY m.created_at
                 LIMIT 1
@@ -10021,7 +10133,7 @@ def season_episode_entities(conn, season_uuid: UUID, actor: dict[str, Any] | Non
             LEFT JOIN LATERAL (
                 SELECT m.id
                 FROM movie_seasons ms
-                JOIN movies m ON m.id = ms.movie_id AND m.deleted_at IS NULL
+                JOIN movies m ON m.id = ms.movie_id AND {disc_where}
                 WHERE ms.season_id = e.season_id
                 ORDER BY m.created_at
                 LIMIT 1
@@ -12011,7 +12123,7 @@ def visible_container_count(conn, actor: dict[str, Any] | None) -> int:
         return 0
     where, params = visible_container_where_sql(conn, actor, "c")
     with conn.cursor() as cur:
-        cur.execute(f"SELECT COUNT(*)::int AS count FROM containers c WHERE {where}", params)
+        cur.execute(f"SELECT COUNT(*)::int AS count FROM containers c WHERE c.deleted_at IS NULL AND ({where})", params)
         row = cur.fetchone()
     return int(row.get("count") or 0) if row else 0
 
@@ -12091,25 +12203,23 @@ PLUGIN_REGISTRY_VIEW_PERMISSIONS = (
     "api.tokens.manage",
     "admin.view_settings",
 )
+# Plugin settings, secrets and state apply to the whole instance, so only
+# administrator permissions belong here: never one that a member or an API
+# role holds to use a plugin.
 PLUGIN_REGISTRY_MANAGE_PERMISSIONS = (
     "metadata.manage_plugins",
     "metadata.manage_plugin_settings",
     "metadata.manage_receivers",
     "digital_sources.connect",
     "digital_sources.manage",
-    "watchlist.manage",
-    "collection.import",
-    "mcp.use",
-    "api.tokens.manage",
 )
+# Reading a plugin's stored configuration: whoever manages plugins, or may view
+# the instance settings.
+PLUGIN_CONFIG_READ_PERMISSIONS = (*PLUGIN_REGISTRY_MANAGE_PERMISSIONS, "admin.view_settings")
 # Executable-code write operations (import/install, force-update to bundled,
 # rollback, and the auto-update toggle that can immediately trigger one of
 # those writes) must NOT be gated by PLUGIN_REGISTRY_MANAGE_PERMISSIONS: that
-# tuple exists to cover per-plugin *settings* management and intentionally
-# includes broad, low-privilege permissions such as "watchlist.manage" and
-# "collection.import" that ordinary roles (down to media_viewer) and even
-# read-only API-token roles (api_reader has "api.tokens.manage") legitimately
-# hold. A plugin's ``plugin.py`` is executed unconditionally by
+# tuple covers per-plugin *settings* management. A plugin's ``plugin.py`` is executed unconditionally by
 # ``discover_plugins`` the moment it exists on disk, regardless of its
 # "enabled" flag, so writing that file is equivalent to remote code execution
 # in the backend process and must be reserved for owner/admin.
@@ -12183,7 +12293,7 @@ def plugin_action_permissions(plugin: dict[str, Any], entrypoint: str = "") -> t
         if "digital_media_source" in categories:
             permissions.extend(["digital_sources.view", "digital_sources.connect", "digital_sources.manage"])
         if "personal_list_source" in categories:
-            permissions.extend(["watchlist.manage", "admin.view_settings"])
+            permissions.append("admin.view_settings")
         if "import_source" in categories:
             permissions.extend(["collection.import", "admin.restore_functional"])
         return tuple(dict.fromkeys(permissions))
@@ -12204,23 +12314,17 @@ def plugin_action_permissions(plugin: dict[str, Any], entrypoint: str = "") -> t
 
 
 def plugin_manage_permissions(plugin: dict[str, Any]) -> tuple[str, ...]:
+    """Who may configure, enable, disable, export or delete this plugin."""
+
     categories = plugin_category_set(plugin)
     permissions: list[str] = []
-    if {"mcp", "api", "system"}.intersection(categories):
-        permissions.extend(["mcp.use", "api.tokens.manage", "admin.view_settings"])
     if {"metadata_source", "metadata_receiver"}.intersection(categories):
         permissions.extend(["metadata.manage_plugins", "metadata.manage_plugin_settings"])
     if "metadata_receiver" in categories:
         permissions.append("metadata.manage_receivers")
     if "digital_media_source" in categories:
         permissions.extend(["digital_sources.connect", "digital_sources.manage"])
-    if "personal_list_source" in categories:
-        permissions.append("watchlist.manage")
-    if "price_provider" in categories:
-        permissions.append("watchlist.manage")
-    if "import_source" in categories:
-        permissions.append("collection.import")
-    return tuple(dict.fromkeys(permissions or list(PLUGIN_REGISTRY_MANAGE_PERMISSIONS)))
+    return tuple(dict.fromkeys(permissions or ["metadata.manage_plugins"]))
 
 
 def require_plugin_action_permission(conn, plugin: dict[str, Any], entrypoint: str = "") -> dict[str, Any]:
@@ -12661,6 +12765,33 @@ def release_details_search_payload(result: dict[str, Any], *, entrypoint: str) -
         payload["retryable"] = retryable
         payload["answered"] = kind not in RELEASE_DETAILS_UNANSWERED_KINDS
     return payload
+
+
+def hand_typed_release(
+    payload: dict[str, Any],
+    proposal: dict[str, Any],
+    body: dict[str, Any],
+    candidate: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Keep the film a search found and drop what it said about a release."""
+    stated = {
+        "barcode": clean_text(body.get("barcode") or candidate.get("barcode")),
+        "format": clean_text(body.get("format") or candidate.get("format")),
+        "edition": clean_text(body.get("edition") or candidate.get("edition")),
+    }
+    release_keys = (
+        set(stated) | set(PHOTO_REVIEW_TECHNICAL) | set(PHOTO_REVIEW_TECHNICAL.values())
+        | {"releaseTitle", "release_title", "discs"}
+    )
+    payload = {key: value for key, value in payload.items() if key not in release_keys}
+    payload.update({key: value for key, value in stated.items() if value})
+    updates = proposal.get("movieUpdates") if isinstance(proposal.get("movieUpdates"), dict) else {}
+    return payload, {
+        **proposal,
+        "movieUpdates": {key: value for key, value in updates.items() if key not in release_keys},
+        "technicalUpdates": {},
+        "discs": None,
+    }
 
 
 def release_candidate_movie_payload(candidate: Any) -> dict[str, Any]:
@@ -13837,6 +13968,18 @@ def parse_optional_date(value: Any, field_name: str) -> date | None:
         raise NextApiError(f"{field_name} must use YYYY-MM-DD", 400) from exc
 
 
+def checked_timestamp_text(value: Any, field_name: str) -> str | None:
+    """A client-supplied ISO 8601 date or time, refused here rather than by the database."""
+    text = clean_text(value)
+    if not text:
+        return text
+    try:
+        datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise NextApiError(f"{field_name} must be an ISO 8601 date or time", 400) from exc
+    return text
+
+
 def storage_optional_date(value: Any) -> date | None:
     text = clean_text(value)
     if not text or re.fullmatch(r"\d{4}", text):
@@ -13926,6 +14069,8 @@ def movie_estimated_value(body: dict[str, Any], existing: dict[str, Any]) -> Dec
     try:
         value = Decimal(normalized)
     except InvalidOperation:
+        raise NextApiError("estimatedValue must be a number", 400)
+    if not value.is_finite():
         raise NextApiError("estimatedValue must be a number", 400)
     return value.quantize(Decimal("0.01"))
 
@@ -14315,10 +14460,11 @@ def series_tables_available(conn) -> bool:
     return table_exists(conn, "series") and table_exists(conn, "series_seasons")
 
 
-def season_entities(conn, series_id: UUID) -> list[dict[str, Any]]:
+def season_entities(conn, series_id: UUID, actor: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    disc_where, disc_params = series_disc_scope_sql(conn, actor)
     with conn.cursor() as cur:
         cur.execute(
-            """
+            f"""
             SELECT s.id,
                    s.public_id,
                    s.season_number,
@@ -14329,7 +14475,7 @@ def season_entities(conn, series_id: UUID) -> list[dict[str, Any]]:
                    (
                        SELECT count(*)
                        FROM movie_seasons ms
-                       JOIN movies m ON m.id = ms.movie_id AND m.deleted_at IS NULL
+                       JOIN movies m ON m.id = ms.movie_id AND {disc_where}
                        WHERE ms.season_id = s.id
                    ) AS disc_count,
                    poster.id AS poster_id,
@@ -14357,7 +14503,7 @@ def season_entities(conn, series_id: UUID) -> list[dict[str, Any]]:
             WHERE s.series_id = %s AND s.deleted_at IS NULL
             ORDER BY s.season_number
             """,
-            (series_id,),
+            (*disc_params, series_id),
         )
         rows = cur.fetchall()
     digital = season_digital_items(conn, series_id) if rows else {}
@@ -14387,7 +14533,9 @@ def season_entities(conn, series_id: UUID) -> list[dict[str, Any]]:
     ]
 
 
-def series_entity(conn, series_id: UUID, *, with_seasons: bool = True) -> dict[str, Any] | None:
+def series_entity(
+    conn, series_id: UUID, *, with_seasons: bool = True, actor: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -14412,12 +14560,13 @@ def series_entity(conn, series_id: UUID, *, with_seasons: bool = True) -> dict[s
         "overview": row["overview"],
     }
     if with_seasons:
-        entity["seasons"] = season_entities(conn, series_id)
+        entity["seasons"] = season_entities(conn, series_id, actor=actor)
     return entity
 
 
 def series_list_entities(
-    conn, *, query: str | None = None, limit: int = 500, offset: int = 0
+    conn, *, query: str | None = None, limit: int = 500, offset: int = 0,
+    actor: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], bool]:
     """One page of the series list, and whether another page follows.
 
@@ -14440,6 +14589,7 @@ def series_list_entities(
     if query:
         filters.append("lower(s.title) LIKE %s")
         params.append(f"%{query.casefold()}%")
+    disc_where, disc_params = series_disc_scope_sql(conn, actor)
     with conn.cursor() as cur:
         cur.execute(
             f"""
@@ -14450,7 +14600,7 @@ def series_list_entities(
                    ) AS season_count,
                    (
                        SELECT count(*) FROM movies m
-                       WHERE m.series_id = s.id AND m.deleted_at IS NULL
+                       WHERE m.series_id = s.id AND {disc_where}
                    ) AS disc_count,
                    poster_asset.id AS poster_asset_id,
                    poster_asset.storage_backend AS poster_asset_storage_backend,
@@ -14476,7 +14626,7 @@ def series_list_entities(
             ORDER BY lower(COALESCE(s.sort_title, s.title))
             LIMIT %s OFFSET %s
             """,
-            (*params, limit + 1, offset),
+            (*disc_params, *params, limit + 1, offset),
         )
         rows = cur.fetchall()
     has_more = len(rows) > limit
@@ -14694,6 +14844,22 @@ def upsert_movie_seasons(
             """,
             (movie_uuid, season_id, series_id, index),
         )
+
+
+def _keep_pushed_audio_track_types(cur, movie_uuid: UUID, fields: dict[str, Any]) -> None:
+    """Give a pushed track list back the types its sender does not know of."""
+    edits = fields.get("technical_edits") or {}
+    if edits.get("audio_tracks"):
+        cur.execute("SELECT audio_tracks FROM movie_technical_specs WHERE movie_id=%s", (movie_uuid,))
+        stored = cur.fetchone()
+        if stored:
+            edits["audio_tracks"] = keep_audio_track_types(edits["audio_tracks"], stored["audio_tracks"])
+    discs = [disc for disc in fields.get("discs") or [] if disc.get("id") and disc.get("audio_tracks")]
+    if discs:
+        cur.execute("SELECT id, audio_tracks FROM movie_discs WHERE movie_id=%s", (movie_uuid,))
+        stored_discs = {row["id"]: row["audio_tracks"] for row in cur.fetchall()}
+        for disc in discs:
+            disc["audio_tracks"] = keep_audio_track_types(disc["audio_tracks"], stored_discs.get(disc["id"]))
 
 
 def apply_movie_discs(
@@ -15069,6 +15235,22 @@ def apply_movie_pin_marker_stores(cur, movie_uuid: UUID, stated: dict[str, bool]
         if pinned:
             cur.execute(
                 """
+                SELECT ma.id, ma.metadata
+                FROM media_assets ma JOIN entity_media em ON em.media_id = ma.id
+                WHERE em.entity_type='movie' AND em.entity_id=%s AND em.role=%s AND ma.kind=%s
+                  AND em.is_primary=true AND em.deleted_at IS NULL
+                FOR UPDATE OF ma
+                """,
+                (movie_uuid, kind, kind),
+            )
+            for row in cur.fetchall():
+                owners = media_pins.pin_owners(cur, row["id"], row["metadata"] or {})
+                cur.execute(
+                    "UPDATE media_assets SET metadata = COALESCE(metadata, '{}'::jsonb) || %s WHERE id=%s",
+                    (Jsonb({media_pins.PIN_OWNERS_KEY: media_pins.owners_with(owners, movie_uuid)}), row["id"]),
+                )
+            cur.execute(
+                """
                 UPDATE media_assets ma
                 SET metadata = COALESCE(ma.metadata, '{}'::jsonb) || %s
                 FROM entity_media em
@@ -15088,31 +15270,39 @@ def apply_movie_pin_marker_stores(cur, movie_uuid: UUID, stated: dict[str, bool]
                 ),
             )
             continue
-        cur.execute(
-            """
-            UPDATE media_assets ma
-            SET metadata = CASE
-                    WHEN ma.metadata->>'source' = %s
-                        THEN (ma.metadata - %s::text[]) - 'source'
-                    ELSE ma.metadata - %s::text[]
-                END
-            FROM entity_media em
-            WHERE em.media_id = ma.id
-              AND em.entity_type='movie'
-              AND em.entity_id=%s
-              AND em.deleted_at IS NULL
-              AND ma.kind=%s
-              AND ma.metadata IS NOT NULL
-            """,
-            (
-                _PIN_ONLY_SOURCE,
-                list(_PRIMARY_PIN_FLAGS),
-                list(_PRIMARY_PIN_FLAGS),
-                movie_uuid,
-                kind,
-            ),
-        )
+        release_movie_asset_pins(cur, movie_uuid, [kind])
         restore_source_default_artwork(cur, movie_uuid, kind)
+
+
+def release_movie_asset_pins(cur, movie_uuid: UUID, kinds: list[str]) -> None:
+    """Drop this film's pin from its images, leaving another film's pin alone."""
+    cur.execute(
+        """
+        SELECT ma.id, ma.metadata
+        FROM media_assets ma
+        WHERE ma.kind = ANY(%s) AND ma.metadata IS NOT NULL AND ma.id IN (
+            SELECT media_id FROM entity_media
+            WHERE entity_type='movie' AND entity_id=%s AND deleted_at IS NULL)
+        ORDER BY ma.id
+        FOR UPDATE
+        """,
+        (kinds, movie_uuid),
+    )
+    for row in cur.fetchall():
+        metadata = dict(row["metadata"] or {})
+        if not (media_pins.pin_flagged(metadata) or media_pins.PIN_OWNERS_KEY in metadata):
+            continue
+        others = [
+            owner for owner in media_pins.pin_owners(cur, row["id"], metadata) if owner != str(movie_uuid)
+        ]
+        # An empty list stays: without one, an upload's source reads as pinned everywhere.
+        metadata[media_pins.PIN_OWNERS_KEY] = others
+        if not others:
+            for flag in media_pins.PIN_FLAGS:
+                metadata.pop(flag, None)
+            if metadata.get("source") == _PIN_ONLY_SOURCE:
+                metadata.pop("source")
+        cur.execute("UPDATE media_assets SET metadata=%s WHERE id=%s", (Jsonb(json_ready(metadata)), row["id"]))
 
 
 def restore_source_default_artwork(cur, movie_uuid: UUID, kind: str) -> dict[str, Any] | None:
@@ -15247,30 +15437,7 @@ def sync_movie_artwork_pin(cur, movie_uuid: UUID, locks: list[str]) -> dict[str,
     )
     unlocked = [kind for kind, value in wanted.items() if not value]
     if unlocked:
-        cur.execute(
-            """
-            UPDATE media_assets ma
-            SET metadata = CASE
-                    WHEN ma.metadata->>'source' = %s
-                        THEN (ma.metadata - %s::text[]) - 'source'
-                    ELSE ma.metadata - %s::text[]
-                END
-            FROM entity_media em
-            WHERE em.media_id = ma.id
-              AND em.entity_type='movie'
-              AND em.entity_id=%s
-              AND em.deleted_at IS NULL
-              AND ma.kind = ANY(%s)
-              AND ma.metadata IS NOT NULL
-            """,
-            (
-                _PIN_ONLY_SOURCE,
-                list(_PRIMARY_PIN_FLAGS),
-                list(_PRIMARY_PIN_FLAGS),
-                movie_uuid,
-                unlocked,
-            ),
-        )
+        release_movie_asset_pins(cur, movie_uuid, unlocked)
         # Only a kind that was actually pinned hands its primary place back. A
         # caller that never mentioned artwork -- the public field-lock route,
         # say -- must not be able to move somebody's poster as a side effect.
@@ -15284,7 +15451,11 @@ def set_movie_field_locks(movie_uuid: UUID, body: dict[str, Any], *, permission:
     """Persist the set of locked field names for a movie and return the stored list."""
     locks = normalize_movie_field_locks(body.get("fieldLocks", body.get("field_locks")))
     with connect() as conn:
-        actor = require_next_permission(conn, permission)
+        actor = (
+            require_next_permission(conn, permission)
+            if isinstance(permission, str)
+            else require_any_next_permission(conn, permission)
+        )
         if not table_exists(conn, "movies"):
             raise NextApiError("Movie table is not available", 503)
         existing = movie_entity(conn, movie_uuid)
@@ -15299,6 +15470,7 @@ def set_movie_field_locks(movie_uuid: UUID, body: dict[str, Any], *, permission:
                     (Jsonb(json_ready({MOVIE_METADATA_LOCKS_KEY: locks})), movie_uuid),
                 )
                 sync_movie_artwork_pin(cur, movie_uuid, locks)
+            emit_movie_change(conn, movie_uuid)
     return locks
 
 
@@ -15620,6 +15792,7 @@ _MOVIE_ENTITY_ONLY_COLUMNS: tuple[str, ...] = (
     "owner_id",
     "client_id",
     "deleted_at",
+    "for_sale_at",
 )
 
 
@@ -15679,7 +15852,7 @@ def movie_identifier_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
 
 
 def all_movie_identifier_entities(
-    conn, *, limit: int = 200000, actor: dict[str, Any] | None = None
+    conn, *, limit: int = 200000, actor: dict[str, Any] | None = None, movie_ids: list[Any] | None = None
 ) -> list[dict[str, Any]]:
     """Global variant of ``movie_identifier_entities`` for the sync bootstrap.
 
@@ -15695,6 +15868,9 @@ def all_movie_identifier_entities(
             "WHERE EXISTS (SELECT 1 FROM movies m "
             f"WHERE m.id = movie_identifiers.movie_id AND {movie_where})"
         )
+    if movie_ids is not None:
+        scope_sql += (" AND " if scope_sql else "WHERE ") + "movie_id = ANY(%s::uuid[])"
+        scope_params = [*scope_params, movie_ids]
     with conn.cursor() as cur:
         cur.execute(
             f"""
@@ -15935,7 +16111,7 @@ def movie_container_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
                     'member' AS relationship
                 FROM container_movies cm
                 JOIN containers c ON c.id = cm.container_id
-                WHERE cm.movie_id=%s
+                WHERE cm.movie_id=%s AND c.deleted_at IS NULL
                 ORDER BY c.container_type, lower(c.title), cm.sort_order
                 """,
                 (movie_id,),
@@ -15959,7 +16135,7 @@ def movie_container_entities(conn, movie_id: UUID) -> list[dict[str, Any]]:
                     'collection_item' AS relationship
                 FROM collection_items ci
                 JOIN containers c ON c.id = ci.collection_id
-                WHERE ci.item_type='movie' AND ci.item_id=%s
+                WHERE ci.item_type='movie' AND ci.item_id=%s AND c.deleted_at IS NULL
                 ORDER BY lower(c.title), ci.sort_order
                 """,
                 (movie_id,),
@@ -15997,6 +16173,7 @@ def movie_media_group_entities(
                 (
                     SELECT COUNT(*)::int
                     FROM media_group_movies movie_count
+                    JOIN movies live ON live.id = movie_count.movie_id AND live.deleted_at IS NULL
                     WHERE movie_count.group_id = mg.id
                 ) AS movie_count
             FROM media_group_movies mgm
@@ -16046,6 +16223,7 @@ def movie_library_action_targets(conn, movie_id: UUID, actor: dict[str, Any]) ->
                        description, metadata, created_at, updated_at
                 FROM containers
                 WHERE container_type IN ('box_set', 'vault', 'collection')
+                  AND deleted_at IS NULL
                 ORDER BY container_type, lower(title), year NULLS LAST
                 """
             )
@@ -16261,7 +16439,9 @@ def attach_personal_list_state(conn, rows: list[dict[str, Any]], user_id: UUID |
     return rows
 
 
-def personal_list_counts(conn, user_id: UUID | str | None) -> dict[str, int]:
+def personal_list_counts(
+    conn, user_id: UUID | str | None, *, actor: dict[str, Any] | None
+) -> dict[str, int]:
     if not user_id:
         return {
             "watchlist": 0,
@@ -16285,15 +16465,16 @@ def personal_list_counts(conn, user_id: UUID | str | None) -> dict[str, int]:
         with conn.cursor() as cur:
             if table_exists(conn, "movies"):
                 # Counted the way the list renders (#719): a movie entry whose
-                # movie is hard-deleted or tombstoned is hidden by
+                # movie is hard-deleted, tombstoned or out of view is hidden by
                 # finalize_personal_list_rows, so it must not be counted
                 # either. Episode entries count on their own terms; their
                 # "episode gone" state stays visible in the list.
+                visible_sql, visible_params = visible_movie_where_sql(conn, actor, "m")
                 cur.execute(
-                    """
+                    f"""
                     SELECT COUNT(*)::int AS count
                     FROM watchlist_items w
-                    LEFT JOIN movies m ON m.id = w.movie_id AND m.deleted_at IS NULL
+                    LEFT JOIN movies m ON m.id = w.movie_id AND {visible_sql}
                     WHERE w.user_id=%s
                       AND (
                         m.id IS NOT NULL
@@ -16301,11 +16482,13 @@ def personal_list_counts(conn, user_id: UUID | str | None) -> dict[str, int]:
                         OR w.snapshot->>'kind' = 'episode'
                       )
                     """,
-                    (user_id,),
+                    (*visible_params, user_id),
                 )
             else:
                 cur.execute("SELECT COUNT(*)::int AS count FROM watchlist_items WHERE user_id=%s", (user_id,))
             counts["watchlist"] = int((cur.fetchone() or {}).get("count") or 0)
+        if table_exists(conn, "movies"):
+            counts["watchlist"] += len(watchlist_stand_in_rows(conn, user_id, actor=actor))
     if table_exists(conn, "watch_history"):
         # A count must be computed the way the list renders it, or the badge
         # becomes the one element on screen that confirms the truncation it
@@ -16583,24 +16766,61 @@ def freeze_surviving_snapshot_images(conn, movie_id: UUID) -> int:
         return max(int(cur.rowcount or 0), 0)
 
 
-def personal_list_snapshot_match_movie(conn, snapshot: dict[str, Any]) -> UUID | None:
+def personal_list_film_identifiers(
+    conn, snapshot: dict[str, Any], stored_movie_id
+) -> dict[tuple[str, str], set[str]]:
+    """The TMDB and IMDb ids known for an entry's film, per provider and type.
+
+    Taken from the snapshot and, while it still exists, from the stored film.
+    """
+    listed = snapshot.get("identifiers") if isinstance(snapshot.get("identifiers"), list) else []
+    items = [item for item in listed if isinstance(item, dict)]
+    items += [{"provider_id": name, "identifier": snapshot.get(f"{name}_id")} for name in ("tmdb", "imdb")]
+    if stored_movie_id and table_exists(conn, "movie_identifiers"):
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT provider_id, identifier_type, identifier FROM movie_identifiers WHERE movie_id=%s",
+                (stored_movie_id,),
+            )
+            items += cur.fetchall()
+    known: dict[tuple[str, str], set[str]] = {}
+    for item in items:
+        provider_id = (clean_text(item.get("provider_id") or item.get("provider")) or "").lower()
+        identifier = clean_text(item.get("identifier") or item.get("value"))
+        identifier_type = clean_text(item.get("identifier_type") or item.get("identifierType")) or "movie_id"
+        if provider_id in ("tmdb", "imdb") and identifier:
+            known.setdefault((provider_id, identifier_type), set()).add(identifier.lower())
+    return known
+
+
+def personal_list_snapshot_match_movie(
+    conn, snapshot: dict[str, Any], *, actor: dict[str, Any] | None, stored_movie_id=None
+) -> UUID | None:
     if not snapshot or not table_exists(conn, "movies"):
         return None
     barcode = clean_text(snapshot.get("barcode"))
     public_id = clean_text(snapshot.get("public_id"))
     title = clean_text(snapshot.get("title") or snapshot.get("movie_title"))
     year = clean_text(snapshot.get("year") or snapshot.get("movie_year"))
-    # Every lookup below excludes tombstoned movies: relinking a list entry to
-    # a movie that is itself deleted would only rebuild the orphan this
-    # function exists to repair (#719).
+    # Every lookup below is limited to films the actor may see, which also
+    # excludes tombstoned ones: relinking a list entry to a movie that is
+    # itself deleted would only rebuild the orphan this function exists to
+    # repair (#719).
+    visible_sql, visible_params = visible_movie_where_sql(conn, actor, "mv")
     with conn.cursor() as cur:
         if barcode:
-            cur.execute("SELECT id FROM movies WHERE barcode=%s AND deleted_at IS NULL LIMIT 1", (barcode,))
+            cur.execute(
+                f"SELECT mv.id FROM movies mv WHERE mv.barcode=%s AND {visible_sql} LIMIT 1",
+                (barcode, *visible_params),
+            )
             row = cur.fetchone()
             if row:
                 return row["id"]
         if public_id:
-            cur.execute("SELECT id FROM movies WHERE public_id=%s AND deleted_at IS NULL LIMIT 1", (public_id,))
+            cur.execute(
+                f"SELECT mv.id FROM movies mv WHERE mv.public_id=%s AND {visible_sql} LIMIT 1",
+                (public_id, *visible_params),
+            )
             row = cur.fetchone()
             if row:
                 return row["id"]
@@ -16615,44 +16835,59 @@ def personal_list_snapshot_match_movie(conn, snapshot: dict[str, Any]) -> UUID |
                 if not provider_id or not identifier:
                     continue
                 cur.execute(
-                    """
+                    f"""
                     SELECT mi.movie_id AS id
                     FROM movie_identifiers mi
-                    JOIN movies mv ON mv.id = mi.movie_id AND mv.deleted_at IS NULL
+                    JOIN movies mv ON mv.id = mi.movie_id AND {visible_sql}
                     WHERE mi.provider_id=%s AND mi.identifier_type=%s AND mi.identifier=%s
                     LIMIT 1
                     """,
-                    (provider_id, identifier_type, identifier),
+                    (*visible_params, provider_id, identifier_type, identifier),
                 )
                 row = cur.fetchone()
                 if row:
                     return row["id"]
         if title:
+            # A film with another TMDB or IMDb id is another film, whatever its title.
+            other_sql = ""
+            other_params: list[Any] = []
+            if table_exists(conn, "movie_identifiers"):
+                known = personal_list_film_identifiers(conn, snapshot, stored_movie_id)
+                for (provider_id, identifier_type), values in known.items():
+                    other_sql += """
+                      AND NOT COALESCE((
+                          SELECT bool_and(lower(other.identifier) <> ALL(%s::text[]))
+                          FROM movie_identifiers other
+                          WHERE other.movie_id = mv.id
+                            AND other.provider_id=%s AND other.identifier_type=%s
+                      ), false)
+                    """
+                    other_params += [sorted(values), provider_id, identifier_type]
             if year:
                 cur.execute(
-                    """
-                    SELECT id
-                    FROM movies
-                    WHERE lower(title)=lower(%s) AND year=%s AND deleted_at IS NULL
-                    ORDER BY updated_at DESC
+                    f"""
+                    SELECT mv.id
+                    FROM movies mv
+                    WHERE lower(mv.title)=lower(%s) AND mv.year=%s AND {visible_sql}{other_sql}
+                    ORDER BY mv.updated_at DESC
                     LIMIT 1
                     """,
-                    (title, year),
+                    (title, year, *visible_params, *other_params),
                 )
             else:
                 cur.execute(
-                    """
-                    SELECT id
-                    FROM movies
-                    WHERE lower(title)=lower(%s) AND deleted_at IS NULL
-                    ORDER BY updated_at DESC
-                    LIMIT 1
+                    f"""
+                    SELECT mv.id
+                    FROM movies mv
+                    WHERE lower(mv.title)=lower(%s) AND {visible_sql}{other_sql}
+                    LIMIT 2
                     """,
-                    (title,),
+                    (title, *visible_params, *other_params),
                 )
-            row = cur.fetchone()
-            if row:
-                return row["id"]
+            # Without a year, a title two films share says nothing about which one.
+            rows = cur.fetchall()
+            if rows and (year or len(rows) == 1):
+                return rows[0]["id"]
     return None
 
 
@@ -16743,11 +16978,15 @@ def repair_orphaned_snapshot_images(conn, rows: list[dict[str, Any]]) -> None:
         row[key] = recovered.get(asset_id) or None
 
 
-def relink_personal_list_snapshot(conn, row: dict[str, Any], *, kind: str) -> dict[str, Any]:
+def relink_personal_list_snapshot(
+    conn, row: dict[str, Any], *, kind: str, actor: dict[str, Any] | None
+) -> dict[str, Any]:
     if row.get("movie_exists") is not False:
         return row
     snapshot = row.get("snapshot") if isinstance(row.get("snapshot"), dict) else {}
-    matched_movie_id = personal_list_snapshot_match_movie(conn, snapshot)
+    matched_movie_id = personal_list_snapshot_match_movie(
+        conn, snapshot, actor=actor, stored_movie_id=row.get("list_movie_id")
+    )
     if not matched_movie_id:
         return row
     row["id"] = matched_movie_id
@@ -16776,25 +17015,160 @@ def relink_personal_list_snapshot(conn, row: dict[str, Any], *, kind: str) -> di
     return row
 
 
-def finalize_personal_list_rows(conn, rows: list[dict[str, Any]], *, kind: str) -> list[dict[str, Any]]:
-    finalized: list[dict[str, Any]] = []
+def watchlist_stand_ins(conn, user_id, *, actor: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Film entries whose stored link is not in view but that match a film that is.
+
+    Each result carries the entry's `id`, its stored `movie_id`, `added_at` and
+    the `stand_in_id` the entry is read as. The stored link is not rewritten.
+    """
+    if not user_id or not table_exists(conn, "watchlist_items") or not table_exists(conn, "movies"):
+        return []
+    visible_sql, visible_params = visible_movie_where_sql(conn, actor, "m")
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT w.id, w.movie_id, w.added_at, w.snapshot
+            FROM watchlist_items w
+            WHERE w.user_id=%s
+              AND w.episode_id IS NULL
+              AND w.snapshot->>'kind' IS DISTINCT FROM 'episode'
+              AND NOT EXISTS (SELECT 1 FROM movies m WHERE m.id = w.movie_id AND {visible_sql})
+            ORDER BY w.added_at DESC
+            """,
+            (user_id, *visible_params),
+        )
+        rows = cur.fetchall()
+    stand_ins = []
     for row in rows:
+        snapshot = row.get("snapshot") if isinstance(row.get("snapshot"), dict) else {}
+        matched = personal_list_snapshot_match_movie(
+            conn, snapshot, actor=actor, stored_movie_id=row.get("movie_id")
+        )
+        if matched:
+            stand_ins.append({**row, "stand_in_id": matched})
+    return stand_ins
+
+
+def watchlist_stand_in_rows(conn, user_id, *, actor: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """The stand-ins the list shows: one per film, none for a film with its own entry."""
+    stand_ins = watchlist_stand_ins(conn, user_id, actor=actor)
+    if not stand_ins:
+        return []
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT movie_id FROM watchlist_items WHERE user_id=%s AND movie_id = ANY(%s)",
+            (user_id, [row["stand_in_id"] for row in stand_ins]),
+        )
+        taken = {row["movie_id"] for row in cur.fetchall()}
+    shown = []
+    for row in stand_ins:
+        if row["stand_in_id"] not in taken:
+            taken.add(row["stand_in_id"])
+            shown.append(row)
+    return shown
+
+
+def delete_watchlist_movie_entries(
+    conn, user_id, movie_id: UUID, *, actor: dict[str, Any] | None, include_stand_ins: bool
+) -> list[Any]:
+    """Delete the user's entries that are this film.
+
+    Entries stored on another film and only read as this one are kept unless
+    `include_stand_ins` is set.
+
+    Returns the stored film id of every deleted row, which is what the sync
+    stream knows the entry by.
+    """
+    entry_ids = [
+        row["id"]
+        for row in (watchlist_stand_ins(conn, user_id, actor=actor) if actor and include_stand_ins else [])
+        if str(row["stand_in_id"]) == str(movie_id)
+    ]
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            DELETE FROM watchlist_items
+            WHERE user_id IS NOT DISTINCT FROM %s
+              AND episode_id IS NULL
+              AND (movie_id = %s OR id = ANY(%s::uuid[]))
+            RETURNING movie_id
+            """,
+            (user_id, movie_id, entry_ids),
+        )
+        return [row["movie_id"] for row in cur.fetchall()]
+
+
+def keep_entry_title(conn, row: dict[str, Any], *, kind: str) -> None:
+    """Give an entry without a stored title one, while its film is in view.
+
+    The entry is then still named once the film no longer is.
+    """
+    snapshot = row.get("snapshot") if isinstance(row.get("snapshot"), dict) else {}
+    if not row.get("movie_exists") or not row.get("title") or snapshot.get("title") or snapshot.get("movie_title"):
+        return
+    table, key = (
+        ("watchlist_items", "watchlist_item_id") if kind == "watchlist" else ("watch_history", "watch_history_id")
+    )
+    if not row.get(key):
+        return
+    kept = {"title": row["title"], **({"year": row["year"]} if row.get("year") else {})}
+    row["snapshot"] = {**snapshot, **kept}
+    try:
+        with conn.transaction():
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"UPDATE {table} SET snapshot = snapshot || %s WHERE id=%s AND user_id=%s",
+                    (Jsonb(json_ready(kept)), row[key], row.get("list_user_id")),
+                )
+    except Exception:
+        current_app.logger.warning("Unable to keep personal list title", exc_info=True)
+
+
+def finalize_personal_list_rows(
+    conn, rows: list[dict[str, Any]], *, kind: str, actor: dict[str, Any] | None
+) -> list[dict[str, Any]]:
+    finalized: list[dict[str, Any]] = []
+    listed = {row.get("id") for row in rows if row.get("movie_exists")}
+    for row in rows:
+        relinkable = not row.get("movie_exists")
+        # Read as another film than the stored one: its snapshot describes a
+        # different record, so it neither fills this row nor travels with it.
+        stand_in = bool(
+            kind == "watchlist"
+            and row.get("movie_exists")
+            and row.get("list_movie_id")
+            and str(row.get("id")) != str(row.get("list_movie_id"))
+        )
         with_preview = with_preview_media_urls(row)
+        if stand_in:
+            with_preview["snapshot"] = {}
+        # True while the linked film exists, whether or not it is in view.
+        movie_live = bool(with_preview.pop("movie_live", False))
         apply_personal_list_snapshot_fallback(with_preview)
-        relink_personal_list_snapshot(conn, with_preview, kind=kind)
+        if not movie_live:
+            relink_personal_list_snapshot(conn, with_preview, kind=kind, actor=actor)
         apply_personal_list_snapshot_fallback(with_preview)
+        if not stand_in:
+            keep_entry_title(conn, with_preview, kind=kind)
+        if kind == "watchlist" and relinkable and with_preview.get("movie_exists"):
+            # A replacement found just now is not listed a second time.
+            if with_preview.get("id") in listed:
+                continue
+            listed.add(with_preview.get("id"))
         if kind == "watchlist" and with_preview.get("movie_exists") is False:
             # A watchlist entry whose movie is gone is hidden, not shown as a
             # dead card (#719): deletion now removes the rows outright, but
             # entries orphaned before that change -- or whose movie was
-            # tombstoned by a sync client -- still exist in the table. The
-            # relink above already gave a re-added copy of the movie its
+            # tombstoned by a sync client -- still exist in the table. An entry
+            # whose film is out of view is hidden too. The relink above already gave a re-added copy of the movie its
             # chance to reclaim the row. Watched is the deliberate contrast:
             # history keeps its snapshot entries.
             continue
         if (
             kind == "watched"
             and with_preview.get("movie_exists") is False
+            # The preference is about deleted films, not ones out of view.
+            and not movie_live
             and user_delete_removes_watch_history(conn, with_preview.get("list_user_id"))
         ):
             # Same treatment the watchlist gets above, but only for a user who
@@ -16811,7 +17185,20 @@ def finalize_personal_list_rows(conn, rows: list[dict[str, Any]], *, kind: str) 
     return finalized
 
 
-def personal_movie_state(conn, movie_id: UUID, user_id: UUID | str | None) -> dict[str, Any]:
+def personal_movie_state(
+    conn,
+    movie_id: UUID,
+    user_id: UUID | str | None,
+    *,
+    film_in_view: bool = True,
+    actor: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The user's own state for a film, plus what the film says about others.
+
+    With `film_in_view=False` only the user's own entries are filled; the
+    owner, owner rating and borrowing fields keep their empty values. With
+    `actor`, a watchlist entry read as this film counts as on the watchlist.
+    """
     state: dict[str, Any] = {
         "onWatchlist": False,
         "watchlistAddedAt": None,
@@ -16847,6 +17234,12 @@ def personal_movie_state(conn, movie_id: UUID, user_id: UUID | str | None) -> di
         if row:
             state["onWatchlist"] = True
             state["watchlistAddedAt"] = row.get("added_at")
+        elif actor and film_in_view:
+            for entry in watchlist_stand_ins(conn, user_id, actor=actor):
+                if str(entry["stand_in_id"]) == str(movie_id):
+                    state["onWatchlist"] = True
+                    state["watchlistAddedAt"] = entry.get("added_at")
+                    break
     if table_exists(conn, "watch_history"):
         with conn.cursor() as cur:
             cur.execute(
@@ -16861,7 +17254,15 @@ def personal_movie_state(conn, movie_id: UUID, user_id: UUID | str | None) -> di
             )
             rows = cur.fetchall()
         state["history"] = rows
-        state["watchCount"] = len(rows)
+        watch_count = len(rows)
+        if watch_count >= 50:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT COUNT(*)::int AS count FROM watch_history WHERE user_id=%s AND movie_id=%s",
+                    (user_id, movie_id),
+                )
+                watch_count = int((cur.fetchone() or {}).get("count") or 0)
+        state["watchCount"] = watch_count
         state["lastWatched"] = rows[0].get("watched_at") if rows else None
     if table_exists(conn, "movie_tags") and table_exists(conn, "tags"):
         with conn.cursor() as cur:
@@ -16901,10 +17302,10 @@ def personal_movie_state(conn, movie_id: UUID, user_id: UUID | str | None) -> di
                 WHERE r.movie_id=%s
                   AND (
                     r.user_id = %s
-                    OR (m.owner_id IS NOT NULL AND m.owner_id <> %s AND r.user_id = m.owner_id)
+                    OR (%s AND m.owner_id IS NOT NULL AND m.owner_id <> %s AND r.user_id = m.owner_id)
                   )
                 """,
-                (movie_id, user_id, user_id),
+                (movie_id, user_id, film_in_view, user_id),
             )
             rating_rows = cur.fetchall()
         for r in rating_rows:
@@ -16929,6 +17330,8 @@ def personal_movie_state(conn, movie_id: UUID, user_id: UUID | str | None) -> di
             loan_row = cur.fetchone()
         if loan_row:
             state["activeLoan"] = _loan_row_entity(loan_row)
+    if not film_in_view:
+        return state
     if table_exists(conn, "loan_requests"):
         request_state = personal_movie_loan_request_state(conn, movie_id, user_id)
         state["loanRequest"] = request_state.get("outgoing")
@@ -16937,12 +17340,23 @@ def personal_movie_state(conn, movie_id: UUID, user_id: UUID | str | None) -> di
     # a bare owner_id comparison because movies created via the sync/import path carry
     # a NULL owner_id, which would make every viewer look like the owner. Compute the
     # decision here where group membership is known.
-    actor = {"id": user_id}
+    borrower = {"id": user_id}
     owner_id = resolve_movie_owner_id(conn, movie_id, viewer_id=user_id)
     state["ownerUserId"] = str(owner_id) if owner_id else None
     state["isOwnMovie"] = bool(owner_id) and str(owner_id) == str(user_id)
-    state["canRequestBorrow"] = movie_borrowable_from_other(conn, actor, movie_id)
+    state["canRequestBorrow"] = movie_borrowable_from_other(conn, borrower, movie_id)
     return state
+
+
+def actor_movie_state(conn, movie_id: UUID, actor: dict[str, Any] | None) -> dict[str, Any]:
+    """`personal_movie_state` for a route's actor, within their library view."""
+    return personal_movie_state(
+        conn,
+        movie_id,
+        actor.get("id") if actor else None,
+        film_in_view=actor_can_view_movie(conn, actor, movie_id),
+        actor=actor,
+    )
 
 
 def watchlist_sync_entity(conn, user_id, movie_id) -> dict[str, Any] | None:
@@ -17051,7 +17465,7 @@ def all_watch_history_sync_entities(conn, user_id) -> list[dict[str, Any]]:
     return entities
 
 
-def clear_watchlist_after_watch(conn, user_id, *, movie_id=None, episode_id=None) -> int:
+def clear_watchlist_after_watch(conn, user_id, *, movie_id=None, episode_id=None, actor=None) -> int:
     """Recording a watch takes its subject off the watchlist.
 
     The two lists answer different questions -- the watchlist is an intention,
@@ -17076,20 +17490,13 @@ def clear_watchlist_after_watch(conn, user_id, *, movie_id=None, episode_id=None
     if not table_exists(conn, "watchlist_items"):
         return 0
     if movie_id is not None:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                DELETE FROM watchlist_items
-                WHERE user_id IS NOT DISTINCT FROM %s
-                  AND movie_id = %s
-                  AND episode_id IS NULL
-                """,
-                (user_id, movie_id),
-            )
-            removed = max(int(cur.rowcount or 0), 0)
-        if removed and user_id is not None:
-            emit_watchlist_change(conn, user_id, movie_id, operation="delete")
-        return removed
+        stored = delete_watchlist_movie_entries(
+            conn, user_id, movie_id, actor=actor, include_stand_ins=True
+        )
+        if user_id is not None:
+            for stored_id in {item for item in stored if item}:
+                emit_watchlist_change(conn, user_id, stored_id, operation="delete")
+        return len(stored)
     if episode_id is not None:
         with conn.cursor() as cur:
             cur.execute(
@@ -17221,6 +17628,7 @@ def _wishlist_row_entity(row: dict[str, Any]) -> dict[str, Any]:
         "addedAt": row.get("added_at"),
         "acquiredAt": row.get("acquired_at"),
         "acquiredMovieId": str(acquired_movie) if acquired_movie else None,
+        "order": order_entity(row),
         "createdByUserId": str(created_by) if created_by else None,
         # Price alert fields
         "alertEnabled": bool(row.get("alert_enabled")),
@@ -17304,7 +17712,8 @@ def wishlist_sync_entity(conn, user_id, item_id) -> dict[str, Any] | None:
                    note, snapshot, added_at, acquired_at, acquired_movie_id,
                    created_by_user_id,
                    alert_enabled, target_price, price_url, last_seen_price,
-                   price_currency, last_price_checked_at, last_alerted_at
+                   price_currency, last_price_checked_at, last_alerted_at,
+                   ordered_at, order_shop, order_price, order_currency, expected_date
             FROM wishlist_items
             WHERE user_id=%s AND id=%s
             """,
@@ -17328,7 +17737,8 @@ def all_wishlist_sync_entities(conn, user_id) -> list[dict[str, Any]]:
                    note, snapshot, added_at, acquired_at, acquired_movie_id,
                    created_by_user_id,
                    alert_enabled, target_price, price_url, last_seen_price,
-                   price_currency, last_price_checked_at, last_alerted_at
+                   price_currency, last_price_checked_at, last_alerted_at,
+                   ordered_at, order_shop, order_price, order_currency, expected_date
             FROM wishlist_items
             WHERE user_id=%s
             ORDER BY added_at
@@ -18079,6 +18489,15 @@ def personal_movie_loan_request_state(
     return state
 
 
+def refuse_second_active_loan(conn, movie_id) -> None:
+    """Call inside the transaction that inserts the loan; the lock ends with it."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"loan:{movie_id}",))
+        cur.execute("SELECT id FROM loans WHERE movie_id=%s AND returned_at IS NULL LIMIT 1", (movie_id,))
+        if cur.fetchone():
+            raise NextApiError("This disc is already lent out. Mark it returned first.", 409)
+
+
 def create_loan_from_request(conn, request_row: dict[str, Any], actor: dict[str, Any] | None) -> UUID | None:
     """Materialize an outbound loan from an approved borrow request.
 
@@ -18093,6 +18512,7 @@ def create_loan_from_request(conn, request_row: dict[str, Any], actor: dict[str,
     snapshot = request_row.get("snapshot") or {}
     return_by = request_row.get("return_by")
     created_by = (actor or {}).get("id") or owner_id
+    refuse_second_active_loan(conn, movie_id)
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -18109,9 +18529,17 @@ def create_loan_from_request(conn, request_row: dict[str, Any], actor: dict[str,
     return loan_id
 
 
-def personal_list_movie_entities(conn, user_id: UUID | str, *, kind: str, limit: int = 200) -> list[dict[str, Any]]:
+def personal_list_movie_entities(
+    conn, user_id: UUID | str, *, kind: str, actor: dict[str, Any] | None, limit: int = 200
+) -> list[dict[str, Any]]:
+    """The film half of the watchlist and the watched list.
+
+    Films are joined within `actor`'s library view; without one, an entry is
+    read from its own stored snapshot.
+    """
     if not user_id or not table_exists(conn, "movies"):
         return []
+    visible_sql, visible_params = visible_movie_where_sql(conn, actor, "m")
     limit = min(max(int(limit or 200), 1), PERSONAL_LIST_MAX_PAGE_SIZE)
     media_join = table_exists(conn, "entity_media") and table_exists(conn, "media_assets")
     poster_select = (
@@ -18189,6 +18617,10 @@ def personal_list_movie_entities(conn, user_id: UUID | str, *, kind: str, limit:
     if kind == "watchlist":
         if not table_exists(conn, "watchlist_items"):
             return []
+        # An entry without a stored link is left to the relink, which stores one.
+        stand_ins = [
+            row for row in watchlist_stand_in_rows(conn, user_id, actor=actor) if row["movie_id"]
+        ]
         with conn.cursor() as cur:
             cur.execute(
                 f"""
@@ -18201,19 +18633,25 @@ def personal_list_movie_entities(conn, user_id: UUID | str, *, kind: str, limit:
                     w.added_at AS watchlist_added_at,
                     true AS on_watchlist,
                     latest.watched_at AS last_watched,
-                    m.id IS NOT NULL AS movie_exists
+                    m.id IS NOT NULL AS movie_exists,
+                    EXISTS (
+                        SELECT 1 FROM movies live WHERE live.id=w.movie_id AND live.deleted_at IS NULL
+                    ) AS movie_live
                 FROM watchlist_items w
                 -- A movie tombstoned by a sync client (deleted_at set) is as
                 -- gone as a hard-deleted one for watchlist purposes: the join
                 -- misses, movie_exists reads false, and the row is dropped by
                 -- finalize_personal_list_rows unless the relink finds a live
-                -- replacement (#719).
-                LEFT JOIN movies m ON m.id = w.movie_id AND m.deleted_at IS NULL
+                -- replacement (#719). `stand_in` names the film an entry is
+                -- read as when its own is not in view.
+                LEFT JOIN unnest(%s::uuid[], %s::uuid[]) AS stand_in(item_id, movie_id)
+                    ON stand_in.item_id = w.id
+                LEFT JOIN movies m ON m.id = COALESCE(stand_in.movie_id, w.movie_id) AND {visible_sql}
                 {poster_join}
                 LEFT JOIN LATERAL (
                     SELECT MAX(watched_at) AS watched_at
                     FROM watch_history wh
-                    WHERE wh.user_id=w.user_id AND wh.movie_id=w.movie_id
+                    WHERE wh.user_id=w.user_id AND wh.movie_id=COALESCE(stand_in.movie_id, w.movie_id)
                 ) latest ON true
                 -- Episode entries are a different shape and are built by
                 -- `personal_list_episode_entities`. Without this they would not
@@ -18228,9 +18666,15 @@ def personal_list_movie_entities(conn, user_id: UUID | str, *, kind: str, limit:
                 ORDER BY w.added_at DESC
                 LIMIT %s
                 """,
-                (user_id, limit),
+                (
+                    [row["id"] for row in stand_ins],
+                    [row["stand_in_id"] for row in stand_ins],
+                    *visible_params,
+                    user_id,
+                    limit,
+                ),
             )
-            rows = finalize_personal_list_rows(conn, cur.fetchall(), kind="watchlist")
+            rows = finalize_personal_list_rows(conn, cur.fetchall(), kind="watchlist", actor=actor)
         return attach_movie_search_credits(
             conn,
             attach_media_group_availability(conn, attach_digital_availability(conn, rows)),
@@ -18254,7 +18698,10 @@ def personal_list_movie_entities(conn, user_id: UUID | str, *, kind: str, limit:
                         WHERE w.user_id=wh.user_id AND w.movie_id=wh.movie_id
                     ) AS on_watchlist,
                     wh.watched_at AS last_watched,
-                    m.id IS NOT NULL AS movie_exists
+                    m.id IS NOT NULL AS movie_exists,
+                    EXISTS (
+                        SELECT 1 FROM movies live WHERE live.id=wh.movie_id AND live.deleted_at IS NULL
+                    ) AS movie_live
                 FROM watch_history wh
                 -- `deleted_at IS NULL` here too, matching the watchlist branch.
                 -- Without it a movie tombstoned by a sync client still joined
@@ -18265,7 +18712,7 @@ def personal_list_movie_entities(conn, user_id: UUID | str, *, kind: str, limit:
                 -- the open question left in personal-lists-on-deletion.md.
                 -- The entry itself still survives (§2): it merely stops
                 -- pretending its film is still here.
-                LEFT JOIN movies m ON m.id = wh.movie_id AND m.deleted_at IS NULL
+                LEFT JOIN movies m ON m.id = wh.movie_id AND {visible_sql}
                 {poster_join}
                 -- Same exclusion as the watchlist branch above, and the same
                 -- reason. An episode watch deliberately carries `movie_id IS
@@ -18277,15 +18724,15 @@ def personal_list_movie_entities(conn, user_id: UUID | str, *, kind: str, limit:
                 ORDER BY wh.watched_at DESC, wh.created_at DESC
                 LIMIT %s
                 """,
-                (user_id, limit),
+                (*visible_params, user_id, limit),
             )
-            rows = finalize_personal_list_rows(conn, cur.fetchall(), kind="watched")
+            rows = finalize_personal_list_rows(conn, cur.fetchall(), kind="watched", actor=actor)
         return attach_movie_search_credits(conn, attach_media_group_availability(conn, attach_digital_availability(conn, rows)))
     return []
 
 
 def personal_list_episode_entities(
-    conn, user_id: UUID | str, *, kind: str, limit: int = 200
+    conn, user_id: UUID | str, *, kind: str, limit: int = 200, actor: dict[str, Any] | None = None
 ) -> list[dict[str, Any]]:
     """The episode half of the watchlist and the watched list.
 
@@ -18312,7 +18759,8 @@ def personal_list_episode_entities(
     # The same fallback chain `season_episode_entities` documents, over the same
     # two artwork joins. Repeated rather than shared because the surrounding
     # queries differ; the chain itself is asserted in one place by the tests.
-    artwork_joins = """
+    disc_where, disc_params = series_disc_scope_sql(conn, actor)
+    artwork_joins = f"""
             LEFT JOIN LATERAL (
                 SELECT ma.id, ma.storage_backend, ma.storage_key, ma.source_url
                 FROM entity_media em
@@ -18336,7 +18784,7 @@ def personal_list_episode_entities(
             LEFT JOIN LATERAL (
                 SELECT m.id
                 FROM movie_episodes me
-                JOIN movies m ON m.id = me.movie_id AND m.deleted_at IS NULL
+                JOIN movies m ON m.id = me.movie_id AND {disc_where}
                 WHERE me.episode_id = e.id
                 ORDER BY m.created_at
                 LIMIT 1
@@ -18344,7 +18792,7 @@ def personal_list_episode_entities(
             LEFT JOIN LATERAL (
                 SELECT m.id
                 FROM movie_seasons ms
-                JOIN movies m ON m.id = ms.movie_id AND m.deleted_at IS NULL
+                JOIN movies m ON m.id = ms.movie_id AND {disc_where}
                 WHERE ms.season_id = e.season_id
                 ORDER BY m.created_at
                 LIMIT 1
@@ -18429,7 +18877,8 @@ def personal_list_episode_entities(
         return []
 
     with conn.cursor() as cur:
-        cur.execute(sql, (user_id, limit))
+        # The two disc joins precede the WHERE clause in the statement.
+        cur.execute(sql, (*disc_params, *disc_params, user_id, limit))
         rows = cur.fetchall()
 
     entities = []
@@ -18831,6 +19280,7 @@ def media_group_entities(conn, *, limit: int = 200, actor: dict[str, Any] | None
                 (
                     SELECT COUNT(*)::int
                     FROM media_group_movies mgmv
+                    JOIN movies live ON live.id = mgmv.movie_id AND live.deleted_at IS NULL
                     WHERE mgmv.group_id = mg.id
                 ) AS movie_count,
                 (
@@ -19013,6 +19463,7 @@ def media_group_detail_entity(conn, group_id: UUID, actor: dict[str, Any] | None
                 (
                     SELECT COUNT(*)::int
                     FROM media_group_movies mgmv
+                    JOIN movies live ON live.id = mgmv.movie_id AND live.deleted_at IS NULL
                     WHERE mgmv.group_id = mg.id
                 ) AS movie_count,
                 (
@@ -19841,8 +20292,14 @@ def movie_detail_entity(
         value_lock = None
     return {
         "movie": movie,
+        # Which films somebody may change hangs on ownership and groups, which a
+        # role permission does not tell the page.
+        **({"actions": {"canEdit": actor_can_edit_visible_movie(conn, actor, movie)}} if actor else {}),
         "estimatedValueLocked": bool(value_lock),
         "estimatedValueLockedBy": value_lock,
+        # Its own key rather than more columns on `movie`: that object is the
+        # sync entity, and the shop and the price currency are not on the wire.
+        "purchase": movie_purchase_entity(conn, movie_id) if table_exists(conn, "purchase_places") else None,
         "identityDebug": identity_debug,
         "identifiers": movie_identifier_entities(conn, movie_id),
         "localizations": movie_localization_entities(conn, movie_id),
@@ -20358,7 +20815,7 @@ def refresh_person_metadata(
             award_groups = awards_result.get("awardGroups") or []
             awards_hit = bool(awards)
     except Exception:
-        current_app.logger.warning(
+        logging.getLogger(__name__).warning(
             "Person awards lookup failed for %s; keeping existing awards", person_id, exc_info=True
         )
         awards_status = "error"
@@ -20368,7 +20825,8 @@ def refresh_person_metadata(
     preview_metadata = preview_person.get("metadata") if isinstance(preview_person.get("metadata"), dict) else {}
     preview_metadata = dict(preview_metadata)
     for key in ("name", "birth_date", "death_date", "place_of_birth", "known_for"):
-        if updates.get(key):
+        # A name somebody already has is theirs; a provider only fills a missing one.
+        if updates.get(key) and not (key == "name" and preview_person.get("name")):
             preview_person[key] = updates[key]
     if updates["profile_url"]:
         preview_person["profile_url"] = updates["profile_url"]
@@ -20407,7 +20865,7 @@ def refresh_person_metadata(
                 """
                 UPDATE people
                 SET
-                    name=COALESCE(NULLIF(%s, ''), name),
+                    name=COALESCE(NULLIF(name, ''), NULLIF(%s, ''), name),
                     birth_date=COALESCE(NULLIF(%s, '')::date, birth_date),
                     death_date=COALESCE(NULLIF(%s, '')::date, death_date),
                     place_of_birth=COALESCE(NULLIF(%s, ''), place_of_birth),
@@ -20444,7 +20902,7 @@ def refresh_person_metadata(
         try:
             sync_person_profile_media(conn, person_id, profile_urls, provider_id=updates["source"])
         except Exception:
-            current_app.logger.warning(
+            logging.getLogger(__name__).warning(
                 "Person profile media sync failed for %s", person_id, exc_info=True
             )
         detail = person_detail_entity(conn, person_id, actor=actor) or preview_detail
@@ -20631,6 +21089,7 @@ def set_primary_movie_media_asset(
               AND em.deleted_at IS NULL
               AND em.hidden_at IS NULL
               AND ma.kind=%s
+            FOR UPDATE OF ma
             """,
             (movie_id, media_id, kind),
         )
@@ -20668,6 +21127,8 @@ def set_primary_movie_media_asset(
         )
         media_metadata = media.get("metadata") if isinstance(media, dict) else {}
         media_metadata = media_metadata if isinstance(media_metadata, dict) else {}
+        owners = media_pins.pin_owners(cur, media_id, media_metadata)
+        media_metadata[media_pins.PIN_OWNERS_KEY] = media_pins.owners_with(owners, movie_id)
         media_metadata.update(
             {
                 "lockedPrimary": True,
@@ -21156,6 +21617,36 @@ def store_uploaded_poster_asset(
     )
 
 
+def stored_pin_owners(cur, kind: str, sha256: Any) -> list[str] | None:
+    """Pins already on the asset an upload of these bytes is about to overwrite.
+
+    ``None`` when there is nothing to carry over; an empty list is an answer.
+    """
+    # The asset may not exist yet, so a row lock alone cannot hold off a second upload.
+    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"media-pins:{kind}:{sha256}",))
+    cur.execute(
+        "SELECT id, metadata FROM media_assets WHERE kind=%s AND variant='original' AND sha256=%s FOR UPDATE",
+        (kind, sha256),
+    )
+    row = cur.fetchone()
+    metadata = (row or {}).get("metadata") or {}
+    if not (media_pins.pin_flagged(metadata) or media_pins.PIN_OWNERS_KEY in metadata):
+        return None
+    return media_pins.pin_owners(cur, row["id"], metadata)
+
+
+def keep_pin_owners(cur, media: Any, owners: list[str] | None, entity_id: UUID, primary: bool) -> None:
+    if not isinstance(media, dict) or (owners is None and not primary):
+        return
+    owners = owners or []
+    metadata = dict(media.get("metadata") or {})
+    if owners:
+        metadata.update({"lockedPrimary": True, "userSelectedPrimary": True})
+    metadata[media_pins.PIN_OWNERS_KEY] = media_pins.owners_with(owners, entity_id) if primary else owners
+    media["metadata"] = metadata
+    cur.execute("UPDATE media_assets SET metadata=%s WHERE id=%s", (Jsonb(json_ready(metadata)), media.get("id")))
+
+
 def create_uploaded_movie_media_asset(
     conn,
     *,
@@ -21176,6 +21667,7 @@ def create_uploaded_movie_media_asset(
         if not storage_key:
             raise NextApiError("Uploaded artwork did not produce a storage key", 500)
         media_id = media_asset_uuid(storage_key)
+        pinned_owners = stored_pin_owners(cur, kind, upload_info.get("sha256"))
         cur.execute(
             """
             INSERT INTO media_assets (
@@ -21243,6 +21735,7 @@ def create_uploaded_movie_media_asset(
             ),
         )
         media = cur.fetchone()
+        keep_pin_owners(cur, media, pinned_owners, movie_id, primary)
 
         if kind == "backdrop":
             # Uploading it again is choosing it again.
@@ -21389,6 +21882,7 @@ def set_primary_entity_media_asset(
                 created_at
             FROM media_assets
             WHERE id=%s AND kind=%s
+            FOR UPDATE
             """,
             (media_id, kind),
         )
@@ -21440,6 +21934,8 @@ def set_primary_entity_media_asset(
         )
         media_metadata = media.get("metadata") if isinstance(media, dict) else {}
         media_metadata = media_metadata if isinstance(media_metadata, dict) else {}
+        owners = media_pins.pin_owners(cur, media_id, media_metadata)
+        media_metadata[media_pins.PIN_OWNERS_KEY] = media_pins.owners_with(owners, entity_id)
         media_metadata.update(
             {
                 "lockedPrimary": True,
@@ -21507,6 +22003,7 @@ def create_uploaded_entity_media_asset(
         if not storage_key:
             raise NextApiError("Uploaded artwork did not produce a storage key", 500)
         media_id = media_asset_uuid(storage_key)
+        pinned_owners = stored_pin_owners(cur, kind, upload_info.get("sha256"))
         cur.execute(
             """
             INSERT INTO media_assets (
@@ -21571,6 +22068,7 @@ def create_uploaded_entity_media_asset(
             ),
         )
         media = cur.fetchone()
+        keep_pin_owners(cur, media, pinned_owners, entity_id, primary)
         if entity_type == "movie" and kind == "backdrop":
             # Uploading a removed image again is choosing it again.
             update_removed_backdrops(cur, entity_id, remove=media_asset_backdrop_urls(media))
@@ -23439,6 +23937,7 @@ def collection_item_entities(conn, container_id: UUID, actor: dict[str, Any] | N
 {poster_join}
 {member_poster_sql}
                 WHERE ci.collection_id=%s AND ci.item_type <> 'movie'
+                  AND c.deleted_at IS NULL
                   AND {visibility_where}
                 ORDER BY ci.sort_order, c.container_type, lower(c.title)
                 """,
@@ -24198,38 +24697,43 @@ def refresh_container_metadata(
         suffix = "..." if len(summary["memberTitles"]) > 8 else ""
         generated_description = f"Contains {summary.get('movieCount', 0)} movies: {titles}{suffix}"
 
-    metadata_updates = {
-        "aggregate": summary,
-        "videos": videos[:80],
-    }
-    # The box-set's own poster/backdrop fetched from a source (e.g. MovieVault)
-    # always wins over artwork aggregated from member movies, but never over a
-    # cover the container already owns or that the user locked.
-    has_own_poster = bool(clean_text(metadata.get("poster_url"))) and not metadata.get("poster_from_members")
-    has_own_backdrop = bool(clean_text(metadata.get("backdrop_url"))) and not metadata.get("backdrop_from_members")
     box_set_poster = clean_text(box_set_artwork.get("poster_url")) if box_set_artwork else ""
     box_set_backdrop = clean_text(box_set_artwork.get("backdrop_url")) if box_set_artwork else ""
-    if box_set_poster and not metadata.get("poster_locked") and not has_own_poster:
-        metadata_updates["poster_url"] = box_set_poster
-        metadata_updates["poster_from_members"] = False
-        has_own_poster = True
-    if box_set_backdrop and not metadata.get("backdrop_locked") and not has_own_backdrop:
-        metadata_updates["backdrop_url"] = box_set_backdrop
-        metadata_updates["backdrop_from_members"] = False
-        has_own_backdrop = True
-    if assets:
-        primary_poster = next((asset for asset in assets if asset.get("kind") == "poster"), None)
-        primary_backdrop = next((asset for asset in assets if asset.get("kind") == "backdrop"), None)
-        # Only derive artwork from member movies when the container has no cover of
-        # its own. A box-set keeps its own poster/backdrop (e.g. from MovieVault) in
-        # metadata; member artwork must never overwrite it. Artwork previously
-        # aggregated from members is tagged so it can keep tracking member changes.
-        if primary_poster and not metadata.get("poster_locked") and not has_own_poster:
-            metadata_updates["poster_url"] = primary_poster.get("url")
-            metadata_updates["poster_from_members"] = True
-        if primary_backdrop and not metadata.get("backdrop_locked") and not has_own_backdrop:
-            metadata_updates["backdrop_url"] = primary_backdrop.get("url")
-            metadata_updates["backdrop_from_members"] = True
+
+    def updates_for(metadata: dict[str, Any]) -> dict[str, Any]:
+        metadata_updates = {
+            "aggregate": summary,
+            "videos": videos[:80],
+        }
+        # The box-set's own poster/backdrop fetched from a source (e.g. MovieVault)
+        # always wins over artwork aggregated from member movies, but never over a
+        # cover the container already owns or that the user locked.
+        has_own_poster = bool(clean_text(metadata.get("poster_url"))) and not metadata.get("poster_from_members")
+        has_own_backdrop = bool(clean_text(metadata.get("backdrop_url"))) and not metadata.get("backdrop_from_members")
+        if box_set_poster and not metadata.get("poster_locked") and not has_own_poster:
+            metadata_updates["poster_url"] = box_set_poster
+            metadata_updates["poster_from_members"] = False
+            has_own_poster = True
+        if box_set_backdrop and not metadata.get("backdrop_locked") and not has_own_backdrop:
+            metadata_updates["backdrop_url"] = box_set_backdrop
+            metadata_updates["backdrop_from_members"] = False
+            has_own_backdrop = True
+        if assets:
+            primary_poster = next((asset for asset in assets if asset.get("kind") == "poster"), None)
+            primary_backdrop = next((asset for asset in assets if asset.get("kind") == "backdrop"), None)
+            # Only derive artwork from member movies when the container has no cover of
+            # its own. A box-set keeps its own poster/backdrop (e.g. from MovieVault) in
+            # metadata; member artwork must never overwrite it. Artwork previously
+            # aggregated from members is tagged so it can keep tracking member changes.
+            if primary_poster and not metadata.get("poster_locked") and not has_own_poster:
+                metadata_updates["poster_url"] = primary_poster.get("url")
+                metadata_updates["poster_from_members"] = True
+            if primary_backdrop and not metadata.get("backdrop_locked") and not has_own_backdrop:
+                metadata_updates["backdrop_url"] = primary_backdrop.get("url")
+                metadata_updates["backdrop_from_members"] = True
+        return metadata_updates
+
+    metadata_updates = updates_for(metadata)
 
     proposal = {
         "containerId": str(container_id),
@@ -24242,18 +24746,23 @@ def refresh_container_metadata(
     if dry_run:
         return {"dryRun": True, "changed": False, "proposal": proposal, "summary": summary}
 
-    next_metadata = dict(metadata)
-    next_metadata.update(metadata_updates)
+    # The lookup above takes a while. Decide again on what is stored now, and
+    # write only the keys this refresh owns, so an edit made meanwhile stays.
+    current = container_entity(conn, container_id)
+    if not current:
+        raise NextApiError("Container not found", 404)
+    metadata = current.get("metadata") if isinstance(current.get("metadata"), dict) else {}
+    proposal["metadataUpdates"] = metadata_updates = updates_for(metadata)
     with conn.cursor() as cur:
         cur.execute(
             """
             UPDATE containers
-            SET metadata=%s,
+            SET metadata=COALESCE(metadata, '{}'::jsonb) || %s,
                 description=COALESCE(NULLIF(description, ''), %s),
                 updated_at=now()
             WHERE id=%s
             """,
-            (Jsonb(json_ready(next_metadata)), generated_description or None, container_id),
+            (Jsonb(json_ready(metadata_updates)), generated_description or None, container_id),
         )
     if box_set_artwork:
         provider_id = clean_text(box_set_artwork.get("provider_id")) or "box_set"
@@ -24489,6 +24998,10 @@ def container_detail_entity(conn, container_id: UUID, actor: dict[str, Any] | No
     container = container_entity(conn, container_id)
     if not container:
         return None
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM containers WHERE id=%s AND deleted_at IS NOT NULL", (container_id,))
+        if cur.fetchone():
+            return None
     if isinstance(container, dict):
         primary_movie_id = container.get("primary_movie_id")
         owner_id = container.get("owner_id")
@@ -24672,7 +25185,7 @@ def series_detail_entity(
     inherited asset arrives labelled with the disc it came from, which is what
     keeps "the series' poster" from quietly meaning "some disc's poster".
     """
-    series = series_entity(conn, series_id)
+    series = series_entity(conn, series_id, actor=actor)
     if not series:
         return None
     discs = series_disc_entities(conn, series_id, actor=actor)
@@ -24700,10 +25213,16 @@ def series_detail_entity(
     }
 
 
-def all_movie_entities(conn, *, limit: int = 1000, actor: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+def all_movie_entities(
+    conn, *, limit: int = 1000, actor: dict[str, Any] | None = None, by_id: bool = False, after: UUID | None = None
+) -> list[dict[str, Any]]:
     if not table_exists(conn, "movies"):
         return []
     visibility_where, visibility_params = visible_movie_where_sql(conn, actor, "m") if actor else ("TRUE", [])
+    if after:
+        visibility_where = f"({visibility_where}) AND m.id > %s"
+        visibility_params = [*visibility_params, after]
+    order_by = "m.id" if by_id else "lower(COALESCE(m.sort_title, m.title)), m.year NULLS LAST"
     select_columns = _movie_select_columns(_MOVIE_SYNC_COLUMNS, prefix="m")
     # Same resolution as the delta: a bootstrap that shipped only
     # `metadata.poster_url` would give a fresh install the film poster where
@@ -24717,7 +25236,7 @@ def all_movie_entities(conn, *, limit: int = 1000, actor: dict[str, Any] | None 
             FROM movies m
 {artwork_joins}
             WHERE {visibility_where} AND m.deleted_at IS NULL
-            ORDER BY lower(COALESCE(m.sort_title, m.title)), m.year NULLS LAST
+            ORDER BY {order_by}
             LIMIT %s
             """,
             (*visibility_params, limit),
@@ -24852,10 +25371,16 @@ def all_movie_credit_entities(
     return items
 
 
-def all_container_entities(conn, *, limit: int = 1000, actor: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+def all_container_entities(
+    conn, *, limit: int = 1000, actor: dict[str, Any] | None = None, by_id: bool = False, after: UUID | None = None
+) -> list[dict[str, Any]]:
     if not table_exists(conn, "containers"):
         return []
     visibility_where, visibility_params = visible_container_where_sql(conn, actor, "c") if actor else ("TRUE", [])
+    if after:
+        visibility_where = f"({visibility_where}) AND c.id > %s"
+        visibility_params = [*visibility_params, after]
+    order_by = "c.id" if by_id else "c.container_type, lower(c.title)"
     # Same artwork resolution as the delta: a bootstrap that omitted the cover
     # would leave a fresh install in the state the delta used to leave every
     # device -- box sets with no artwork, and a client guessing from a member.
@@ -24883,7 +25408,7 @@ def all_container_entities(conn, *, limit: int = 1000, actor: dict[str, Any] | N
             FROM containers c
 {artwork_joins}
             WHERE {visibility_where} AND c.deleted_at IS NULL
-            ORDER BY c.container_type, lower(c.title)
+            ORDER BY {order_by}
             LIMIT %s
             """,
             (*visibility_params, limit),
@@ -26037,6 +26562,10 @@ def apply_movie_upsert(
         # A brand-new record was not "matched"; matchedBy only describes how an
         # existing record was found by the dedup ladder.
         matched_by = None
+    if existing and format_kept_from_older_client(
+        existing.get("format"), fields["format"], payload.get("format_vocabulary")
+    ):
+        fields["format"] = existing["format"]
     title = fields["title"] or (existing or {}).get("title")
     if not title:
         raise NextApiError("Movie title is required for upsert", 400)
@@ -26189,6 +26718,7 @@ def apply_movie_upsert(
         # exactly where a web unlock does.
         apply_movie_pin_marker_stores(cur, entity_id, pin_markers)
         update_removed_backdrops(cur, entity_id, add=removed_backdrops)
+        _keep_pushed_audio_track_types(cur, entity_id, fields)
         upsert_movie_technical_edits(
             cur,
             entity_id,
@@ -28800,25 +29330,31 @@ def origin_backfill_payload(conn) -> dict[str, Any]:
     }
 
 
-ADMIN_OPERATIONS_PERMISSIONS = (
-    "admin.view_settings",
-    "admin.view_audit",
-    "admin.view_jobs",
-    "metadata.refresh_one",
-    "metadata.refresh_bulk",
-    "metadata.manage_plugins",
-    "metadata.manage_plugin_settings",
-    "metadata.manage_receivers",
-    "metadata.manage_artwork_trash",
-    "metadata.view_plugin_health",
-    "collection.import",
-    "collection.add",
-    "collection.bulk_edit",
-    "containers.edit",
-    "api.tokens.manage",
-    "digital_sources.view",
-    "watchlist.manage",
-)
+#: Both are needed for the overview under Administration -> Operations, which
+#: describes the library as a whole.
+ADMIN_OPERATIONS_PERMISSIONS = ("admin.view_settings", "collection.view")
+
+
+def require_admin_operations_actor(conn) -> dict[str, Any]:
+    """The caller of the operations overview: an administrator of the whole library."""
+    actor = require_next_permission(conn, ADMIN_OPERATIONS_PERMISSIONS[0])
+    actor = require_next_permission(conn, ADMIN_OPERATIONS_PERMISSIONS[1])
+    if not actor_collection_visibility_scope(actor)["all"]:
+        message = "Permission required: collection.view_all"
+        audit_permission_denied(
+            conn,
+            actor,
+            required_permissions=("collection.view_all",),
+            reason="missing_required_permission",
+            message=message,
+        )
+        raise NextApiError(message, 403)
+    return actor
+
+
+def count_live(conn, table_name: str) -> int:
+    """Rows of `movies` or `containers` that are not deleted."""
+    return admin_operations_count_rows(conn, table_name, "WHERE deleted_at IS NULL")
 
 
 def operations_status_from_counts(*values: int, warning_threshold: int = 1) -> str:
@@ -28839,28 +29375,38 @@ def admin_operations_count_rows(conn, table_name: str, where: str = "", params: 
     return int(row.get("count") or 0)
 
 
-def admin_operations_job_counts(conn) -> dict[str, int]:
+def admin_operations_job_counts(conn, *, requester_id: str | None = None) -> dict[str, int]:
     if not table_exists(conn, "background_jobs"):
         return {}
+    where = "" if requester_id is None else f"WHERE {JOB_REQUESTER_SQL}"
+    params = () if requester_id is None else (requester_id,)
     with conn.cursor() as cur:
         cur.execute(
-            """
+            f"""
             SELECT status, COUNT(*)::int AS count
             FROM background_jobs
+            {where}
             GROUP BY status
-            """
+            """,
+            params,
         )
         return {str(row["status"] or "unknown"): int(row["count"] or 0) for row in cur.fetchall()}
 
 
-def admin_operations_latest_jobs(conn, *, job_type: str | None = None, limit: int = 8) -> list[dict[str, Any]]:
+def admin_operations_latest_jobs(
+    conn, *, job_type: str | None = None, limit: int = 8, requester_id: str | None = None
+) -> list[dict[str, Any]]:
     if not table_exists(conn, "background_jobs"):
         return []
+    clauses: list[str] = []
     params: list[Any] = []
-    where = ""
     if job_type:
-        where = "WHERE job_type=%s"
+        clauses.append("job_type=%s")
         params.append(job_type)
+    if requester_id is not None:
+        clauses.append(JOB_REQUESTER_SQL)
+        params.append(requester_id)
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     with conn.cursor() as cur:
         cur.execute(
             f"""
@@ -28997,8 +29543,8 @@ def admin_operations_duplicate_summary(conn) -> dict[str, Any]:
 
 
 def admin_operations_artwork_summary(conn) -> dict[str, Any]:
-    movie_count = count_table(conn, "movies")
-    container_count = count_table(conn, "containers")
+    movie_count = count_live(conn, "movies")
+    container_count = count_live(conn, "containers")
     poster_movies = 0
     backdrop_movies = 0
     poster_containers = 0
@@ -29014,6 +29560,7 @@ def admin_operations_artwork_summary(conn) -> dict[str, Any]:
                         COUNT(DISTINCT em.entity_id) FILTER (WHERE ma.kind='backdrop')::int AS backdrops
                     FROM entity_media em
                     JOIN media_assets ma ON ma.id = em.media_id
+                    JOIN movies live ON live.id = em.entity_id AND live.deleted_at IS NULL
                     WHERE em.entity_type='movie'
                       AND em.deleted_at IS NULL
                       AND em.hidden_at IS NULL
@@ -29030,6 +29577,7 @@ def admin_operations_artwork_summary(conn) -> dict[str, Any]:
                         COUNT(DISTINCT em.entity_id) FILTER (WHERE ma.kind='backdrop')::int AS backdrops
                     FROM entity_media em
                     JOIN media_assets ma ON ma.id = em.media_id
+                    JOIN containers live ON live.id = em.entity_id AND live.deleted_at IS NULL
                     WHERE em.entity_type='container'
                       AND em.deleted_at IS NULL
                       AND em.hidden_at IS NULL
@@ -29044,8 +29592,9 @@ def admin_operations_artwork_summary(conn) -> dict[str, Any]:
                 """
                 SELECT COUNT(*)::int AS count
                 FROM movies
-                WHERE LOWER(COALESCE(metadata->>'poster_locked', 'false')) IN ('true', '1', 'yes')
-                   OR LOWER(COALESCE(metadata->>'backdrop_locked', 'false')) IN ('true', '1', 'yes')
+                WHERE deleted_at IS NULL
+                  AND (LOWER(COALESCE(metadata->>'poster_locked', 'false')) IN ('true', '1', 'yes')
+                   OR LOWER(COALESCE(metadata->>'backdrop_locked', 'false')) IN ('true', '1', 'yes'))
                 """
             )
             locked_movie_artwork = int((cur.fetchone() or {}).get("count") or 0)
@@ -29083,6 +29632,7 @@ def admin_operations_container_summary(conn) -> dict[str, Any]:
             (
                 SELECT COUNT(*)::int
                 FROM container_movies cm
+                JOIN movies cmm ON cmm.id = cm.movie_id AND cmm.deleted_at IS NULL
                 WHERE cm.container_id = c.id
             )
             """
@@ -29099,7 +29649,7 @@ def admin_operations_container_summary(conn) -> dict[str, Any]:
                 c.updated_at,
                 {member_expr} AS member_count
             FROM containers c
-            WHERE c.container_type IN ('box_set', 'collection', 'vault')
+            WHERE c.container_type IN ('box_set', 'collection', 'vault') AND c.deleted_at IS NULL
             ORDER BY c.updated_at DESC NULLS LAST, c.title
             LIMIT 16
             """
@@ -29119,13 +29669,25 @@ def admin_operations_container_summary(conn) -> dict[str, Any]:
             """
             SELECT container_type, COUNT(*)::int AS count
             FROM containers
+            WHERE deleted_at IS NULL
             GROUP BY container_type
             ORDER BY container_type
             """
         )
         counts_by_type = {str(row["container_type"] or "unknown"): int(row["count"] or 0) for row in cur.fetchall()}
-    empty_box_sets = sum(1 for item in items if item.get("containerType") == "box_set" and int(item.get("memberCount") or 0) <= 0)
-    missing_box_barcodes = sum(1 for item in items if item.get("containerType") == "box_set" and not clean_text(item.get("barcode")))
+    with conn.cursor() as cur:
+        member_count = member_expr.strip()
+        cur.execute(
+            f"""
+            SELECT COUNT(*) FILTER (WHERE {member_count} <= 0)::int AS empty,
+                   COUNT(*) FILTER (WHERE COALESCE(TRIM(c.barcode), '') = '')::int AS no_barcode
+            FROM containers c
+            WHERE c.container_type = 'box_set' AND c.deleted_at IS NULL
+            """
+        )
+        box_counts = cur.fetchone() or {}
+    empty_box_sets = int(box_counts.get("empty") or 0)
+    missing_box_barcodes = int(box_counts.get("no_barcode") or 0)
     return {
         "counts": {
             "byType": counts_by_type,
@@ -29139,8 +29701,8 @@ def admin_operations_container_summary(conn) -> dict[str, Any]:
 
 def admin_operations_collection_health(conn, duplicate_summary: dict[str, Any] | None = None) -> dict[str, Any]:
     duplicate_summary = duplicate_summary or {}
-    movie_count = count_table(conn, "movies")
-    container_count = count_table(conn, "containers")
+    movie_count = count_live(conn, "movies")
+    container_count = count_live(conn, "containers")
     has_movie_media = table_exists(conn, "entity_media") and table_exists(conn, "media_assets")
     issues: dict[str, list[dict[str, Any]]] = {
         "missingMoviePosters": [],
@@ -29176,10 +29738,10 @@ def admin_operations_collection_health(conn, duplicate_summary: dict[str, Any] |
 
     if table_exists(conn, "movies"):
         poster_missing_predicate = """
-            NULLIF(BTRIM(COALESCE(m.metadata->>'poster_url', m.metadata->>'poster', '')), '') IS NULL
+            m.deleted_at IS NULL AND NULLIF(BTRIM(COALESCE(m.metadata->>'poster_url', m.metadata->>'poster', '')), '') IS NULL
         """
         backdrop_missing_predicate = """
-            NULLIF(BTRIM(COALESCE(m.metadata->>'backdrop_url', m.metadata->>'backdrop', '')), '') IS NULL
+            m.deleted_at IS NULL AND NULLIF(BTRIM(COALESCE(m.metadata->>'backdrop_url', m.metadata->>'backdrop', '')), '') IS NULL
         """
         if has_movie_media:
             poster_missing_predicate += """
@@ -29237,7 +29799,7 @@ def admin_operations_collection_health(conn, duplicate_summary: dict[str, Any] |
                 """
                 SELECT COUNT(*)::int AS count
                 FROM movies m
-                WHERE NULLIF(BTRIM(COALESCE(m.barcode, '')), '') IS NULL
+                WHERE m.deleted_at IS NULL AND NULLIF(BTRIM(COALESCE(m.barcode, '')), '') IS NULL
                 """
             )
             counts["missingMovieBarcodes"] = int((cur.fetchone() or {}).get("count") or 0)
@@ -29245,7 +29807,7 @@ def admin_operations_collection_health(conn, duplicate_summary: dict[str, Any] |
                 """
                 SELECT m.id, m.title, m.year, m.format, m.barcode, m.updated_at
                 FROM movies m
-                WHERE NULLIF(BTRIM(COALESCE(m.barcode, '')), '') IS NULL
+                WHERE m.deleted_at IS NULL AND NULLIF(BTRIM(COALESCE(m.barcode, '')), '') IS NULL
                 ORDER BY m.updated_at DESC NULLS LAST, lower(COALESCE(m.sort_title, m.title))
                 LIMIT 12
                 """
@@ -29255,7 +29817,7 @@ def admin_operations_collection_health(conn, duplicate_summary: dict[str, Any] |
     if table_exists(conn, "containers"):
         has_container_media = table_exists(conn, "entity_media") and table_exists(conn, "media_assets")
         container_poster_missing_predicate = """
-            NULLIF(BTRIM(COALESCE(c.metadata->>'poster_url', c.metadata->>'poster', '')), '') IS NULL
+            c.deleted_at IS NULL AND NULLIF(BTRIM(COALESCE(c.metadata->>'poster_url', c.metadata->>'poster', '')), '') IS NULL
         """
         if has_container_media:
             container_poster_missing_predicate += """
@@ -29275,6 +29837,7 @@ def admin_operations_collection_health(conn, duplicate_summary: dict[str, Any] |
             (
                 SELECT COUNT(*)::int
                 FROM container_movies cm
+                JOIN movies cmm ON cmm.id = cm.movie_id AND cmm.deleted_at IS NULL
                 WHERE cm.container_id = c.id
             )
             """
@@ -29299,7 +29862,7 @@ def admin_operations_collection_health(conn, duplicate_summary: dict[str, Any] |
                 f"""
                 SELECT COUNT(*)::int AS count
                 FROM containers c
-                WHERE c.container_type IN ('box_set', 'collection', 'vault')
+                WHERE c.container_type IN ('box_set', 'collection', 'vault') AND c.deleted_at IS NULL
                   AND {member_count_expr} <= 0
                 """
             )
@@ -29308,7 +29871,7 @@ def admin_operations_collection_health(conn, duplicate_summary: dict[str, Any] |
                 f"""
                 SELECT c.id, c.title, c.container_type, c.barcode, c.updated_at, {member_count_expr} AS member_count
                 FROM containers c
-                WHERE c.container_type IN ('box_set', 'collection', 'vault')
+                WHERE c.container_type IN ('box_set', 'collection', 'vault') AND c.deleted_at IS NULL
                   AND {member_count_expr} <= 0
                 ORDER BY c.updated_at DESC NULLS LAST, lower(c.title)
                 LIMIT 12
@@ -29320,7 +29883,7 @@ def admin_operations_collection_health(conn, duplicate_summary: dict[str, Any] |
                 """
                 SELECT COUNT(*)::int AS count
                 FROM containers c
-                WHERE c.container_type='box_set'
+                WHERE c.container_type='box_set' AND c.deleted_at IS NULL
                   AND NULLIF(BTRIM(COALESCE(c.barcode, '')), '') IS NULL
                 """
             )
@@ -29329,7 +29892,7 @@ def admin_operations_collection_health(conn, duplicate_summary: dict[str, Any] |
                 f"""
                 SELECT c.id, c.title, c.container_type, c.barcode, c.updated_at, {member_count_expr} AS member_count
                 FROM containers c
-                WHERE c.container_type='box_set'
+                WHERE c.container_type='box_set' AND c.deleted_at IS NULL
                   AND NULLIF(BTRIM(COALESCE(c.barcode, '')), '') IS NULL
                 ORDER BY c.updated_at DESC NULLS LAST, lower(c.title)
                 LIMIT 12
@@ -29530,19 +30093,28 @@ def admin_operations_api_presets(conn, actor: dict[str, Any]) -> list[dict[str, 
 
 
 def admin_operations_payload(conn, actor: dict[str, Any]) -> dict[str, Any]:
-    job_counts = admin_operations_job_counts(conn)
-    latest_jobs = admin_operations_latest_jobs(conn, limit=10)
-    plugin_jobs = admin_operations_latest_jobs(conn, job_type=PLUGIN_EXECUTION_JOB_TYPE, limit=10)
-    metadata_jobs = admin_operations_latest_jobs(conn, job_type=METADATA_REFRESH_JOB_TYPE, limit=10)
+    requester_id = job_requester_scope(actor)
+    job_counts = admin_operations_job_counts(conn, requester_id=requester_id)
+    latest_jobs = admin_operations_latest_jobs(conn, limit=10, requester_id=requester_id)
+    plugin_jobs = admin_operations_latest_jobs(
+        conn, job_type=PLUGIN_EXECUTION_JOB_TYPE, limit=10, requester_id=requester_id
+    )
+    metadata_jobs = admin_operations_latest_jobs(
+        conn, job_type=METADATA_REFRESH_JOB_TYPE, limit=10, requester_id=requester_id
+    )
     duplicate_summary = admin_operations_duplicate_summary(conn)
     artwork_summary = admin_operations_artwork_summary(conn)
     container_summary = admin_operations_container_summary(conn)
     collection_health = admin_operations_collection_health(conn, duplicate_summary)
     watch_summary = admin_operations_watch_summary(conn)
     plugin_policy = admin_operations_plugin_policy(conn)
-    receiver_events = admin_operations_latest_audit_events(conn, category="metadata", event_type="metadata.receiver_pushed", limit=12)
-    metadata_events = admin_operations_latest_audit_events(conn, category="metadata", limit=12)
-    plugin_events = admin_operations_latest_audit_events(conn, category="plugins", limit=12)
+    receiver_events: list[dict[str, Any]] = []
+    metadata_events: list[dict[str, Any]] = []
+    plugin_events: list[dict[str, Any]] = []
+    if actor_effective_has_permission(actor, "admin.view_audit"):
+        receiver_events = admin_operations_latest_audit_events(conn, category="metadata", event_type="metadata.receiver_pushed", limit=12)
+        metadata_events = admin_operations_latest_audit_events(conn, category="metadata", limit=12)
+        plugin_events = admin_operations_latest_audit_events(conn, category="plugins", limit=12)
     pending_jobs = int(job_counts.get("pending") or 0)
     failed_jobs = int(job_counts.get("failed") or job_counts.get("error") or 0)
     health_status = operations_status_from_counts(failed_jobs, warning_threshold=0)
@@ -29686,7 +30258,7 @@ def admin_operations_payload(conn, actor: dict[str, Any]) -> dict[str, Any]:
             "status": "ready",
             "actionTab": "operations",
             "permissionKeys": ["collection.view", "containers.view"],
-            "signals": {"movies": count_table(conn, "movies"), "containers": count_table(conn, "containers"), "filters": True},
+            "signals": {"movies": count_live(conn, "movies"), "containers": count_live(conn, "containers"), "filters": True},
         },
         {
             "key": "tags_smart_rules",
@@ -29744,9 +30316,9 @@ def admin_operations_payload(conn, actor: dict[str, Any]) -> dict[str, Any]:
     return {
         "actor": {"id": actor.get("id"), "username": actor.get("username"), "role": actor.get("role")},
         "counts": {
-            "movies": count_table(conn, "movies"),
+            "movies": count_live(conn, "movies"),
             "people": count_table(conn, "people"),
-            "containers": count_table(conn, "containers"),
+            "containers": count_live(conn, "containers"),
             "mediaAssets": count_table(conn, "media_assets"),
             "plugins": count_table(conn, "plugins"),
             "metadataPlugins": count_table(conn, "metadata_plugins"),
@@ -30018,8 +30590,15 @@ def register_routes(flask_app: Flask) -> None:
     )
     register_next_export_routes(flask_app, connect=connect)
     register_demo_library_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_purchase_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_import_edition_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_wishlist_order_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_movie_sale_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_change_edition_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_library_rules_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_film_grouping_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_movie_credits_routes(flask_app, connect=connect, api=sys.modules[__name__])
+    register_shared_barcode_routes(flask_app, connect=connect, api=sys.modules[__name__])
     register_photo_recognition_routes(
         flask_app,
         connect=connect,
@@ -30258,10 +30837,10 @@ def register_routes(flask_app: Flask) -> None:
     def stats():
         with connect() as conn:
             counts = {
-                "movies": count_table(conn, "movies"),
+                "movies": count_live(conn, "movies"),
                 "people": count_table(conn, "people"),
                 "movieCredits": count_table(conn, "movie_credits"),
-                "containers": count_table(conn, "containers"),
+                "containers": count_live(conn, "containers"),
                 "mediaGroups": count_table(conn, "media_groups"),
                 "mediaAssets": count_table(conn, "media_assets"),
                 "metadataPlugins": count_table(conn, "metadata_plugins"),
@@ -30278,6 +30857,7 @@ def register_routes(flask_app: Flask) -> None:
                         """
                         SELECT container_type, COUNT(*) AS count
                         FROM containers
+                        WHERE deleted_at IS NULL
                         GROUP BY container_type
                         ORDER BY container_type
                         """
@@ -30620,7 +31200,15 @@ def register_routes(flask_app: Flask) -> None:
                 if existing_invite:
                     invite_uuid = existing_invite["id"]
             with conn.transaction():
-                if not existing_invite:
+                if existing_invite:
+                    # The newest invitation states the role the manager means now.
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "UPDATE media_group_invites SET metadata = COALESCE(metadata, '{}'::jsonb) || %s, "
+                            "inviter_id=%s WHERE id=%s",
+                            (Jsonb({"role": role}), actor.get("id"), invite_uuid),
+                        )
+                else:
                     with conn.cursor() as cur:
                         cur.execute(
                             """
@@ -30740,7 +31328,7 @@ def register_routes(flask_app: Flask) -> None:
                         """
                         INSERT INTO media_group_members (group_id, user_id, role, created_at)
                         VALUES (%s, %s, %s, now())
-                        ON CONFLICT (group_id, user_id) DO UPDATE SET role=EXCLUDED.role
+                        ON CONFLICT (group_id, user_id) DO NOTHING
                         """,
                         (group_uuid, actor["id"], role),
                     )
@@ -31099,7 +31687,7 @@ def register_routes(flask_app: Flask) -> None:
                     f"""
                     SELECT id, public_id, container_type, title, barcode, badge_label, year
                     FROM containers
-                    WHERE barcode=%s{type_clause}
+                    WHERE barcode=%s AND deleted_at IS NULL{type_clause}
                     ORDER BY created_at ASC
                     LIMIT 1
                     """,
@@ -31377,6 +31965,8 @@ def register_routes(flask_app: Flask) -> None:
                     )
                     changed = cur.rowcount
                     cur.execute("UPDATE containers SET updated_at=now() WHERE id=%s", (collection_uuid,))
+                if changed:
+                    emit_container_membership_change(conn, collection_uuid)
                 audit_event(
                     conn,
                     event_type="collection.movie_added",
@@ -31423,6 +32013,8 @@ def register_routes(flask_app: Flask) -> None:
                     )
                     changed = cur.rowcount
                     cur.execute("UPDATE containers SET updated_at=now() WHERE id=%s", (collection_uuid,))
+                if changed:
+                    emit_container_membership_change(conn, collection_uuid)
                 audit_event(
                     conn,
                     event_type="collection.movie_removed",
@@ -31564,11 +32156,11 @@ def register_routes(flask_app: Flask) -> None:
         limit = parse_int_arg("limit", 500, minimum=1, maximum=500)
         offset = parse_int_arg("offset", 0, minimum=0, maximum=9_000_000)
         with connect() as conn:
-            require_next_permission(conn, "collection.view")
+            actor = require_next_permission(conn, "collection.view")
             if not series_tables_available(conn):
                 raise NextApiError("Series tables are not available", 503)
             series, has_more = series_list_entities(
-                conn, query=query, limit=limit, offset=offset
+                conn, query=query, limit=limit, offset=offset, actor=actor
             )
             return response(
                 {
@@ -31588,10 +32180,10 @@ def register_routes(flask_app: Flask) -> None:
     def get_series(series_id):
         series_uuid = parse_uuid(series_id, "series id")
         with connect() as conn:
-            require_next_permission(conn, "collection.view")
+            actor = require_next_permission(conn, "collection.view")
             if not series_tables_available(conn):
                 raise NextApiError("Series tables are not available", 503)
-            entity = series_entity(conn, series_uuid)
+            entity = series_entity(conn, series_uuid, actor=actor)
             if entity is None:
                 raise NextApiError("Series not found", 404)
             return response({"status": "ok", "series": entity})
@@ -31649,13 +32241,19 @@ def register_routes(flask_app: Flask) -> None:
                 # the path anyone testing by hand exercises, so the gap only shows
                 # up on a fresh install.
                 emit_series_change(conn, series_uuid, operation="upsert")
-            return response({"status": "ok", "series": series_entity(conn, series_uuid)}, 201)
+            return response({"status": "ok", "series": series_entity(conn, series_uuid, actor=actor)}, 201)
 
     @flask_app.patch("/api/next/series/<series_id>")
     def update_series(series_id):
         series_uuid = parse_uuid(series_id, "series id")
         body = request.get_json(silent=True) or {}
         payload = series_payload(body, require_title=False)
+        # An explicit "" empties the column; an absent or null field keeps it.
+        clearable = {"original_title": "originalTitle", "start_year": "startYear", "end_year": "endYear", "overview": "overview"}
+        cleared = {
+            column: any(isinstance(body.get(key), str) and not body[key].strip() for key in (column, alias))
+            for column, alias in clearable.items()
+        }
         with connect() as conn:
             actor = require_next_permission(conn, "containers.edit")
             if not series_tables_available(conn):
@@ -31671,19 +32269,23 @@ def register_routes(flask_app: Flask) -> None:
                         UPDATE series
                         SET title=COALESCE(%s, title),
                             sort_title=COALESCE(%s, sort_title),
-                            original_title=COALESCE(%s, original_title),
-                            start_year=COALESCE(%s, start_year),
-                            end_year=COALESCE(%s, end_year),
-                            overview=COALESCE(%s, overview),
+                            original_title=CASE WHEN %s THEN NULL ELSE COALESCE(%s, original_title) END,
+                            start_year=CASE WHEN %s THEN NULL ELSE COALESCE(%s, start_year) END,
+                            end_year=CASE WHEN %s THEN NULL ELSE COALESCE(%s, end_year) END,
+                            overview=CASE WHEN %s THEN NULL ELSE COALESCE(%s, overview) END,
                             updated_at=now()
                         WHERE id=%s
                         """,
                         (
                             payload["title"],
                             payload["sort_title"],
+                            cleared["original_title"],
                             payload["original_title"],
+                            cleared["start_year"],
                             payload["start_year"],
+                            cleared["end_year"],
                             payload["end_year"],
+                            cleared["overview"],
                             payload["overview"],
                             series_uuid,
                         ),
@@ -31703,7 +32305,7 @@ def register_routes(flask_app: Flask) -> None:
                 # the path anyone testing by hand exercises, so the gap only shows
                 # up on a fresh install.
                 emit_series_change(conn, series_uuid, operation="upsert")
-            return response({"status": "ok", "series": series_entity(conn, series_uuid)})
+            return response({"status": "ok", "series": series_entity(conn, series_uuid, actor=actor)})
 
     @flask_app.delete("/api/next/series/<series_id>")
     def delete_series(series_id):
@@ -31820,7 +32422,7 @@ def register_routes(flask_app: Flask) -> None:
                 # the path anyone testing by hand exercises, so the gap only shows
                 # up on a fresh install.
                 emit_series_change(conn, series_uuid, operation="upsert")
-            return response({"status": "ok", "series": series_entity(conn, series_uuid)}, 201)
+            return response({"status": "ok", "series": series_entity(conn, series_uuid, actor=actor)}, 201)
 
     @flask_app.delete("/api/next/series/<series_id>/seasons/<season_id>")
     def delete_series_season(series_id, season_id):
@@ -31844,7 +32446,10 @@ def register_routes(flask_app: Flask) -> None:
                     # Discs keep their series link and simply stop naming this
                     # season, which lands them on "complete series or
                     # unspecified" rather than dropping out of the series.
-                    cur.execute("DELETE FROM movie_seasons WHERE season_id = %s", (season_uuid,))
+                    cur.execute(
+                        "DELETE FROM movie_seasons WHERE season_id = %s RETURNING movie_id", (season_uuid,)
+                    )
+                    season_movie_ids = sorted({row["movie_id"] for row in cur.fetchall()}, key=str)
                     cur.execute(
                         "UPDATE series_seasons SET deleted_at = now(), updated_at = now() WHERE id = %s",
                         (season_uuid,),
@@ -31864,7 +32469,10 @@ def register_routes(flask_app: Flask) -> None:
                 # the path anyone testing by hand exercises, so the gap only shows
                 # up on a fresh install.
                 emit_series_change(conn, series_uuid, operation="upsert")
-            return response({"status": "ok", "series": series_entity(conn, series_uuid)})
+                # The discs carry their seasons themselves.
+                for movie_id in season_movie_ids:
+                    emit_movie_change(conn, movie_id)
+            return response({"status": "ok", "series": series_entity(conn, series_uuid, actor=actor)})
 
     # A sibling of GET /api/next/series/<id> rather than a reshaping of it. That
     # route answers under the key `series` and the movie edit form's season
@@ -31911,6 +32519,7 @@ def register_routes(flask_app: Flask) -> None:
                 summary="Refreshed series metadata",
                 metadata=result,
             )
+            result = series_refresh_result_for(actor, result)
             detail = series_detail_entity(conn, series_uuid, actor=actor)
         return response({"status": "ok", "result": result, "detail": detail})
 
@@ -32078,6 +32687,7 @@ def register_routes(flask_app: Flask) -> None:
                 summary="Refreshed series metadata",
                 metadata=result,
             )
+            result = series_refresh_result_for(actor, result)
             detail = series_detail_entity(conn, series_uuid, actor=actor)
         return response({"status": "ok", "result": result, "detail": detail})
 
@@ -32123,7 +32733,7 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Watched request body must be an object", 400)
-        watched_at = clean_text(body.get("watchedAt", body.get("watched_at"))) or (
+        watched_at = checked_timestamp_text(body.get("watchedAt", body.get("watched_at")), "watchedAt") or (
             datetime.utcnow().isoformat(timespec="seconds") + "Z"
         )
         with connect() as conn:
@@ -32391,7 +33001,7 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Watched request body must be an object", 400)
-        watched_at = clean_text(body.get("watchedAt", body.get("watched_at"))) or (
+        watched_at = checked_timestamp_text(body.get("watchedAt", body.get("watched_at")), "watchedAt") or (
             datetime.utcnow().isoformat(timespec="seconds") + "Z"
         )
         with connect() as conn:
@@ -33531,7 +34141,7 @@ def register_routes(flask_app: Flask) -> None:
             target = alias.get(key)
             if not target:
                 continue
-            updates[target] = bool(value)
+            updates[target] = parse_bool_value(value)
         if not updates:
             raise NextApiError("No poster/backdrop lock values provided", 400)
         with connect() as conn:
@@ -33572,7 +34182,9 @@ def register_routes(flask_app: Flask) -> None:
             actor = require_next_permission(conn, "containers.delete")
             delete_members = actor_delete_container_members_enabled(conn, actor)
             with conn.transaction():
-                existing, deleted = delete_container_records(conn, container_uuid, delete_members=delete_members)
+                existing, deleted = delete_container_records(
+                    conn, container_uuid, delete_members=delete_members, actor=actor
+                )
                 audit_event(
                     conn,
                     event_type="container.deleted",
@@ -34042,6 +34654,8 @@ def register_routes(flask_app: Flask) -> None:
                             )
                             changed += cur.rowcount
                     cur.execute("UPDATE containers SET updated_at=now() WHERE id=%s", (collection_uuid,))
+                if changed:
+                    emit_container_membership_change(conn, collection_uuid)
         return response(
             {
                 "status": "ok",
@@ -34115,7 +34729,9 @@ def register_routes(flask_app: Flask) -> None:
                         conn,
                         container_uuid,
                         delete_members=delete_container_members,
+                        actor=actor,
                     )
+                    emit_container_change(conn, container_uuid, operation="delete")
                     deleted_containers.append(
                         {
                             "id": str(container_uuid),
@@ -34290,6 +34906,8 @@ def register_routes(flask_app: Flask) -> None:
                     )
                     changed = cur.rowcount
                     cur.execute("UPDATE containers SET updated_at=now() WHERE id=%s", (collection_uuid,))
+                if changed:
+                    emit_container_membership_change(conn, collection_uuid)
             detail = container_detail_entity(conn, collection_uuid, actor=actor)
         if not detail:
             raise NextApiError("Collection not found", 404)
@@ -34397,6 +35015,7 @@ def register_routes(flask_app: Flask) -> None:
                             (index, collection_uuid, item_type, item_uuid),
                         )
                     cur.execute("UPDATE containers SET updated_at=now() WHERE id=%s", (collection_uuid,))
+                emit_container_membership_change(conn, collection_uuid)
             detail = container_detail_entity(conn, collection_uuid, actor=actor)
         return response({"status": "ok", "detail": detail})
 
@@ -34691,6 +35310,7 @@ def register_routes(flask_app: Flask) -> None:
                     request_payload={"title": title, "barcode": payload["barcode"], "format": payload["format"]},
                     metadata={"barcode": payload["barcode"]},
                 )
+                emit_movie_change(conn, movie_id)
             detail = movie_detail_entity(conn, movie_id, actor=actor)
         return response({"status": "ok", "detail": detail}, 201)
 
@@ -34748,6 +35368,7 @@ def register_routes(flask_app: Flask) -> None:
                 with conn.cursor() as cur:
                     write_movie_edit_record(cur, movie_uuid, payload)
                     entity = movie_entity(conn, movie_uuid) or {}
+                emit_movie_change(conn, movie_uuid)
                 audit_api_interaction(
                     conn,
                     actor,
@@ -34838,6 +35459,10 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("Permission required: collection.delete_all", 403)
             with conn.transaction():
                 existing, deleted = delete_movie_records(conn, movie_uuid)
+                if table_exists(conn, "sync_state") and table_exists(conn, "sync_changes"):
+                    emit_movie_delete_change(
+                        conn, movie_uuid, {"id": str(movie_uuid), "title": existing.get("title")}
+                    )
                 audit_api_interaction(
                     conn,
                     actor,
@@ -34983,6 +35608,19 @@ def register_routes(flask_app: Flask) -> None:
             receiver_summary: dict[str, Any] = {"skipped": True, "reason": "no_receiver_fields_changed"}
             with conn.transaction():
                 with conn.cursor() as cur:
+                    if (
+                        existing.get("container_type") == "box_set"
+                        and payload["barcode"]
+                        and payload["barcode"] != existing.get("barcode")
+                    ):
+                        lock_box_set_barcode(conn, payload["barcode"])
+                        cur.execute(
+                            "SELECT id FROM containers WHERE container_type='box_set' AND barcode=%s "
+                            "AND id<>%s AND deleted_at IS NULL LIMIT 1",
+                            (payload["barcode"], container_uuid),
+                        )
+                        if cur.fetchone():
+                            raise NextApiError("A box-set with this barcode already exists", 409)
                     cur.execute(
                         """
                         UPDATE containers
@@ -35068,7 +35706,9 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("Permission required: containers.edit", 403)
             delete_members = actor_delete_container_members_enabled(conn, actor)
             with conn.transaction():
-                existing, deleted = delete_container_records(conn, container_uuid, delete_members=delete_members)
+                existing, deleted = delete_container_records(
+                    conn, container_uuid, delete_members=delete_members, actor=actor
+                )
                 audit_api_interaction(
                     conn,
                     actor,
@@ -35139,8 +35779,8 @@ def register_routes(flask_app: Flask) -> None:
         limit = parse_int_arg("limit", 200, minimum=1, maximum=PERSONAL_LIST_MAX_PAGE_SIZE)
         with connect() as conn:
             actor = require_any_next_permission(conn, ("api.read", "mcp.tool.get_watchlist"))
-            items = personal_list_movie_entities(conn, actor.get("id"), kind="watchlist", limit=limit)
-            counts = personal_list_counts(conn, actor.get("id"))
+            items = personal_list_movie_entities(conn, actor.get("id"), kind="watchlist", limit=limit, actor=actor)
+            counts = personal_list_counts(conn, actor.get("id"), actor=actor)
             audit_api_interaction(
                 conn,
                 actor,
@@ -35162,8 +35802,8 @@ def register_routes(flask_app: Flask) -> None:
         limit = parse_int_arg("limit", 200, minimum=1, maximum=PERSONAL_LIST_MAX_PAGE_SIZE)
         with connect() as conn:
             actor = require_any_next_permission(conn, ("api.read", "mcp.tool.get_watch_history"))
-            items = personal_list_movie_entities(conn, actor.get("id"), kind="watched", limit=limit)
-            counts = personal_list_counts(conn, actor.get("id"))
+            items = personal_list_movie_entities(conn, actor.get("id"), kind="watched", limit=limit, actor=actor)
+            counts = personal_list_counts(conn, actor.get("id"), actor=actor)
             audit_api_interaction(
                 conn,
                 actor,
@@ -35311,7 +35951,7 @@ def register_routes(flask_app: Flask) -> None:
         enabled = parse_bool_value(body.get("enabled"), default=True)
 
         with connect() as conn:
-            require_any_next_permission(conn, ("watchlist.manage", "metadata.manage_plugins"))
+            require_any_next_permission(conn, ("metadata.manage_plugins",))
             if not table_exists(conn, "plugins"):
                 raise NextApiError("Plugin registry table is not available", 503)
             if table_exists(conn, "metadata_plugins"):
@@ -35354,7 +35994,7 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("Provider id is required", 400)
 
         with connect() as conn:
-            require_any_next_permission(conn, ("watchlist.manage", "metadata.manage_plugins", "admin.view_settings"))
+            require_any_next_permission(conn, ("metadata.manage_plugins", "admin.view_settings"))
             if not table_exists(conn, "plugins"):
                 raise NextApiError("Plugin registry table is not available", 503)
             if table_exists(conn, "metadata_plugins"):
@@ -35380,7 +36020,7 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("Supply settings and/or secrets", 400)
 
         with connect() as conn:
-            require_any_next_permission(conn, ("watchlist.manage", "metadata.manage_plugins"))
+            require_any_next_permission(conn, ("metadata.manage_plugins",))
             if not table_exists(conn, "plugins"):
                 raise NextApiError("Plugin registry table is not available", 503)
             if table_exists(conn, "metadata_plugins"):
@@ -35844,7 +36484,7 @@ def register_routes(flask_app: Flask) -> None:
         if not has_enabled and not has_order:
             raise NextApiError("Supply enabled and/or orderIndex", 400)
 
-        enabled = bool(body.get("enabled")) if has_enabled else None
+        enabled = parse_bool_value(body.get("enabled")) if has_enabled else None
         order_value = body.get("orderIndex", body.get("order_index"))
         order_index = None
         if has_order:
@@ -35854,7 +36494,7 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("orderIndex must be an integer", 400) from exc
 
         with connect() as conn:
-            require_any_next_permission(conn, PLUGIN_REGISTRY_VIEW_PERMISSIONS)
+            require_any_next_permission(conn, PLUGIN_REGISTRY_MANAGE_PERMISSIONS)
             if not table_exists(conn, "plugins"):
                 raise NextApiError("Plugin registry table is not available", 503)
             if table_exists(conn, "metadata_plugins"):
@@ -35980,7 +36620,7 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("Plugin id is required", 400)
 
         with connect() as conn:
-            require_any_next_permission(conn, PLUGIN_REGISTRY_VIEW_PERMISSIONS)
+            require_any_next_permission(conn, PLUGIN_CONFIG_READ_PERMISSIONS)
             if not table_exists(conn, "plugins"):
                 raise NextApiError("Plugin registry table is not available", 503)
             if table_exists(conn, "metadata_plugins"):
@@ -35992,6 +36632,9 @@ def register_routes(flask_app: Flask) -> None:
             plugin = next((item for item in registry["plugins"] if item["id"] == plugin_id), None)
             if not plugin:
                 raise NextApiError("Plugin not found", 404)
+            require_any_next_permission(
+                conn, (*plugin_manage_permissions(plugin), "admin.view_settings")
+            )
             config = plugin_config_from_db(conn, plugin_id)
         return response({"status": "ok", "plugin": plugin, "config": config})
 
@@ -36007,7 +36650,7 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("Supply settings and/or secrets", 400)
 
         with connect() as conn:
-            require_any_next_permission(conn, PLUGIN_REGISTRY_VIEW_PERMISSIONS)
+            require_any_next_permission(conn, PLUGIN_REGISTRY_MANAGE_PERMISSIONS)
             if not table_exists(conn, "plugins"):
                 raise NextApiError("Plugin registry table is not available", 503)
             if table_exists(conn, "metadata_plugins"):
@@ -36203,7 +36846,7 @@ def register_routes(flask_app: Flask) -> None:
             # A deliberate re-index (repair) rather than an ordinary sync. Read
             # from the request body, not the plugin payload, so it does not depend
             # on the plugin manifest declaring the key.
-            force_full = bool(body.get("forceFull"))
+            force_full = parse_bool_value(body.get("forceFull"))
             duplicate = False
             with conn.transaction():
                 job = None
@@ -36406,7 +37049,7 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("Movie not found", 404)
             detail = movie_detail_entity(conn, movie_uuid, actor=actor)
             if detail:
-                detail["userState"] = personal_movie_state(conn, movie_uuid, actor.get("id") if actor else None)
+                detail["userState"] = actor_movie_state(conn, movie_uuid, actor)
                 requests_for_movie = cover_requests_for_actor(conn, actor, movie_uuid=movie_uuid)
                 detail["coverRequest"] = requests_for_movie[0] if requests_for_movie else None
         if not detail:
@@ -36440,7 +37083,7 @@ def register_routes(flask_app: Flask) -> None:
             # the same rule the import route applies.
             body = {**body, **release_candidate_movie_payload(release_candidate)}
         with connect() as conn:
-            actor = require_next_permission(conn, "collection.edit_all")
+            actor = require_any_next_permission(conn, sync_access.MOVIE_EDIT_PERMISSIONS)
             if not table_exists(conn, "movies"):
                 raise NextApiError("Movie table is not available", 503)
             if photo_supplement:
@@ -36688,7 +37331,7 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Field-lock request body must be an object", 400)
-        locks = set_movie_field_locks(movie_uuid, body, permission="collection.edit_all")
+        locks = set_movie_field_locks(movie_uuid, body, permission=sync_access.MOVIE_EDIT_PERMISSIONS)
         return response({"status": "ok", "movieId": str(movie_uuid), "fieldLocks": locks})
 
     # `movies.barcode` answers "which film is this scan"; these answer "what is
@@ -36712,7 +37355,7 @@ def register_routes(flask_app: Flask) -> None:
         if not title:
             raise NextApiError("title is required", 400)
         with connect() as conn:
-            actor = require_any_next_permission(conn, ("collection.edit_all", "metadata.search"))
+            actor = require_any_next_permission(conn, sync_access.MOVIE_EDIT_PERMISSIONS + ("metadata.search",))
             result = search_movie_identifier_candidates(conn, provider, title, year, actor)
         return response({"status": "ok", "search": result})
 
@@ -36781,7 +37424,7 @@ def register_routes(flask_app: Flask) -> None:
             # record with more than 25 codes is a data-entry accident.
             raise NextApiError("identifiers may not exceed 25 entries", 400)
         with connect() as conn:
-            actor = require_next_permission(conn, "collection.edit_all")
+            actor = require_any_next_permission(conn, sync_access.MOVIE_EDIT_PERMISSIONS)
             existing = movie_entity(conn, movie_uuid)
             if not existing:
                 raise NextApiError("Movie not found", 404)
@@ -36841,33 +37484,7 @@ def register_routes(flask_app: Flask) -> None:
             if not actor_can_delete_visible_movie(conn, actor, existing):
                 raise NextApiError("Permission required: collection.delete_all", 403)
             with conn.transaction():
-                existing, deleted = delete_movie_records(conn, movie_uuid)
-                revision = next_revision(conn) if table_exists(conn, "sync_state") else 0
-                if revision and table_exists(conn, "sync_changes"):
-                    sync_change(
-                        conn,
-                        revision=revision,
-                        entity_type="movie",
-                        entity_id=str(movie_uuid),
-                        operation="delete",
-                        payload={
-                            "id": str(movie_uuid),
-                            "title": existing.get("title"),
-                            "clientId": "next-app",
-                            "clientMutationId": f"delete-movie-{uuid.uuid4()}",
-                            "actor": actor_job_payload(actor),
-                        },
-                    )
-                audit_event(
-                    conn,
-                    event_type="movie.deleted",
-                    category="admin",
-                    actor=actor,
-                    target_type="movie",
-                    target_id=movie_uuid,
-                    summary=f"Deleted movie {existing.get('title')}",
-                    metadata={"title": existing.get("title"), "barcode": existing.get("barcode"), "deleted": deleted},
-                )
+                deleted = remove_movie(conn, actor, movie_uuid)
             capture_collection_value_snapshot(conn, actor)
         return response({"status": "ok", "movieId": str(movie_uuid), "deleted": deleted})
 
@@ -36880,16 +37497,16 @@ def register_routes(flask_app: Flask) -> None:
             return response(
                 {
                     "status": "ok",
-                    "counts": personal_list_counts(conn, user_id),
+                    "counts": personal_list_counts(conn, user_id, actor=actor),
                     "watchlist": merge_personal_list_entries(
-                        personal_list_movie_entities(conn, user_id, kind="watchlist", limit=limit),
-                        personal_list_episode_entities(conn, user_id, kind="watchlist", limit=limit),
+                        personal_list_movie_entities(conn, user_id, kind="watchlist", limit=limit, actor=actor),
+                        personal_list_episode_entities(conn, user_id, kind="watchlist", limit=limit, actor=actor),
                         kind="watchlist",
                         limit=limit,
                     ),
                     "watched": merge_personal_list_entries(
-                        personal_list_movie_entities(conn, user_id, kind="watched", limit=limit),
-                        personal_list_episode_entities(conn, user_id, kind="watched", limit=limit),
+                        personal_list_movie_entities(conn, user_id, kind="watched", limit=limit, actor=actor),
+                        personal_list_episode_entities(conn, user_id, kind="watched", limit=limit, actor=actor),
                         kind="watched",
                         limit=limit,
                     ),
@@ -36905,12 +37522,12 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "items": merge_personal_list_entries(
-                        personal_list_movie_entities(conn, actor.get("id"), kind="watchlist", limit=limit),
-                        personal_list_episode_entities(conn, actor.get("id"), kind="watchlist", limit=limit),
+                        personal_list_movie_entities(conn, actor.get("id"), kind="watchlist", limit=limit, actor=actor),
+                        personal_list_episode_entities(conn, actor.get("id"), kind="watchlist", limit=limit, actor=actor),
                         kind="watchlist",
                         limit=limit,
                     ),
-                    "counts": personal_list_counts(conn, actor.get("id")),
+                    "counts": personal_list_counts(conn, actor.get("id"), actor=actor),
                 }
             )
 
@@ -36923,12 +37540,12 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "items": merge_personal_list_entries(
-                        personal_list_movie_entities(conn, actor.get("id"), kind="watched", limit=limit),
-                        personal_list_episode_entities(conn, actor.get("id"), kind="watched", limit=limit),
+                        personal_list_movie_entities(conn, actor.get("id"), kind="watched", limit=limit, actor=actor),
+                        personal_list_episode_entities(conn, actor.get("id"), kind="watched", limit=limit, actor=actor),
                         kind="watched",
                         limit=limit,
                     ),
-                    "counts": personal_list_counts(conn, actor.get("id")),
+                    "counts": personal_list_counts(conn, actor.get("id"), actor=actor),
                 }
             )
 
@@ -36982,22 +37599,23 @@ def register_routes(flask_app: Flask) -> None:
                     summary="Added movie to watchlist",
                     metadata={},
                 )
-            return response({"status": "ok", "userState": personal_movie_state(conn, movie_uuid, actor.get("id"))})
+            return response({"status": "ok", "userState": actor_movie_state(conn, movie_uuid, actor)})
 
     @flask_app.delete("/api/next/movies/<movie_id>/watchlist")
     def remove_movie_from_watchlist(movie_id: str):
         movie_uuid = parse_uuid(movie_id, "movieId")
+        # Sent by the web list. Apps send their current state without it.
+        include_stand_ins = request.args.get("includeStandIns") == "true"
         with connect() as conn:
             actor = require_next_permission(conn, "watchlist.manage")
             if not table_exists(conn, "watchlist_items"):
                 raise NextApiError("Watchlist table is not available", 503)
             with conn.transaction():
-                with conn.cursor() as cur:
-                    cur.execute(
-                        "DELETE FROM watchlist_items WHERE user_id=%s AND movie_id=%s",
-                        (actor.get("id"), movie_uuid),
-                    )
-                emit_watchlist_change(conn, actor.get("id"), movie_uuid, operation="delete")
+                stored = delete_watchlist_movie_entries(
+                    conn, actor.get("id"), movie_uuid, actor=actor, include_stand_ins=include_stand_ins
+                )
+                for stored_id in {movie_uuid, *(item for item in stored if item)}:
+                    emit_watchlist_change(conn, actor.get("id"), stored_id, operation="delete")
                 audit_event(
                     conn,
                     event_type="watchlist.removed",
@@ -37008,7 +37626,8 @@ def register_routes(flask_app: Flask) -> None:
                     summary="Removed movie from watchlist",
                     metadata={},
                 )
-            return response({"status": "ok", "userState": personal_movie_state(conn, movie_uuid, actor.get("id"))})
+            state = actor_movie_state(conn, movie_uuid, actor)
+            return response({"status": "ok", "userState": state})
 
     @flask_app.get("/api/next/movies/<movie_id>/watched")
     def movie_watch_history(movie_id: str):
@@ -37017,7 +37636,7 @@ def register_routes(flask_app: Flask) -> None:
             actor = require_next_permission(conn, "watchlist.manage")
             if not actor_can_view_movie(conn, actor, movie_uuid):
                 raise NextApiError("Movie not found", 404)
-            return response({"status": "ok", "userState": personal_movie_state(conn, movie_uuid, actor.get("id"))})
+            return response({"status": "ok", "userState": actor_movie_state(conn, movie_uuid, actor)})
 
     @flask_app.post("/api/next/movies/<movie_id>/watched")
     def mark_movie_watched(movie_id: str):
@@ -37025,7 +37644,7 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Watched request body must be an object", 400)
-        watched_at = clean_text(body.get("watchedAt", body.get("watched_at"))) or (datetime.utcnow().isoformat(timespec="seconds") + "Z")
+        watched_at = checked_timestamp_text(body.get("watchedAt", body.get("watched_at")), "watchedAt") or (datetime.utcnow().isoformat(timespec="seconds") + "Z")
         with connect() as conn:
             actor = require_next_permission(conn, "watchlist.manage")
             if not table_exists(conn, "watch_history"):
@@ -37059,7 +37678,7 @@ def register_routes(flask_app: Flask) -> None:
                 # state #719 called an oxymoron, and a half-applied one is
                 # worse than either whole one.
                 watchlist_cleared = clear_watchlist_after_watch(
-                    conn, actor.get("id"), movie_id=movie_uuid
+                    conn, actor.get("id"), movie_id=movie_uuid, actor=actor
                 )
                 audit_event(
                     conn,
@@ -37080,7 +37699,7 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "entry": entry,
-                    "userState": personal_movie_state(conn, movie_uuid, actor.get("id")),
+                    "userState": actor_movie_state(conn, movie_uuid, actor),
                 },
                 201,
             )
@@ -37121,7 +37740,8 @@ def register_routes(flask_app: Flask) -> None:
                     summary="Removed watched entry",
                     metadata={"entryId": str(entry_uuid), "deleted": deleted},
                 )
-            return response({"status": "ok", "deleted": deleted, "userState": personal_movie_state(conn, movie_uuid, actor.get("id"))})
+            state = actor_movie_state(conn, movie_uuid, actor)
+            return response({"status": "ok", "deleted": deleted, "userState": state})
 
     # ------------------------------------------------------------------
     # Wishlist: metadata-only "want to acquire" entries.
@@ -37255,7 +37875,7 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "items": all_wishlist_sync_entities(conn, user_id),
-                    "counts": personal_list_counts(conn, user_id),
+                    "counts": personal_list_counts(conn, user_id, actor=actor),
                 }
             )
 
@@ -37299,7 +37919,7 @@ def register_routes(flask_app: Flask) -> None:
                     "state": "created" if created else "already_exists",
                     "alreadyExists": not created,
                     "entry": wishlist_sync_entity(conn, user_id, item_id),
-                    "counts": personal_list_counts(conn, user_id),
+                    "counts": personal_list_counts(conn, user_id, actor=actor),
                 },
                 201 if created else 200,
             )
@@ -37331,7 +37951,7 @@ def register_routes(flask_app: Flask) -> None:
                         summary="Removed wishlist entry",
                         metadata={},
                     )
-            return response({"status": "ok", "deleted": deleted, "counts": personal_list_counts(conn, user_id)})
+            return response({"status": "ok", "deleted": deleted, "counts": personal_list_counts(conn, user_id, actor=actor)})
 
     @flask_app.post("/api/next/lists/wishlist/<item_id>/acquire")
     def acquire_wishlist_item(item_id: str):
@@ -37376,7 +37996,7 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "entry": wishlist_sync_entity(conn, user_id, item_uuid),
-                    "counts": personal_list_counts(conn, user_id),
+                    "counts": personal_list_counts(conn, user_id, actor=actor),
                 }
             )
 
@@ -37479,6 +38099,8 @@ def register_routes(flask_app: Flask) -> None:
                 else:
                     try:
                         tp_val = float(raw_tp)
+                        if not math.isfinite(tp_val):
+                            raise NextApiError("Target price must be a number", 400)
                         if tp_val < 0:
                             raise NextApiError("Target price must be non-negative", 400)
                         alert_fields["target_price"] = tp_val
@@ -37537,7 +38159,7 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "entry": wishlist_sync_entity(conn, user_id, item_uuid),
-                    "counts": personal_list_counts(conn, user_id),
+                    "counts": personal_list_counts(conn, user_id, actor=actor),
                 }
             )
 
@@ -38180,7 +38802,7 @@ def register_routes(flask_app: Flask) -> None:
                         summary="Attached tag to movie",
                         metadata={"tagId": str(tag_id)},
                     )
-            return response({"status": "ok", "userState": personal_movie_state(conn, movie_uuid, actor.get("id"))})
+            return response({"status": "ok", "userState": actor_movie_state(conn, movie_uuid, actor)})
 
     @flask_app.put("/api/next/movies/<movie_id>/rating")
     def set_movie_rating(movie_id: str):
@@ -38232,7 +38854,7 @@ def register_routes(flask_app: Flask) -> None:
                     summary="Set personal rating",
                     metadata={"score": float(score)},
                 )
-            return response({"status": "ok", "userState": personal_movie_state(conn, movie_uuid, user_id)})
+            return response({"status": "ok", "userState": actor_movie_state(conn, movie_uuid, actor)})
 
     @flask_app.delete("/api/next/movies/<movie_id>/rating")
     def clear_movie_rating(movie_id: str):
@@ -38266,7 +38888,7 @@ def register_routes(flask_app: Flask) -> None:
                         target_id=movie_uuid,
                         summary="Cleared personal rating",
                     )
-            return response({"status": "ok", "userState": personal_movie_state(conn, movie_uuid, user_id)})
+            return response({"status": "ok", "userState": actor_movie_state(conn, movie_uuid, actor)})
 
     @flask_app.delete("/api/next/movies/<movie_id>/tags/<tag_id>")
     def remove_tag_from_movie(movie_id: str, tag_id: str):
@@ -38303,7 +38925,7 @@ def register_routes(flask_app: Flask) -> None:
                         summary="Detached tag from movie",
                         metadata={"tagId": str(tag_uuid)},
                     )
-            return response({"status": "ok", "userState": personal_movie_state(conn, movie_uuid, actor.get("id"))})
+            return response({"status": "ok", "userState": actor_movie_state(conn, movie_uuid, actor)})
 
     @flask_app.post("/api/next/bulk/tags")
     def bulk_tags():
@@ -38427,7 +39049,7 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "loans": loans,
-                    "counts": personal_list_counts(conn, user_id),
+                    "counts": personal_list_counts(conn, user_id, actor=actor),
                 }
             )
 
@@ -38442,7 +39064,7 @@ def register_routes(flask_app: Flask) -> None:
         borrower_uuid = parse_uuid(borrower_ref, "borrowerUserId") if borrower_ref else None
         if not borrower_name and borrower_uuid is None:
             raise NextApiError("Provide borrowerName or borrowerUserId", 400)
-        due_at = clean_text(body.get("dueAt") or body.get("due_at"))
+        due_at = checked_timestamp_text(body.get("dueAt") or body.get("due_at"), "dueAt")
         note = clean_text(body.get("note"))
         with connect() as conn:
             actor = require_next_permission(conn, "watchlist.manage")
@@ -38455,6 +39077,7 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("Movie not found", 404)
             snapshot = personal_list_movie_snapshot(conn, movie_uuid)
             with conn.transaction():
+                refuse_second_active_loan(conn, movie_uuid)
                 with conn.cursor() as cur:
                     cur.execute(
                         """
@@ -38520,7 +39143,7 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "loan": loan_sync_entity(conn, user_id, loan_id) if loan_id is not None else None,
-                    "userState": personal_movie_state(conn, movie_uuid, actor.get("id")),
+                    "userState": actor_movie_state(conn, movie_uuid, actor),
                 },
                 201,
             )
@@ -38629,9 +39252,9 @@ def register_routes(flask_app: Flask) -> None:
                 borrower_ref = clean_text(body.get("borrowerUserId") or body.get("borrower_user_id"))
                 borrower_uuid = parse_uuid(borrower_ref, "borrowerUserId") if borrower_ref else None
             if "dueAt" in body or "due_at" in body:
-                due_at = clean_text(body.get("dueAt") or body.get("due_at")) or None
+                due_at = checked_timestamp_text(body.get("dueAt") or body.get("due_at"), "dueAt") or None
             if "loanedAt" in body or "loaned_at" in body:
-                loaned_raw = clean_text(body.get("loanedAt") or body.get("loaned_at"))
+                loaned_raw = checked_timestamp_text(body.get("loanedAt") or body.get("loaned_at"), "loanedAt")
                 if loaned_raw:
                     loaned_at = loaned_raw
             if "note" in body:
@@ -38866,7 +39489,7 @@ def register_routes(flask_app: Flask) -> None:
                 {
                     "status": "ok",
                     "loanRequest": loan_request_entity(conn, request_uuid) if request_uuid else None,
-                    "userState": personal_movie_state(conn, movie_uuid, requester_id),
+                    "userState": actor_movie_state(conn, movie_uuid, actor),
                 },
                 201,
             )
@@ -39068,7 +39691,7 @@ def register_routes(flask_app: Flask) -> None:
                     "status": "ok",
                     "loanRequest": loan_request_entity(conn, request_uuid),
                     "userState": (
-                        personal_movie_state(conn, movie_uuid, actor_id) if movie_uuid else None
+                        actor_movie_state(conn, movie_uuid, actor) if movie_uuid else None
                     ),
                 }
             )
@@ -39080,7 +39703,7 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("Request body must be an object", 400)
         if "enabled" not in body:
             raise NextApiError("An 'enabled' boolean is required", 400)
-        enabled = bool(body.get("enabled"))
+        enabled = parse_bool_value(body.get("enabled"))
         with connect() as conn:
             actor = require_next_permission(conn, "security.manage_loans_system")
             with conn.transaction():
@@ -39591,7 +40214,7 @@ def register_routes(flask_app: Flask) -> None:
         if not provider_id or not identifier:
             raise NextApiError("providerId and identifier are required", 400)
         with connect() as conn:
-            actor = require_next_permission(conn, "collection.edit_all")
+            actor = require_any_next_permission(conn, sync_access.MOVIE_EDIT_PERMISSIONS)
             if not table_exists(conn, "movie_identifiers"):
                 raise NextApiError("Movie identifiers table is not available", 503)
             existing = movie_entity(conn, movie_uuid)
@@ -39648,7 +40271,7 @@ def register_routes(flask_app: Flask) -> None:
         if not provider_id:
             raise NextApiError("providerId is required", 400)
         with connect() as conn:
-            actor = require_next_permission(conn, "collection.edit_all")
+            actor = require_any_next_permission(conn, sync_access.MOVIE_EDIT_PERMISSIONS)
             if not table_exists(conn, "movie_identifiers"):
                 raise NextApiError("Movie identifiers table is not available", 503)
             existing = movie_entity(conn, movie_uuid)
@@ -39697,7 +40320,7 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Person metadata refresh body must be an object", 400)
-        dry_run = bool(body.get("dryRun", body.get("dry_run", False)))
+        dry_run = parse_bool_value(body.get("dryRun", body.get("dry_run")))
         force = parse_bool_value(body.get("force"), default=True)
         with connect() as conn:
             actor = require_next_permission(conn, "metadata.refresh_one")
@@ -39727,7 +40350,7 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Filmography refresh body must be an object", 400)
-        dry_run = bool(body.get("dryRun", body.get("dry_run", False)))
+        dry_run = parse_bool_value(body.get("dryRun", body.get("dry_run")))
         force = parse_bool_value(body.get("force"), default=True)
         with connect() as conn:
             actor = require_next_permission(conn, "metadata.refresh_one")
@@ -39831,7 +40454,7 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("mediaId is required", 400)
         kind = clean_text(body.get("kind") or body.get("role")) or ""
         with connect() as conn:
-            actor = require_next_permission(conn, "collection.edit_all")
+            actor = require_any_next_permission(conn, sync_access.MOVIE_EDIT_PERMISSIONS)
             movie = movie_entity(conn, movie_uuid)
             if not movie or not actor_can_edit_visible_movie(conn, actor, movie):
                 raise NextApiError("Movie not found", 404)
@@ -39868,7 +40491,7 @@ def register_routes(flask_app: Flask) -> None:
         primary = parse_bool_value(primary_value, default=True)
 
         with connect() as conn:
-            actor = require_next_permission(conn, "collection.edit_all")
+            actor = require_any_next_permission(conn, sync_access.MOVIE_EDIT_PERMISSIONS)
             movie = movie_entity(conn, movie_uuid)
             if not movie or not actor_can_edit_visible_movie(conn, actor, movie):
                 raise NextApiError("Movie not found", 404)
@@ -39900,7 +40523,7 @@ def register_routes(flask_app: Flask) -> None:
         media_uuid = parse_uuid(media_id, "mediaId")
         kind = clean_text(request.args.get("kind")) or ""
         with connect() as conn:
-            actor = require_next_permission(conn, "collection.edit_all")
+            actor = require_any_next_permission(conn, sync_access.MOVIE_EDIT_PERMISSIONS)
             movie = movie_entity(conn, movie_uuid)
             if not movie or not actor_can_edit_visible_movie(conn, actor, movie):
                 raise NextApiError("Movie not found", 404)
@@ -39934,7 +40557,7 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("Artwork hide body must be an object", 400)
         kind = clean_text(body.get("kind") or request.args.get("kind")) or ""
         with connect() as conn:
-            actor = require_next_permission(conn, "collection.edit_all")
+            actor = require_any_next_permission(conn, sync_access.MOVIE_EDIT_PERMISSIONS)
             movie = movie_entity(conn, movie_uuid)
             if not movie or not actor_can_edit_visible_movie(conn, actor, movie):
                 raise NextApiError("Movie not found", 404)
@@ -39968,7 +40591,7 @@ def register_routes(flask_app: Flask) -> None:
             raise NextApiError("Artwork unhide body must be an object", 400)
         kind = clean_text(body.get("kind") or request.args.get("kind")) or ""
         with connect() as conn:
-            actor = require_next_permission(conn, "collection.edit_all")
+            actor = require_any_next_permission(conn, sync_access.MOVIE_EDIT_PERMISSIONS)
             movie = movie_entity(conn, movie_uuid)
             if not movie or not actor_can_edit_visible_movie(conn, actor, movie):
                 raise NextApiError("Movie not found", 404)
@@ -40854,7 +41477,7 @@ def register_routes(flask_app: Flask) -> None:
         year = clean_text(member.get("year"))
         with conn.cursor() as cur:
             if barcode:
-                cur.execute("SELECT id FROM movies WHERE barcode=%s", (barcode,))
+                cur.execute("SELECT id FROM movies WHERE barcode=%s AND deleted_at IS NULL", (barcode,))
                 row = cur.fetchone()
                 if row and seen(row["id"]):
                     return row["id"]
@@ -40867,6 +41490,7 @@ def register_routes(flask_app: Flask) -> None:
                         FROM movie_identifiers mi
                         JOIN movies m ON m.id = mi.movie_id
                         WHERE mi.provider_id=%s AND mi.identifier_type='movie_id' AND mi.identifier=%s
+                          AND m.deleted_at IS NULL
                         ORDER BY m.updated_at DESC
                         """,
                         (provider, identifier),
@@ -40885,6 +41509,7 @@ def register_routes(flask_app: Flask) -> None:
                         OR lower(COALESCE(original_title, '')) = lower(%s)
                     )
                       AND COALESCE(year, '') = %s
+                      AND deleted_at IS NULL
                     ORDER BY updated_at DESC
                     """,
                     (title, title, title, year),
@@ -41164,20 +41789,49 @@ def register_routes(flask_app: Flask) -> None:
             "mediaUpdates": media_updates,
         }
 
-    def import_box_set_proposal(conn, proposal: dict[str, Any], body: dict[str, Any], actor: dict[str, Any]) -> dict[str, Any]:
-        if not table_exists(conn, "containers") or not table_exists(conn, "container_movies"):
-            raise NextApiError("Container tables are not available", 503)
-        title = clean_text(proposal.get("title") or proposal.get("name") or body.get("title"))
-        override_members = normalized_box_set_members_from_body(body)
-        proposal_members = box_set_proposal_members(proposal)
-        members = override_members or proposal_members
-        if not title or len(members) < 2:
-            raise NextApiError("Box-set proposal requires a title and at least two members.", 422)
+    def box_set_import_members(proposal: dict[str, Any], body: dict[str, Any]) -> tuple[list[dict[str, Any]], str]:
+        members = normalized_box_set_members_from_body(body) or box_set_proposal_members(proposal)
         fallback_format = clean_text(body.get("format") or proposal.get("format") or proposal.get("mediaType") or proposal.get("media_type"))
         if fallback_format:
             for member in members:
                 if not clean_text(member.get("format")) or not compatible_box_set_member_format(member.get("format"), fallback_format):
                     member["format"] = fallback_format
+        return members, fallback_format
+
+    def enrich_box_set_members_for_import(
+        conn, proposal: dict[str, Any], body: dict[str, Any], actor: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """Look every member up before the write transaction opens.
+
+        The providers are reached over the network; doing that while holding
+        row locks blocks everybody else for as long as they take.
+        """
+        members, fallback_format = box_set_import_members(proposal, body)
+        if len(members) < 2:
+            return []
+        enriched = [
+            enrich_box_set_member_for_import(
+                conn, member, proposal=proposal, body=body, actor=actor, fallback_format=fallback_format
+            )
+            for member in members[:50]
+        ]
+        conn.commit()
+        return enriched
+
+    def import_box_set_proposal(
+        conn,
+        proposal: dict[str, Any],
+        body: dict[str, Any],
+        actor: dict[str, Any],
+        enriched_members: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        if not table_exists(conn, "containers") or not table_exists(conn, "container_movies"):
+            raise NextApiError("Container tables are not available", 503)
+        title = clean_text(proposal.get("title") or proposal.get("name") or body.get("title"))
+        override_members = normalized_box_set_members_from_body(body)
+        members, fallback_format = box_set_import_members(proposal, body)
+        if not title or len(members) < 2:
+            raise NextApiError("Box-set proposal requires a title and at least two members.", 422)
         barcode = clean_text(proposal.get("barcode") or body.get("barcode"))
         provider_label = clean_text(
             proposal.get("provider")
@@ -41223,9 +41877,8 @@ def register_routes(flask_app: Flask) -> None:
                 cur.execute(
                     """
                     SELECT id, owner_id, metadata FROM containers
-                    WHERE container_type='box_set' AND barcode=%s
+                    WHERE container_type='box_set' AND barcode=%s AND deleted_at IS NULL
                     ORDER BY created_at
-                    LIMIT 10
                     """,
                     (barcode,),
                 )
@@ -41236,9 +41889,9 @@ def register_routes(flask_app: Flask) -> None:
                     SELECT id, owner_id, barcode, metadata
                     FROM containers
                     WHERE container_type='box_set'
+                      AND deleted_at IS NULL
                       AND lower(title)=lower(%s)
                     ORDER BY updated_at DESC
-                    LIMIT 10
                     """,
                     (title,),
                 )
@@ -41338,16 +41991,8 @@ def register_routes(flask_app: Flask) -> None:
             with conn.cursor() as cur:
                 cur.execute(delete_sql, tuple(delete_params))
                 decision_counts["memberLinksReplaced"] = max(int(cur.rowcount or 0), 0)
-        for index, member in enumerate(members[:50], start=1):
+        for index, member in enumerate(enriched_members, start=1):
             original_confidence = clean_text(member.get("memberConfidence") or member.get("member_confidence") or member_confidence)
-            member = enrich_box_set_member_for_import(
-                conn,
-                member,
-                proposal=proposal,
-                body=body,
-                actor=actor,
-                fallback_format=fallback_format,
-            )
             existing_id = existing_movie_for_box_set_member(conn, member, actor)
             member_barcode = clean_text(member.get("barcode")) or synthetic_box_set_member_barcode(title, barcode, index)
             if not existing_id and not actor_collection_visibility_scope(actor)["all"]:
@@ -41369,6 +42014,8 @@ def register_routes(flask_app: Flask) -> None:
                 decision_counts["linkedExisting"] += 1
             else:
                 mutation_id = f"import-box-set-member-{uuid.uuid4()}"
+                # A deleted film keeps its barcode, which is unique.
+                release_tombstoned_barcode(conn, clean_text(payload.get("barcode")))
                 upsert = apply_movie_upsert(
                     conn,
                     client_id="next-import-center",
@@ -41659,6 +42306,15 @@ def register_routes(flask_app: Flask) -> None:
         body = request.get_json(silent=True) or {}
         if not isinstance(body, dict):
             raise NextApiError("Movie import body must be an object", 400)
+        # An edition picked from the catalogue says which film this is.
+        catalogue_release_id = ""
+        if clean_text(body.get("catalogReleaseId")):
+            with connect() as conn:
+                edition = picked_edition(conn, clean_text(body.get("catalogReleaseId")))
+            if not edition:
+                raise NextApiError("That edition is no longer in the catalogue. Search again.", 409)
+            catalogue_release_id = edition["releaseId"]
+            body = body_for_edition(body, edition)
         barcode = clean_text(body.get("barcode")) or ""
         title = clean_text(body.get("title") or body.get("query")) or ""
         tmdb_id = clean_text(body.get("tmdbId") or body.get("tmdb_id")) or ""
@@ -41716,6 +42372,8 @@ def register_routes(flask_app: Flask) -> None:
             wants_movie_import = False
         elif (
             preview_box_set_proposal
+            # The add screen says when the person chose the film over the set.
+            and not (wants_movie_import and body.get("boxSetDeclined"))
             and not explicit_movie_candidate_selected
             and box_set_proposal_auto_importable(preview_box_set_proposal)
         ):
@@ -41784,9 +42442,9 @@ def register_routes(flask_app: Flask) -> None:
                         SELECT id
                         FROM containers
                         WHERE container_type='box_set'
+                          AND deleted_at IS NULL
                           AND barcode IS NOT NULL
                           AND regexp_replace(barcode, '\\D', '', 'g') = ANY(%s)
-                        LIMIT 10
                         """,
                         (scanned_barcode_forms(barcode),),
                     )
@@ -41827,7 +42485,6 @@ def register_routes(flask_app: Flask) -> None:
                         WHERE barcode IS NOT NULL
                           AND deleted_at IS NULL
                           AND regexp_replace(barcode, '\\D', '', 'g') = ANY(%s)
-                        LIMIT 10
                         """,
                         (scanned_barcode_forms(barcode),),
                     )
@@ -41992,9 +42649,15 @@ def register_routes(flask_app: Flask) -> None:
             # provider took.
             conn.commit()
 
+            box_set_members = (
+                enrich_box_set_members_for_import(conn, box_set_proposal, body, actor)
+                if importing_box_set
+                else []
+            )
+
             with conn.transaction():
                 if importing_box_set:
-                    box_set_import = import_box_set_proposal(conn, box_set_proposal, body, actor)
+                    box_set_import = import_box_set_proposal(conn, box_set_proposal, body, actor, box_set_members)
                     box_set_receiver_summary: dict[str, Any] = {"skipped": True, "reason": "no_receiver_payload"}
                     box_set_detail = box_set_import.get("container") if isinstance(box_set_import.get("container"), dict) else {}
                     imported_container = box_set_detail.get("container") if isinstance(box_set_detail.get("container"), dict) else {}
@@ -42104,6 +42767,10 @@ def register_routes(flask_app: Flask) -> None:
                 # first must not leave the first one's audio or packaging
                 # behind.
                 payload.update(release_candidate_movie_payload(release_candidate))
+                if release_fallback_manual:
+                    # "Mine is not listed": the release is what the person typed,
+                    # not what a source says about some other pressing.
+                    payload, proposal = hand_typed_release(payload, proposal, body, release_candidate)
 
                 if photo_review_mode:
                     # A title match is not a pressing match. Only a selected
@@ -42266,6 +42933,11 @@ def register_routes(flask_app: Flask) -> None:
                     if demo_movie
                     else apply_metadata_proposal(conn, movie_id, proposal, actor=actor)
                 )
+                if catalogue_release_id and not demo_movie:
+                    # After the proposal, so a source's own match cannot
+                    # replace the release the person pointed at.
+                    link_movie_to_release(conn, parse_uuid(str(movie_id), "movieId"), catalogue_release_id)
+                    emit_movie_identifiers_change(conn, parse_uuid(str(movie_id), "movieId"))
                 detail = movie_detail_entity(conn, movie_id, actor=actor)
                 metadata_refresh_job = None if photo_review_mode else queue_movie_metadata_refresh_job(
                     conn,
@@ -42289,6 +42961,8 @@ def register_routes(flask_app: Flask) -> None:
                 if (
                     not photo_review_mode
                     and not demo_movie
+                    # It came from the catalogue; there is nothing to offer back.
+                    and not catalogue_release_id
                     and release_contribution_enabled(conn, actor.get("id") if actor else None)
                 ):
                     contribution_payload = release_technical_contribution_payload(
@@ -42839,6 +43513,7 @@ def register_routes(flask_app: Flask) -> None:
             actor = require_next_permission(conn, "collection.edit_all")
             field = custom_field_row(conn, field_uuid) or {}
             is_select = field.get("field_type") == "select"
+            is_multiselect = field.get("field_type") == "multiselect"
             option_counts = {option["key"]: 0 for option in (field.get("options") or [])}
             counts: dict[str, Any] = {"movies": 0, "containers": 0, "options": option_counts,
                                      "containerOptions": dict(option_counts)}
@@ -42846,7 +43521,8 @@ def register_routes(flask_app: Flask) -> None:
                 for target, (table, id_column) in CUSTOM_VALUE_STORAGE.items():
                     if not table_exists(conn, table):
                         continue
-                    join, where, params = "", "TRUE", []
+                    where, params = "TRUE", []
+                    join = f"JOIN movies m ON m.id = v.{id_column} AND m.deleted_at IS NULL"
                     if target == "container":
                         join = f"JOIN containers c ON c.id = v.{id_column} AND c.deleted_at IS NULL"
                         where, params = container_value_visibility(conn, actor)
@@ -42857,6 +43533,16 @@ def register_routes(flask_app: Flask) -> None:
                         WHERE v.field_id=%s AND ({where})
                         GROUP BY GROUPING SETS ((), (v.value_text))
                         """ if is_select else
+                        # One film counts once in the total and once for each
+                        # of its choices.
+                        f"""
+                        SELECT k.key AS value_text, GROUPING(k.key) AS is_total,
+                               COUNT(DISTINCT v.{id_column})::int AS count
+                        FROM {table} v {join}
+                        CROSS JOIN LATERAL unnest(string_to_array(v.value_text, ' ')) AS k(key)
+                        WHERE v.field_id=%s AND ({where})
+                        GROUP BY GROUPING SETS ((), (k.key))
+                        """ if is_multiselect else
                         f"""
                         SELECT NULL AS value_text, 1 AS is_total, COUNT(*)::int AS count
                         FROM {table} v {join}
@@ -43374,7 +44060,7 @@ def register_routes(flask_app: Flask) -> None:
                     ) poster ON true
                     {where}
                     ORDER BY c.container_type, lower(c.title)
-                    LIMIT 200
+                    LIMIT {CONTAINER_LIST_LIMIT}
                     """,
                     params,
                 )
@@ -43705,7 +44391,7 @@ def register_routes(flask_app: Flask) -> None:
     @flask_app.get("/api/next/admin/operations")
     def admin_operations():
         with connect() as conn:
-            actor = require_any_next_permission(conn, ADMIN_OPERATIONS_PERMISSIONS)
+            actor = require_admin_operations_actor(conn)
             return response({"status": "ok", "operations": admin_operations_payload(conn, actor)})
 
     @flask_app.post("/api/next/jobs")
@@ -43767,7 +44453,7 @@ def register_routes(flask_app: Flask) -> None:
                 raise NextApiError("No legacy passkeys are available for migration approval.", 409)
             challenge = _make_challenge()
             with conn.transaction():
-                store_migration_challenge(conn, MIGRATION_LEGACY_AUTH_CHALLENGE_KEY, challenge)
+                store_migration_challenge(conn, migration_legacy_challenge_key(challenge), challenge)
         return response(
             {
                 "status": "ok",
@@ -43804,7 +44490,12 @@ def register_routes(flask_app: Flask) -> None:
             source = readiness["legacyData"]
             if not legacy_auth_required(source):
                 return response({"status": "ok", "required": False})
-            challenge = pop_migration_challenge(conn, MIGRATION_LEGACY_AUTH_CHALLENGE_KEY)
+            try:
+                submitted = json_lib.loads(_b64url_decode(credential["response"]["clientDataJSON"]))
+                submitted_challenge = _b64url_decode(submitted["challenge"])
+            except Exception as exc:
+                raise NextApiError("Invalid clientDataJSON", 400) from exc
+            challenge = pop_migration_challenge(conn, migration_legacy_challenge_key(submitted_challenge))
             if not challenge:
                 raise NextApiError("No pending legacy passkey challenge", 400)
             sqlite_db = Path(str(source.get("sqliteDb") or ""))
@@ -44297,52 +44988,60 @@ def register_routes(flask_app: Flask) -> None:
                 include_personal_lists = "personal_lists" in scopes
         scope_label = "with-personal-lists" if include_personal_lists else "movies-groups"
         file_name = f"discvault-next-{scope_label}-{datetime.utcnow().strftime('%Y%m%d-%H%M%S')}.zip"
-        output_path = backup_dir / file_name
-        with connect() as conn:
-            actor = require_any_next_permission(conn, ("collection.export_functional", "admin.backup"))
-            if scopes and BACKUP_SCOPE_USER_ACCOUNTS in scopes:
-                actor = require_backup_account_sections_actor(conn)
-            summary = export_functional_backup(
-                conn,
+        # Only the download's own copy: it goes to a scratch directory and is
+        # removed once opened for sending. Stored backups are not touched.
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        scratch_dir = Path(tempfile.mkdtemp(prefix="export-", dir=backup_dir))
+        output_path = scratch_dir / file_name
+        try:
+            with connect() as conn:
+                actor = require_any_next_permission(conn, ("collection.export_functional", "admin.backup"))
+                if scopes and BACKUP_SCOPE_USER_ACCOUNTS in scopes:
+                    actor = require_backup_account_sections_actor(conn)
+                summary = export_functional_backup(
+                    conn,
+                    output_path,
+                    data_dir=data_dir,
+                    scopes=scopes,
+                    include_personal_lists=include_personal_lists,
+                    generator={
+                        "service": "DiscVault Next",
+                        "version": build_version(),
+                        "sha": build_sha(),
+                        "description": (
+                            "Movie collection, people, containers, group links, watchlist and watched history"
+                            if include_personal_lists
+                            else "Movie collection, people, containers and group links"
+                        ),
+                    },
+                    requested_by=actor,
+                )
+                audit_event(
+                    conn,
+                    event_type="backup.exported",
+                    category="backup",
+                    actor=actor,
+                    target_type="backup",
+                    target_id=file_name,
+                    summary="Exported functional collection backup",
+                    metadata={
+                        "fileName": file_name,
+                        "sha256": summary.get("sha256"),
+                        "scope": "functional_collection",
+                        "scopes": summary.get("manifest", {}).get("scopes"),
+                        "includePersonalLists": include_personal_lists,
+                    },
+                )
+            result = send_file(
                 output_path,
-                data_dir=data_dir,
-                scopes=scopes,
-                include_personal_lists=include_personal_lists,
-                generator={
-                    "service": "DiscVault Next",
-                    "version": build_version(),
-                    "sha": build_sha(),
-                    "description": (
-                        "Movie collection, people, containers, group links, watchlist and watched history"
-                        if include_personal_lists
-                        else "Movie collection, people, containers and group links"
-                    ),
-                },
-                requested_by=actor,
+                mimetype="application/zip",
+                as_attachment=True,
+                download_name=file_name,
+                conditional=False,
             )
-            audit_event(
-                conn,
-                event_type="backup.exported",
-                category="backup",
-                actor=actor,
-                target_type="backup",
-                target_id=file_name,
-                summary="Exported functional collection backup",
-                metadata={
-                    "fileName": file_name,
-                    "sha256": summary.get("sha256"),
-                    "scope": "functional_collection",
-                    "scopes": summary.get("manifest", {}).get("scopes"),
-                    "includePersonalLists": include_personal_lists,
-                },
-            )
-        result = send_file(
-            output_path,
-            mimetype="application/zip",
-            as_attachment=True,
-            download_name=file_name,
-            conditional=False,
-        )
+        finally:
+            # The response already holds the file open.
+            shutil.rmtree(scratch_dir, ignore_errors=True)
         result.headers["X-DiscVault-Backup-Sha256"] = summary["sha256"]
         result.headers["X-DiscVault-Backup-Scope"] = "functional_collection"
         return result
@@ -45109,6 +45808,63 @@ def register_routes(flask_app: Flask) -> None:
                 "payload": payload,
             }
         )
+
+    # `/sync/bootstrap` stops at 5000 films. These two hand out the rest, every
+    # record once in id order, so a client that was told `truncated` can walk
+    # them. Apps that do not ask keep getting what they got.
+    @flask_app.get("/api/next/sync/bootstrap/movies")
+    def sync_bootstrap_movies():
+        limit = parse_int_arg("limit", 1000, minimum=1, maximum=5000)
+        after = parse_uuid(request.args.get("after"), "after")
+        with connect() as conn:
+            scoped = sync_access.restricted_actor(sys.modules[__name__], require_next_authenticated_user(conn))
+            stream_id = sync_stream_id(conn)
+            rows = all_movie_entities(conn, limit=limit + 1, actor=scoped, by_id=True, after=after)
+            movies = rows[:limit]
+            identifiers = all_movie_identifier_entities(
+                conn, actor=scoped, movie_ids=[movie["id"] for movie in movies]
+            ) if movies else []
+        next_after = str(movies[-1]["id"]) if len(rows) > limit else None
+        return response({
+            "status": "ok",
+            "streamId": stream_id,
+            "movies": movies,
+            "movieIdentifiers": identifiers,
+            "limit": limit,
+            "nextAfter": next_after,
+            "done": next_after is None,
+        })
+
+    @flask_app.get("/api/next/sync/bootstrap/containers")
+    def sync_bootstrap_containers():
+        limit = parse_int_arg("limit", 500, minimum=1, maximum=1000)
+        after = parse_uuid(request.args.get("after"), "after")
+        with connect() as conn:
+            scoped = sync_access.restricted_actor(sys.modules[__name__], require_next_authenticated_user(conn))
+            stream_id = sync_stream_id(conn)
+            rows = all_container_entities(conn, limit=limit + 1, actor=scoped, by_id=True, after=after)
+            containers = rows[:limit]
+            membership = []
+            # A page whose members do not all fit is cut to fewer containers, so
+            # the rest come back behind the cursor. One container goes out whole.
+            while containers:
+                cap = BOOTSTRAP_MEMBERSHIP_PAGE_CAP if len(containers) > 1 else 2**31
+                membership = collection_container_membership_entities(
+                    conn, limit=cap + 1, actor=scoped, container_ids=[item["id"] for item in containers]
+                )
+                if len(membership) <= cap:
+                    break
+                containers = containers[: len(containers) // 2]
+        next_after = str(containers[-1]["id"]) if len(rows) > len(containers) else None
+        return response({
+            "status": "ok",
+            "streamId": stream_id,
+            "containers": containers,
+            "containerMembership": membership,
+            "limit": limit,
+            "nextAfter": next_after,
+            "done": next_after is None,
+        })
 
     @flask_app.get("/api/next/sync/bootstrap/movie-custom-values")
     def sync_bootstrap_movie_custom_values():

@@ -194,6 +194,7 @@ class MovieVaultCreditsPostgresTests(unittest.TestCase):
         )
         self.assertEqual(self.fill(), 1)
         self.assertEqual(len(self.names(film)), 5)
+        # A person who already has a name keeps that spelling.
         # "Twin" is somebody else at TMDB: both have a number and the numbers differ.
         self.tmdb_answers(
             film,
@@ -202,7 +203,7 @@ class MovieVaultCreditsPostgresTests(unittest.TestCase):
         )
         self.assertEqual(
             sorted((name, job or "") for name, _, job in self.names(film)),
-            [("Both", ""), ("Both", "Director"), ("Only MovieVault", ""), ("Twin", ""), ("Twin", ""), ("no number", "")],
+            [("Both", ""), ("Both", "Director"), ("No number", ""), ("Only MovieVault", ""), ("Twin", ""), ("Twin", "")],
         )
         # One list for the apps, and nothing left to do.
         self.assertEqual([len(entity["credits"]) for entity in self.sent(film)], [5, 6])
@@ -211,7 +212,7 @@ class MovieVaultCreditsPostgresTests(unittest.TestCase):
         # What came from MovieVault goes with MovieVault; TMDB's cast stays.
         self.run_sql("DELETE FROM movievault_credits")
         self.assertEqual(self.fill(), 1)
-        self.assertEqual({name for name, _, _ in self.names(film)}, {"Both", "no number", "Twin"})
+        self.assertEqual({name for name, _, _ in self.names(film)}, {"Both", "No number", "Twin"})
         self.assertEqual(self.fill(), 0)
 
     def test_nobody_to_add_is_settled_and_a_new_name_still_arrives(self):

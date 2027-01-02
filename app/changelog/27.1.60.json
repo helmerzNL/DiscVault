@@ -1,0 +1,11 @@
+{
+  "version": "27.1.60",
+  "date": "2026-12-31",
+  "entries": [
+    {
+      "type": "new",
+      "en": "Custom fields have two more types: several choices at once, and an amount of money. A CLZ backup now brings its check lists, tag lists and money fields in as those types, and the cast and crew you listed yourself.",
+      "nl": "Eigen velden hebben twee nieuwe types: meerdere keuzes tegelijk, en een geldbedrag. Een CLZ-backup neemt zijn aanvinklijsten, taglijsten en geldvelden nu als die types over, en ook de cast en crew die je zelf had ingevuld."
+    }
+  ]
+}

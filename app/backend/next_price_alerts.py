@@ -25,7 +25,6 @@ Plugin-based pricing (``price_check`` capability):
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 from decimal import Decimal, InvalidOperation
@@ -51,6 +50,7 @@ try:
     from .next_public_http import fetch_public_text
     from .next_public_http import public_url_hostname
     from .next_public_http import validate_public_url
+    from .next_price_parsing import PRICE_NUMBER_PATTERN, extract_schema_org_price, parse_price, schema_org_price
 except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_common import NextApiError, json_ready, table_exists
     from next_notifications import create_user_notification
@@ -62,6 +62,7 @@ except ImportError:  # pragma: no cover - supports gunicorn next_app:app
     from next_public_http import fetch_public_text
     from next_public_http import public_url_hostname
     from next_public_http import validate_public_url
+    from next_price_parsing import PRICE_NUMBER_PATTERN, extract_schema_org_price, parse_price, schema_org_price
 
 PRICE_ALERT_JOB_TYPE = "price_alert.sweep"
 
@@ -101,7 +102,7 @@ _AMAZON_PRICE_PATTERNS: tuple[str, ...] = (
     r'id=["\']priceblock_saleprice["\'][^>]*>\s*([^<]{2,20})\s*<',
     # Combined whole + fraction (e.g. "29" + "99") — uses .*? to cross the
     # </span> tag boundary between the two elements.
-    r'class=["\'][^"\']*a-price-whole[^"\']*["\'][^>]*>\s*(\d+).*?'
+    r'class=["\'][^"\']*a-price-whole[^"\']*["\'][^>]*>\s*([\d.,]*\d).*?'
     r'class=["\'][^"\']*a-price-fraction[^"\']*["\'][^>]*>\s*(\d+)',
 )
 
@@ -157,54 +158,16 @@ def _is_amazon_bot_blocked(html: str) -> bool:
     return any(sig.lower() in lower for sig in _AMAZON_BOT_SIGNATURES)
 
 
-def _schema_org_price_from_node(node: Any) -> tuple[float | None, str | None]:
-    """Depth-first search for a usable ``price``/``priceCurrency`` pair.
-
-    Shops nest their offer arbitrarily deep: bol.com puts it under a
-    ``Movie``'s ``workExample``, others use ``@graph`` or a list of offers.
-    Only inspecting the top-level ``offers`` key silently misses all of those,
-    so the whole document is walked instead.
-    """
-    stack: list[Any] = [node]
-    seen = 0
-    while stack and seen < 10_000:
-        current = stack.pop()
-        seen += 1
-        if isinstance(current, dict):
-            price = _coerce_price(current.get("price") or current.get("Price"))
-            if price is not None:
-                currency = str(
-                    current.get("priceCurrency") or current.get("PriceCurrency") or ""
-                ).strip().upper() or None
-                return price, currency
-            # Offers first so the nearest offer wins over unrelated numbers.
-            offers = current.get("offers") or current.get("Offers")
-            if isinstance(offers, (dict, list)):
-                stack.append(offers)
-            for value in current.values():
-                if isinstance(value, (dict, list)):
-                    stack.append(value)
-        elif isinstance(current, list):
-            stack.extend(item for item in current if isinstance(item, (dict, list)))
-    return None, None
+_schema_org_price_from_node = schema_org_price
 
 
 def _extract_from_schema_org(html: str) -> tuple[float | None, str | None]:
-    """Parse schema.org JSON-LD ``Product`` / ``Offer`` blocks."""
-    for match in re.finditer(
-        r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
-        html,
-        re.DOTALL | re.IGNORECASE,
-    ):
-        try:
-            data = json.loads(match.group(1).strip())
-        except (json.JSONDecodeError, TypeError, ValueError):
-            continue
+    """Parse schema.org JSON-LD ``Product`` / ``Offer`` blocks.
 
-        price, currency = _schema_org_price_from_node(data)
-        if price is not None:
-            return price, currency
-    return None, None
+    Shops nest their offer arbitrarily deep (bol.com puts it under a ``Movie``'s
+    ``workExample``), so the whole document is walked.
+    """
+    return extract_schema_org_price(html)
 
 
 def _extract_from_og_meta(html: str) -> tuple[float | None, str | None]:
@@ -254,12 +217,12 @@ def _extract_via_regex(html: str) -> tuple[float | None, str | None]:
     """
     pattern = re.compile(
         r'(?:class=["\'][^"\']*price[^"\']*["\'][^>]*>|price[^<]{0,40}?)'
-        r'([€$£¥])\s*(\d{1,4}(?:[.,]\d{2,3})?)',
+        r'([€$£¥])\s*(' + PRICE_NUMBER_PATTERN + r')',
         re.IGNORECASE,
     )
     currency_map = {"€": "EUR", "$": "USD", "£": "GBP", "¥": "JPY"}
     for m in pattern.finditer(html):
-        sym, amount_raw = m.group(1), m.group(2).replace(",", ".")
+        sym, amount_raw = m.group(1), m.group(2)
         price = _coerce_price(amount_raw)
         if price is not None:
             return price, currency_map.get(sym)
@@ -268,22 +231,7 @@ def _extract_via_regex(html: str) -> tuple[float | None, str | None]:
 
 def _coerce_price(value: Any) -> float | None:
     """Normalise a raw price value to a Python float, or return None."""
-    if value is None:
-        return None
-    s = str(value).strip()
-    # Remove common non-numeric characters but preserve decimal separator
-    s = re.sub(r"[^\d.,]", "", s)
-    # Convert European comma-decimal to dot (e.g. "29,99" → "29.99")
-    if "," in s and "." not in s:
-        s = s.replace(",", ".")
-    elif "," in s and "." in s:
-        # e.g. "1.299,99" → "1299.99"
-        s = s.replace(".", "").replace(",", ".")
-    try:
-        val = float(Decimal(s))
-        return val if val > 0 else None
-    except (InvalidOperation, ValueError):
-        return None
+    return parse_price(value)
 
 
 def _extract_text_by_css_selector(html: str, selector_value: str) -> str | None:
@@ -378,8 +326,8 @@ def _extract_price_from_amazon_html(html: str, fallback_currency: str = "EUR") -
         if not groups:
             continue
         # Whole + fraction pattern produces two groups (e.g. "29" + "99").
-        if len(groups) >= 2 and re.fullmatch(r"\d+", groups[0].strip()) and re.fullmatch(r"\d+", groups[1].strip()):
-            raw_text = f"{groups[0].strip()}.{groups[1].strip()}"
+        if len(groups) >= 2 and re.fullmatch(r"[\d.,]+", groups[0].strip()) and re.fullmatch(r"\d+", groups[1].strip()):
+            raw_text = f"{re.sub(r'[.,]', '', groups[0])}.{groups[1].strip()}"
         else:
             raw_text = groups[0].strip()
         price = _coerce_price(raw_text)
@@ -710,8 +658,8 @@ def _fetch_item_prices_from_shops(conn, item: dict[str, Any]) -> tuple[float | N
         )
         shops = cur.fetchall()
 
-    best_price: float | None = None
-    best_currency: str | None = None
+    # Lowest price per currency: without conversion they cannot be compared.
+    best_by_currency: dict[str, float] = {}
     for shop in shops:
         raw_url = (shop.get("price_url") or "").strip()
         provider_id = clean_provider_id = str(shop.get("provider_plugin_id") or "").strip() or None
@@ -830,11 +778,33 @@ def _fetch_item_prices_from_shops(conn, item: dict[str, Any]) -> tuple[float | N
         )
         if shop_price is None:
             continue
-        if best_price is None or shop_price < best_price:
-            best_price = shop_price
-            best_currency = effective_currency
+        if effective_currency not in best_by_currency or shop_price < best_by_currency[effective_currency]:
+            best_by_currency[effective_currency] = shop_price
 
-    return best_price, best_currency
+    if not best_by_currency:
+        return None, None
+    wanted = str(item.get("price_currency") or "EUR").strip().upper() or "EUR"
+    currency = wanted if wanted in best_by_currency else next(iter(best_by_currency))
+    return best_by_currency[currency], currency
+
+
+def _alert_texts(conn, user_id: Any, *, title: str, price: str, target: str) -> tuple[str, str]:
+    """Title and body of an alert in the recipient's own language."""
+    try:  # pragma: no cover - import shape depends on runtime layout
+        from . import next_app
+    except ImportError:  # pragma: no cover - supports gunicorn next_app:app
+        import next_app
+    locale = next_app.get_user_locale(conn, user_id)
+    values = {"title": title, "price": price, "target": target}
+    return (
+        next_app.next_translate(locale, "notifications.priceAlertTitle", "Price alert: {title}", **values),
+        next_app.next_translate(
+            locale,
+            "notifications.priceAlertBody",
+            "{title} is now {price}, at or below your target of {target}.",
+            **values,
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -907,7 +877,7 @@ def evaluate_price_alert(
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT (now() - last_alerted_at) < interval '%s hours' AS in_cooldown
+                SELECT (now() - last_alerted_at) < make_interval(hours => %s) AS in_cooldown
                 FROM wishlist_items
                 WHERE id = %s AND user_id = %s
                 """,
@@ -921,8 +891,8 @@ def evaluate_price_alert(
     title_str = str(item.get("title") or "Wishlist item")
     price_display = f"{new_price:.2f} {currency_value}"
     target_display = f"{threshold:.2f} {currency_value}"
-    notification_body = (
-        f"{title_str} is now {price_display} — at or below your target of {target_display}."
+    notification_title, notification_body = _alert_texts(
+        conn, user_id, title=title_str, price=price_display, target=target_display
     )
     price_url = item.get("price_url") or "/wishlist"
 
@@ -930,7 +900,7 @@ def evaluate_price_alert(
         create_user_notification(
             conn,
             user_id,
-            title=f"Price alert: {title_str}",
+            title=notification_title,
             body=notification_body,
             url=price_url,
             pref_key="price_alerts",

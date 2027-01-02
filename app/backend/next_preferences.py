@@ -26,6 +26,11 @@ APP_PREFERENCE_DEFAULTS: dict[str, Any] = {
     "theme": "system",
     "accent": "bluray",
     "profile_menu_style": "icon_text",
+    # How the film page lays out its facts: three tabs, or all of them at once.
+    # Its own choice rather than a third interface style, so it works in both.
+    "movie_detail_view": "tabs",
+    # Off: the film page starts with the film, not with a picture behind its title.
+    "show_movie_backdrop": False,
     "show_featured_hero": True,
     "show_collection_search": True,
     "show_auto_videos": True,
@@ -75,6 +80,7 @@ APP_BOOLEAN_PREFERENCES = {
     "show_collection_search",
     "show_auto_videos",
     "show_local_title",
+    "show_movie_backdrop",
     "show_extended_people_pages",
     "film_series_enabled",
     "suggest_duplicate_vaults",
@@ -96,16 +102,18 @@ APP_CHOICE_PREFERENCES = {
     "theme": {"system", "light", "dark"},
     "accent": {"bluray", "amethyst", "chrome", "emerald", "teal", "crimson", "magenta", "ember"},
     "profile_menu_style": {"icon_text", "icon_only"},
+    "movie_detail_view": {"tabs", "specs"},
     "preferred_price_currency": {"", "EUR", "USD", "GBP", "CAD", "AUD", "CHF", "JPY"},
     "rating_country": {"NL", "DE", "FR", "ES", "PT", "IT", "US", "GB", "CA", "PL", "CZ", "HU", "RO", "BG", "GR", "UA", "EE", "LT", "TR", "JP", "TW", "KR"},
 }
 APP_PREFERENCE_SECTIONS: dict[str, tuple[str, ...]] = {
-    "appearance": ("theme", "accent", "profile_menu_style"),
+    "appearance": ("theme", "accent", "profile_menu_style", "movie_detail_view"),
     "library": (
         "show_featured_hero",
         "show_collection_search",
         "show_auto_videos",
         "show_local_title",
+        "show_movie_backdrop",
         "show_extended_people_pages",
         "film_series_enabled",
         "suggest_duplicate_vaults",
@@ -478,6 +486,9 @@ def mobile_feature_capabilities(conn, actor: dict[str, Any]) -> dict[str, Any]:
         "sync": {
             "replaceLibrary": has_any("sync.replace_library")
             and actor.get("role") in {"owner", "admin"},
+            # This server keeps `audioTrackType`. An older one refuses the
+            # whole mutation over the unknown key, so a client asks first.
+            "audioTrackTypes": True,
         },
         "offline": {
             "readCache": True,
@@ -486,6 +497,7 @@ def mobile_feature_capabilities(conn, actor: dict[str, Any]) -> dict[str, Any]:
             "conflictDetection": True,
             # Cast and crew come from this server (sync-contract §4g).
             "movieCredits": True,
+            "libraryPaging": True,
             # A user's own change to a line can be sent here (sync-contract §4g.6).
             "castEdits": True,
         },
@@ -511,6 +523,8 @@ def mobile_endpoint_contract_payload() -> dict[str, Any]:
             "state": "/api/next/sync/state",
             "bootstrap": "/api/next/sync/bootstrap",
             "movieCredits": "/api/next/sync/bootstrap/movie-credits",
+            "movies": "/api/next/sync/bootstrap/movies",
+            "containers": "/api/next/sync/bootstrap/containers",
             "delta": "/api/next/sync/delta",
             "mutations": "/api/next/sync/mutations",
             "reconcile": "/api/next/sync/reconcile",

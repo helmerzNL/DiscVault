@@ -134,6 +134,7 @@ class NextBulkCollectionItemsRouteTests(NextBulkMembershipRouteTestCase):
             patch("app.backend.next_app.container_types_for_ids", return_value={}),
             patch("app.backend.next_app.collection_ancestor_container_ids", return_value=set()),
             patch("app.backend.next_app.require_existing_movie_ids"),
+            patch("app.backend.next_app.emit_container_membership_change"),
         ):
             response = self.client.post(
                 f"/api/next/bulk/collections/{COLLECTION_ID}/items",

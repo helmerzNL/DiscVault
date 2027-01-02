@@ -59,9 +59,12 @@ def _user_id(context):
     if configured:
         return configured
     users = _get_json(context, f"{_base_url(context)}/Users", timeout=15)
-    if isinstance(users, list) and users:
+    if isinstance(users, list) and len(users) == 1:
         return str((users[0] or {}).get("Id") or "")
-    return ""
+    # Picking one of several would take over somebody else's history.
+    raise RuntimeError(
+        "Set the Jellyfin user ID in the plugin settings: DiscVault cannot tell whose watched history to import."
+    )
 
 
 def _item_to_watched(context, item):

@@ -1,7 +1,7 @@
 {
   "id": "plex",
   "name": "Plex",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "manifestVersion": 1,
   "discVaultPluginApi": "next-1",
   "categories": ["digital_media_source", "personal_list_source"],
@@ -30,6 +30,14 @@
         "required": false,
         "placeholder": "1, 2",
         "description": "Optional comma-separated Plex library section IDs."
+      },
+      {
+        "name": "accountId",
+        "label": "Plex account ID",
+        "type": "text",
+        "required": false,
+        "placeholder": "1",
+        "description": "Optional Plex account whose watched history is imported. If empty, DiscVault takes the server owner's history, or with another user's token that user's own."
       }
     ],
     "secrets": [

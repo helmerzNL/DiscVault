@@ -133,8 +133,9 @@ SIGNED_OUT_CLEANUP_JS = """    const DISCOVER_DETAIL_CACHE_KEY = "dv_next_discov
     const DISCOVER_DETAIL_EPOCH_KEY = "dv_next_discover_detail_epoch";
     function discoverDetailCacheClear() {
       try {
-        localStorage.setItem(DISCOVER_DETAIL_EPOCH_KEY, `${Date.now()}-${Math.random()}`);
+        // Remove first: in a full storage the write fails, the removal does not.
         localStorage.removeItem(DISCOVER_DETAIL_CACHE_KEY);
+        localStorage.setItem(DISCOVER_DETAIL_EPOCH_KEY, `${Date.now()}-${Math.random()}`);
       } catch (error) {}
     }
     async function forgetSignedInBrowserData() {
@@ -149,6 +150,13 @@ SIGNED_OUT_CLEANUP_JS = """    const DISCOVER_DETAIL_CACHE_KEY = "dv_next_discov
           for (const cached of await cache.keys()) {
             const page = await cache.match(cached);
             if (String(page?.headers.get("Content-Type") || "").includes("text/html")) await cache.delete(cached);
+          }
+          // Keep an offline page: the same two shell pages, fetched as nobody.
+          for (const path of ["/", "/api/next/app"]) {
+            try {
+              const page = await fetch(path, { credentials: "omit", cache: "reload" });
+              if (page.ok && !page.redirected) await cache.put(path, page);
+            } catch (error) {}
           }
           return true;
         }));

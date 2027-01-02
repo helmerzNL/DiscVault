@@ -39,6 +39,8 @@ from app.backend.next_plugins.tmdb import plugin as tmdb
 DATABASE_URL = os.environ.get("DATABASE_URL")
 PREFIX = "series-episodes-test"
 
+SEES_ALL = {"permissions": ["*"]}
+
 
 class SeasonEpisodesSourceTests(unittest.TestCase):
     """The plugin side. No network, no database."""
@@ -315,14 +317,15 @@ class EpisodePresentationTests(EpisodeSchemaTests):
             conn.commit()
         permission = patch(
             "app.backend.next_app.require_next_permission",
-            return_value={"id": self.user_id},
+            return_value={"id": self.user_id, "role": "owner", "permissions": ["*"]},
         )
         permission.start()
         self.addCleanup(permission.stop)
         self.client = next_app.app.test_client()
 
     def episodes(self, conn, season_id):
-        return next_app.season_episode_entities(conn, season_id, actor={"id": self.user_id})
+        actor = {"id": self.user_id, "role": "owner", "permissions": ["*"]}
+        return next_app.season_episode_entities(conn, season_id, actor=actor)
 
     def _artwork(self, cur, entity_type, entity_id, url):
         """A remote asset, which is what a season poster actually is today: the
@@ -687,7 +690,7 @@ class EpisodesOnThePersonalListsTests(EpisodePresentationTests):
 
         with self.connect() as conn:
             for kind in ("watchlist", "watched"):
-                rows = next_app.personal_list_movie_entities(conn, self.user_id, kind=kind)
+                rows = next_app.personal_list_movie_entities(conn, self.user_id, kind=kind, actor=SEES_ALL)
                 self.assertEqual(rows, [], f"the film query must not claim the episode ({kind})")
 
     def test_the_two_lists_are_ordered_together_rather_than_appended(self):

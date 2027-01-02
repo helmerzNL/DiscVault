@@ -19,7 +19,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /opt/discvault
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates supervisor \
+    && apt-get install -y --no-install-recommends ca-certificates fonts-dejavu-core supervisor \
     && rm -rf /var/lib/apt/lists/*
 
 COPY backend/requirements.txt /tmp/requirements-backend.txt

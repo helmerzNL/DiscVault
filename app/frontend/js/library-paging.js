@@ -516,6 +516,16 @@
     if (state.observer) state.observer.disconnect();
   });
 
+  // Back/forward navigation can restore this page from the browser's cache with
+  // its state intact, including the abort that `pagehide` set.
+  window.addEventListener("pageshow", function (event) {
+    if (!event.persisted || !state.aborted) return;
+    state.aborted = false;
+    ensureObserver();
+    if (state.truncated) wakeFromTruncation();
+    else hydrate();
+  });
+
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", function () {
       waitForBridge(0);

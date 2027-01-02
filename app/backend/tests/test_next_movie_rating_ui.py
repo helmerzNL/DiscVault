@@ -200,19 +200,6 @@ class FilterAndExportTests(unittest.TestCase):
     def setUpClass(cls):
         cls.source = _source()
 
-    def test_rated_and_unrated_join_the_personal_filter(self):
-        start = self.source.index("function normalizeAdvancedSearch")
-        block = self.source[start : start + 2200]
-        self.assertIn('"tagged", "rated", "unrated"', block)
-
-    def test_the_rated_filter_asks_about_the_viewers_own_score(self):
-        # "films I have rated" must not be answered with films somebody else
-        # rated, which owner_rating would do.
-        start = self.source.index("function movieMatchesAdvancedSearch")
-        block = self.source[start : start + 4000]
-        self.assertIn('filters.personal === "rated" && !movie?.personal_rating', block)
-        self.assertIn('filters.personal === "unrated" && movie?.personal_rating', block)
-
     def test_the_export_column_ships_default_off(self):
         by_key = {column["key"]: column for column in next_export_columns.EXPORT_COLUMNS}
         self.assertFalse(by_key["personalRating"]["default"])

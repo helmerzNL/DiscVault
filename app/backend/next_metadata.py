@@ -43,12 +43,15 @@ try:
     from .next_genres import normalize_genre_keys
     from .next_origin import normalize_film_origin
     from .next_common import table_exists as _shared_table_exists
+    from .next_common import extended_physical_format
+    from .next_common import parse_duration_minutes
+    from . import next_media_pins as media_pins
     from .next_movievault_v2 import MOVIEVAULT_V2_PLUGIN_ID
     from .next_movievault_v2 import movievault_v2_plugin_context
     from . import next_cover_requests
     from .next_movievault_v2_artwork import film_poster_for_release
     from .next_movievault_v2_artwork import media_asset_id_from_local_poster_url
-    from .next_packaging import split_legacy_packaging
+    from .next_packaging import normalize_finishes, normalize_steelbook_format, split_legacy_packaging
     from .next_plugin_runtime import discovered_plugin
     from .next_plugin_runtime import run_plugin_entrypoint
     from .next_plugin_runtime import sync_plugin_registry
@@ -70,12 +73,15 @@ except ImportError:  # pragma: no cover - supports direct module execution
     from next_genres import normalize_genre_keys
     from next_origin import normalize_film_origin
     from next_common import table_exists as _shared_table_exists
+    from next_common import extended_physical_format
+    from next_common import parse_duration_minutes
+    import next_media_pins as media_pins
     from next_movievault_v2 import MOVIEVAULT_V2_PLUGIN_ID
     from next_movievault_v2 import movievault_v2_plugin_context
     import next_cover_requests
     from next_movievault_v2_artwork import film_poster_for_release
     from next_movievault_v2_artwork import media_asset_id_from_local_poster_url
-    from next_packaging import split_legacy_packaging
+    from next_packaging import normalize_finishes, normalize_steelbook_format, split_legacy_packaging
     from next_plugin_runtime import discovered_plugin
     from next_plugin_runtime import run_plugin_entrypoint
     from next_plugin_runtime import sync_plugin_registry
@@ -589,13 +595,23 @@ def value_present(value: Any) -> bool:
 # format shown to the user and the format used to accept release data agree.
 # Deliberately one-directional: a combo accepts single-disc release data, but a
 # Blu-ray-only movie must not inherit a combo's specs, which also cover its 4K disc.
-FORMAT_COMBO_MEMBERS = {"4K UHD + Blu-ray": frozenset({"4K UHD", "Blu-ray"})}
+# Blu-ray 3D is listed for the same reason: a 3D disc is a Blu-ray that also plays
+# flat, and catalogues file most of them under plain "Blu-ray".
+FORMAT_COMBO_MEMBERS = {
+    "4K UHD + Blu-ray": frozenset({"4K UHD", "Blu-ray"}),
+    "Blu-ray + DVD": frozenset({"Blu-ray", "DVD"}),
+    "Blu-ray 3D": frozenset({"Blu-ray"}),
+}
+# Packs that a release found by title alone may still name. The others need a
+# match by identity: most discs are plain Blu-ray, and a title search easily
+# lands on the 3D or combo pressing of the same film.
+FORMATS_REFINED_WITHOUT_IDENTITY = frozenset({"4K UHD + Blu-ray"})
 
 
 def normalize_media_format(value: Any) -> str:
     """Normalize a media format onto DiscVault's canonical vocabulary.
 
-    Mirrors the seven options the collection UI offers (`MOVIE_FORMAT_OPTIONS`
+    Mirrors the twelve options the collection UI offers (`MOVIE_FORMAT_OPTIONS`
     in `next_views_ui`) and the vocabulary `physical_media_format_key` already
     recognises. Previously only 4K UHD, Blu-ray and DVD were understood and every
     other value normalized to "", which `field_format_safe` reads as "no format"
@@ -614,8 +630,13 @@ def normalize_media_format(value: Any) -> str:
         return "4K UHD + Blu-ray"
     if has_4k:
         return "4K UHD"
+    extended = extended_physical_format(text)
+    if extended:
+        return extended
     if has_bluray:
         return "Blu-ray"
+    # The apps push their own codes (`HD_DVD`, `VCD_SVCD`).
+    text = text.replace("_", " ")
     # HD DVD is matched ahead of DVD: it carries the literal "dvd" token, so the
     # plain-DVD rule would otherwise claim it and let DVD release data through.
     if re.search(r"hd[-\s]?dvd", text):
@@ -2035,10 +2056,12 @@ def split_outside_parentheses(text: str, separators: set[str]) -> list[str]:
     return parts
 
 
-AUDIO_TRACK_KEYS = ("languageCode", "codec", "channels", "immersiveFormat")
+AUDIO_TRACK_IDENTITY_KEYS = ("languageCode", "codec", "channels", "immersiveFormat")
+AUDIO_TRACK_KEYS = (*AUDIO_TRACK_IDENTITY_KEYS, "audioTrackType")
 AUDIO_TRACK_KEY_ALIASES = {
     "language_code": "languageCode",
     "immersive_format": "immersiveFormat",
+    "audio_track_type": "audioTrackType",
 }
 SUBTITLE_KEYS = ("languageCode", "subtitleType")
 SUBTITLE_KEY_ALIASES = {
@@ -2114,12 +2137,49 @@ def normalize_audio_track_entry(value: Any) -> dict[str, Any] | str | None:
     codec = entry.get("codec")
     if codec is not None and not isinstance(codec, str):
         raise ValueError("audio track codec must be a string or null")
-    return {
+    track = {
         "languageCode": _track_language(entry.get("languageCode")),
         "codec": (codec or "").strip()[:64],
         "channels": _track_optional_text(entry.get("channels"), maximum=16),
         "immersiveFormat": _track_optional_text(entry.get("immersiveFormat"), maximum=64),
     }
+    # Commentary, audio description and the like (sync-contract 4.7). Only
+    # kept when stated: a track without it is an ordinary one.
+    track_type = _track_optional_text(entry.get("audioTrackType"), maximum=32)
+    if track_type:
+        track["audioTrackType"] = track_type
+    return track
+
+
+def keep_audio_track_types(incoming: list[Any], stored: Any) -> list[Any]:
+    """A push from a client that does not know track types keeps the stored ones.
+
+    Such a client sends the tracks back without `audioTrackType`. A track that
+    matches a stored typed one on everything else gets that type again. A client
+    that knows types states it, `full` included, and is taken at its word.
+    """
+    def identity(track: dict[str, Any]) -> tuple[str, ...]:
+        return tuple(str(track.get(key) or "") for key in AUDIO_TRACK_IDENTITY_KEYS)
+
+    typed = [
+        (identity(track), track["audioTrackType"])
+        for track in (stored if isinstance(stored, list) else [])
+        if isinstance(track, dict) and track.get("audioTrackType") not in (None, "", "full")
+    ]
+    for track in incoming:
+        if isinstance(track, dict) and track.get("audioTrackType"):
+            match = (identity(track), track["audioTrackType"])
+            if match in typed:
+                typed.remove(match)
+    result: list[Any] = []
+    for track in incoming:
+        if isinstance(track, dict) and not track.get("audioTrackType"):
+            found = next((item for item in typed if item[0] == identity(track)), None)
+            if found:
+                typed.remove(found)
+                track = {**track, "audioTrackType": found[1]}
+        result.append(track)
+    return result
 
 
 def normalize_subtitle_entry(value: Any) -> dict[str, Any] | str | None:
@@ -2414,8 +2474,7 @@ def parse_runtime_minutes(value: Any) -> int | None:
         return None
     if isinstance(value, int):
         return value
-    match = re.search(r"\d+", str(value))
-    return int(match.group(0)) if match else None
+    return parse_duration_minutes(value)
 
 
 def normalize_date_value(value: Any) -> str | None:
@@ -2636,9 +2695,14 @@ def _flat_credit_names(value: Any) -> list[str]:
     text = clean_text(value)
     if not text:
         return []
-    for part in re.split(r"[,;/]|\s&\s", text):
+    for part in re.split(r"([,;/]|\s&\s)", text)[::2]:
         name = clean_text(part)
-        if name:
+        if not name:
+            continue
+        # "Sammy Davis, Jr." is one person.
+        if raw_items and re.fullmatch(r"(?i)(jr|sr)\.?|II|III|IV|(?i:ph\.?d|m\.?d)\.?", name):
+            raw_items[-1] = f"{raw_items[-1]}, {name}"
+        else:
             raw_items.append(name)
     return raw_items
 
@@ -2835,6 +2899,21 @@ _SCANNED_TITLE_NOISE_RE = re.compile(
 )
 
 
+# What may be dropped from the end of a title without any separator or bracket in
+# front of it. Narrower than the noise list: "collector", "cut", "edition",
+# "import" and "pal" on their own are words of real titles ("The Bone Collector",
+# "The Final Cut").
+_SCANNED_TITLE_BARE_NOISE = (
+    r'blu[- ]?ray|ultra\s*hd|\buhd\b|\b4k\b|\bdvd\b|\b3d\b|\bvhs\b|\bhddvd\b|hd[- ]?dvd'
+    r'|steel\s*book|digibook|mediabook|slipcover|slipcase|box\s*set|boxset|gift\s*set'
+    r'|region[\s-]*(?:free|locked|[abc]|[0-9])|\bntsc\b|\bremastered\b|\buncut\b|\bunrated\b'
+    r'|\b(?:uk|us|german|french|italian|spanish|dutch|japanese|australian)\s+import\b'
+    r"|\b(?:limited|special|collector['\u2019]?s|deluxe|ultimate|anniversary|standard|x-?treme)\s+edition\b"
+    r"|\b(?:director['\u2019]?s|theatrical|extended)\s+cut\b"
+    r'|\bocard\b|o[- ]card|amaray|digipack|digipak'
+)
+
+
 # Short connector/function words that usually signal a *continuation subtitle*
 # in a trailing bracket group (e.g. "(and Where to Find Them)") rather than a
 # standalone local/original title (e.g. "(Der Untergang)"). Used to keep the
@@ -2926,7 +3005,7 @@ def _clean_scanned_title(raw_title: str, *, alt_titles: "list[str] | None" = Non
     # Drop bare trailing format/region tokens, iteratively so space-separated
     # multi-token tails like "4K Blu-ray" or "Ultra HD Blu-ray 3D" collapse to
     # the film title instead of leaving a dangling "4K".
-    bare_tail_re = re.compile(r'[\s,;:/+&-]+(?:' + _SCANNED_TITLE_NOISE_RE.pattern + r')\s*$', re.I)
+    bare_tail_re = re.compile(r'[\s,;:/+&-]+(?:' + _SCANNED_TITLE_BARE_NOISE + r')\s*$', re.I)
 
     cleaned = title
     prev_outer = None
@@ -3466,6 +3545,15 @@ def canonicalize_plugin_result(plugin_id: str, entrypoint: str, result: dict[str
             and isinstance(result.get("discs"), list)
             else {}
         ),
+        # The disc breakdown of the release on the shelf. Only a lookup by the
+        # disc's own identifier may state it: a title match can be another pressing.
+        "discs": (
+            result["discs"]
+            if entrypoint in METADATA_IDENTITY_ENTRYPOINTS
+            and is_movievault_identity_source(plugin_id)
+            and isinstance(result.get("discs"), list)
+            else None
+        ),
         "raw": result,
     }
 
@@ -3618,7 +3706,8 @@ def should_apply_format(
       names the disc a single-format entry is a leg of, so `4K UHD` ->
       `4K UHD + Blu-ray` describes the same product more precisely rather than
       contradicting it. That direction cannot attach specs for a disc the user
-      does not own, so it does not need the identity gate.
+      does not own, so it does not need the identity gate. That holds for the
+      4K pack only: ``FORMATS_REFINED_WITHOUT_IDENTITY`` says why.
     - **Narrowing is refused.** A source describing one leg of a pack must never
       demote the pack to it -- the same asymmetry ``FORMAT_COMBO_MEMBERS``
       states for technical data, and the same reason: the receiving entry has to
@@ -3652,7 +3741,11 @@ def should_apply_format(
         if overwrite_enabled:
             return True, "preferred provider overwrite is enabled"
         return False, "a refresh may not narrow a combo pack to one of its discs"
-    if current in FORMAT_COMBO_MEMBERS.get(incoming, ()) and release_priority:
+    if (
+        current in FORMAT_COMBO_MEMBERS.get(incoming, ())
+        and release_priority
+        and (incoming in FORMATS_REFINED_WITHOUT_IDENTITY or entrypoint in METADATA_IDENTITY_ENTRYPOINTS)
+    ):
         return True, "a release names the fuller pack this disc belongs to"
     if release_priority and entrypoint in METADATA_IDENTITY_ENTRYPOINTS:
         return True, "the release this disc was matched to states another format"
@@ -3753,6 +3846,7 @@ def merge_metadata_results(
     # silently preferring the later one would make the outcome depend on source
     # ordering rather than on anything a reader could reason about.
     series: dict[str, Any] | None = None
+    discs: list[Any] | None = None
     credits: list[dict[str, Any]] = []
     localizations: list[dict[str, Any]] = []
     credit_keys: set[tuple[str, str, str, str]] = set()
@@ -4062,6 +4156,8 @@ def merge_metadata_results(
             )
             if accepted_identifier:
                 identifiers[provider] = identifier
+        if discs is None and result.get("discs"):
+            discs = result["discs"]
         candidate_series = result.get("series")
         # A series is keyed by its TMDB television id, TheTVDB's id, or both
         # (App-Guidance media-type-and-series-hierarchy §7r); either one is
@@ -4136,6 +4232,7 @@ def merge_metadata_results(
         # spoke", which must stay distinguishable from a stated answer. Nothing
         # downstream may read absence as a reason to unlink a series.
         "series": series,
+        "discs": discs,
         "credits": credits,
         "localizations": localizations,
         "genreKeys": genre_keys,
@@ -4758,14 +4855,14 @@ def metadata_lookup_cache_key(
     API key, region or language setting is a different question, and treating
     them as the same one would serve one tenant's answer for another's.
     """
-    config = (context or {}).get("config")
+    config = {key: (context or {}).get(key) for key in ("settings", "secrets")}
     material = json.dumps(
         {
             "pluginId": plugin_id,
             "entrypoint": entrypoint,
             "version": plugin_version_for_cache(plugin_id),
             "payload": payload or {},
-            "config": config if isinstance(config, (dict, list)) else str(config or ""),
+            "config": config,
         },
         sort_keys=True,
         default=str,
@@ -6041,13 +6138,7 @@ def apply_primary_media_update(
             return None
         current_metadata = current.get("metadata") if isinstance(current, dict) else (current[3] if current else {})
         current_metadata = current_metadata if isinstance(current_metadata, dict) else {}
-        if current and (
-            current_metadata.get("lockedPrimary")
-            or current_metadata.get("locked_primary")
-            or current_metadata.get("userSelectedPrimary")
-            or current_metadata.get("user_selected_primary")
-            or current_metadata.get("source") in {"upload", "user_upload", "manual_selection"}
-        ):
+        if current and media_pins.pinned_for(current_metadata, movie_id):
             linked = link_media_option(
                 conn,
                 entity_type=entity_type,
@@ -6261,13 +6352,7 @@ def has_locked_primary_media(conn, *, movie_id: UUID, kind: str) -> bool:
         row = cur.fetchone()
     metadata = row.get("metadata") if isinstance(row, dict) and row else {}
     metadata = metadata if isinstance(metadata, dict) else {}
-    return bool(
-        metadata.get("lockedPrimary")
-        or metadata.get("locked_primary")
-        or metadata.get("userSelectedPrimary")
-        or metadata.get("user_selected_primary")
-        or metadata.get("source") in {"upload", "user_upload", "manual_selection"}
-    )
+    return media_pins.pinned_for(metadata, movie_id)
 
 
 def link_media_option(
@@ -6419,7 +6504,7 @@ def ensure_metadata_person(conn, credit: dict[str, Any]) -> UUID | None:
             cur.execute(
                 """
                 UPDATE people
-                SET name=%s,
+                SET name=COALESCE(NULLIF(name, ''), %s),
                     known_for=COALESCE(known_for, %s),
                     metadata=metadata || %s,
                     updated_at=now()
@@ -6442,7 +6527,7 @@ def ensure_metadata_person(conn, credit: dict[str, Any]) -> UUID | None:
                 )
                 VALUES (%s, %s, %s, %s, %s, now(), now())
                 ON CONFLICT (public_id) DO UPDATE SET
-                    name=EXCLUDED.name,
+                    name=COALESCE(NULLIF(people.name, ''), EXCLUDED.name),
                     known_for=COALESCE(people.known_for, EXCLUDED.known_for),
                     metadata=people.metadata || EXCLUDED.metadata,
                     updated_at=now()
@@ -6770,6 +6855,42 @@ def apply_movie_series_link(conn, movie_uuid: UUID, stated: Any) -> dict[str, An
     }
 
 
+def _movie_state(conn, movie_uuid: UUID) -> dict[str, Any] | None:
+    """Everything a refresh may write, except timestamps. ``None`` if unreadable."""
+    queries = {
+        "movie": "SELECT to_jsonb(t) - 'updated_at' AS row FROM movies t WHERE id=%s",
+        "movie_technical_specs": "SELECT to_jsonb(t) - 'updated_at' AS row FROM movie_technical_specs t WHERE movie_id=%s",
+        "movie_identifiers": "SELECT to_jsonb(t) - 'created_at' - 'updated_at' AS row FROM movie_identifiers t WHERE movie_id=%s",
+        "movie_localizations": "SELECT to_jsonb(t) - 'updated_at' AS row FROM movie_localizations t WHERE movie_id=%s",
+        "movie_credits": "SELECT to_jsonb(t) - 'created_at' - 'updated_at' AS row FROM movie_credits t WHERE movie_id=%s",
+        "entity_media": (
+            "SELECT to_jsonb(t) - 'created_at' - 'updated_at' AS row FROM entity_media t "
+            "WHERE entity_type='movie' AND entity_id=%s"
+        ),
+    }
+    state: dict[str, Any] = {}
+    with conn.cursor() as cur:
+        for name, query in queries.items():
+            table = "movies" if name == "movie" else name
+            if not table_exists(conn, table):
+                continue
+            cur.execute(query, (movie_uuid,))
+            rows = cur.fetchall()
+            if not all(isinstance(row, dict) and "row" in row for row in rows):
+                return None
+            state[name] = sorted(json.dumps(row["row"], sort_keys=True) for row in rows)
+        if not state.get("movie"):
+            return None
+        cur.execute("SELECT updated_at FROM movies WHERE id=%s", (movie_uuid,))
+        state["updatedAt"] = (cur.fetchone() or {}).get("updated_at")
+    return state
+
+
+def _without_timestamp(state: dict[str, Any] | None) -> dict[str, Any] | None:
+    """``updatedAt`` is kept in the state to put back, not to compare."""
+    return None if state is None else {key: value for key, value in state.items() if key != "updatedAt"}
+
+
 def apply_metadata_proposal(
     conn,
     movie_id: UUID | str,
@@ -6869,6 +6990,7 @@ def apply_metadata_proposal(
         or credit_updates
         or localization_updates
         or genre_changed
+        or proposal.get("discs")
     )
 
     if not changed:
@@ -6912,6 +7034,10 @@ def apply_metadata_proposal(
             ),
         }
 
+    # A proposal restates what is stored (identifiers, cast), so whether this
+    # refresh changed anything is decided by comparing the film before and after.
+    state_before = _movie_state(conn, movie_uuid)
+
     applied_credit_updates: dict[str, Any] = {}
     with conn.cursor() as cur:
         if movie_updates or metadata_updates:
@@ -6944,9 +7070,10 @@ def apply_metadata_proposal(
                 INSERT INTO movie_technical_specs (
                     movie_id, hdr, packaging, carrier_type, outer_packaging,
                     screen_ratios, audio_tracks, subtitles, regions,
-                    content_ratings, video_resolution, video_codecs, updated_at
+                    content_ratings, video_resolution, video_codecs, finishes,
+                    steelbook_format, updated_at
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
                 ON CONFLICT (movie_id) DO UPDATE SET
                     video_resolution=COALESCE(
                         EXCLUDED.video_resolution, movie_technical_specs.video_resolution
@@ -6997,6 +7124,13 @@ def apply_metadata_proposal(
                         WHEN EXCLUDED.content_ratings <> '{}'::jsonb THEN EXCLUDED.content_ratings
                         ELSE movie_technical_specs.content_ratings
                     END,
+                    finishes=CASE
+                        WHEN EXCLUDED.finishes <> '[]'::jsonb THEN EXCLUDED.finishes
+                        ELSE movie_technical_specs.finishes
+                    END,
+                    steelbook_format=COALESCE(
+                        EXCLUDED.steelbook_format, movie_technical_specs.steelbook_format
+                    ),
                     updated_at=now()
                 """,
                 (
@@ -7012,6 +7146,8 @@ def apply_metadata_proposal(
                     Jsonb(json_ready(technical_updates.get("content_ratings") or {})),
                     technical_updates.get("video_resolution"),
                     Jsonb(json_ready(technical_updates.get("video_codecs") or [])),
+                    Jsonb(normalize_finishes(technical_updates.get("finishes") or [])),
+                    normalize_steelbook_format(technical_updates.get("steelbook_format")),
                 ),
             )
 
@@ -7155,6 +7291,25 @@ def apply_metadata_proposal(
     # After the series link, because a disc may carry season and episode
     # references and those resolve against a series the link just established.
     applied_discs = apply_movie_disc_enrichment(conn, movie_uuid, proposal.get("discs"))
+
+    if (
+        state_before is not None
+        and not (genre_changed or film_origin_changed or applied_discs)
+        and not (applied_series and applied_series.get("changed"))
+        and _without_timestamp(_movie_state(conn, movie_uuid)) == _without_timestamp(state_before)
+    ):
+        with conn.cursor() as cur:
+            cur.execute("UPDATE movies SET updated_at=%s WHERE id=%s", (state_before["updatedAt"], movie_uuid))
+        return {
+            "changed": False,
+            "revision": 0,
+            "applied": {},
+            "fieldDecisions": metadata_field_decisions_with_write_state(
+                proposal.get("fieldDecisions") or [],
+                applied={"changed": False, "applied": {}},
+                dry_run=False,
+            ),
+        }
 
     revision = record_sync_change(
         conn,

@@ -19,6 +19,11 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+try:  # package import for tests and local tooling
+    from . import next_media_pins as media_pins
+except ImportError:  # gunicorn next_app:app
+    import next_media_pins as media_pins
+
 
 BACKUP_FORMAT = "discvault-next-functional-backup"
 BACKUP_FORMAT_VERSION = 2
@@ -33,7 +38,7 @@ DEFAULT_BACKUP_DESCRIPTION = "DiscVault movie collection backup"
 # version whenever the stored shape changes -- an entry written by an older build
 # is then a miss rather than a wrong answer.
 BACKUP_SUMMARY_DIR_NAME = ".summaries"
-BACKUP_SUMMARY_CACHE_VERSION = 1
+BACKUP_SUMMARY_CACHE_VERSION = 2
 
 EXCLUDED_SCOPES = (
     "passkeys",
@@ -46,6 +51,7 @@ EXCLUDED_SCOPES = (
     "subscriptions",
     "personal_watchlists",
     "watch_history",
+    "wishlist",
     "notifications",
     "push_subscriptions",
 )
@@ -97,6 +103,41 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
         ),
         frozenset({"metadata"}),
     ),
+    # Locations and series come before the films that point at them.
+    TableSpec(
+        "locations",
+        ("id", "public_id", "parent_id", "name", "description", "qr_token", "sort_order",
+         "metadata", "created_at", "updated_at"),
+        frozenset({"metadata"}),
+    ),
+    # The shops a film was bought at: the user's own list, before the films.
+    TableSpec(
+        "purchase_places",
+        ("id", "name", "name_key", "created_at", "last_used_at"),
+    ),
+    TableSpec(
+        "series",
+        ("id", "public_id", "client_id", "title", "sort_title", "original_title", "start_year",
+         "end_year", "overview", "owner_id", "metadata", "deleted_at", "created_at", "updated_at"),
+        frozenset({"metadata"}),
+    ),
+    TableSpec(
+        "series_identifiers",
+        ("series_id", "provider_id", "identifier_type", "identifier", "created_at"),
+    ),
+    TableSpec(
+        "series_seasons",
+        ("id", "public_id", "client_id", "series_id", "season_number", "title", "year", "overview",
+         "episode_count", "metadata", "deleted_at", "created_at", "updated_at"),
+        frozenset({"metadata"}),
+    ),
+    TableSpec(
+        "series_episodes",
+        ("id", "public_id", "client_id", "series_id", "season_id", "episode_number", "title",
+         "overview", "air_date", "runtime_minutes", "still_url", "metadata", "deleted_at",
+         "created_at", "updated_at"),
+        frozenset({"metadata"}),
+    ),
     TableSpec(
         "movies",
         (
@@ -121,6 +162,9 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
             "rating_votes",
             "purchase_date",
             "purchase_price",
+            "purchase_price_currency",
+            "for_sale_at",
+            "purchase_place_id",
             "estimated_value",
             "estimated_value_currency",
             "location",
@@ -128,6 +172,13 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
             "metadata",
             "created_at",
             "updated_at",
+            "release_title",
+            "location_id",
+            "client_id",
+            "deleted_at",
+            "media_type",
+            "series_id",
+            "disc_count",
         ),
         frozenset({"metadata"}),
     ),
@@ -139,6 +190,26 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
         "movie_origin_countries",
         ("movie_id", "country_code", "sort_order", "created_at"),
     ),
+    TableSpec("movie_genres", ("movie_id", "genre_key", "created_at")),
+    TableSpec(
+        "movie_product_identifiers",
+        ("movie_id", "identifier_type", "identifier_value", "created_at"),
+    ),
+    TableSpec(
+        "movie_discs",
+        ("id", "public_id", "movie_id", "sort_order", "disc_type", "disc_role", "disc_type_other",
+         "label", "video_resolution", "video_codecs", "hdr", "screen_ratios", "audio_tracks",
+         "subtitles", "regions", "notes", "metadata", "created_at", "updated_at"),
+        frozenset({"video_codecs", "hdr", "screen_ratios", "audio_tracks", "subtitles",
+                   "regions", "metadata"}),
+    ),
+    TableSpec("movie_seasons", ("movie_id", "season_id", "series_id", "sort_order", "created_at")),
+    TableSpec(
+        "movie_episodes",
+        ("movie_id", "episode_id", "season_id", "series_id", "sort_order", "created_at"),
+    ),
+    TableSpec("movie_disc_seasons", ("disc_id", "movie_id", "season_id", "sort_order", "created_at")),
+    TableSpec("movie_disc_episodes", ("disc_id", "movie_id", "episode_id", "sort_order", "created_at")),
     # Definitions and values are user data, not recoverable from metadata
     # providers. New backups include them even though older v2 archives may omit them.
     TableSpec(
@@ -238,8 +309,16 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
     ),
     TableSpec(
         "movie_credit_edits",
-        ("id", "movie_id", "from_line", "to_line", "removed", "created_by", "job_id", "queued_at", "created_at"),
+        ("id", "movie_id", "from_line", "to_line", "removed", "created_by", "job_id", "queued_at", "created_at",
+         "import_source"),
         jsonb_columns=frozenset({"from_line", "to_line", "removed"}),
+    ),
+    # Which release facts an import wrote. Carried so that a restored server
+    # still knows what to keep out of anything it shares.
+    TableSpec(
+        "movie_import_provenance",
+        ("id", "movie_id", "plugin_id", "fields", "imported_at"),
+        jsonb_columns=frozenset({"fields"}),
     ),
     TableSpec(
         "containers",
@@ -260,6 +339,9 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
             "metadata",
             "created_at",
             "updated_at",
+            "location_id",
+            "deleted_at",
+            "client_id",
         ),
         frozenset({"metadata"}),
     ),
@@ -299,7 +381,36 @@ CORE_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
             "sort_order",
             "hidden_at",
             "created_at",
+            "deleted_at",
+            "deleted_by",
+            "purge_after",
+            "restore_metadata",
+            "client_id",
+            "label",
+            "updated_at",
+            "created_by",
         ),
+        frozenset({"restore_metadata"}),
+    ),
+)
+
+# The user's own tags and loans. Part of every backup: nothing else can bring
+# them back.
+USER_COLLECTION_TABLE_SPECS: tuple[TableSpec, ...] = (
+    TableSpec("tags", ("id", "user_id", "name", "slug", "color", "created_at")),
+    TableSpec("movie_tags", ("id", "user_id", "tag_id", "movie_id", "created_at")),
+    TableSpec(
+        "loans",
+        ("id", "user_id", "movie_id", "snapshot", "borrower_name", "borrower_user_id",
+         "loaned_at", "due_at", "returned_at", "note", "created_at", "created_by_user_id"),
+        frozenset({"snapshot"}),
+    ),
+    TableSpec(
+        "loan_requests",
+        ("id", "movie_id", "requester_user_id", "owner_user_id", "snapshot", "borrow_from",
+         "return_by", "status", "note", "resulting_loan_id", "decided_at", "created_at",
+         "updated_at"),
+        frozenset({"snapshot"}),
     ),
 )
 
@@ -414,13 +525,18 @@ USER_ACCOUNT_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
 
 PERSONAL_LIST_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
     TableSpec(
+        "sold_copies",
+        ("id", "user_id", "title", "year", "format", "edition", "barcode", "purchase_date",
+         "purchase_price", "purchase_currency", "sold_on", "proceeds", "proceeds_currency", "created_at"),
+    ),
+    TableSpec(
         "watchlist_items",
-        ("id", "user_id", "movie_id", "added_at", "snapshot"),
+        ("id", "user_id", "movie_id", "added_at", "snapshot", "episode_id"),
         frozenset({"snapshot"}),
     ),
     TableSpec(
         "watch_history",
-        ("id", "user_id", "movie_id", "watched_at", "created_at", "snapshot"),
+        ("id", "user_id", "movie_id", "watched_at", "created_at", "snapshot", "episode_id"),
         frozenset({"snapshot"}),
     ),
     # Personal scope, so it lands in OPTIONAL_BACKUP_TABLES by derivation and an
@@ -429,10 +545,17 @@ PERSONAL_LIST_BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
         "movie_user_ratings",
         ("user_id", "movie_id", "score", "rated_at", "created_at", "updated_at"),
     ),
+    TableSpec(
+        "collection_value_snapshots",
+        ("id", "user_id", "scope_type", "scope_id", "captured_on", "base_currency", "total_value",
+         "by_currency", "priced_count", "unpriced_count", "captured_at"),
+        frozenset({"by_currency"}),
+    ),
 )
 
 BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
     *CORE_BACKUP_TABLE_SPECS,
+    *USER_COLLECTION_TABLE_SPECS,
     *MEDIA_GROUP_BACKUP_TABLE_SPECS,
     *USER_ACCOUNT_BACKUP_TABLE_SPECS,
     *PERSONAL_LIST_BACKUP_TABLE_SPECS,
@@ -440,6 +563,57 @@ BACKUP_TABLE_SPECS: tuple[TableSpec, ...] = (
 
 BACKUP_TABLES = tuple(spec.name for spec in BACKUP_TABLE_SPECS)
 TABLE_SPEC_BY_NAME = {spec.name: spec for spec in BACKUP_TABLE_SPECS}
+
+# Tables that point at films, containers or series and deliberately stay out.
+# tests/test_next_backup_restore_postgres.py fails for a table that is in
+# neither list, so a new one has to be decided on.
+BACKUP_EXCLUDED_TABLES: dict[str, str] = {
+    "client_id_mappings": "sync bookkeeping",
+    "digital_media_items": "read again from the media server",
+    "domain_events": "event log",
+    "digital_media_episodes": "read again from the media server",
+    "idempotency_records": "sync bookkeeping",
+    "movievault_v2_lookup_hashes": "MovieVault catalogue, downloaded again",
+    "metadata_field_provenance": "written again by a metadata refresh",
+    "movie_credit_lookups": "lookup state, rebuilt",
+    "movie_genre_migration_audit": "one-time migration record",
+    "edition_vault_discs": "suggestion bookkeeping, rebuilt",
+    "movievault_v2_asset_contributions": "outbox and receipts of this server",
+    "movievault_v2_contributions": "outbox and receipts of this server",
+    "movievault_v2_cover_awaited": "download state",
+    "movievault_shared_barcodes": "receipts of this server",
+    "movievault_shared_barcode_consents": "consent is asked again on a restored server",
+    "sync_changes": "sync feed",
+    "user_sync_changes": "sync feed",
+    "user_notifications": "notifications",
+    "wishlist_items": "the wish list is not part of this backup yet",
+    "wishlist_item_shops": "the wish list is not part of this backup yet",
+    "wishlist_item_shop_prices": "the wish list is not part of this backup yet",
+}
+# Columns of backed-up tables that stay out.
+BACKUP_EXCLUDED_COLUMNS: dict[str, frozenset[str]] = {
+    # Restoring it could undo a sign-out of all sessions.
+    "users": frozenset({"sessions_valid_after"}),
+    # A restore clears the sign-in lockout.
+    "legacy_password_credentials": frozenset({"failed_attempt_count", "first_failed_at", "locked_until"}),
+}
+
+# Who a row belongs to. These rows are only restored to a user that exists.
+USER_OWNED_TABLES: dict[str, tuple[str, ...]] = {
+    "tags": ("user_id",),
+    "movie_tags": ("user_id",),
+    "loans": ("user_id",),
+    "loan_requests": ("requester_user_id", "owner_user_id"),
+    "sold_copies": ("user_id",),
+    "watchlist_items": ("user_id",),
+    "watch_history": ("user_id",),
+    "movie_user_ratings": ("user_id",),
+    "collection_value_snapshots": ("user_id",),
+}
+# References to a user that are left alone when that user does not exist.
+OPTIONAL_USER_COLUMNS = (
+    "created_by", "created_by_user_id", "borrower_user_id", "deleted_by",
+)
 
 # Upsert conflict targets (primary key / unique business key) per table. Used so a
 # merge restore can update existing rows and a full restore (after wipe) inserts
@@ -459,6 +633,7 @@ CONFLICT_KEYS: dict[str, tuple[str, ...]] = {
     "person_localizations": ("person_id", "lang"),
     "movie_credits": ("id",),
     "movie_credit_edits": ("id",),
+    "movie_import_provenance": ("id",),
     "containers": ("id",),
     "container_custom_field_values": ("container_id", "field_id"),
     "container_identifiers": ("container_id", "provider_id", "identifier_type", "identifier"),
@@ -477,8 +652,27 @@ CONFLICT_KEYS: dict[str, tuple[str, ...]] = {
     "legacy_password_credentials": ("user_id",),
     "recovery_codes": ("id",),
     "api_access_tokens": ("id",),
+    "sold_copies": ("id",),
     "watchlist_items": ("id",),
     "watch_history": ("id",),
+    "locations": ("id",),
+    "purchase_places": ("id",),
+    "series": ("id",),
+    "series_identifiers": ("series_id", "provider_id", "identifier_type", "identifier"),
+    "series_seasons": ("id",),
+    "series_episodes": ("id",),
+    "movie_genres": ("movie_id", "genre_key"),
+    "movie_product_identifiers": ("movie_id", "identifier_type", "identifier_value"),
+    "movie_discs": ("id",),
+    "movie_seasons": ("movie_id", "season_id"),
+    "movie_episodes": ("movie_id", "episode_id"),
+    "movie_disc_seasons": ("disc_id", "season_id"),
+    "movie_disc_episodes": ("disc_id", "episode_id"),
+    "tags": ("id",),
+    "movie_tags": ("user_id", "tag_id", "movie_id"),
+    "loans": ("id",),
+    "loan_requests": ("id",),
+    "collection_value_snapshots": ("id",),
 }
 
 # Selectable backup scopes. ``collection`` is mandatory; the rest are opt-in. The two
@@ -502,6 +696,7 @@ SCOPE_TABLES: dict[str, tuple[str, ...]] = {
         "movie_custom_field_values",
         "movie_localizations",
         "movie_technical_specs",
+        "movie_import_provenance",
         "containers",
         "container_custom_field_values",
         "container_identifiers",
@@ -509,6 +704,23 @@ SCOPE_TABLES: dict[str, tuple[str, ...]] = {
         "collection_items",
         "series_suggestion_answers",
         "edition_vault_answers",
+        "locations",
+        "purchase_places",
+        "series",
+        "series_identifiers",
+        "series_seasons",
+        "series_episodes",
+        "movie_genres",
+        "movie_product_identifiers",
+        "movie_discs",
+        "movie_seasons",
+        "movie_episodes",
+        "movie_disc_seasons",
+        "movie_disc_episodes",
+        "tags",
+        "movie_tags",
+        "loans",
+        "loan_requests",
     ),
     SCOPE_PEOPLE: ("people", "person_identifiers", "person_localizations", "movie_credits", "movie_credit_edits"),
     SCOPE_MEDIA_GROUPS: ("media_groups", "media_group_movies", "media_group_members"),
@@ -521,19 +733,31 @@ SCOPE_TABLES: dict[str, tuple[str, ...]] = {
         "recovery_codes",
         "api_access_tokens",
     ),
-    SCOPE_PERSONAL_LISTS: ("watchlist_items", "watch_history", "movie_user_ratings"),
+    SCOPE_PERSONAL_LISTS: (
+        "sold_copies",
+        "watchlist_items",
+        "watch_history",
+        "movie_user_ratings",
+        "collection_value_snapshots",
+    ),
 }
 
 ARTWORK_SCOPES: dict[str, dict[str, frozenset[str]]] = {
     SCOPE_FILM_ARTWORK: {
         "kinds": frozenset({"poster", "backdrop", "still", "logo"}),
-        "entities": frozenset({"movie", "container"}),
+        "entities": frozenset({"movie", "container", "series"}),
     },
     SCOPE_PEOPLE_ARTWORK: {
         "kinds": frozenset({"profile"}),
         "entities": frozenset({"person"}),
     },
 }
+
+# The user's own photographs. No other source has them, so they are part of the
+# mandatory collection scope rather than of an artwork choice.
+OWN_IMAGE_KIND = "scan"
+OWN_IMAGE_ROLE = "scan"
+OWN_IMAGE_ENTITIES = frozenset({"movie", "container", "series"})
 
 ALL_SELECTABLE_SCOPES: tuple[str, ...] = (
     SCOPE_COLLECTION,
@@ -564,8 +788,26 @@ COLLECTION_TABLES_ADDED_AFTER_V2: tuple[str, ...] = (
     "custom_field_definitions",
     "movie_custom_field_values",
     "container_custom_field_values",
+    "movie_import_provenance",
     "series_suggestion_answers",
     "edition_vault_answers",
+    "locations",
+    "purchase_places",
+    "series",
+    "series_identifiers",
+    "series_seasons",
+    "series_episodes",
+    "movie_genres",
+    "movie_product_identifiers",
+    "movie_discs",
+    "movie_seasons",
+    "movie_episodes",
+    "movie_disc_seasons",
+    "movie_disc_episodes",
+    "tags",
+    "movie_tags",
+    "loans",
+    "loan_requests",
 )
 
 # Tables that older (v1) backups always omitted, plus the new scope-gated tables, are
@@ -578,35 +820,60 @@ OPTIONAL_BACKUP_TABLES = tuple(
     or name in COLLECTION_TABLES_ADDED_AFTER_V2
 )
 
+# Full restore removes what the archive replaces, children before parents. A
+# table is only touched when the archive carries it and its scope is restored.
+# Rows of the tables in RESTORE_STALE_ONLY are kept when the archive has them
+# too: deleting and re-adding them would cascade into data it may not carry.
 RESTORE_DELETE_ORDER = (
     "media_group_members",
     "media_group_movies",
+    "sold_copies",
     "watchlist_items",
     "watch_history",
     "movie_user_ratings",
-    "entity_media",
+    "collection_value_snapshots",
+    "loan_requests",
+    "loans",
+    "movie_tags",
+    "tags",
     "collection_items",
     "container_movies",
     "container_identifiers",
     "series_suggestion_answers",
     "edition_vault_answers",
     "container_custom_field_values",
-    "containers",
+    "movie_import_provenance",
     "movie_credit_edits",
     "movie_credits",
+    "movie_disc_episodes",
+    "movie_disc_seasons",
+    "movie_episodes",
+    "movie_seasons",
+    "movie_discs",
     "movie_technical_specs",
     "movie_localizations",
     "movie_custom_field_values",
-    "custom_field_definitions",
     "movie_origin_countries",
     "movie_identifiers",
+    "movie_genres",
+    "movie_product_identifiers",
+    "series_identifiers",
+    "containers",
+    "movies",
+    "series_episodes",
+    "series_seasons",
+    "series",
+    "custom_field_definitions",
+    "locations",
+    "purchase_places",
     "person_localizations",
     "person_identifiers",
     "people",
-    "movies",
 )
-RESTORE_INSERT_ORDER = tuple(spec.name for spec in CORE_BACKUP_TABLE_SPECS)
-PERSONAL_LIST_INSERT_ORDER = tuple(spec.name for spec in PERSONAL_LIST_BACKUP_TABLE_SPECS)
+RESTORE_STALE_ONLY = frozenset({
+    "tags", "loans", "loan_requests", "containers", "movies", "series_episodes",
+    "series_seasons", "series", "custom_field_definitions", "locations", "purchase_places", "people",
+})
 
 
 def normalize_scopes(scopes: Any) -> list[str]:
@@ -626,7 +893,7 @@ def scope_tables_for(scopes: list[str]) -> set[str]:
     names: set[str] = set()
     for scope in scopes:
         names.update(SCOPE_TABLES.get(scope, ()))
-    if any(scope in ARTWORK_SCOPES for scope in scopes):
+    if SCOPE_COLLECTION in scopes or any(scope in ARTWORK_SCOPES for scope in scopes):
         names.update({"media_assets", "entity_media"})
     return names
 
@@ -1054,9 +1321,11 @@ def export_functional_backup(
     for spec in backup_specs(scopes):
         rows = fetch_table_rows(conn, spec)
         if spec.name == "media_assets":
-            rows = [row for row in rows if str(row.get("kind") or "") in media_kinds]
+            rows = [row for row in rows if str(row.get("kind") or "") in media_kinds | {OWN_IMAGE_KIND}]
         elif spec.name == "entity_media":
+            media_ids = {str(r.get("id")) for r in tables.get("media_assets", [])}
             available = {
+                "series": {str(r.get("id")) for r in tables.get("series", []) if r.get("id")},
                 "movie": {str(r.get("id")) for r in tables.get("movies", []) if r.get("id")},
                 "container": {str(r.get("id")) for r in tables.get("containers", []) if r.get("id")},
                 "person": {str(r.get("id")) for r in tables.get("people", []) if r.get("id")},
@@ -1064,10 +1333,17 @@ def export_functional_backup(
             rows = [
                 row
                 for row in rows
-                if str(row.get("entity_type") or "") in entity_types
+                if (
+                    str(row.get("entity_type") or "") in entity_types
+                    or (
+                        row.get("role") == OWN_IMAGE_ROLE
+                        and str(row.get("entity_type") or "") in OWN_IMAGE_ENTITIES
+                    )
+                )
+                and str(row.get("media_id")) in media_ids
                 and str(row.get("entity_id")) in available.get(str(row.get("entity_type") or ""), set())
             ]
-        elif spec.name in {"movies", "containers"} and not include_user_accounts:
+        elif spec.name in {"movies", "containers", "series"} and not include_user_accounts:
             rows = redact_owner_ids(rows)
         elif spec.name == "media_groups" and not include_user_accounts:
             rows = [{**row, "created_by": None} for row in rows]
@@ -1096,6 +1372,7 @@ def export_functional_backup(
             "includeFilmArtwork": SCOPE_FILM_ARTWORK in scopes,
             "includePeopleArtwork": SCOPE_PEOPLE_ARTWORK in scopes,
             "includeUserAccounts": include_user_accounts,
+            "includeOwnImages": True,
         },
         "excludedScopes": excluded_scopes,
         "tables": table_summary,
@@ -1180,6 +1457,7 @@ def validate_relationships(tables: dict[str, list[dict[str, Any]]]) -> list[str]
     check("movie_credits", "movie_id", movie_ids, "movie")
     check("movie_credits", "person_id", person_ids, "person")
     check("movie_credit_edits", "movie_id", movie_ids, "movie")
+    check("movie_import_provenance", "movie_id", movie_ids, "movie")
     check("container_identifiers", "container_id", container_ids, "container")
     check("container_custom_field_values", "container_id", container_ids, "container")
     check("container_custom_field_values", "field_id", custom_field_ids, "custom field")
@@ -1265,7 +1543,27 @@ def validate_backup_zip(backup_zip: Path | str) -> dict[str, Any]:
             if manifest.get("scope") != "functional_collection":
                 errors.append(f"Unsupported backup scope: {manifest.get('scope')}")
             tables = load_backup_tables(zf)
-            errors.extend(validate_relationships(tables))
+            # Backups made before own photos travelled point at pictures they do
+            # not hold. Everything else in them is fine to restore.
+            media_ids = {str(row.get("id")) for row in tables.get("media_assets", [])}
+            without_photo = [
+                row
+                for row in tables.get("entity_media", [])
+                if row.get("role") == OWN_IMAGE_ROLE and str(row.get("media_id")) not in media_ids
+            ]
+            checked = dict(tables)
+            if without_photo:
+                checked["entity_media"] = [
+                    row for row in tables["entity_media"] if row not in without_photo
+                ]
+                warnings.append(
+                    f"{len(without_photo)} of your own photos are not in this backup and cannot be restored from it."
+                )
+            errors.extend(validate_relationships(checked))
+            if any("deleted_at" not in row for row in tables.get("movies", [])):
+                warnings.append(
+                    "This backup does not record deletions; films deleted before it was made may come back."
+                )
 
             table_report = {table: {"count": len(rows)} for table, rows in tables.items()}
             manifest_tables = manifest.get("tables") or {}
@@ -1439,7 +1737,8 @@ def adapt_value(spec: TableSpec, column: str, value: Any) -> Any:
     if column in spec.jsonb_columns:
         from psycopg.types.json import Jsonb
 
-        return Jsonb(value if value is not None else ({} if column in {"metadata", "content_ratings"} else []))
+        empty = {} if column in {"metadata", "content_ratings", "snapshot", "by_currency", "restore_metadata"} else []
+        return Jsonb(value if value is not None else empty)
     return value
 
 
@@ -1447,7 +1746,7 @@ def adapt_value(spec: TableSpec, column: str, value: Any) -> Any:
 KEEP_ONCE_SET = frozenset({("api_access_tokens", "revoked_at"), ("recovery_codes", "used_at")})
 
 
-def build_upsert_query(spec: TableSpec, *, columns: tuple[str, ...] | None = None):
+def build_upsert_query(spec: TableSpec, *, columns: tuple[str, ...] | None = None, merge: bool = False):
     from psycopg import sql
 
     columns = spec.columns if columns is None else columns
@@ -1468,12 +1767,13 @@ def build_upsert_query(spec: TableSpec, *, columns: tuple[str, ...] | None = Non
         sql.SQL("{col}=COALESCE({table}.{col}, EXCLUDED.{col})").format(
             table=sql.Identifier(spec.name), col=sql.Identifier(col)
         )
-        if (spec.name, col) in KEEP_ONCE_SET
+        # A merge adds what is in the archive; it does not undo a deletion.
+        if (spec.name, col) in KEEP_ONCE_SET or (merge and col == "deleted_at")
         else sql.SQL("{col}=EXCLUDED.{col}").format(col=sql.Identifier(col))
         for col in update_cols
-        if not (spec.name == "custom_field_definitions" and col == "applies_to")
+        if not (merge and spec.name == "custom_field_definitions" and col == "applies_to")
     ]
-    if spec.name == "custom_field_definitions" and "applies_to" in update_cols:
+    if merge and spec.name == "custom_field_definitions" and "applies_to" in update_cols:
         assignments.append(sql.SQL(
             "applies_to=ARRAY(SELECT DISTINCT unnest(custom_field_definitions.applies_to || EXCLUDED.applies_to) ORDER BY 1 DESC)"
         ))
@@ -1488,41 +1788,52 @@ def upsert_rows(
     rows: list[dict[str, Any]],
     *,
     transform=None,
+    merge: bool = True,
 ) -> dict[str, int]:
     """Upsert rows one at a time, skipping any row that violates a constraint.
 
     Each row runs inside its own savepoint so a single bad foreign-key or unique
     collision is skipped instead of aborting the whole restore. This makes any
-    scope subset safe to restore in either full or merge mode.
+    scope subset safe to restore in either full or merge mode. Only the columns
+    a row holds are written: an older archive must not blank what it never knew.
     """
     if not rows or not table_exists(conn, spec.name):
         return {"inserted": 0, "skipped": 0}
     from psycopg import errors as pg_errors
 
-    query = build_upsert_query(spec)
-    legacy_columns = tuple(column for column in spec.columns if column != "sync_to_apps")
-    legacy_query = (
-        build_upsert_query(spec, columns=legacy_columns) if legacy_columns != spec.columns else None
-    )
+    queries: dict[tuple[str, ...], Any] = {}
     inserted = 0
     skipped = 0
+    pending: list[tuple[tuple[str, ...], list[Any]]] = []
     with conn.cursor() as cur:
         for row in rows:
             data = transform(dict(row)) if transform else row
             if data is None:
                 skipped += 1
                 continue
-            # Older archives lack the preference. Let an insert use the schema
-            # default, but do not turn app sync back on when merging an old backup.
-            use_legacy = legacy_query is not None and "sync_to_apps" not in data
-            columns = legacy_columns if use_legacy else spec.columns
-            params = [adapt_value(spec, column, data.get(column)) for column in columns]
-            try:
-                with conn.transaction():
-                    cur.execute(legacy_query if use_legacy else query, params)
-                inserted += 1
-            except pg_errors.IntegrityError:
+            columns = tuple(column for column in spec.columns if column in data)
+            if spec.name == "custom_field_definitions" and "applies_to" not in columns:
+                columns = (*columns, "applies_to")
+            if not columns:
                 skipped += 1
+                continue
+            pending.append((columns, [adapt_value(spec, column, data.get(column)) for column in columns]))
+        # A second round for rows that had to wait for another row: a parent
+        # further down, or a unique value another row was about to give up.
+        for final in (False, True):
+            failed = []
+            for columns, params in pending:
+                if columns not in queries:
+                    queries[columns] = build_upsert_query(spec, columns=columns, merge=merge)
+                try:
+                    with conn.transaction():
+                        cur.execute(queries[columns], params)
+                    inserted += 1
+                except pg_errors.IntegrityError:
+                    failed.append((columns, params))
+            pending = failed
+            if final:
+                skipped += len(failed)
     return {"inserted": inserted, "skipped": skipped}
 
 
@@ -1538,46 +1849,298 @@ def existing_id_set(conn, table: str, column: str = "id") -> set[str]:
         return {str(row[column]) for row in cur.fetchall() if row.get(column) is not None}
 
 
-def insert_rows(conn, spec: TableSpec, rows: list[dict[str, Any]]) -> int:
-    if not rows:
-        return 0
-    from psycopg import sql
-
-    columns = list(spec.columns)
-    query = sql.SQL("INSERT INTO {table} ({columns}) VALUES ({placeholders})").format(
-        table=sql.Identifier(spec.name),
-        columns=sql.SQL(", ").join(sql.Identifier(column) for column in columns),
-        placeholders=sql.SQL(", ").join(sql.Placeholder() for _ in columns),
-    )
+def live_purchase_place_ids(conn, archived: list[dict[str, Any]]) -> dict[str, str]:
+    """Archive shop id -> id of the shop with that name on this server."""
+    if not table_exists(conn, "purchase_places"):
+        return {}
     with conn.cursor() as cur:
-        for row in rows:
-            cur.execute(query, [adapt_value(spec, column, row.get(column)) for column in columns])
-    return len(rows)
+        cur.execute("SELECT id, name_key FROM purchase_places")
+        live = cur.fetchall()
+    by_key = {str(row["name_key"]): str(row["id"]) for row in live}
+    mapping = {str(row["id"]): str(row["id"]) for row in live}
+    for row in archived:
+        target = by_key.get(str(row.get("name_key") or ""))
+        if row.get("id") and target:
+            mapping[str(row["id"])] = target
+    return mapping
 
 
-def clear_functional_tables(conn, *, include_personal_lists: bool = False) -> None:
-    from psycopg import sql
+def map_users(
+    conn,
+    tables: dict[str, list[dict[str, Any]]],
+    names: list[str],
+    *,
+    fallback_user_id: Any | None,
+) -> tuple[dict[str, list[dict[str, Any]]], int]:
+    """Give each user-owned row the user it belongs to on this server.
 
-    with conn.cursor() as cur:
-        for table in RESTORE_DELETE_ORDER:
-            if table in PERSONAL_LIST_INSERT_ORDER and not include_personal_lists:
-                continue
-            if table_exists(conn, table):
-                cur.execute(sql.SQL("DELETE FROM {table}").format(table=sql.Identifier(table)))
-        if table_exists(conn, "media_assets"):
-            if table_exists(conn, "users"):
-                cur.execute(
-                    """
-                    DELETE FROM media_assets ma
-                    WHERE NOT EXISTS (
-                        SELECT 1
-                        FROM users u
-                        WHERE u.avatar_asset_id = ma.id
-                    )
-                    """
-                )
+    A user that exists keeps their rows. When all rows in the archive belong to
+    one user this server does not know, those are the restoring person's: the
+    usual move to a new server. An archive of several users says nothing about
+    which of them that person is, so unknown users' rows are left out.
+    """
+    user_ids = existing_id_set(conn, "users")
+    fallback = str(fallback_user_id) if str(fallback_user_id or "") in user_ids else None
+    # Every user-owned table of the archive counts, also outside the restore.
+    sources = {
+        str(row[column])
+        for name, columns in USER_OWNED_TABLES.items()
+        for row in tables.get(name) or []
+        for column in columns
+        if row.get(column)
+    }
+    mapping = {user: user for user in sources & user_ids}
+    if len(sources) == 1 and not mapping and fallback:
+        mapping[sources.pop()] = fallback
+
+    mapped: dict[str, list[dict[str, Any]]] = {}
+    skipped = 0
+    for name in names:
+        mapped[name] = []
+        for row in tables.get(name) or []:
+            row = dict(row)
+            usable = True
+            for column in USER_OWNED_TABLES[name]:
+                source = str(row.get(column) or "")
+                if source in mapping:
+                    row[column] = mapping[source]
+                elif source or name != "watch_history":
+                    usable = False
+            for column in OPTIONAL_USER_COLUMNS:
+                if column in row and row[column] and str(row[column]) not in user_ids:
+                    row[column] = None
+            if usable:
+                mapped[name].append(row)
             else:
-                cur.execute("DELETE FROM media_assets")
+                skipped += 1
+    return mapped, skipped
+
+
+def remap_tags(conn, tables: dict[str, list[dict[str, Any]]]) -> None:
+    """Point rows at the tag a user already has under the same name."""
+    if not tables.get("tags") or not table_exists(conn, "tags"):
+        return
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, user_id, slug FROM tags")
+        existing = {(str(row["user_id"]), row["slug"]): str(row["id"]) for row in cur.fetchall()}
+    remap: dict[str, str] = {}
+    for row in tables["tags"]:
+        target = existing.get((str(row.get("user_id")), row.get("slug")))
+        if target and target != str(row.get("id")):
+            remap[str(row.get("id"))] = target
+            row["id"] = target
+    for row in tables.get("movie_tags") or []:
+        row["tag_id"] = remap.get(str(row.get("tag_id")), row.get("tag_id"))
+
+
+def restored_asset_metadata(
+    cur, asset: dict[str, Any], row: dict[str, Any], links: list[dict[str, Any]],
+    restored_ids: set[str], *, merge: bool,
+) -> dict[str, Any]:
+    """The archive's metadata for an asset that now lives under another id.
+
+    A full restore decides the pins of the titles it holds; other titles keep theirs.
+    """
+    current = dict(asset.get("metadata") or {})
+    archived = dict(row.get("metadata") or {})
+    kept = [
+        owner for owner in media_pins.pin_owners(cur, asset["id"], current)
+        if merge or owner not in restored_ids
+    ]
+    wanted = archived.get(media_pins.PIN_OWNERS_KEY)
+    if not isinstance(wanted, list):
+        wanted = [
+            str(link.get("entity_id")) for link in links
+            if media_pins.pin_flagged(archived) and str(link.get("media_id")) == str(row.get("id"))
+            and link.get("is_primary") and not link.get("deleted_at")
+        ]
+    owners = sorted({*kept, *(str(owner) for owner in wanted)})
+    metadata = {**current, **archived}
+    if owners:
+        if not media_pins.pin_flagged(metadata):
+            metadata["lockedPrimary"] = True
+        metadata[media_pins.PIN_OWNERS_KEY] = owners
+    else:
+        if media_pins.pin_flagged(current) and not media_pins.pin_flagged(archived):
+            for flag in media_pins.PIN_FLAGS:
+                metadata.pop(flag, None)
+        # An empty list means "pinned for no title"; without it an upload is
+        # read as an old pin that holds for every title.
+        if isinstance(metadata.get(media_pins.PIN_OWNERS_KEY), list):
+            metadata[media_pins.PIN_OWNERS_KEY] = []
+    return metadata
+
+
+def remap_media_assets(
+    conn, tables: dict[str, list[dict[str, Any]]], *, data_dir: Path, merge: bool = False
+) -> None:
+    """Reuse the asset row that already holds the same picture.
+
+    ``(kind, variant, sha256)`` is unique, so inserting the archive's row under
+    another id would fail and take every link to the picture with it.
+    """
+    if not tables.get("media_assets") or not table_exists(conn, "media_assets"):
+        return
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT id, kind, variant, sha256, storage_backend, storage_key, metadata"
+            " FROM media_assets WHERE sha256 IS NOT NULL"
+        )
+        existing = {(row["kind"], row["variant"], row["sha256"]): row for row in cur.fetchall()}
+    restored_ids = {
+        str(row.get("id"))
+        for name in ("movies", "containers", "series")
+        for row in tables.get(name) or []
+    }
+    remap: dict[str, str] = {}
+    kept: list[dict[str, Any]] = []
+    for row in tables["media_assets"]:
+        match = existing.get((row.get("kind"), row.get("variant"), row.get("sha256")))
+        if not match or str(match["id"]) == str(row.get("id")):
+            kept.append(row)
+            continue
+        remap[str(row.get("id"))] = str(match["id"])
+        current = media_storage_path(data_dir, match["storage_key"])
+        restored = media_storage_path(data_dir, row.get("storage_key"))
+        if current is not None and not current.is_file() and restored is not None and restored.is_file():
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE media_assets SET storage_key=%s WHERE id=%s",
+                    (clean_storage_key(row.get("storage_key")), match["id"]),
+                )
+            match["storage_key"] = row.get("storage_key")
+        # The archive's row is written over the one that holds the picture.
+        merged = {**row, "id": str(match["id"])}
+        merged["storage_backend"] = match["storage_backend"]
+        merged["storage_key"] = match["storage_key"]
+        if "metadata" in row:
+            with conn.cursor() as cur:
+                merged["metadata"] = restored_asset_metadata(
+                    cur, match, row, tables.get("entity_media") or [], restored_ids, merge=merge
+                )
+        kept.append(merged)
+    tables["media_assets"] = kept
+    for name, column in (("entity_media", "media_id"), ("people", "profile_asset_id"), ("users", "avatar_asset_id")):
+        for row in tables.get(name) or []:
+            if str(row.get(column)) in remap:
+                row[column] = remap[str(row[column])]
+
+
+def delete_replaced_rows(
+    conn,
+    tables: dict[str, list[dict[str, Any]]],
+    names: set[str],
+) -> None:
+    """Remove what a full restore replaces, for the tables in ``names`` only."""
+    from psycopg import sql
+
+    with conn.cursor() as cur:
+        for name in RESTORE_DELETE_ORDER:
+            if name not in names or not table_exists(conn, name):
+                continue
+            spec = TABLE_SPEC_BY_NAME[name]
+            conditions = [sql.SQL(spec.where)] if spec.where else []
+            params: list[Any] = []
+            if name in USER_OWNED_TABLES:
+                # Only the users the archive speaks for.
+                column = USER_OWNED_TABLES[name][-1]
+                users = list({str(row[column]) for row in tables.get(name) or [] if row.get(column)})
+                if not users:
+                    continue
+                conditions.append(sql.SQL("{}::text = ANY(%s)").format(sql.Identifier(column)))
+                params.append(users)
+            if name in RESTORE_STALE_ONLY:
+                conditions.append(sql.SQL("NOT (id::text = ANY(%s))"))
+                params.append([str(row.get("id")) for row in tables.get(name) or []])
+            if name == "custom_field_definitions":
+                # Still filled in somewhere the archive says nothing about.
+                conditions.extend(
+                    sql.SQL("NOT EXISTS (SELECT 1 FROM {table} v WHERE v.field_id = custom_field_definitions.id)")
+                    .format(table=sql.Identifier(table))
+                    for table in ("movie_custom_field_values", "container_custom_field_values")
+                )
+            query = sql.SQL("DELETE FROM {}").format(sql.Identifier(name))
+            if conditions:
+                # ``spec.where`` uses no placeholders, but may hold a literal percent sign.
+                query += sql.SQL(" WHERE ") + sql.SQL(" AND ").join(
+                    sql.SQL("(") + condition + sql.SQL(")") for condition in conditions
+                )
+            cur.execute(query, params or None)
+
+
+# Unique values that can have moved between records a full restore keeps.
+RELEASABLE_UNIQUE_COLUMNS = {
+    "movies": ("barcode", "client_id"),
+    "containers": ("client_id",),
+    "series": ("client_id",),
+    "series_seasons": ("client_id", "season_number"),
+    "series_episodes": ("client_id", "episode_number"),
+}
+# NOT NULL numbers, parked above any real one until the upsert writes them back.
+PARKED_NUMBER_OFFSET = 1_000_000_000
+
+
+def release_unique_values(conn, tables: dict[str, list[dict[str, Any]]], names: set[str]) -> None:
+    """Let kept rows give up unique values before any of them takes its own back.
+
+    Two films that swapped barcodes since the backup would otherwise block each
+    other. Deleting them instead would cascade into data outside the restore.
+    """
+    from psycopg import sql
+
+    with conn.cursor() as cur:
+        for name, columns in RELEASABLE_UNIQUE_COLUMNS.items():
+            if name not in names or not table_exists(conn, name):
+                continue
+            for column in columns:
+                for row in tables.get(name) or []:
+                    if not row.get("id") or column not in row:
+                        continue
+                    params: list[Any] = [row["id"], row[column]]
+                    if column.endswith("_number"):
+                        value = sql.SQL("{column} + {offset}").format(
+                            column=sql.Identifier(column), offset=sql.Literal(PARKED_NUMBER_OFFSET)
+                        )
+                        changed = sql.SQL("({column} IS DISTINCT FROM %s OR (deleted_at IS NOT NULL) <> %s)")
+                        params.append(bool(row.get("deleted_at")))
+                    else:
+                        value = sql.SQL("NULL")
+                        changed = sql.SQL("{column} IS DISTINCT FROM %s")
+                    cur.execute(
+                        sql.SQL("UPDATE {table} SET {column}={value} WHERE id=%s AND ").format(
+                            table=sql.Identifier(name), column=sql.Identifier(column), value=value
+                        )
+                        + changed.format(column=sql.Identifier(column)),
+                        params,
+                    )
+
+
+def delete_replaced_media_links(
+    conn,
+    rows: list[dict[str, Any]],
+    *,
+    kinds: set[str],
+    entity_types: set[str],
+    own_images: bool,
+) -> None:
+    """Remove the artwork links a full restore replaces."""
+    if not table_exists(conn, "entity_media") or not table_exists(conn, "media_assets"):
+        return
+    # An archive that does not record the trash leaves it as it is.
+    keep_trash = not all("deleted_at" in row for row in rows)
+    trash = " AND em.deleted_at IS NULL" if keep_trash else ""
+    with conn.cursor() as cur:
+        if kinds and entity_types:
+            cur.execute(
+                "DELETE FROM entity_media em USING media_assets ma"
+                " WHERE ma.id = em.media_id AND ma.kind = ANY(%s) AND em.entity_type = ANY(%s)" + trash,
+                (sorted(kinds), sorted(entity_types)),
+            )
+        if own_images:
+            cur.execute(
+                "DELETE FROM entity_media em WHERE em.role = %s AND em.entity_type = ANY(%s)" + trash,
+                (OWN_IMAGE_ROLE, sorted(OWN_IMAGE_ENTITIES)),
+            )
 
 
 def _row_by_uuid(conn, table: str, row_id: Any) -> dict[str, Any] | None:
@@ -1748,62 +2311,17 @@ def restore_media_group_links(
     }
 
 
-def restore_personal_lists(conn, tables: dict[str, list[dict[str, Any]]], *, user_id: Any | None) -> dict[str, Any]:
-    if not user_id:
-        return {"watchlist_items": 0, "watch_history": 0, "skipped": "No target user was provided"}
-    if table_exists(conn, "users"):
-        with conn.cursor() as cur:
-            cur.execute("SELECT id FROM users WHERE id=%s", (user_id,))
-            if not cur.fetchone():
-                return {"watchlist_items": 0, "watch_history": 0, "skipped": "Target user does not exist"}
-    counters: dict[str, int] = {"watchlist_items": 0, "watch_history": 0}
-    with conn.cursor() as cur:
-        if table_exists(conn, "watchlist_items"):
-            for row in tables.get("watchlist_items") or []:
-                if not row.get("movie_id"):
-                    continue
-                cur.execute(
-                    """
-                    INSERT INTO watchlist_items (id, user_id, movie_id, added_at, snapshot)
-                    VALUES (%s, %s, %s, COALESCE(%s, now()), %s)
-                    ON CONFLICT (id) DO UPDATE SET
-                        user_id=EXCLUDED.user_id,
-                        movie_id=EXCLUDED.movie_id,
-                        added_at=EXCLUDED.added_at,
-                        snapshot=EXCLUDED.snapshot
-                    """,
-                    (
-                        row.get("id"),
-                        user_id,
-                        row.get("movie_id"),
-                        row.get("added_at"),
-                        adapt_value(TABLE_SPEC_BY_NAME["watchlist_items"], "snapshot", row.get("snapshot") or {}),
-                    ),
-                )
-                counters["watchlist_items"] += 1
-        if table_exists(conn, "watch_history"):
-            for row in tables.get("watch_history") or []:
-                cur.execute(
-                    """
-                    INSERT INTO watch_history (id, user_id, movie_id, watched_at, created_at, snapshot)
-                    VALUES (%s, %s, %s, %s, COALESCE(%s, now()), %s)
-                    ON CONFLICT (id) DO UPDATE SET
-                        user_id=EXCLUDED.user_id,
-                        movie_id=EXCLUDED.movie_id,
-                        watched_at=EXCLUDED.watched_at,
-                        snapshot=EXCLUDED.snapshot
-                    """,
-                    (
-                        row.get("id"),
-                        user_id,
-                        row.get("movie_id"),
-                        row.get("watched_at"),
-                        row.get("created_at"),
-                        adapt_value(TABLE_SPEC_BY_NAME["watch_history"], "snapshot", row.get("snapshot") or {}),
-                    ),
-                )
-                counters["watch_history"] += 1
-    return counters
+def restore_user_rows(
+    conn,
+    tables: dict[str, list[dict[str, Any]]],
+    names: list[str],
+    *,
+    merge: bool,
+) -> dict[str, dict[str, int]]:
+    return {
+        name: upsert_rows(conn, TABLE_SPEC_BY_NAME[name], tables.get(name) or [], merge=merge)
+        for name in names
+    }
 
 
 def bump_restore_revision(conn, summary: dict[str, Any]) -> int | None:
@@ -2005,12 +2523,27 @@ def restore_user_accounts(conn, tables: dict[str, list[dict[str, Any]]]) -> dict
 # and people are handled by dedicated helpers / scope gating.
 COLLECTION_UPSERT_ORDER = (
     "media_assets",
+    "locations",
+    "purchase_places",
+    "series",
+    "series_identifiers",
+    "series_seasons",
+    "series_episodes",
     "movies",
     "movie_identifiers",
+    "movie_origin_countries",
     "custom_field_definitions",
     "movie_custom_field_values",
     "movie_localizations",
     "movie_technical_specs",
+    "movie_import_provenance",
+    "movie_genres",
+    "movie_product_identifiers",
+    "movie_discs",
+    "movie_seasons",
+    "movie_episodes",
+    "movie_disc_seasons",
+    "movie_disc_episodes",
     "people",
     "person_identifiers",
     "person_localizations",
@@ -2038,6 +2571,23 @@ def restore_owned_resource(
     return row
 
 
+def parents_first(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Order a tree so that every row follows its parent."""
+    by_id = {str(row.get("id")): row for row in rows}
+
+    def depth(row: dict[str, Any]) -> int:
+        seen: set[str] = set()
+        level = 0
+        parent = str(row.get("parent_id") or "")
+        while parent in by_id and parent not in seen:
+            seen.add(parent)
+            level += 1
+            parent = str(by_id[parent].get("parent_id") or "")
+        return level
+
+    return sorted(rows, key=depth)
+
+
 def restore_functional_backup(
     conn,
     backup_zip: Path,
@@ -2058,6 +2608,9 @@ def restore_functional_backup(
 
     with zipfile.ZipFile(backup_zip) as zf:
         tables = load_backup_tables(zf)
+        members = set(zf.namelist())
+        manifest = load_json_member(zf, "manifest.json")
+    present = {name for name in BACKUP_TABLES if f"data/{name}.json" in members}
 
     # Resolve which scopes to restore. Explicit selection wins; otherwise fall back to
     # the backup manifest scopes, then to the legacy personal-lists flag.
@@ -2080,8 +2633,6 @@ def restore_functional_backup(
     include_user_accounts = SCOPE_USER_ACCOUNTS in restore_scopes
     include_people = SCOPE_PEOPLE in restore_scopes
     include_groups = SCOPE_MEDIA_GROUPS in restore_scopes
-    include_personal = SCOPE_PERSONAL_LISTS in restore_scopes
-    include_artwork = any(scope in ARTWORK_SCOPES for scope in restore_scopes)
     restore_tables = scope_tables_for(restore_scopes)
 
     if dry_run:
@@ -2093,58 +2644,133 @@ def restore_functional_backup(
             "report": report,
         }
 
-    media_summary = (
-        restore_media_files(backup_zip, data_dir, tables)
-        if include_artwork
-        else {"restored": 0, "missing": 0, "skipped": 0}
+    wanted_kinds = selected_media_kinds(restore_scopes) | {OWN_IMAGE_KIND}
+    wanted_entities = selected_entity_types(restore_scopes)
+    # Which pictures the archive itself holds decides what a full restore may
+    # replace, whatever was asked for.
+    archive_scopes = report.get("scopes")
+    archive_kinds = (
+        selected_media_kinds(archive_scopes)
+        if isinstance(archive_scopes, list)
+        else {str(row.get("kind")) for row in tables.get("media_assets", [])}
     )
-    counters: dict[str, Any] = {}
-    with conn.transaction():
-        if mode == "full":
-            clear_functional_tables(conn, include_personal_lists=include_personal)
+    replaced_kinds = selected_media_kinds(restore_scopes) & archive_kinds
+    replaced_entities = wanted_entities - (set() if "series" in present else {"series"})
 
+    all_media = {str(row.get("id")): row for row in tables.get("media_assets", [])}
+    tables["media_assets"] = [
+        row for row in tables.get("media_assets", []) if str(row.get("kind")) in wanted_kinds
+    ]
+
+    def wanted_link(row: dict[str, Any]) -> bool:
+        asset = all_media.get(str(row.get("media_id")))
+        if asset is not None and str(asset.get("kind")) not in wanted_kinds:
+            return False
+        return row.get("role") == OWN_IMAGE_ROLE or str(row.get("entity_type")) in wanted_entities
+
+    tables["entity_media"] = [row for row in tables.get("entity_media", []) if wanted_link(row)]
+
+    media_summary = restore_media_files(backup_zip, data_dir, tables)
+    counters: dict[str, Any] = {}
+    owned_names = [name for name in USER_OWNED_TABLES if name in restore_tables and name in present]
+    with conn.transaction():
+        remap_media_assets(conn, tables, data_dir=data_dir, merge=mode == "merge")
         if include_user_accounts:
             counters["user_accounts"] = restore_user_accounts(conn, tables)
 
+        mapped, unknown_user_rows = map_users(
+            conn, tables, owned_names, fallback_user_id=personal_list_user_id
+        )
+        tables.update(mapped)
+        remap_tags(conn, tables)
+
+        if mode == "full":
+            delete_replaced_media_links(
+                conn,
+                tables["entity_media"],
+                kinds=replaced_kinds,
+                entity_types=replaced_entities,
+                own_images=bool((manifest.get("options") or {}).get("includeOwnImages")),
+            )
+            names = {name for name in restore_tables if name in present}
+            if not include_user_accounts:
+                names.discard("media_group_members")
+            delete_replaced_rows(conn, tables, names)
+            release_unique_values(conn, tables, names)
+
+        merge = mode == "merge"
         owner_ids = existing_id_set(conn, "users") if include_user_accounts else set()
-        media_ids_after: set[str] = set()
+        user_ids = existing_id_set(conn, "users")
+        media_ids_after = existing_id_set(conn, "media_assets")
+        location_ids: set[str] = set()
+        series_ids: set[str] = set()
+        # Archive shop id -> the shop of that name on this server. A merge onto
+        # a server that already has "bol.com" keeps one shop, and the films
+        # from the archive point at it.
+        purchase_place_ids: dict[str, str] = {}
 
         def owned_resource_transform(row: dict[str, Any]) -> dict[str, Any]:
-            return restore_owned_resource(
+            row = restore_owned_resource(
                 row,
                 include_user_accounts=include_user_accounts,
                 owner_ids=owner_ids,
             )
+            # An owner the archive cannot name leaves the one already there.
+            if row["owner_id"] is None:
+                del row["owner_id"]
+            # A location or series that could not be restored must not cost the row.
+            for column, known in (("location_id", location_ids), ("series_id", series_ids)):
+                if row.get(column) and str(row[column]) not in known:
+                    del row[column]
+            if row.get("purchase_place_id"):
+                mapped = purchase_place_ids.get(str(row["purchase_place_id"]))
+                if mapped:
+                    row["purchase_place_id"] = mapped
+                else:
+                    del row["purchase_place_id"]
+            # An archive without the deletion column cannot say what was removed,
+            # so a full restore brings its items back. A merge leaves them removed.
+            if mode == "full":
+                row.setdefault("deleted_at", None)
+            return row
+
+        def link_transform(row: dict[str, Any]) -> dict[str, Any]:
+            for column in OPTIONAL_USER_COLUMNS:
+                if column in row and str(row[column] or "") not in user_ids:
+                    del row[column]
+            return row
 
         def person_transform(row: dict[str, Any]) -> dict[str, Any]:
             if str(row.get("profile_asset_id") or "") not in media_ids_after:
-                row["profile_asset_id"] = None
+                row.pop("profile_asset_id", None)
             return row
 
         for table_name in COLLECTION_UPSERT_ORDER:
             if table_name not in restore_tables:
                 continue
             spec = TABLE_SPEC_BY_NAME[table_name]
+            rows = tables.get(table_name) or []
+            transform = None
+            if table_name in {"movies", "containers"}:
+                location_ids = existing_id_set(conn, "locations")
+                series_ids = existing_id_set(conn, "series")
+                purchase_place_ids = live_purchase_place_ids(conn, tables.get("purchase_places") or [])
             if table_name == "media_assets":
-                result = upsert_rows(
-                    conn,
-                    spec,
-                    tables.get(table_name) or [],
-                    transform=lambda row: restorable_media_row(data_dir, row),
-                )
-                media_ids_after = existing_id_set(conn, "media_assets")
-            elif table_name in {"movies", "containers"}:
-                result = upsert_rows(
-                    conn,
-                    spec,
-                    tables.get(table_name) or [],
-                    transform=owned_resource_transform,
-                )
+                transform = lambda row: restorable_media_row(data_dir, row)
+            elif table_name in {"movies", "containers", "series"}:
+                transform = owned_resource_transform
             elif table_name == "people":
-                result = upsert_rows(conn, spec, tables.get(table_name) or [], transform=person_transform)
-            else:
-                result = upsert_rows(conn, spec, tables.get(table_name) or [])
-            counters[table_name] = result
+                transform = person_transform
+            elif table_name == "entity_media":
+                transform = link_transform
+            elif table_name == "locations":
+                rows = parents_first(rows)
+            counters[table_name] = upsert_rows(conn, spec, rows, transform=transform, merge=merge)
+            if table_name == "media_assets":
+                media_ids_after = existing_id_set(conn, "media_assets")
+
+        owned = restore_user_rows(conn, tables, owned_names, merge=merge)
+        counters.update(owned)
 
         group_summary = (
             restore_media_group_links(
@@ -2156,11 +2782,11 @@ def restore_functional_backup(
             if include_groups
             else {"groupsCreated": 0, "groupsMapped": 0, "groupsSkipped": 0, "linksRestored": 0, "membersRestored": 0, "missing": []}
         )
-        personal_summary = (
-            restore_personal_lists(conn, tables, user_id=personal_list_user_id)
-            if include_personal
-            else {"watchlist_items": 0, "watch_history": 0}
-        )
+        personal_summary = {
+            "watchlist_items": owned.get("watchlist_items", {}).get("inserted", 0),
+            "watch_history": owned.get("watch_history", {}).get("inserted", 0),
+            "skippedUnknownUsers": unknown_user_rows,
+        }
         revision = bump_restore_revision(
             conn,
             {

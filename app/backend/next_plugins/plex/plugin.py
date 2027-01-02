@@ -160,20 +160,43 @@ def _plex_datetime(value):
         return text
 
 
+def _history_account_id(context):
+    """The one Plex account whose history may be taken over, or "" for no filter.
+
+    A server owner's token sees every account's history, and is account 1. A
+    token that may not list the accounts is an ordinary user's, which Plex
+    already limits to that user's own history.
+    """
+    configured = str(_settings(context).get("accountId") or "").strip()
+    if configured:
+        return configured
+    try:
+        _request_xml(f"{_base_url(context)}/accounts", _token(context), timeout=12)
+    except requests.HTTPError as exc:
+        if getattr(exc.response, "status_code", None) in (401, 403):
+            return ""
+        raise
+    return "1"
+
+
 def _watched_history_items(context):
     base_url = _base_url(context)
     token = _token(context)
+    account_id = _history_account_id(context)
     root = _request_xml(
         f"{base_url}/status/sessions/history/all",
         token,
         timeout=30,
         type="1",
         includeGuids="1",
+        **({"accountID": account_id} if account_id else {}),
     )
     machine_id = _server_info(context).get("machineIdentifier", "")
     items = []
     for video in root.findall(".//Video"):
         if video.get("type", "movie") != "movie":
+            continue
+        if account_id and video.get("accountID", account_id) != account_id:
             continue
         viewed_at = _plex_datetime(video.get("viewedAt") or video.get("lastViewedAt"))
         if not viewed_at:

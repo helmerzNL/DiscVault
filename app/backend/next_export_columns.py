@@ -173,18 +173,24 @@ def allowed_custom_order(custom_fields: Any) -> list[str]:
     ]
 
 
-def column_headers(columns: list[str], labels: Any = None) -> list[str]:
+def _columns_by_key(custom_fields: Any) -> dict[str, dict[str, Any]]:
+    return {**EXPORT_COLUMNS_BY_KEY, **{column["key"]: column for column in custom_export_columns(custom_fields)}}
+
+
+def column_headers(columns: list[str], labels: Any = None, custom_fields: Any = None) -> list[str]:
     """Header labels for ``columns``, preferring client-supplied translations."""
     resolved = labels if isinstance(labels, dict) else {}
+    catalogue = _columns_by_key(custom_fields)
     headers = []
     for key in columns:
         label = str(resolved.get(key) or "").strip()
-        headers.append(label or EXPORT_COLUMNS_BY_KEY[key]["label"])
+        headers.append(label or catalogue[key]["label"])
     return headers
 
 
-def column_weights(columns: list[str]) -> list[float]:
-    return [float(EXPORT_COLUMNS_BY_KEY[key].get("weight") or 1.0) for key in columns]
+def column_weights(columns: list[str], custom_fields: Any = None) -> list[float]:
+    catalogue = _columns_by_key(custom_fields)
+    return [float(catalogue[key].get("weight") or 1.0) for key in columns]
 
 
 def normalize_rows(rows: Any, columns: list[str]) -> list[list[str]]:

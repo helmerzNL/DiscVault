@@ -49,6 +49,8 @@ except ModuleNotFoundError as exc:  # pragma: no cover - minimal environments
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
+SEES_ALL = {"permissions": ["*"]}
+
 
 @unittest.skipUnless(
     DATABASE_URL and psycopg is not None and next_app is not None,
@@ -111,7 +113,7 @@ class WatchlistDeletionTests(unittest.TestCase):
         return item_id
 
     def _watchlist_titles(self, conn, user_id):
-        rows = next_app.personal_list_movie_entities(conn, user_id, kind="watchlist")
+        rows = next_app.personal_list_movie_entities(conn, user_id, kind="watchlist", actor=SEES_ALL)
         return [row.get("title") for row in rows]
 
     def test_deleting_a_movie_removes_its_watchlist_rows_for_every_user(self):
@@ -181,7 +183,7 @@ class WatchlistDeletionTests(unittest.TestCase):
                 row = cur.fetchone()
             self.assertIsNotNone(row, "history is history: the entry must survive the delete")
             self.assertIsNone(row["movie_id"])
-            watched = next_app.personal_list_movie_entities(conn, user, kind="watched")
+            watched = next_app.personal_list_movie_entities(conn, user, kind="watched", actor=SEES_ALL)
             titles = [item.get("title") for item in watched]
             self.assertIn(f"{self.tag} watched once", titles, "the watched list still shows the entry, from its snapshot")
             entry = next(item for item in watched if item.get("title") == f"{self.tag} watched once")
@@ -202,7 +204,7 @@ class WatchlistDeletionTests(unittest.TestCase):
 
             self.assertIn(f"{self.tag} live", titles)
             self.assertNotIn(f"{self.tag} ghost", titles, "an orphan entry renders as a dead card and must be hidden")
-            counts = next_app.personal_list_counts(conn, user)
+            counts = next_app.personal_list_counts(conn, user, actor=SEES_ALL)
             self.assertEqual(counts["watchlist"], 1, "the badge must agree with what the list shows")
 
     def test_a_tombstoned_movie_is_off_the_watchlist_too(self):
@@ -216,7 +218,7 @@ class WatchlistDeletionTests(unittest.TestCase):
             titles = self._watchlist_titles(conn, user)
 
             self.assertNotIn(f"{self.tag} tombstoned", titles)
-            self.assertEqual(next_app.personal_list_counts(conn, user)["watchlist"], 0)
+            self.assertEqual(next_app.personal_list_counts(conn, user, actor=SEES_ALL)["watchlist"], 0)
 
     def test_an_orphan_relinks_to_a_readded_copy_and_stays_visible(self):
         # The one way an orphan may come back: the same disc re-added. The
@@ -229,7 +231,7 @@ class WatchlistDeletionTests(unittest.TestCase):
                 conn, user, None, snapshot={"movie_title": f"{self.tag} old name", "barcode": barcode}
             )
 
-            rows = next_app.personal_list_movie_entities(conn, user, kind="watchlist")
+            rows = next_app.personal_list_movie_entities(conn, user, kind="watchlist", actor=SEES_ALL)
 
             self.assertEqual([str(row.get("id")) for row in rows], [str(readded)])
             with conn.cursor() as cur:
@@ -247,7 +249,7 @@ class WatchlistDeletionTests(unittest.TestCase):
                 conn, user, None, snapshot={"movie_title": f"{self.tag} orphan", "barcode": barcode}
             )
 
-            match = next_app.personal_list_snapshot_match_movie(conn, {"barcode": barcode})
+            match = next_app.personal_list_snapshot_match_movie(conn, {"barcode": barcode}, actor=SEES_ALL)
             self.assertIsNone(match)
             self.assertEqual(self._watchlist_titles(conn, user), [])
 
@@ -268,7 +270,7 @@ class WatchlistDeletionTests(unittest.TestCase):
             with conn.cursor() as cur:
                 cur.execute("SELECT 1 FROM watchlist_items WHERE id=%s", (episode_item,))
                 self.assertEqual(len(cur.fetchall()), 1)
-            self.assertEqual(next_app.personal_list_counts(conn, user)["watchlist"], 1)
+            self.assertEqual(next_app.personal_list_counts(conn, user, actor=SEES_ALL)["watchlist"], 1)
 
 
 if __name__ == "__main__":  # pragma: no cover

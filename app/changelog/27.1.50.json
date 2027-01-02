@@ -1,0 +1,21 @@
+{
+  "version": "27.1.50",
+  "date": "2026-12-30",
+  "entries": [
+    {
+      "type": "new",
+      "en": "A film can now carry its purchase date, the price you paid and the shop. You type a shop once; after that it is in the list, the one you used last on top.",
+      "nl": "Bij een film kun je nu de aankoopdatum, de betaalde prijs en de winkel invullen. Een winkel typ je één keer; daarna staat hij in de keuzelijst, de laatst gebruikte bovenaan."
+    },
+    {
+      "type": "new",
+      "en": "You manage your own list of shops: rename a shop and it changes on every film at once, or remove it.",
+      "nl": "Je beheert je eigen lijst met winkels: hernoem een winkel en hij verandert op alle films tegelijk, of verwijder hem."
+    },
+    {
+      "type": "new",
+      "en": "Statistics shows your spending per month and per year, with the total, the average per film and the amounts per shop.",
+      "nl": "Statistieken toont je uitgaven per maand en per jaar, met het totaal, het gemiddelde per film en de bedragen per winkel."
+    }
+  ]
+}

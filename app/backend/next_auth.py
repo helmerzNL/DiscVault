@@ -82,6 +82,7 @@ try:
     )
     from .next_audit import client_address_is_per_client, request_ip_details, trusted_client_ip
     from .next_common import table_exists as _shared_table_exists
+    from .next_local_network import request_is_within_own_network
     from .next_installation_count import (
         ENABLED_KEY as INSTALLATION_COUNT_ENABLED_KEY,
         disabled_by_environment as installation_count_disabled_by_environment,
@@ -91,6 +92,7 @@ try:
         registration_state as movievault_v2_contribution_state,
         reset_registration as reset_movievault_v2_contribution_registration,
     )
+    from .next_shared_barcodes import withdraw_all as withdraw_shared_barcodes
     from .next_oidc import (
         oidc_auth_status,
         oidc_config_from_env,
@@ -143,6 +145,7 @@ except ImportError:  # pragma: no cover - direct module execution compatibility
     )
     from next_audit import client_address_is_per_client, request_ip_details, trusted_client_ip
     from next_common import table_exists as _shared_table_exists
+    from next_local_network import request_is_within_own_network
     from next_installation_count import (
         ENABLED_KEY as INSTALLATION_COUNT_ENABLED_KEY,
         disabled_by_environment as installation_count_disabled_by_environment,
@@ -152,6 +155,7 @@ except ImportError:  # pragma: no cover - direct module execution compatibility
         registration_state as movievault_v2_contribution_state,
         reset_registration as reset_movievault_v2_contribution_registration,
     )
+    from next_shared_barcodes import withdraw_all as withdraw_shared_barcodes
     from next_oidc import (
         oidc_auth_status,
         oidc_config_from_env,
@@ -1627,8 +1631,12 @@ def register_next_auth_routes(
             cur.execute("DELETE FROM mobile_auth_flows WHERE expires_at < now()")
 
     def validate_mobile_flow_start_params() -> dict[str, str]:
-        host = (request.headers.get("X-Forwarded-Host") or request.host or "").split(":", 1)[0].lower()
-        if not _request_is_secure() and host not in {"localhost", "127.0.0.1", "::1"}:
+        # Plain http is for servers that are only reachable at home (#1026).
+        if not _request_is_secure() and not request_is_within_own_network(
+            remote_addr=request.remote_addr,
+            host=request.host,
+            headers=request.headers,
+        ):
             raise next_api_error("Mobile auth requires HTTPS", 400)
         callback_scheme = str(request.args.get("callback_scheme") or "").strip().lower()
         if callback_scheme not in mobile_allowed_callback_schemes():
@@ -6252,6 +6260,8 @@ def register_next_auth_routes(
                     # account to a pseudonymous instance - so resetting means
                     # the next send registers a brand new identity.
                     with conn.transaction():
+                        # Under the old identity, or MovieVault can never forget them.
+                        barcodes_withdrawn = withdraw_shared_barcodes(conn)
                         reset_movievault_v2_contribution_registration(conn)
                         audit_event(
                             conn,
@@ -6261,7 +6271,7 @@ def register_next_auth_routes(
                             target_type="setting",
                             target_id="movievault_v2_contribution_instance_id",
                             summary="MovieVault contribution identity reset",
-                            metadata={},
+                            metadata={"sharedBarcodesWithdrawn": barcodes_withdrawn},
                         )
                 if INSTALLATION_COUNT_ENABLED_KEY in body:
                     # The owner's off switch for the anonymous installation

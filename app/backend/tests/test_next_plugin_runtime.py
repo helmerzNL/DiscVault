@@ -759,6 +759,8 @@ class NextPluginRuntimeTests(unittest.TestCase):
                 )
             if url.endswith("/identity"):
                 return FakeResponse(text='<MediaContainer machineIdentifier="plex-machine" friendlyName="Plex Home" />')
+            if url.endswith("/accounts"):
+                return FakeResponse(text="<MediaContainer />")
             raise AssertionError(url)
 
         fake_requests = types.SimpleNamespace(get=Mock(side_effect=fake_get), HTTPError=FakeHTTPError)
@@ -772,6 +774,28 @@ class NextPluginRuntimeTests(unittest.TestCase):
         self.assertEqual(result["counts"]["watched"], 1)
         self.assertEqual(watched[0]["watchedAt"], "2026-03-01T04:00:00+00:00")
         self.assertEqual(watched[0]["imdbId"], "tt0088763")
+
+    def test_plex_history_is_one_accounts_only(self):
+        history = (
+            '<MediaContainer><Video ratingKey="1" title="Mine" viewedAt="1772337600" accountID="1"/>'
+            '<Video ratingKey="2" title="Theirs" viewedAt="1772337600" accountID="7"/></MediaContainer>'
+        )
+        context = {"settings": {"baseUrl": "https://plex.local"}, "secrets": {"token": "test"}}
+        for account, expected in (("", "Mine"), ("7", "Theirs")):
+            with self.subTest(account=account), patch.object(
+                plex_plugin, "_request_xml", side_effect=lambda url, *a, **k: ET.fromstring(history)
+            ), patch.object(plex_plugin, "_server_info", return_value={}):
+                result = plex_plugin.sync_personal_lists(
+                    {}, {**context, "settings": {**context["settings"], "accountId": account}}
+                )
+            self.assertEqual([item["title"] for item in result["personalLists"]["watched"]], [expected])
+
+    def test_jellyfin_does_not_guess_whose_history_to_take(self):
+        context = {"settings": {"baseUrl": "https://jf.local"}, "secrets": {"token": "test"}}
+        with patch.object(jellyfin_plugin, "_get_json", return_value=[{"Id": "a"}, {"Id": "b"}]) as get:
+            with self.assertRaisesRegex(RuntimeError, "user ID"):
+                jellyfin_plugin.sync_personal_lists({}, context)
+        self.assertEqual(get.call_count, 1)
 
     def test_plex_selected_sections_page_shows_and_episodes_separately_from_films(self):
         context = {"settings": {"baseUrl": "https://plex.local", "libraryIds": "1, 3"}, "secrets": {"token": "test"}}

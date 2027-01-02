@@ -6,11 +6,17 @@ import csv
 import hashlib
 import json
 import os
+import functools
 import re
 import xml.etree.ElementTree as ET
 from datetime import date
 from pathlib import Path
 from typing import Any
+
+try:  # pragma: no cover - import shape depends on runtime layout
+    from app.backend.next_common import parse_duration_minutes
+except ImportError:  # pragma: no cover - supports gunicorn next_app:app
+    from next_common import parse_duration_minutes
 
 
 SUPPORTED_EXTENSIONS = {".csv", ".tsv", ".json", ".xml"}
@@ -265,15 +271,27 @@ def _sniff_csv_dialect(sample: str) -> type[csv.Dialect]:
 _ALIAS_COLLAPSE_RE = re.compile(r"[^a-z0-9]")
 
 
+@functools.lru_cache(maxsize=8192)
+def _collapse_text(value: str) -> str:
+    return _ALIAS_COLLAPSE_RE.sub("", value.casefold())
+
+
+@functools.lru_cache(maxsize=8192)
+def _fold_text(value: str) -> str:
+    return value.strip().casefold()
+
+
 def _collapse_key(value: Any) -> str:
-    return _ALIAS_COLLAPSE_RE.sub("", str(value).casefold())
+    # Column names and aliases repeat on every row of a file, so the folding
+    # is remembered: on a large file it was most of the reading time.
+    return _collapse_text(value if isinstance(value, str) else str(value))
 
 
 def first_value(row: dict[str, Any], aliases: tuple[str, ...]) -> Any:
     if not isinstance(row, dict):
         return ""
     direct = {str(key): value for key, value in row.items()}
-    folded = {str(key).strip().casefold(): value for key, value in row.items()}
+    folded = {_fold_text(str(key)): value for key, value in row.items()}
     # An XML element name cannot contain a space, so a multi-word alias like
     # "Disc Count" or "Nr Discs" can never match a tag like <nrdiscs> through
     # the fold above alone. Collapsing both sides to alphanumerics-only makes
@@ -283,7 +301,7 @@ def first_value(row: dict[str, Any], aliases: tuple[str, ...]) -> Any:
     for alias in aliases:
         if alias in direct and direct[alias] not in (None, "", [], {}):
             return direct[alias]
-        folded_value = folded.get(alias.casefold())
+        folded_value = folded.get(_fold_text(alias))
         if folded_value not in (None, "", [], {}):
             return folded_value
         collapsed_value = collapsed.get(_collapse_key(alias))
@@ -293,6 +311,11 @@ def first_value(row: dict[str, Any], aliases: tuple[str, ...]) -> Any:
 
 
 def merge_aliases(field: str, aliases: tuple[str, ...] | list[str] | None) -> tuple[str, ...]:
+    return _merged_aliases(field, tuple(aliases or ()))
+
+
+@functools.lru_cache(maxsize=4096)
+def _merged_aliases(field: str, aliases: tuple[str, ...]) -> tuple[str, ...]:
     values: list[str] = []
     for alias in tuple(aliases or ()) + COMMON_ALIASES.get(field, ()):
         value = text(alias)
@@ -513,19 +536,7 @@ def detect_box_set_title(title: Any, disc_count: int | None) -> str:
 
 
 def parse_runtime(value: Any) -> int | None:
-    raw = text(value)
-    # A runtime written with a colon is hours and minutes, whatever the source:
-    # `1:49` is 109 minutes. Reading the digits alone made it 149.
-    clock = re.fullmatch(r"(\d{1,3}):([0-5]\d)(?::[0-5]\d)?", raw)
-    if clock:
-        return int(clock.group(1)) * 60 + int(clock.group(2))
-    digits = "".join(ch for ch in raw if ch.isdigit())
-    if not digits:
-        return None
-    try:
-        return int(digits)
-    except ValueError:
-        return None
+    return parse_duration_minutes(text(value))
 
 
 def is_url(value: Any) -> bool:
@@ -607,6 +618,8 @@ DIGITAL_FORMAT_ENTRY_RE = re.compile(
 FORMAT_ENTRY_4K_RE = re.compile(r"4k|uhd|ultra\s*hd", re.IGNORECASE)
 FORMAT_ENTRY_BLURAY_RE = re.compile(r"blu[-\s]?ray", re.IGNORECASE)
 FORMAT_ENTRY_DVD_RE = re.compile(r"\bdvd\b", re.IGNORECASE)
+FORMAT_ENTRY_HD_DVD_RE = re.compile(r"\bhd[-\s]?dvd\b", re.IGNORECASE)
+FORMAT_ENTRY_3D_RE = re.compile(r"\b3-?d\b", re.IGNORECASE)
 
 
 def resolve_format_list(value: Any) -> str:
@@ -615,7 +628,7 @@ def resolve_format_list(value: Any) -> str:
     Some exports list every carrier in the box, digital copies included
     (`Blu-ray, Digital Copy, 4K Ultra HD`). Digital entries are dropped; of the
     physical ones, 4K with Blu-ray is the combo pack, 4K alone is `4K UHD`,
-    otherwise Blu-ray if present, otherwise DVD. A list with only digital
+    otherwise a 3D Blu-ray, a Blu-ray with a DVD, a Blu-ray or a DVD. A list with only digital
     entries names no disc at all and returns `""`, so the caller falls back to
     the title token or the source's default -- and can say that it did.
     """
@@ -629,13 +642,285 @@ def resolve_format_list(value: Any) -> str:
     )
     if has_4k:
         return "4K UHD + Blu-ray" if has_bluray else "4K UHD"
+    has_dvd = any(
+        FORMAT_ENTRY_DVD_RE.search(entry) and not FORMAT_ENTRY_HD_DVD_RE.search(entry) for entry in physical
+    )
     if has_bluray:
-        return "Blu-ray"
-    if any(FORMAT_ENTRY_DVD_RE.search(entry) and "hd dvd" not in entry.casefold() for entry in physical):
+        if any(FORMAT_ENTRY_BLURAY_RE.search(entry) and FORMAT_ENTRY_3D_RE.search(entry) for entry in physical):
+            return "Blu-ray 3D"
+        return "Blu-ray + DVD" if has_dvd else "Blu-ray"
+    if has_dvd:
         return "DVD"
-    # Something physical this vocabulary does not know (VHS, LaserDisc, HD DVD):
-    # hand the first entry on as written rather than guess.
+    # Something physical and not one of the above (VHS, LaserDisc, HD DVD): hand
+    # the first entry on as written, for `normalize_media_format` to read.
     return physical[0]
+
+
+# ---------------------------------------------------------------------------
+# What an owner records about a copy, beside what the disc is.
+#
+# The fields above describe a release. These describe one copy on one shelf:
+# what was paid, where, the owner's note. They are read from a column by its
+# header and are not offered in the mapping step, so an export that names them
+# keeps them without the wizard growing a row per field.
+# ---------------------------------------------------------------------------
+PERSONAL_FIELD_ALIASES: dict[str, tuple[str, ...]] = {
+    "purchaseDate": ("Purchase Date", "Purchased", "Date Purchased", "Aankoopdatum", "Kaufdatum"),
+    "purchasePrice": ("Purchase Price", "Price Paid", "Paid", "Aankoopprijs", "Kaufpreis"),
+    "purchasePlace": ("Purchase Store", "Store", "Purchased At", "Purchase Place", "Shop", "Winkel"),
+    "notes": ("Notes", "Note", "Notities", "Opmerkingen", "Personal Notes"),
+}
+
+#: The key a reader puts structured values under that a flat column cannot
+#: hold: lists (audio tracks), typed values (a purchase date) and the owner's
+#: own fields. Never a column, so it is not offered for mapping.
+IMPORT_EXTRAS_KEY = "__import"
+
+PRICE_RE = re.compile(r"-?\d+(?:[.,]\d{3})*(?:[.,]\d{1,2})?")
+
+
+def parse_price(value: Any) -> str:
+    """A price as a plain decimal string, or `""` when the cell holds none."""
+    raw = text(value)
+    match = PRICE_RE.search(raw.replace("\u00a0", "").replace(" ", ""))
+    if not match:
+        return ""
+    number = match.group(0)
+    # The last separator followed by one or two digits is the decimal mark;
+    # every other one groups thousands.
+    decimal = re.search(r"[.,](\d{1,2})$", number)
+    whole = number[: decimal.start()] if decimal else number
+    whole = re.sub(r"[.,]", "", whole)
+    if not whole.lstrip("-").isdigit():
+        return ""
+    return f"{whole}.{decimal.group(1)}" if decimal else whole
+
+
+# ---------------------------------------------------------------------------
+# CLZ Movies backup (`collectorz/data/movieinfo/movielist/movie`).
+#
+# Not the CSV or XML *export*, which is a table: the backup is the app's own
+# record of a collection. A field is an element with a `displayname`, a list is
+# an element holding several of those, and the owner's own fields sit under
+# `udfs` by the uuid of their definition. Read as a table it loses every list
+# (a film on two formats has no format) and everything with no column.
+# ---------------------------------------------------------------------------
+CLZ_LANGUAGE_CODES: dict[str, str] = {
+    "arabic": "ar", "basque": "eu", "brazilian": "pt-br", "brazilian portuguese": "pt-br",
+    "bulgarian": "bg", "cantonese": "yue", "catalan": "ca", "chinese": "zh", "croatian": "hr",
+    "czech": "cs", "danish": "da", "dutch": "nl", "english": "en", "estonian": "et",
+    "finnish": "fi", "flemish": "nl-be", "french": "fr", "german": "de", "greek": "el",
+    "hebrew": "he", "hindi": "hi", "hungarian": "hu", "icelandic": "is", "indonesian": "id",
+    "bahasa indonesia": "id", "italian": "it", "japanese": "ja", "kazakh": "kk", "khmer": "km",
+    "korean": "ko", "latin": "la", "latvian": "lv", "lithuanian": "lt", "malay": "ms",
+    "malaysian": "ms", "mandarin": "cmn", "maori": "mi", "norwegian": "no", "persian": "fa",
+    "polish": "pl", "portuguese": "pt", "romanian": "ro", "russian": "ru", "serbian": "sr",
+    "slovak": "sk", "slovakian": "sk", "slovenian": "sl", "spanish": "es", "swedish": "sv",
+    "tamil": "ta", "telugu": "te", "thai": "th", "turkish": "tr", "ukrainian": "uk",
+    "urdu": "ur", "vietnamese": "vi", "welsh": "cy", "irish": "ga", "albanian": "sq",
+    "macedonian": "mk", "bengali": "bn", "punjabi": "pa", "afrikaans": "af", "tagalog": "tl",
+    "filipino": "tl", "mongolian": "mn", "georgian": "ka", "armenian": "hy", "bosnian": "bs",
+}
+# Longest name first: "DTS-HD Master Audio" must not be read as "DTS".
+CLZ_AUDIO_CODECS: tuple[tuple[str, str], ...] = (
+    ("dts-hd master audio", "dts_hd_ma"),
+    ("dts-hd ma", "dts_hd_ma"),
+    ("dts-hd high resolution", "dts_hd_hr"),
+    ("dts-hd hr", "dts_hd_hr"),
+    ("dolby digital plus", "dolby_digital_plus"),
+    ("dolby truehd", "dolby_truehd"),
+    ("dolby digital surround", "dolby_surround"),
+    ("dolby surround", "dolby_surround"),
+    ("dolby digital ex", "dolby_digital_ex"),
+    ("dolby digital", "dolby_digital"),
+    ("lpcm", "pcm"),
+    ("pcm", "pcm"),
+    ("dts-es", "dts_es"),
+    ("dts 96/24", "dts_96_24"),
+    ("dts", "dts"),
+    ("aac", "aac"),
+)
+CLZ_AUDIO_IMMERSIVE = {
+    "dolby atmos": "dolby_atmos", "dts:x": "dts_x", "auro-3d": "auro_3d",
+    "dts headphone:x": "dts_headphone_x", "dts headphone: x": "dts_headphone_x",
+}
+CLZ_AUDIO_TRACK_TYPES = (("commentary", "commentary"), ("descriptive audio", "audio_description"))
+CLZ_AUDIO_CHANNELS = {
+    "mono": "1.0", "stereo": "2.0",
+    **{value: value for value in ("1.0", "2.0", "2.1", "3.0", "3.1", "4.0", "4.1", "5.0", "5.1", "6.0", "6.1", "7.0", "7.1")},
+}
+CLZ_SUBTITLE_TYPES = {
+    "sdh": "sdh",
+    "closed captioned": "closed_caption",
+    "closed captions": "closed_caption",
+    "foreign parts only": "forced",
+    "forced": "forced",
+    "commentary": "commentary",
+}
+CLZ_HDR_FORMATS = {"hdr": "hdr", "hdr10": "hdr10", "hdr10+": "hdr10_plus", "dolby vision": "dolby_vision", "hlg": "hlg"}
+# CLZ's one `package` list covers what DiscVault keeps on two axes: the case
+# the disc sits in and the cardboard around it.
+CLZ_CARRIER_TYPES = {
+    "keep case": "keep_case", "hd case": "keep_case", "steel case": "steelbook", "steelbook": "steelbook",
+    "digipak": "digipak", "digibook": "digibook", "mediabook": "mediabook", "snap case": "other",
+    "jewel case": "other", "super jewel box": "other", "custom case": "other", "metal box": "other",
+    "cardboard sleeve": "paper_sleeve", "paper sleeve": "paper_sleeve",
+}
+CLZ_OUTER_PACKAGING = {"slip case": "slipcover", "slipcover": "slipcover", "slipbox": "slipcase", "box": "rigid_box"}
+CLZ_WISHLIST_STATUSES = frozenset({"on wish list", "on order", "wish list"})
+CLZ_NOT_OWNED_STATUSES = frozenset({"not in collection", "sold"})
+CLZ_RATIO_RE = re.compile(r"(\d{1,2}(?:\.\d{1,3})?:\d{1,2}(?:\.\d{1,3})?)")
+
+
+def clz_audio_track(name: Any) -> dict[str, Any] | str | None:
+    """One CLZ audio track (`DTS-HD Master Audio 5.1 [English]`) as DiscVault keeps it.
+
+    A track becomes structured only when every part of its name is understood:
+    a language, and a codec or an immersive format, with nothing left over.
+    Anything else (`Commentary [English]`, `Dolby Digital 5.1 EX [English]`)
+    stays the text the owner chose, which the edit form shows as it is. A wrong
+    codec is worse than an unparsed one.
+    """
+    raw = " ".join(text(name).split())
+    raw = re.sub(r"\s*\[\s*\]$", "", raw)
+    if not raw:
+        return None
+    match = re.match(r"^(.*?)\s*\[(.+)\]$", raw)
+    if not match:
+        return raw[:200]
+    label, language = match.group(1).strip().casefold(), CLZ_LANGUAGE_CODES.get(match.group(2).strip().casefold())
+    if not language:
+        return raw[:200]
+    for prefix, track_type in CLZ_AUDIO_TRACK_TYPES:
+        rest = label[len(prefix):].strip()
+        if label.startswith(prefix) and (not rest or rest in CLZ_AUDIO_CHANNELS):
+            return {
+                "languageCode": language, "codec": "", "channels": CLZ_AUDIO_CHANNELS.get(rest),
+                "immersiveFormat": None, "audioTrackType": track_type,
+            }
+    # "EX" and "ES" come after the channels: "Dolby Digital 5.1 EX".
+    for suffix, base, extended in ((" ex", "dolby digital ", "dolby digital ex "), (" es", "dts ", "dts-es ")):
+        if label.startswith(base) and label.endswith(suffix):
+            label = extended + label[len(base):-len(suffix)]
+    if label in CLZ_AUDIO_IMMERSIVE:
+        return {"languageCode": language, "codec": "", "channels": None, "immersiveFormat": CLZ_AUDIO_IMMERSIVE[label]}
+    for prefix, codec in CLZ_AUDIO_CODECS:
+        if label == prefix:
+            return {"languageCode": language, "codec": codec, "channels": None, "immersiveFormat": None}
+        if label.startswith(prefix + " "):
+            channels = CLZ_AUDIO_CHANNELS.get(label[len(prefix):].strip())
+            if not channels:
+                return raw[:200]
+            return {"languageCode": language, "codec": codec, "channels": channels, "immersiveFormat": None}
+    return raw[:200]
+
+
+def clz_subtitle(name: Any) -> dict[str, Any] | str | None:
+    """One CLZ subtitle (`English (SDH)`) as a language and a variant."""
+    raw = " ".join(text(name).split())
+    if not raw:
+        return None
+    match = re.match(r"^(.*?)\s*\((.+)\)$", raw)
+    language_name, variant = (match.group(1), match.group(2)) if match else (raw, "")
+    if raw.casefold().startswith("hard of hearing "):
+        language_name, variant = raw[len("hard of hearing "):], "sdh"
+    language = CLZ_LANGUAGE_CODES.get(language_name.strip().casefold())
+    subtitle_type = CLZ_SUBTITLE_TYPES.get(variant.strip().casefold()) if variant else "full"
+    if not language or not subtitle_type:
+        return raw[:200]
+    return {"languageCode": language, "subtitleType": subtitle_type}
+
+
+def clz_region(name: Any) -> str:
+    value = re.sub(r"^region\s+", "", text(name), flags=re.IGNORECASE).strip().upper()
+    if value in {"FREE", "ALL", "0"}:
+        return "FREE"
+    return value if value in {"A", "B", "C", "1", "2", "3", "4", "5", "6", "7", "8"} else ""
+
+
+def clz_screen_ratio(name: Any) -> str:
+    match = CLZ_RATIO_RE.search(text(name))
+    return match.group(1) if match else ""
+
+
+def clz_date(element: ET.Element | None) -> str:
+    """A CLZ date element as ISO text; a date without a month is a year only."""
+    if element is None:
+        return ""
+    year = text(element.findtext("year/displayname") or element.findtext("year"))
+    month, day = text(element.findtext("month")), text(element.findtext("day"))
+    if not year.isdigit():
+        return ""
+    if month.isdigit():
+        return build_date(int(year), int(month), int(day) if day.isdigit() else 1)
+    return year
+
+
+def clz_day(element: ET.Element | None) -> str:
+    """A CLZ date as a whole day, for a column that holds a date and nothing less.
+
+    A purchase the owner dated to a year alone is kept as 1 January of that
+    year, and one dated to a month as its first day, rather than dropped: the
+    year is what a spending overview groups by first.
+    """
+    value = clz_date(element)
+    return build_date(int(value), 1, 1) if len(value) == 4 else value
+
+
+#: CLZ's role codes, as the jobs a cast or crew line can have here.
+CLZ_CREDIT_JOBS = {
+    "dfactor": "actor",
+    "dfdirector": "director",
+    "dfwriter": "writer",
+    "dfproducer": "producer",
+    "dfcamera": "camera",
+    "dfmusic": "composer",
+    "dfeditor": "editing",
+}
+
+
+def clz_credits(movie: ET.Element) -> list[dict[str, str]]:
+    """The cast and crew the owner's file lists for one entry, in its order.
+
+    A role this server has no job for is left out, as a line could not show it.
+    """
+    credits: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for member in [*movie.findall("cast/star"), *movie.findall("crew/crewmember")]:
+        name = " ".join(text(member.findtext("person/displayname")).split())
+        job = CLZ_CREDIT_JOBS.get(text(member.findtext("roleid") or member.findtext("role")).casefold())
+        if not name or not job or (job, name.casefold()) in seen:
+            continue
+        seen.add((job, name.casefold()))
+        line = {"job": job, "name": name[:300]}
+        character = " ".join(text(member.findtext("character")).split())
+        if character and job == "actor":
+            line["character"] = character[:500]
+        credits.append(line)
+    return credits[:200]
+
+
+def clz_names(element: ET.Element, path: str) -> list[str]:
+    """The display names of a CLZ list, in the owner's order, each once."""
+    names: list[str] = []
+    for entry in element.findall(path):
+        name = text(entry.findtext("displayname") or entry.text)
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
+def clz_custom_field_key(name: str, taken: set[str]) -> str:
+    """A custom-field key for a CLZ field name, unique within the file."""
+    base = re.sub(r"[^a-z0-9]+", "_", name.casefold()).strip("_")
+    if not base or not base[0].isalpha():
+        base = f"clz_{base}".strip("_")
+    base = base[:44]
+    key, counter = base, 2
+    while key in taken:
+        key, counter = f"{base}_{counter}", counter + 1
+    taken.add(key)
+    return key
 
 
 # My Movies writes `Audio Tracks` and `Subtitles` as two header columns and one
@@ -688,7 +973,9 @@ class CollectionImportPlugin:
         #                            header holds something else (`Media Type`
         #                            is "Movie", not a disc format).
         #   notOwned                 the column and the values that mark a row
-        #                            as a wish rather than a disc on the shelf.
+        #                            as a wish rather than a disc on the shelf;
+        #                            `leftOutValues` marks a disc that is gone
+        #                            (sold), which is neither.
         self.slash_dates_are_month_first = bool(config.get("slashDatesAreMonthFirst", False))
         self.format_is_list = bool(config.get("formatIsList", False))
         self.exclusive_alias_fields = frozenset(text(field) for field in config.get("exclusiveAliasFields") or ())
@@ -700,6 +987,7 @@ class CollectionImportPlugin:
         not_owned = config.get("notOwned") if isinstance(config.get("notOwned"), dict) else {}
         self.not_owned_aliases = tuple(text(alias) for alias in not_owned.get("aliases") or () if text(alias))
         self.not_owned_values = frozenset(text(item).casefold() for item in not_owned.get("values") or () if text(item))
+        self.left_out_values = frozenset(text(item).casefold() for item in not_owned.get("leftOutValues") or () if text(item))
 
     def settings(self, context: dict[str, Any] | None) -> dict[str, Any]:
         return (context or {}).get("settings") or {}
@@ -727,17 +1015,22 @@ class CollectionImportPlugin:
         if field in self.exclusive_alias_fields:
             return tuple(text(alias) for alias in self.aliases.get(field, ()) if text(alias))
         excluded = self.excluded_aliases.get(field) or frozenset()
-        return tuple(
-            alias
-            for alias in merge_aliases(field, self.aliases.get(field, ()))
-            if _collapse_key(alias) not in excluded
-        )
+        merged = merge_aliases(field, self.aliases.get(field, ()))
+        if not excluded:
+            return merged
+        return tuple(alias for alias in merged if _collapse_key(alias) not in excluded)
 
     def row_is_not_owned(self, row: dict[str, Any]) -> bool:
         """True for a wishlist row: something the owner wants, not something owned."""
         if not self.not_owned_aliases or not self.not_owned_values:
             return False
         return text(first_value(row, self.not_owned_aliases)).casefold() in self.not_owned_values
+
+    def row_is_left_out(self, row: dict[str, Any]) -> bool:
+        """True for a row about a disc that is gone: neither owned nor wanted."""
+        if not self.not_owned_aliases or not self.left_out_values:
+            return False
+        return text(first_value(row, self.not_owned_aliases)).casefold() in self.left_out_values
 
     def product_identifiers(
         self,
@@ -872,6 +1165,8 @@ class CollectionImportPlugin:
 
     def read_xml(self, path: Path) -> list[dict[str, Any]]:
         root = ET.parse(path).getroot()
+        if xml_local_name(root).casefold() == "collectorz" and root.find(".//movielist/movie") is not None:
+            return self.read_clz_backup(root)
         candidates = []
         for element in root.iter():
             tag = xml_local_name(element).casefold()
@@ -889,6 +1184,182 @@ class CollectionImportPlugin:
             if row:
                 candidates.append(row)
         return candidates
+
+    def read_clz_backup(self, root: ET.Element) -> list[dict[str, Any]]:
+        """Every entry of a CLZ Movies backup, as a row plus what a row cannot hold.
+
+        The scalar values get the headers of CLZ's own export, so the rest of
+        the reader treats the row as it treats that export. Lists, dates, the
+        purchase and the owner's own fields go under `IMPORT_EXTRAS_KEY`.
+        """
+        definitions: dict[str, dict[str, Any]] = {}
+        custom_by_row: list[dict[str, Any]] = []
+        taken: set[str] = set()
+        for definition in root.findall(".//udfdefinitions/*"):
+            uuid, name = text(definition.get("uuid")), text(definition.get("name"))
+            if not uuid or not name:
+                continue
+            storage, control = text(definition.get("storage")).casefold(), text(definition.get("control")).casefold()
+            if storage == "boolean":
+                field_type = "boolean"
+            elif storage in {"decimal", "integer", "number"}:
+                field_type = "currency" if control == "currency" else "number"
+            elif storage == "multivalue":
+                # A checklist or a tag list: several of the field's own values.
+                field_type = "multiselect"
+            elif storage == "date":
+                field_type = "date"
+            elif storage == "singlevalue":
+                field_type = "select"
+            else:
+                field_type = "text"
+            definitions[uuid] = {
+                "key": clz_custom_field_key(name, taken),
+                "name": name[:80],
+                "fieldType": field_type,
+                "values": [],
+                "source": f"clz:{control or storage}",
+            }
+        rows: list[dict[str, Any]] = []
+        for movie in root.findall(".//movielist/movie"):
+            formats = clz_names(movie, "formats/format")
+            release_year = text(movie.findtext("releasedate/year/displayname"))
+            release_date = clz_date(movie.find("releasedate"))
+            imdb = text(movie.findtext("imdburl")) or text(movie.findtext("imdbnr"))
+            if imdb.isdigit():
+                imdb = f"tt{int(imdb):07d}"
+            status = text(movie.findtext("collectionstatus"))
+            row: dict[str, Any] = {
+                "CLZ ID": text(movie.findtext("hash")).strip("{}").lower(),
+                "Title": text(movie.findtext("title")),
+                "Original Title": text(movie.findtext("originaltitle")),
+                "Year": release_year,
+                "Release Date": release_date if len(release_date) > 4 else "",
+                "Barcode": text(movie.findtext("upc")),
+                "Format": resolve_format_list(", ".join(formats)) if len(formats) > 1 else "".join(formats),
+                "Edition": text(movie.findtext("edition/displayname")),
+                "Country": text(movie.findtext("country/displayname")),
+                "Language": text(movie.findtext("language/displayname")),
+                "Plot": text(movie.findtext("plot")),
+                "Runtime": text(movie.findtext("runtime")),
+                "IMDb URL": imdb,
+                "Cover": text(movie.findtext("coverfront")) or text(movie.findtext("coverfrontdefault")),
+                "Nr Discs": text(movie.findtext("nrdiscs")),
+                "Collection": text(movie.findtext("collection/displayname")),
+                "Box Set": text(movie.findtext("boxset/displayname")),
+                "Collection Status": status,
+            }
+            technical: dict[str, Any] = {}
+            audio = [track for track in (clz_audio_track(name) for name in clz_names(movie, "audiotracks/audiotrack")) if track]
+            subtitles = [entry for entry in (clz_subtitle(name) for name in clz_names(movie, "subtitles/subtitle")) if entry]
+            regions = [region for region in (clz_region(name) for name in clz_names(movie, "regions/region")) if region]
+            ratios = [ratio for ratio in (clz_screen_ratio(name) for name in clz_names(movie, "screenratios/screenratio")) if ratio]
+            hdr = [
+                CLZ_HDR_FORMATS[name.casefold()]
+                for name in clz_names(movie, "hdrs/hdr")
+                if name.casefold() in CLZ_HDR_FORMATS
+            ]
+            package = text(movie.findtext("package/displayname")).replace("\u2122", "").strip().casefold()
+            audience = text(movie.findtext("audiencerating/displayname"))
+            audience_region = text(movie.findtext("audiencerating/region")).upper()
+            if audio:
+                technical["audioTracks"] = audio[:50]
+            if subtitles:
+                technical["subtitles"] = subtitles[:50]
+            if regions:
+                technical["regions"] = list(dict.fromkeys(regions))
+            if ratios:
+                technical["screenRatios"] = list(dict.fromkeys(ratios))[:8]
+            if hdr:
+                technical["hdr"] = list(dict.fromkeys(hdr))
+            if package in CLZ_CARRIER_TYPES:
+                technical["carrierType"] = CLZ_CARRIER_TYPES[package]
+            if package in CLZ_OUTER_PACKAGING:
+                technical["outerPackaging"] = [CLZ_OUTER_PACKAGING[package]]
+            if audience and re.fullmatch(r"[A-Z]{2}", audience_region):
+                rating = audience.split(" - ", 1)[1].strip() if " - " in audience else audience
+                if rating:
+                    technical["contentRatings"] = {audience_region: rating[:24]}
+            watched: list[str] = []
+            for seen in movie.findall("seenhistory/seendate"):
+                seen_date = clz_day(seen.find("date"))
+                if seen_date and seen_date not in watched:
+                    watched.append(seen_date)
+            custom: dict[str, str] = {}
+            for field in movie.findall("udfs/udf"):
+                definition = definitions.get(text(field.get("uuid")))
+                if definition is None:
+                    continue
+                values = [text(value.text) for value in field.iter("value") if text(value.text)]
+                if not values:
+                    continue
+                if definition["fieldType"] == "boolean":
+                    value = "true" if values[0].casefold() in {"1", "yes", "true"} else "false"
+                elif definition["fieldType"] == "multiselect":
+                    value = list(dict.fromkeys(values))
+                    definition["values"].extend(item for item in value if item not in definition["values"])
+                else:
+                    value = ", ".join(dict.fromkeys(values))
+                    if definition["fieldType"] == "select" and value not in definition["values"]:
+                        definition["values"].append(value)
+                custom[definition["key"]] = value
+            try:
+                rating_value = float(text(movie.findtext("myrating")) or 0)
+            except ValueError:
+                rating_value = 0.0
+            custom_by_row.append(custom)
+            extras: dict[str, Any] = {
+                "distinctEntry": True,
+                "sortTitle": text(movie.findtext("sorttitle")),
+                "editionReleaseDate": clz_date(movie.find("mediareleasedate")),
+                "purchaseDate": clz_day(movie.find("purchasedate")),
+                "purchasePrice": parse_price(movie.findtext("purchaseprice")),
+                "purchasePlace": text(movie.findtext("store/displayname")),
+                "notes": text(movie.findtext("notes")),
+                "location": text(movie.findtext("location/displayname")),
+                "tags": clz_names(movie, "tags/tag"),
+                "watchedDates": watched,
+                # CLZ rates out of ten, as DiscVault does. Zero is "not rated".
+                "userRating": rating_value if 0 < rating_value <= 10 else None,
+                "mediaType": "tv" if text(movie.find("istvseries").get("boolvalue") if movie.find("istvseries") is not None else "") == "1" else "",
+                "boxSetBarcode": text(movie.findtext("boxset/upc")),
+                "ownership": (
+                    "wishlist"
+                    if status.casefold() in CLZ_WISHLIST_STATUSES
+                    else "not_owned"
+                    if status.casefold() in CLZ_NOT_OWNED_STATUSES
+                    else ""
+                ),
+                "technical": technical,
+                "customFields": custom,
+                "credits": clz_credits(movie),
+            }
+            row[IMPORT_EXTRAS_KEY] = {key: value for key, value in extras.items() if value not in (None, "", [], {})}
+            rows.append({key: value for key, value in row.items() if value not in (None, "", [], {})})
+        self.last_custom_field_definitions = [
+            {
+                "key": definition["key"],
+                "name": definition["name"],
+                # A choice list DiscVault cannot hold (too many values) is text.
+                "fieldType": "text"
+                if definition["fieldType"] in {"select", "multiselect"} and not 0 < len(definition["values"]) <= 100
+                else definition["fieldType"],
+                "options": definition["values"] if definition["fieldType"] in {"select", "multiselect"} else [],
+                "source": definition["source"],
+            }
+            for definition in definitions.values()
+        ]
+        as_text = set()
+        for definition in self.last_custom_field_definitions:
+            if definition["fieldType"] not in {"select", "multiselect"}:
+                definition["options"] = []
+                as_text.add(definition["key"])
+        # A list of values for a field that became text is that text.
+        for custom in custom_by_row:
+            for key, value in custom.items():
+                if key in as_text and isinstance(value, list):
+                    custom[key] = ", ".join(value)
+        return rows
 
     def normalize_row(
         self,
@@ -958,8 +1429,12 @@ class CollectionImportPlugin:
         else:
             year = parse_year(raw_year) or parse_year(raw_release_date)
             edition_release_date = ""
+        file_id = text(mapped_value(row, aliases["externalId"], column_mapping.get("externalId")))
         movie = {
-            "externalId": text(mapped_value(row, aliases["externalId"], column_mapping.get("externalId"))) or f"{source_file.name}:{index}",
+            "externalId": file_id or f"{source_file.name}:{index}",
+            # Bookkeeping: an id the file wrote names an entry of the owner's;
+            # one made up from the row number names nothing.
+            "externalIdSource": "column" if file_id else "row",
             "title": title,
             "sourceTitle": source_title if source_title != title else "",
             "originalTitle": text(mapped_value(row, aliases["originalTitle"], column_mapping.get("originalTitle"))),
@@ -1077,6 +1552,10 @@ class CollectionImportPlugin:
         watched_at = text(mapped_value(row, aliases["watchedAt"], column_mapping.get("watchedAt")))
         watchlisted = bool_value(mapped_value(row, aliases["watchlisted"], column_mapping.get("watchlisted")), default=False)
         tags = text(mapped_value(row, aliases["tags"], column_mapping.get("tags")))
+        if isinstance(row.get(IMPORT_EXTRAS_KEY), dict):
+            # A reader that hands over the owner's tags as a list has already
+            # said which they are; the status column beside them is not one.
+            tags = ""
         if watched_at or watchlisted or tags:
             movie["personal"] = {
                 "watchedAt": watched_at,
@@ -1099,8 +1578,62 @@ class CollectionImportPlugin:
             value = text(mapped_value(row, (), column))
             if value:
                 custom_fields[field_key] = value
+        # What a reader found that no column holds, and what the owner recorded
+        # about this copy. A reader's typed value wins over a column's text.
+        extras = row.get(IMPORT_EXTRAS_KEY) if isinstance(row.get(IMPORT_EXTRAS_KEY), dict) else {}
+        for key, value in (extras.get("customFields") or {}).items():
+            if not CUSTOM_FIELD_KEY_RE.match(text(key)):
+                continue
+            if isinstance(value, list):
+                # Several values of one field (a reader's multiple choice).
+                value = [text(item) for item in value if text(item)]
+            else:
+                value = text(value)
+            if value:
+                custom_fields.setdefault(text(key), value)
         if custom_fields:
             movie["customFields"] = custom_fields
+        if isinstance(extras.get("credits"), list) and extras["credits"]:
+            movie["credits"] = extras["credits"]
+        personal_columns = {
+            field: text(first_value(row, field_aliases)) for field, field_aliases in PERSONAL_FIELD_ALIASES.items()
+        }
+        movie["purchaseDate"] = text(extras.get("purchaseDate")) or parse_release_date(
+            personal_columns["purchaseDate"], slash_month_first=self.slash_dates_are_month_first
+        )
+        movie["purchasePrice"] = text(extras.get("purchasePrice")) or parse_price(personal_columns["purchasePrice"])
+        movie["purchasePlace"] = text(extras.get("purchasePlace")) or personal_columns["purchasePlace"]
+        movie["notes"] = text(extras.get("notes")) or personal_columns["notes"]
+        for key in ("sortTitle", "location", "mediaType", "ownership"):
+            movie[key] = text(extras.get(key))
+        if text(extras.get("editionReleaseDate")):
+            movie["editionReleaseDate"] = text(extras.get("editionReleaseDate"))
+            movie["editionReleaseYear"] = parse_year(movie["editionReleaseDate"])
+        if extras.get("userRating"):
+            movie["userRating"] = extras.get("userRating")
+        if isinstance(extras.get("technical"), dict):
+            movie["technical"] = extras["technical"]
+        extra_tags = [text(tag) for tag in extras.get("tags") or [] if text(tag)]
+        watched_dates = [text(day) for day in extras.get("watchedDates") or [] if text(day)]
+        if extra_tags or watched_dates:
+            personal = movie.setdefault("personal", {"watchedAt": "", "watchlisted": False, "tags": []})
+            personal["tags"] = list(dict.fromkeys([*(personal.get("tags") or []), *extra_tags]))
+            if watched_dates:
+                personal["watchedDates"] = watched_dates
+                personal["watchedAt"] = personal.get("watchedAt") or watched_dates[-1]
+        # The barcode on a box is the box's. A row that names its box and
+        # carries that same code is a film inside it, not a second thing with
+        # that barcode (section 15).
+        box_barcode = text(extras.get("boxSetBarcode"))
+        if box_barcode and box_set_title and not is_box_set:
+            movie["boxSetBarcode"] = box_barcode
+            if box_barcode == barcode:
+                self.drop_item_barcode(movie, barcode)
+                movie["barcodeShared"] = "box_set"
+        if extras.get("distinctEntry") and file_id:
+            # The reader vouches that every entry is a copy of its own: two
+            # entries with one barcode are two discs the owner has.
+            movie["distinctEntry"] = True
         return {key: value for key, value in movie.items() if value not in (None, "", [], {})}
 
     def load_items(
@@ -1113,51 +1646,218 @@ class CollectionImportPlugin:
         files = self.files(source_path)
         columns: list[str] = []
         seen_columns: set[str] = set()
-        seen: set[tuple[str, str, str]] = set()
+        # The first row with each identity, for the report: "the same as row 12".
+        seen: dict[tuple[str, ...], dict[str, Any]] = {}
         # Rows the file holds that do not become films, by reason. A report that
         # says "done" while rows were left out is the failure this product has
-        # hit before, so every row that is dropped here is counted.
-        self.last_skipped = {"notOwned": 0, "noTitle": 0, "duplicate": 0}
+        # hit before, so every row that is dropped here is counted -- and named,
+        # in `last_row_report`, so a person can find it in their own file.
+        self.last_skipped = {"notOwned": 0, "noTitle": 0, "duplicate": 0, "notInCollection": 0}
+        # Rows that are a wish, kept so the import can put them on the wishlist
+        # instead of dropping what the owner wrote down.
+        self.last_wishlist: list[dict[str, Any]] = []
+        # The owner's own fields a reader found defined in the file.
+        self.last_custom_field_definitions: list[dict[str, Any]] = []
+        self.last_row_report: list[dict[str, Any]] = []
+        self.last_shared_barcodes = {"toBoxSet": 0, "leftOut": 0}
         for path in files:
             try:
                 rows = self.read_rows(path)
             except Exception as exc:
                 warnings.append(f"{path}: {exc}")
                 continue
+            title_aliases = self.field_aliases("title")
             for index, row in enumerate(rows, start=1):
                 for key in row.keys():
                     column = text(key)
+                    if column == IMPORT_EXTRAS_KEY:
+                        continue
                     if column and column not in seen_columns:
                         seen_columns.add(column)
                         columns.append(column)
-                if self.row_is_not_owned(row):
+                extras = row.get(IMPORT_EXTRAS_KEY) if isinstance(row.get(IMPORT_EXTRAS_KEY), dict) else {}
+                ownership = text(extras.get("ownership"))
+                if ownership == "not_owned" or self.row_is_left_out(row):
+                    # Neither on the shelf nor wanted: a title the owner only
+                    # keeps a record of. It is named in the report.
+                    self.last_skipped["notInCollection"] += 1
+                    self.report_row(
+                        "not_in_collection", path, index, text(mapped_value(row, title_aliases, (column_mapping or {}).get("title")))
+                    )
+                    continue
+                if ownership == "wishlist" or self.row_is_not_owned(row):
                     self.last_skipped["notOwned"] += 1
+                    self.report_row(
+                        "wishlist", path, index, text(mapped_value(row, title_aliases, (column_mapping or {}).get("title")))
+                    )
+                    wish = self.normalize_row(row, path, index, column_mapping)
+                    if wish:
+                        self.last_wishlist.append(
+                            {
+                                key: wish[key]
+                                for key in ("title", "year", "barcode", "format", "posterUrl", "notes", "imdbId", "tmdbId", "externalId")
+                                if wish.get(key)
+                            }
+                        )
                     continue
                 item = self.normalize_row(row, path, index, column_mapping)
                 if not item:
                     self.last_skipped["noTitle"] += 1
+                    self.report_row("no_title", path, index, "")
                     continue
-                key = (
-                    text(item.get("barcode")),
-                    text(item.get("imdbId") or item.get("tmdbId")),
-                    f"{text(item.get('title')).casefold()}:{text(item.get('year'))}",
-                )
-                if key in seen:
+                key = self.row_identity(item)
+                first = seen.get(key)
+                if first is not None:
                     self.last_skipped["duplicate"] += 1
+                    self.report_row("duplicate", path, index, text(item.get("title")), same_as=first)
                     continue
-                seen.add(key)
+                seen[key] = {"file": path.name, "row": index}
+                item["sourceRow"] = index
                 items.append(item)
+        self.resolve_shared_barcodes(items)
         return items, warnings, files, columns
+
+    #: Rows named in a report. The counts beside it are always complete.
+    ROW_REPORT_LIMIT = 2000
+
+    def report_row(
+        self,
+        reason: str,
+        path: Path,
+        index: int,
+        title: str,
+        *,
+        same_as: dict[str, Any] | None = None,
+    ) -> None:
+        if len(self.last_row_report) >= self.ROW_REPORT_LIMIT:
+            return
+        entry: dict[str, Any] = {"reason": reason, "file": path.name, "row": index, "title": title}
+        if same_as:
+            entry["sameAsRow"] = same_as.get("row")
+            if same_as.get("file") != path.name:
+                entry["sameAsFile"] = same_as.get("file")
+        self.last_row_report.append(entry)
+
+    @staticmethod
+    def row_identity(item: dict[str, Any]) -> tuple[str, ...]:
+        """What makes two rows of a file the same row.
+
+        Every row of an export is something on the owner's shelf, so two rows
+        are one only when nothing tells them apart. With a barcode, the product
+        is the identity: the same barcode, title, year and format twice is the
+        same disc listed twice. Without one, an id the file gave the row or a
+        different edition (`Season 1`, `Season 2`) makes it another disc, which
+        is how a series without barcodes lost every season but its first
+        (helmerzNL/DiscVault#1048).
+        """
+        barcode = text(item.get("barcode"))
+        key = (
+            barcode,
+            text(item.get("imdbId") or item.get("tmdbId")),
+            f"{text(item.get('title')).casefold()}:{text(item.get('year'))}",
+            # A film owned on DVD and on Blu-ray is two discs.
+            text(item.get("format")).casefold(),
+        )
+        if item.get("distinctEntry"):
+            return (*key, f"id:{text(item.get('externalId'))}")
+        if barcode:
+            return key
+        if item.get("externalIdSource") == "column":
+            return (*key, f"id:{text(item.get('externalId'))}")
+        return (*key, f"edition:{text(item.get('edition')).casefold()}")
+
+    def resolve_shared_barcodes(self, items: list[dict[str, Any]]) -> None:
+        """One barcode is one thing a scanner can find; decide which.
+
+        Some apps (CLZ) list every film of a box set as its own row and give
+        each the barcode on the box. A film's barcode is unique in DiscVault,
+        so written as they stand the second film would land on the first and
+        the set would hold one film.
+
+        Where the rows name one box set, the barcode is the set's: it moves to
+        `boxSetBarcode` and the films carry none. Anywhere else the first row
+        (or the row that is the box set) keeps it and the others lose it. No
+        row is dropped either way, and both are counted.
+        """
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for item in items:
+            barcode = text(item.get("barcode"))
+            if barcode:
+                groups.setdefault(barcode, []).append(item)
+        for barcode, group in groups.items():
+            if len(group) < 2:
+                continue
+            containers = [item for item in group if item.get("isBoxSet") is True]
+            named = {text(item.get("boxSetTitle")).casefold() for item in group}
+            if not containers and len(named) == 1 and "" not in named:
+                for item in group:
+                    self.drop_item_barcode(item, barcode)
+                    item["boxSetBarcode"] = barcode
+                    item["barcodeShared"] = "box_set"
+                self.last_shared_barcodes["toBoxSet"] += len(group)
+                continue
+            keeper = containers[0] if containers else group[0]
+            for item in group:
+                if item is keeper:
+                    continue
+                self.drop_item_barcode(item, barcode)
+                item["barcodeShared"] = "left_out"
+                self.last_shared_barcodes["leftOut"] += 1
+                if len(self.last_row_report) < self.ROW_REPORT_LIMIT:
+                    self.last_row_report.append(
+                        {
+                            "reason": "shared_barcode",
+                            "file": Path(text(item.get("sourceFile"))).name,
+                            "row": item.get("sourceRow"),
+                            "title": text(item.get("title")),
+                            "sameAsRow": keeper.get("sourceRow"),
+                        }
+                    )
+
+    @staticmethod
+    def drop_item_barcode(item: dict[str, Any], barcode: str) -> None:
+        item.pop("barcode", None)
+        digits = "".join(character for character in barcode if character.isdigit())
+        kept = [
+            entry
+            for entry in item.get("productIdentifiers") or []
+            if "".join(character for character in text(entry.get("value")) if character.isdigit()) != digits
+            or entry.get("type") not in SCANNABLE_IDENTIFIER_TYPES
+        ]
+        if kept:
+            item["productIdentifiers"] = kept
+        else:
+            item.pop("productIdentifiers", None)
+        # A row that is a box set itself carries the barcode on its container
+        # and its proposal too; a second box set may not claim it either.
+        for holder in [*(item.get("containers") or []), item.get("boxSetProposal")]:
+            if isinstance(holder, dict) and text(holder.get("barcode")) == barcode:
+                holder.pop("barcode", None)
 
     def report_counts(self, items: list[dict[str, Any]]) -> dict[str, int]:
         """What the import report must be able to say about this file."""
         skipped = getattr(self, "last_skipped", {}) or {}
         return {
+            # The collections and box sets the rows name. `boxSets` beside it
+            # counts only rows that are a box set themselves, which is zero for
+            # a file that lists every film of a set as its own row.
+            "collections": len({text(item.get("collectionTitle")).casefold() for item in items} - {""}),
+            "namedBoxSets": len({text(item.get("boxSetTitle")).casefold() for item in items} - {""}),
             "wishlist": int(skipped.get("notOwned") or 0),
             "rowsWithoutTitle": int(skipped.get("noTitle") or 0),
             "duplicateRows": int(skipped.get("duplicate") or 0),
+            "notInCollection": int(skipped.get("notInCollection") or 0),
+            "withPurchase": sum(
+                1 for item in items if item.get("purchaseDate") or item.get("purchasePrice") or item.get("purchasePlace")
+            ),
+            "withTechnicalSpecs": sum(1 for item in items if item.get("technical")),
+            "customFieldValues": sum(len(item.get("customFields") or {}) for item in items),
             "formatFromDefault": sum(1 for item in items if item.get("formatSource") in {"default", "none"}),
             "barcodesDropped": sum(1 for item in items if item.get("barcodeDropped")),
+            # Barcodes several rows shared: moved to the box set the rows name,
+            # or kept on one row and left off the others.
+            "barcodesMovedToBoxSet": int((getattr(self, "last_shared_barcodes", {}) or {}).get("toBoxSet") or 0),
+            "barcodesSharedLeftOut": int((getattr(self, "last_shared_barcodes", {}) or {}).get("leftOut") or 0),
             "withoutBarcode": sum(1 for item in items if not item.get("barcode")),
         }
 
@@ -1294,6 +1994,7 @@ class CollectionImportPlugin:
                 "importMediaReferences": True,
             },
             "sample": items[:5],
+            "rowReport": list(getattr(self, "last_row_report", []) or [])[:200],
             "mapping": {
                 "availableColumns": columns,
                 "detected": detected_mapping,
@@ -1382,6 +2083,9 @@ class CollectionImportPlugin:
                 "boxSets": sum(1 for item in items if item.get("itemType") == "box_set" or item.get("isBoxSet") is True),
                 **self.report_counts(items),
             },
+            "rowReport": list(getattr(self, "last_row_report", []) or []),
+            "wishlistItems": list(getattr(self, "last_wishlist", []) or []),
+            "customFieldDefinitions": list(getattr(self, "last_custom_field_definitions", []) or []),
             "mapping": {
                 "availableColumns": columns,
                 "effective": self.column_mapping(payload),

@@ -1,0 +1,16 @@
+{
+  "version": "27.1.54",
+  "date": "2026-12-30",
+  "entries": [
+    {
+      "type": "new",
+      "en": "Filter builder under Advanced: combine any field with AND, OR and NOT, in groups, also dates and your own custom fields.",
+      "nl": "Filterbouwer onder Geavanceerd: combineer elk veld met EN, OF en NIET, in groepen, ook datums en je eigen velden."
+    },
+    {
+      "type": "improved",
+      "en": "Smart filters are now kept with your account, so they are there in every browser you sign in to.",
+      "nl": "Smart filters staan nu bij je account, dus je vindt ze terug in elke browser waarin je inlogt."
+    }
+  ]
+}

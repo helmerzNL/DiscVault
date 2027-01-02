@@ -81,7 +81,7 @@ jobs:
         run: python -m pip install PyYAML==6.0.3
 
       - name: Compile Next tooling
-        run: python -m py_compile dedup_identity.py identity_fixture_contract.py next_metadata.py scripts/sync_dedup_merge.py scripts/validate_identity_ladder_fixture.py next_database.py next_import.py next_app.py next_auth.py next_crawlers.py next_legacy_auth.py next_runtime_secrets.py next_settings_store.py next_plugin_runtime.py next_movievault_v2.py next_movievault_v2_contributions.py next_artwork_trash.py next_installation_count.py next_worker.py next_demo_library.py next_film_grouping.py next_film_grouping_store.py next_movie_credits.py next_movievault_credits.py next_cast_edits.py next_cover_requests.py
+        run: python -m py_compile dedup_identity.py identity_fixture_contract.py next_metadata.py scripts/sync_dedup_merge.py scripts/validate_identity_ladder_fixture.py next_database.py next_import.py next_app.py next_auth.py next_crawlers.py next_legacy_auth.py next_runtime_secrets.py next_settings_store.py next_plugin_runtime.py next_movievault_v2.py next_movievault_v2_contributions.py next_artwork_trash.py next_installation_count.py next_worker.py next_demo_library.py next_film_grouping.py next_film_grouping_store.py next_movie_credits.py next_movievault_credits.py next_cast_edits.py next_cover_requests.py next_shared_barcodes.py
 
       # `py_compile` above proves these modules parse; it cannot prove a line
       # can run. Every bulk "add to box-set" returned `name 'actor' is not
@@ -499,10 +499,13 @@ jobs:
       - name: Show migration status
         run: python next_database.py status
 
+      - name: Test small display, validation and counting fixes
+        run: python -m tests.smoke tests.test_next_small_fixes tests.test_next_small_fixes_postgres
+
       - name: Rehearse upgrade and worker restore in disposable databases
         env:
           DISCVAULT_TEST_CREATE_DATABASES: "1"
-        run: python -m tests.smoke tests.test_next_worker_restore
+        run: python -m tests.smoke tests.test_next_worker_restore tests.test_next_backup_restore_postgres
 
       # AI apps: OAuth 2.1 for the MCP endpoint. Listed by hand like the rest.
       # The ceiling test pins the destructive tool set; the other two need the
@@ -516,6 +519,11 @@ jobs:
           tests.test_next_mcp_oauth_ceiling
           tests.test_next_mcp_oauth
           tests.test_next_mcp_oauth_http
+
+      # Changes made on the web or over the public API reach the apps, and
+      # "edit own/group films" works on the web routes.
+      - name: Test sync and role fixes
+        run: python -m tests.smoke tests.test_next_sync_roles_fixes_postgres
 
       # Who may change passkeys, recovery codes and tokens. Listed by hand like
       # the rest; the route cases need the migrated schema.
@@ -599,6 +607,23 @@ jobs:
       # a case nobody thought of. Needs node, which ubuntu-latest ships.
       - name: Replay library hydration against the real module
         run: python -m tests.smoke tests.test_next_library_hydration_replay
+
+      # The quick-entry parsing of the edit form runs under node against the real
+      # module, for the same reason as the replay above; the rest of the file pins
+      # the Tab order, which nothing else would notice growing back.
+      - name: Test fast entry in the edit form
+        run: python -m tests.smoke tests.test_next_movie_edit_speed
+
+      # Purchase date, price and shop: a rename has to reach every film, a
+      # rename onto another shop's name merges, and totals stay per currency.
+      # Runs its own films inside a transaction that is rolled back.
+      - name: Test purchase details and spending
+        run: python -m tests.smoke tests.test_next_movie_purchase
+
+      # The filter builder: every field with every operator has to be SQL that
+      # runs, and a field that is gone must empty a filter, never widen it.
+      - name: Test the filter builder
+        run: python -m tests.smoke tests.test_next_library_rules
 
       # The other half of #719: deleting a movie must take it off every
       # watchlist while watched history keeps its snapshot entries. Needs the
@@ -766,6 +791,14 @@ jobs:
       # that were saved without an owner (#1002).
       - name: Test movie ownership on add and import
         run: python -m tests.smoke tests.test_next_movie_owner_postgres
+
+      # Deleting a container, importing, merging duplicates and claiming jobs
+      # must not lose anybody's data.
+      - name: Test import, delete, merge and job recovery safeguards
+        run: python -m tests.smoke tests.test_next_import_data_loss_postgres
+
+      - name: Test the price, refresh, import and catalogue data fixes
+        run: python -m tests.smoke tests.test_next_data_bugfixes
 
       # A backdrop somebody removed stays removed. The rule is in migration 114's
       # triggers, so only a migrated database can show it holds.
@@ -966,7 +999,6 @@ jobs:
           tests.test_next_custom_fields_routes
           tests.test_next_custom_fields_ui
           tests.test_next_custom_field_filters
-          tests.test_next_tag_filter
 
       # The export catalogue and everything that has to stay in step with it: the
       # client-side row builder, the column label map, and the i18n key for every

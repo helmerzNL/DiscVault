@@ -1,0 +1,11 @@
+{
+  "version": "27.1.52",
+  "date": "2026-12-30",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "Typing audio tracks and subtitles now recognises every language in the list, including names with brackets or a hyphen such as Chinese (Simplified).",
+      "nl": "Bij snel typen van audiosporen en ondertitels worden nu alle talen uit de lijst herkend, ook namen met haakjes of een streepje zoals Chinees (vereenvoudigd)."
+    }
+  ]
+}

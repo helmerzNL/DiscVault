@@ -1,0 +1,11 @@
+{
+  "version": "27.1.57",
+  "date": "2026-12-31",
+  "entries": [
+    {
+      "type": "improved",
+      "en": "The fixed filters under Advanced are gone: everything they did is now in the filter builder. Your smart filters are converted to it by themselves.",
+      "nl": "De vaste filters onder Geavanceerd zijn weg: alles wat ze deden zit nu in de filterbouwer. Je smart filters worden vanzelf omgezet."
+    }
+  ]
+}

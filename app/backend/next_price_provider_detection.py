@@ -12,7 +12,9 @@ _AMAZON_ASIN_PATTERNS = (
     re.compile(r"/gp/product/([A-Z0-9]{10})(?:[/?]|$)", re.IGNORECASE),
     re.compile(r"[?&]asin=([A-Z0-9]{10})(?:[&#]|$)", re.IGNORECASE),
     re.compile(r"/exec/obidos/(?:ASIN/)?([A-Z0-9]{10})(?:[/?]|$)", re.IGNORECASE),
-    re.compile(r"/([A-Z0-9]{10})(?:[/?]|$)", re.IGNORECASE),
+    # A bare path segment only counts in the two ASIN shapes: "/collection"
+    # is ten letters too.
+    re.compile(r"/(B0[A-Z0-9]{8}|\d{9}[\dX])(?:[/?]|$)", re.IGNORECASE),
 )
 
 

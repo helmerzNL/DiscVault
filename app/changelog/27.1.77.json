@@ -1,0 +1,21 @@
+{
+  "version": "27.1.77",
+  "date": "2027-01-02",
+  "entries": [
+    {
+      "type": "improved",
+      "en": "Plugin settings are managed by administrators.",
+      "nl": "Plugin-instellingen worden door beheerders beheerd."
+    },
+    {
+      "type": "fix",
+      "en": "Syncing your watchlist and watched list now matches only films in your library, and removing an entry follows the same view.",
+      "nl": "Het synchroniseren van je kijk- en gezien-lijst koppelt nu alleen aan films uit jouw bibliotheek, en verwijderen van een regel volgt dezelfde weergave."
+    },
+    {
+      "type": "fix",
+      "en": "After an update, background work starts only once the database is fully upgraded, so a task can no longer fail for good.",
+      "nl": "Na een update start het achtergrondwerk pas als de database helemaal is bijgewerkt, zodat een taak niet meer voorgoed kan mislukken."
+    }
+  ]
+}

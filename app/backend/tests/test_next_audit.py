@@ -187,6 +187,19 @@ class NextAuditHelperTests(unittest.TestCase):
         self.assertEqual(details["source"], "remote_addr")
         self.assertFalse(details["forwardingTrusted"])
 
+    @mock.patch.dict(os.environ, {"DISCVAULT_TRUSTED_PROXIES": "private"}, clear=False)
+    def test_an_ipv6_client_is_matched_in_any_spelling(self):
+        app = Flask(__name__)
+
+        with app.test_request_context(
+            "/api/next/mcp/catalog",
+            headers={"X-Forwarded-For": "2001:4860:4860:0:0:0:0:8888"},
+            environ_base={"REMOTE_ADDR": "172.26.0.5"},
+        ):
+            selected = next_audit.public_request_ip()
+
+        self.assertEqual(selected, "2001:4860:4860::8888")
+
     def test_api_audit_metadata_includes_command_and_request_ip(self):
         app = Flask(__name__)
         actor = {"apiToken": {"id": "tok-1", "name": "MCP", "scopes": ["mcp"], "permissionKeys": ["mcp.use"]}}

@@ -628,6 +628,63 @@ def publish_visibility_change(api, conn, movie_ids: list[Any]) -> None:
             )
 
 
+def has_restricted_users(api, conn) -> bool:
+    """Whether anybody's role sees less than the whole library."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT id FROM users ORDER BY id")
+        user_ids = [row["id"] for row in cur.fetchall()]
+    return any("collection.view_all" not in api.next_user_permission_keys(conn, user_id) for user_id in user_ids)
+
+
+def republish_visibility(api, conn, *, batch_size: int = 200) -> dict[str, Any]:
+    """Once after an upgrade: send every live film and container to the delta again.
+
+    Devices that synced before reads were scoped keep what their role may not
+    see. `scope_delta` turns each of these changes into an upsert or a deletion
+    for whoever pulls it. Skipped where every user sees everything.
+    """
+    if not api.table_exists(conn, "sync_changes") or not has_restricted_users(api, conn):
+        return {"movies": 0, "containers": 0}
+
+    def ids(table: str) -> list[Any]:
+        with conn.cursor() as cur:
+            cur.execute(f"SELECT id FROM {table} WHERE deleted_at IS NULL ORDER BY created_at, id")
+            return [row["id"] for row in cur.fetchall()]
+
+    def publish(entity_type: str, entity_id, payload: dict[str, Any]) -> None:
+        api.sync_change(
+            conn,
+            revision=api.next_revision(conn),
+            entity_type=entity_type,
+            entity_id=str(entity_id),
+            operation="upsert",
+            payload={**payload, VISIBILITY_MARKER: True},
+        )
+
+    counts = {"movies": 0, "containers": 0}
+    for position, movie_id in enumerate(ids("movies"), start=1):
+        entity = api.movie_entity(conn, movie_id)
+        if entity:
+            publish("movie", movie_id, {"entity": entity})
+            counts["movies"] += 1
+        if position % batch_size == 0:
+            conn.commit()
+    for position, container_id in enumerate(ids("containers"), start=1):
+        entity = api.single_container_sync_entity(conn, container_id)
+        if entity:
+            publish("container", container_id, {"id": str(container_id), "entity": entity})
+            publish(
+                "container_membership",
+                container_id,
+                {"containerId": str(container_id), "members": api.container_membership_snapshot(conn, container_id)},
+            )
+            counts["containers"] += 1
+        if position % batch_size == 0:
+            conn.commit()
+    conn.commit()
+    return counts
+
+
 def _publish_film_sets(api, conn, movie_id) -> None:
     """The entities that travel beside a film and that gaining access must deliver."""
     api.emit_movie_identifiers_change(conn, movie_id)

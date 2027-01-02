@@ -223,7 +223,8 @@ class OwnImagesGalleryUiTests(unittest.TestCase):
     def test_the_mutating_actions_are_gated_on_the_artwork_permission(self):
         menu = self.own_image_menu_source()
         self.assertIn(
-            "const canEdit = hasAnyPermission(APP_PERMISSION_GROUPS.artworkManage);",
+            # The image routes require "edit every film", as sync does.
+            'const canEdit = hasPermission("collection.edit_all");',
             menu,
         )
 

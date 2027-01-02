@@ -1,0 +1,21 @@
+{
+  "version": "27.1.49",
+  "date": "2026-12-30",
+  "entries": [
+    {
+      "type": "new",
+      "en": "While editing you can show everything on one page, duplicate a track or a disc, and copy the specifications from another release in your library.",
+      "nl": "Bij bewerken kun je alles op één pagina tonen, een spoor of schijfje dupliceren en de specificaties overnemen van een andere uitgave in je bibliotheek."
+    },
+    {
+      "type": "improved",
+      "en": "Editing a release is much faster from the keyboard: Tab skips the lock buttons, a new track gets the focus at once, Ctrl+S saves, and you can type audio tracks and subtitles one after another (for example: en, nl sdh).",
+      "nl": "Uitgaven bewerken gaat veel sneller met het toetsenbord: Tab slaat de slotjes over, een nieuw spoor krijgt meteen de focus, Ctrl+S slaat op, en audiosporen en ondertitels typ je achter elkaar in (bijvoorbeeld: en, nl sdh)."
+    },
+    {
+      "type": "improved",
+      "en": "Audio tracks and subtitles now offer many more languages, including regional variants such as Brazilian Portuguese.",
+      "nl": "Bij audiosporen en ondertitels kun je nu uit veel meer talen kiezen, ook regionale varianten zoals Braziliaans Portugees."
+    }
+  ]
+}

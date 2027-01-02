@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from contextlib import nullcontext
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, ContextManager
 
 try:  # pragma: no cover - supports gunicorn next_app:app
@@ -214,9 +214,15 @@ AUDIO_TRACK_CODECS = {
     "dts_hd_ma",
     "mpeg_audio",
     "aac",
+    "dolby_digital_ex",
+    "dolby_surround",
+    "dts_es",
+    "dts_96_24",
 }
-AUDIO_TRACK_CHANNELS = {"1.0", "2.0", "5.1", "6.1", "7.1"}
-AUDIO_TRACK_IMMERSIVE_FORMATS = {"dolby_atmos", "dts_x", "auro_3d"}
+AUDIO_TRACK_CHANNELS = {
+    "1.0", "2.0", "2.1", "3.0", "3.1", "4.0", "4.1", "5.0", "5.1", "6.0", "6.1", "7.0", "7.1",
+}
+AUDIO_TRACK_IMMERSIVE_FORMATS = {"dolby_atmos", "dts_x", "auro_3d", "dts_headphone_x"}
 MAX_AUDIO_TRACKS = 50
 MAX_SUBTITLE_LANGUAGES = 50
 LANGUAGE_CODE_PATTERN = re.compile(r"^[a-z]{2,8}(-[a-z0-9]{1,8})*$")
@@ -583,7 +589,8 @@ def _audio_track(value: Any, *, release_id: str) -> dict[str, Any]:
     _exact_keys(
         value,
         required={"languageCode", "codec", "channels", "immersiveFormat"},
-        optional=set(),
+        # Accepted so a feed that starts stating it does not cost the record.
+        optional={"audioTrackType"},
         label="audio track",
     )
     codec = value["codec"]
@@ -1588,6 +1595,9 @@ def _release_details_barcode(value: Any, *, scopes: set[str]) -> dict[str, str]:
     barcode = _release_details_barcode_value(
         item["value"],
         error_code="release_details_response_invalid",
+        # The request side asks for barcodes whose check digit disagrees; an
+        # answer naming one must be readable too.
+        require_check_digit=False,
     )
     expected_type = {8: "ean8", 12: "upca", 13: "ean13", 14: "gtin14"}[len(barcode)]
     if item["type"] != expected_type or item["scope"] not in scopes:
@@ -1948,7 +1958,7 @@ def _release_details_audio_track(value: Any) -> dict[str, Any]:
     item = _release_details_object(
         value,
         required={"languageCode", "codec"},
-        optional={"channels", "immersiveFormat"},
+        optional={"channels", "immersiveFormat", "audioTrackType"},
         label="audio track",
     )
     result: dict[str, Any] = {
@@ -2045,8 +2055,9 @@ def _release_details_release(value: Any) -> dict[str, Any]:
     if "packaging" in item:
         result["packaging"] = _release_details_enum_list(
             item["packaging"],
-            maximum=MAX_PACKAGING,
-            allowed=PACKAGING_VALUES,
+            # MovieVault's own cap; a lower one refuses the whole answer.
+            maximum=MAX_PACKAGING_V5,
+            allowed=ALL_PACKAGING_VALUES,
             label="packaging",
         )
     if "finishes" in item:
@@ -2197,8 +2208,9 @@ def _release_details_release_summary(value: Any) -> dict[str, Any]:
     if "packaging" in item:
         result["packaging"] = _release_details_enum_list(
             item["packaging"],
-            maximum=MAX_PACKAGING,
-            allowed=PACKAGING_VALUES,
+            # MovieVault's own cap; a lower one refuses the whole answer.
+            maximum=MAX_PACKAGING_V5,
+            allowed=ALL_PACKAGING_VALUES,
             label="packaging",
         )
     # The field that broke this path on 2026-08-09: MovieVault emits it on every
@@ -3040,6 +3052,22 @@ def _sync_state(conn: Any, *, lock: bool = False) -> dict[str, Any] | None:
         )
         row = cur.fetchone()
     return dict(row) if row else None
+
+
+def _source_restarted(previous: dict[str, Any] | None, stale_threshold_hours: int) -> bool:
+    """Whether a lower revision is the source's new truth rather than a glitch.
+
+    A single older answer is refused. When the previous attempt was refused for
+    the same reason and nothing has synchronized for the stale threshold, the
+    source has started again: the local copy is replaced by a full, verified one.
+    """
+
+    if not previous or previous.get("last_error_code") != "revision_regressed":
+        return False
+    last_success = previous.get("last_success_at")
+    if not isinstance(last_success, datetime):
+        return False
+    return datetime.now(last_success.tzinfo) - last_success >= timedelta(hours=stale_threshold_hours)
 
 
 def _mark_syncing(conn: Any, origin: str, stale_threshold_hours: int) -> None:
@@ -3970,6 +3998,7 @@ def run_sync(
         if not acquired:
             raise MovieVaultV2Error("sync_in_progress")
         try:
+            previous = _sync_state(conn)
             _mark_syncing(conn, origin, stale_threshold_hours)
             conn.commit()
             state = _sync_state(conn)
@@ -3978,15 +4007,17 @@ def run_sync(
                 timeout_seconds=timeout_seconds,
                 contract_version=contract_version,
             )
-            if (
+            regressed = bool(
                 state
                 and state.get("origin") == origin
                 and state.get("contract_version") == contract_version
                 and int(manifest["currentRevision"]) < int(state.get("revision") or 0)
-            ):
+            )
+            if regressed and not _source_restarted(previous, stale_threshold_hours):
                 raise MovieVaultV2Error("revision_regressed")
             needs_full = bool(
-                not state
+                regressed
+                or not state
                 or not state.get("active_generation")
                 or state.get("origin") != origin
                 or state.get("contract_version") != contract_version
@@ -4625,9 +4656,11 @@ def local_lookup(conn: Any, request: dict[str, Any]) -> dict[str, Any]:
             cur.execute(
                 """
                 SELECT 'release' AS entity_type, release_id AS entity_id,
+                       -- NULL, not 0, for a column without the words: LEAST
+                       -- skips it and it sorts last.
                        LEAST(
-                           strpos(lower(canonical_title), %s),
-                           strpos(lower(release_title), %s)
+                           NULLIF(strpos(lower(canonical_title), %s), 0),
+                           NULLIF(strpos(lower(release_title), %s), 0)
                        ) AS rank
                 FROM movievault_v2_releases
                 WHERE generation = %s
@@ -4638,7 +4671,7 @@ def local_lookup(conn: Any, request: dict[str, Any]) -> dict[str, Any]:
                   )
                 UNION ALL
                 SELECT 'box_set' AS entity_type, box_set_id AS entity_id,
-                       strpos(lower(title), %s) AS rank
+                       NULLIF(strpos(lower(title), %s), 0) AS rank
                 FROM movievault_v2_box_sets
                 WHERE generation = %s
                   AND (

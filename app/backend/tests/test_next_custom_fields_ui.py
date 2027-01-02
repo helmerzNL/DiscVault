@@ -114,8 +114,8 @@ class UnknownTypeAndRemovedOptionTests(unittest.TestCase):
 
     def test_an_unknown_type_falls_back_to_a_text_input(self):
         start = self.source.index("function renderMovieEditCustomFields")
-        block = self.source[start : start + 3200]
-        self.assertIn('field.fieldType === "date" ? "date" : "text"', block)
+        block = self.source[start : start + 5200]
+        self.assertIn('numeric ? "number" : field.fieldType === "date" ? "date" : "text"', block)
 
 
 class EditFormTests(unittest.TestCase):
@@ -128,22 +128,19 @@ class EditFormTests(unittest.TestCase):
         block = self.source[start : start + 3200]
         self.assertIn("filter((field) => !field.archivedAt)", block)
 
-    def test_archived_options_are_only_filtered_out_for_editing(self):
+    def test_an_archived_option_stays_where_it_is_the_value(self):
         edit = self.source.split("function renderMovieEditCustomFields", 1)[1].split(
             "function collectMovieEditCustomValues", 1
         )[0]
-        filters = self.source.split("function customFilterValueInputHtml", 1)[1].split(
-            "function renderCustomFilterControls", 1
-        )[0]
         self.assertIn(".filter((option) => !option.archived || String(option.key) === String(value))", edit)
-        self.assertNotIn(".filter(", filters)
-        for block in (edit, filters):
-            self.assertIn("customFieldOptionLabel(option)", block)
+        self.assertIn("customFieldOptionLabel(option)", edit)
 
     def test_an_emptied_input_clears_rather_than_storing_a_blank(self):
         start = self.source.index("function collectEditCustomValues")
-        block = self.source[start : start + 900]
+        block = self.source[start : start + 1500]
         self.assertIn("values[key] = null;", block)
+        # No box ticked clears several choices the same way.
+        self.assertIn("values[key] = chosen.length ? chosen : null;", block)
 
     def test_values_are_saved_alongside_the_rest_of_the_edit(self):
         self.assertIn("await saveMovieCustomValues();", self.source)
@@ -279,6 +276,49 @@ class SnapshotPublishesDefinitionsTests(unittest.TestCase):
         # And the empty snapshot, or a first paint with no collection would read
         # `undefined` where every other path reads a list.
         self.assertIn('"customFields": []', source)
+
+
+class SeveralChoicesAndMoneyTests(unittest.TestCase):
+    """The two types a CLZ backup brought: a check list and an amount."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.source = _source()
+
+    def test_both_types_can_be_chosen_and_have_a_name(self):
+        self.assertIn('<option value="multiselect" data-next-i18n="appAdmin.customFieldTypeMultiselect">', self.source)
+        self.assertIn('<option value="currency" data-next-i18n="appAdmin.customFieldTypeCurrency">', self.source)
+        start = self.source.index("function customFieldTypeLabel")
+        block = self.source[start : start + 900]
+        self.assertIn("multiselect: tNext(", block)
+        self.assertIn("currency: tNext(", block)
+
+    def test_several_choices_have_choices_to_manage(self):
+        self.assertIn("${customFieldHasChoices(field.fieldType) ? `", self.source)
+        self.assertIn('classList.toggle("hidden", !customFieldHasChoices(type));', self.source)
+        self.assertIn("if (customFieldHasChoices(fieldType)) {", self.source)
+
+    def test_several_choices_are_boxes_and_keep_what_is_no_longer_a_choice(self):
+        start = self.source.index("function renderCustomFieldInputs")
+        block = self.source[start : start + 5000]
+        self.assertIn('data-custom-field-type="multiselect"', block)
+        self.assertIn('<input type="checkbox" value="${escapeHtml(key)}"', block)
+        self.assertIn("...chosen.filter((key) => !known.has(key)).map((key) => [key, key])", block)
+        self.assertIn(".filter((option) => !option.archived || chosen.includes(String(option.key)))", block)
+
+    def test_an_amount_is_typed_as_a_number_and_shown_with_two_decimals(self):
+        start = self.source.index("function renderCustomFieldInputs")
+        self.assertIn('step="0.01"', self.source[start : start + 5000])
+        start = self.source.index("function customValueDisplay")
+        block = self.source[start : start + 2200]
+        self.assertIn('if (field.fieldType === "currency") {', block)
+        self.assertIn("{minimumFractionDigits: 2, maximumFractionDigits: 2}", block)
+        self.assertIn('if (field.fieldType === "multiselect") {', block)
+
+    def test_an_amount_sorts_as_a_number(self):
+        start = self.source.index("function compareCustomFieldValue")
+        self.assertIn('if (left.type === "number" || left.type === "currency") {', self.source[start : start + 900])
+
 
 
 if __name__ == "__main__":

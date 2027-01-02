@@ -238,6 +238,22 @@ class TechnicalProfileSyncPostgresTests(unittest.TestCase):
         self.assertEqual(len(entity["audio_tracks"]), 1)
         self.assertEqual(entity["audio_tracks"][0]["codec"], "dolby_truehd")
 
+    def test_a_push_without_track_types_keeps_the_stored_commentary(self):
+        plain = {"languageCode": "en", "codec": "dts_es", "channels": "6.1"}
+        commentary = {"languageCode": "en", "codec": "dolby_digital", "channels": "2.0"}
+        with self.connect() as conn:
+            movie_id = self._insert_bare_movie(conn)
+            self._write(conn, movie_id, {"audioTracks": [plain, {**commentary, "audioTrackType": "commentary"}]})
+            fields = next_app.movie_payload_fields({"audioTracks": [plain, commentary]})
+            with conn.cursor() as cur:
+                next_app._keep_pushed_audio_track_types(cur, movie_id, fields)
+                next_app.upsert_movie_technical_edits(cur, movie_id, fields["technical_edits"])
+            conn.commit()
+            entity = next_app.movie_entity(conn, movie_id)
+        self.assertEqual(
+            [track.get("audioTrackType") for track in entity["audio_tracks"]], [None, "commentary"]
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

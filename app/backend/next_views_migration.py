@@ -723,6 +723,7 @@ def migration_dashboard_html() -> str:
           <span id="migrationFlowBadge" class="badge warn" data-next-i18n="common.loading">Loading</span>
         </div>
         <div class="summary-grid" id="migrationFlowSummary"></div>
+        <div class="option-list" id="migrationFlowNotes"></div>
         <div class="option-list" id="migrationRecoveryPanel"></div>
         <div class="option-list" id="migrationDryRunDiffPanel"></div>
         <div class="option-list" id="migrationFlowOptions"></div>
@@ -1404,13 +1405,17 @@ def migration_dashboard_html() -> str:
         summary.innerHTML = [
           flowSummaryItem(counts.movies || report.target?.counts?.movies || 0, tNext("collection.movies", "Movies")),
           flowSummaryItem(counts.collections || 0, tNext("migration.collections", "Collections")),
-          flowSummaryItem(counts.box_sets || report.target?.counts?.containers || 0, tNext("migration.boxSets", "Box-sets")),
+          // A file import names its counts differently from the legacy database:
+          // `namedBoxSets` is every box set the rows name, `boxSets` the rows
+          // that are a box set themselves.
+          flowSummaryItem(counts.box_sets || counts.namedBoxSets || counts.boxSets || report.target?.counts?.containers || 0, tNext("migration.boxSets", "Box-sets")),
           flowSummaryItem(counts.users || 0, tNext("migration.users", "Users")),
           flowSummaryItem(counts.groups || 0, tNext("migration.groups", "Groups")),
           flowSummaryItem(counts.credentials || 0, tNext("migration.passkeys", "Passkeys")),
           flowSummaryItem(imageCountFromSource(source), tNext("migration.images", "Images"))
         ].join("");
       }
+      renderMigrationFlowNotes(counts);
       renderMigrationRecovery(report);
       renderMigrationDryRunDiff(report);
       const options = document.getElementById("migrationFlowOptions");
@@ -1519,6 +1524,36 @@ def migration_dashboard_html() -> str:
         badge.textContent = translatedState(report.state);
         badge.className = `badge ${statusClass(report.state)}`;
       }
+    }
+    // IMPORT_ROW_LIMIT in next_common.py; the import wizard states it too.
+    const MIGRATION_FILE_ROW_LIMIT = 50000;
+    // Rows of a file that do not become a film, by reason: without this the
+    // number of films on this screen cannot be traced back to the file.
+    function migrationFlowNotes(counts) {
+      const notes = [];
+      const add = (count, key, fallback) => {
+        const value = Number(count || 0);
+        if (value > 0) {
+          notes.push(tNext(key, fallback).replace("{count}", formatNumber(value)).replace("{limit}", formatNumber(MIGRATION_FILE_ROW_LIMIT)));
+        }
+      };
+      add(counts.wishlist, "importWizard.noteWishlist", "On your wishlist, so not imported as films you own: {count}");
+      add(counts.notInCollection, "importWizard.reasonNotInCollection", "Marked in the file as not in your collection: {count}");
+      add(counts.rowsWithoutTitle, "importWizard.noteNoTitle", "Rows without a title, skipped: {count}");
+      add(counts.duplicateRows, "importWizard.noteDuplicates", "Rows that are in the file more than once, imported once: {count}");
+      add(counts.barcodesDropped, "importWizard.noteBarcodes", "Barcodes damaged by a spreadsheet program, left empty: {count}");
+      add(counts.barcodesMovedToBoxSet, "importWizard.noteBoxSetBarcode", "Films that share their box set's barcode; the barcode is kept on the box set: {count}");
+      add(counts.barcodesSharedLeftOut, "importWizard.noteSharedBarcode", "Titles that share a barcode with another row, imported without it: {count}");
+      // Only a file import has the row limit, and only it counts `files`.
+      if (counts.files !== undefined) {
+        add(Number(counts.movies || 0) - MIGRATION_FILE_ROW_LIMIT, "importWizard.noteLimit", "Rows beyond the limit of {limit} per file, not imported: {count}. Split the file to import them.");
+      }
+      return notes;
+    }
+    function renderMigrationFlowNotes(counts) {
+      const node = document.getElementById("migrationFlowNotes");
+      if (!node) return;
+      node.innerHTML = migrationFlowNotes(counts || {}).map((note) => `<div class="label">${escapeHtml(note)}</div>`).join("");
     }
     function importSourceCounts(source) {
       return source?.counts || source?.sourceCounts || {};

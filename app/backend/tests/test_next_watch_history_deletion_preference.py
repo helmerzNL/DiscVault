@@ -55,6 +55,8 @@ DATABASE_URL = os.environ.get("DATABASE_URL")
 
 PREFERENCE = "delete_removes_watch_history"
 
+SEES_ALL = {"permissions": ["*"]}
+
 
 @unittest.skipUnless(
     DATABASE_URL and psycopg is not None and next_app is not None,
@@ -125,7 +127,7 @@ class WatchHistoryDeletionPreferenceTests(unittest.TestCase):
             return [row["id"] for row in cur.fetchall()]
 
     def _watched_titles(self, conn, user_id):
-        rows = next_app.personal_list_movie_entities(conn, user_id, kind="watched")
+        rows = next_app.personal_list_movie_entities(conn, user_id, kind="watched", actor=SEES_ALL)
         return [row.get("title") for row in rows]
 
     # -- the default is unchanged -----------------------------------------
@@ -292,8 +294,8 @@ class WatchHistoryDeletionPreferenceTests(unittest.TestCase):
                 live = self._make_movie(conn, title=f"{self.tag} live")
                 self._watch(conn, user, live, title=f"{self.tag} live")
 
-            hidden_counts = next_app.personal_list_counts(conn, hides)
-            kept_counts = next_app.personal_list_counts(conn, keeps)
+            hidden_counts = next_app.personal_list_counts(conn, hides, actor=SEES_ALL)
+            kept_counts = next_app.personal_list_counts(conn, keeps, actor=SEES_ALL)
 
             self.assertEqual(hidden_counts.get("watchHistory"), len(self._watched_titles(conn, hides)))
             self.assertEqual(hidden_counts.get("watchHistory"), 1)
@@ -315,7 +317,7 @@ class WatchHistoryDeletionPreferenceTests(unittest.TestCase):
             _, deleted = next_app.delete_movie_records(conn, movie)
 
             self.assertEqual(deleted.get("watchlist_items"), 1)
-            self.assertEqual(next_app.personal_list_movie_entities(conn, user, kind="watchlist"), [])
+            self.assertEqual(next_app.personal_list_movie_entities(conn, user, kind="watchlist", actor=SEES_ALL), [])
 
 
 @unittest.skipUnless(next_preferences is not None, "backend module is unavailable")

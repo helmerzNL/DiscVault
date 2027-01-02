@@ -2299,9 +2299,23 @@ box_set_candidates = _lookup
         allowed, _reason = field_format_safe("audio_tracks", "Blu-ray", "4K UHD + Blu-ray")
         self.assertFalse(allowed)
 
+    def test_a_3d_disc_and_a_dvd_pack_accept_their_plain_discs(self):
+        for target, sources in (("Blu-ray 3D", ["Blu-ray"]), ("Blu-ray + DVD", ["Blu-ray", "DVD"])):
+            for source in sources:
+                with self.subTest(target=target, source=source):
+                    self.assertTrue(field_format_safe("audio_tracks", target, source)[0])
+                    self.assertFalse(field_format_safe("audio_tracks", source, target)[0])
+                    self.assertFalse(self._format_decision(target, source)[0])
+                    # Named by the disc's own barcode, but not by a title search.
+                    self.assertTrue(self._format_decision(source, target)[0])
+                    self.assertFalse(
+                        self._format_decision(source, target, entrypoint="search_title")[0]
+                    )
+        self.assertFalse(field_format_safe("audio_tracks", "VHS", "Blu-ray")[0])
+
     def test_unrecognised_media_format_stays_blocked(self):
-        self.assertEqual(normalize_media_format("Betamax"), "")
-        allowed, _reason = field_format_safe("audio_tracks", "Betamax", "Blu-ray")
+        self.assertEqual(normalize_media_format("MiniDV"), "")
+        allowed, _reason = field_format_safe("audio_tracks", "MiniDV", "Blu-ray")
         self.assertFalse(allowed)
 
     def _format_decision(self, current, incoming, **overrides):
@@ -2395,7 +2409,7 @@ box_set_candidates = _lookup
         # An unrecognised value normalizes to "", which `field_format_safe`
         # reads as "no format" and which blocks every technical field. Writing
         # one would trade a wrong format for no format at all.
-        allowed, reason = self._format_decision("4K UHD", "Betamax")
+        allowed, reason = self._format_decision("4K UHD", "MiniDV")
 
         self.assertFalse(allowed)
         self.assertEqual(reason, "incoming format is not a known media format")

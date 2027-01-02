@@ -18,9 +18,9 @@ floor unable to distinguish an unvoted film from an unfetched one, and a
 DEFAULT 0 would make every film in an existing library claim TMDB had answered.
 
 The behavioural half runs the shipped code: the normalizer is imported and
-called, and the client-side helpers and the predicate are lifted verbatim out of
-``next_views_ui.py`` and executed under node. The wiring half is read as source
-text, the way the filters beside it are asserted.
+called, and the client-side helper is lifted verbatim out of ``next_views_ui.py``
+and executed under node. The wiring half is read as source text. The floor itself
+is a rule in the filter builder (test_next_library_rules.py).
 """
 
 import json
@@ -48,8 +48,6 @@ import next_metadata  # noqa: E402
 NODE = shutil.which("node")
 
 VOTE_KEYS = (
-    "collection.scoreMinVotes",
-    "collection.voteDataMissing",
     "movieDetail.scoreVotes",
     "appAdmin.votesBackfill",
     "appAdmin.votesBackfillHelp",
@@ -86,28 +84,10 @@ def _function_source(source: str, name: str) -> str:
     raise AssertionError("unbalanced braces reading %s" % name)
 
 
-def _extract_vote_predicate(source: str) -> str:
-    """The vote-floor block out of ``movieMatchesAdvancedSearch``, as a function.
-
-    Only the wrapper is written here; every ``return false`` inside it is the
-    shipped text, so a rewrite that changes what it decides changes what these
-    tests decide too.
-    """
-    start = source.index("      const minVotes = voteFloorNumber(filters.minVotes);")
-    end = source.index("\n      }\n", start) + len("\n      }\n")
-    block = source[start:end]
-    assert "return false;" in block, block
-    return "function movieMatchesVotes(movie, filters) {\n%s      return true;\n}\n" % block
-
-
 HARNESS_DRIVER = """
 const cases = JSON.parse(process.argv[2]);
-const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 const out = cases.map((item) => {
-  if (item.fn === "normalizeVoteFloor") return normalizeVoteFloor(has(item, "value") ? item.value : undefined);
-  if (item.fn === "voteFloorNumber") return voteFloorNumber(has(item, "value") ? item.value : undefined);
   if (item.fn === "movieVoteCount") return movieVoteCount(item.movie);
-  if (item.fn === "match") return movieMatchesVotes(item.movie, item.filters);
   throw new Error("unknown case: " + item.fn);
 });
 process.stdout.write(JSON.stringify(out));
@@ -118,10 +98,7 @@ def _harness_source() -> str:
     source = _read(NEXT_VIEWS_UI_PATH)
     return "\n".join(
         [
-            _function_source(source, "normalizeVoteFloor"),
-            _function_source(source, "voteFloorNumber"),
             _function_source(source, "movieVoteCount"),
-            _extract_vote_predicate(source),
             HARNESS_DRIVER,
         ]
     )
@@ -178,13 +155,13 @@ class VoteCountNormalizerTests(unittest.TestCase):
 
 
 @unittest.skipUnless(NODE, "node is not available")
-class VoteFloorBehaviourTests(unittest.TestCase):
-    """The shipped client-side helpers and predicate, executed."""
+class VoteCountReadingTests(unittest.TestCase):
+    """The shipped client-side helper, executed."""
 
     @classmethod
     def setUpClass(cls):
         cls.tempdir = tempfile.mkdtemp(prefix="dv-rating-votes-")
-        cls.harness = os.path.join(cls.tempdir, "vote-floor-harness.mjs")
+        cls.harness = os.path.join(cls.tempdir, "vote-count-harness.mjs")
         with open(cls.harness, "w", encoding="utf-8") as handle:
             handle.write(_harness_source())
 
@@ -206,11 +183,6 @@ class VoteFloorBehaviourTests(unittest.TestCase):
     def votes_of(self, *movies):
         return self.run_cases([{"fn": "movieVoteCount", "movie": m} for m in movies])
 
-    def matches(self, filters, *movies):
-        return self.run_cases([{"fn": "match", "movie": m, "filters": filters} for m in movies])
-
-    # --- reading the stored value ----------------------------------------
-
     def test_an_absent_count_reads_as_null_not_zero(self):
         # The client half of the same rule. Read as 0, every unfetched film
         # would claim TMDB had told us nobody voted for it.
@@ -230,73 +202,6 @@ class VoteFloorBehaviourTests(unittest.TestCase):
 
     def test_a_non_numeric_count_is_not_a_count(self):
         self.assertEqual(self.votes_of({"rating_votes": "many"}, {"rating_votes": -1}), [None, None])
-
-    # --- the floor -------------------------------------------------------
-
-    def test_without_a_floor_every_film_passes_including_uncounted_ones(self):
-        self.assertEqual(
-            self.matches({"minVotes": ""}, {"rating_votes": 12043}, {}),
-            [True, True],
-        )
-
-    def test_a_floor_is_inclusive_and_keeps_the_well_voted_ones(self):
-        self.assertEqual(
-            self.matches(
-                {"minVotes": "500"},
-                {"rating_votes": 12043},
-                {"rating_votes": 500},
-                {"rating_votes": 499},
-            ),
-            [True, True, False],
-        )
-
-    def test_the_three_vote_ten_is_what_a_floor_removes(self):
-        # #766 in one assertion: both films clear "score at least 8", and only
-        # one of them clears the floor that makes that score mean something.
-        three_votes = {"rating": "10.0", "rating_votes": 3}
-        many_votes = {"rating": "8.4", "rating_votes": 12043}
-        self.assertEqual(self.matches({"minVotes": "500"}, three_votes, many_votes), [False, True])
-
-    def test_a_film_nobody_voted_for_is_out_of_any_real_floor(self):
-        self.assertEqual(self.matches({"minVotes": "1"}, {"rating_votes": 0}), [False])
-
-    def test_a_film_with_no_count_is_out_of_every_floor(self):
-        # Including a floor of zero: an unknown sample cannot clear a floor, and
-        # this is the case the panel's hint exists to explain rather than leave
-        # looking like a broken filter.
-        self.assertEqual(self.matches({"minVotes": "0"}, {}), [False])
-
-    def test_a_floor_of_zero_means_the_count_is_known(self):
-        # The distinction the column was made nullable for, at the surface a
-        # person actually touches: "0" keeps an unvoted film and drops an
-        # unfetched one, and nothing else in the app can ask that question.
-        self.assertEqual(
-            self.matches({"minVotes": "0"}, {"rating_votes": 0}, {}),
-            [True, False],
-        )
-
-    def test_a_filter_saved_before_this_feature_existed_bounds_nothing(self):
-        # Smart filters live in each browser's localStorage and can predate any
-        # field. A missing key read as NaN would compare false against
-        # everything and quietly require a vote count nobody asked for.
-        self.assertEqual(self.matches({}, {"rating_votes": 12043}, {}), [True, True])
-
-    def test_a_floor_is_canonicalised_so_one_filter_is_one_string(self):
-        self.assertEqual(
-            self.run_cases([{"fn": "normalizeVoteFloor", "value": v} for v in ("500", " 500 ", "1,500", "1.500", "500.0")]),
-            ["500", "500", "1500", "1500", "5000"],
-        )
-
-    def test_an_empty_or_unparseable_floor_is_no_floor(self):
-        self.assertEqual(
-            self.run_cases([{"fn": "normalizeVoteFloor", "value": v} for v in ("", "   ", "lots", None)]),
-            ["", "", "", ""],
-        )
-
-    def test_a_negative_floor_becomes_zero_rather_than_nothing(self):
-        # Zero has its own meaning here, so clamping is not the same as dropping.
-        self.assertEqual(self.run_cases([{"fn": "normalizeVoteFloor", "value": "-5"}]), ["0"])
-
 
 class StorageAndPluginTests(unittest.TestCase):
     """The column, and the two plugins that fill it."""
@@ -443,42 +348,12 @@ class BackendWiringTests(unittest.TestCase):
         self.assertIn("allowed_types.append(MOVIE_RATING_VOTES_BACKFILL_JOB_TYPE)", self.app)
 
 
-class FilterWiringTests(unittest.TestCase):
-    """The seven edits a filter needs, each silent on its own."""
+class PageWiringTests(unittest.TestCase):
+    """Where the count shows up in the page."""
 
     @classmethod
     def setUpClass(cls):
         cls.source = _read(NEXT_VIEWS_UI_PATH)
-
-    def test_the_input_sits_in_the_score_group(self):
-        block = self.source[self.source.index('data-library-advanced-group="score"') :][:2600]
-        self.assertIn('id="advancedMinVotes"', block)
-        self.assertIn('type="number" min="0" step="1"', block)
-
-    def test_the_defaults_carry_the_key(self):
-        block = _function_source(self.source, "advancedSearchDefaults")
-        self.assertIn('minVotes: ""', block)
-
-    def test_the_floor_counts_towards_the_badge(self):
-        block = _function_source(self.source, "advancedSearchActiveCount")
-        # Against "" and not for truthiness: a floor of "0" is a real filter.
-        self.assertIn('normalized.minVotes !== ""', block)
-
-    def test_the_predicate_is_in_the_advanced_search_chain(self):
-        block = _function_source(self.source, "movieMatchesAdvancedSearch")
-        self.assertIn("voteFloorNumber(filters.minVotes)", block)
-        self.assertIn("movieVoteCount(movie)", block)
-
-    def test_a_container_delegates_the_floor_to_its_members(self):
-        block = _function_source(self.source, "advancedSearchNeedsMemberMovie")
-        self.assertIn("voteFloorNumber(filters.minVotes) !== null", block)
-
-    def test_the_panel_says_how_many_films_have_no_count(self):
-        # The column arrives empty on every existing library, so a floor set on
-        # the day this ships legitimately matches nothing. Without the number on
-        # screen that is indistinguishable from a broken filter.
-        self.assertIn('id="advancedVotesHint"', self.source)
-        self.assertIn("movieVoteCount(movie) === null", _function_source(self.source, "voteDataMissingCount"))
 
     def test_the_detail_page_shows_the_sample_beside_the_score(self):
         # A vote floor is unexplainable while the page it filters never shows
@@ -533,7 +408,6 @@ class CopyTests(unittest.TestCase):
 
     def test_every_placeholder_survives_translation(self):
         required = {
-            "collection.voteDataMissing": ("{count}",),
             "movieDetail.scoreVotes": ("{count}",),
             "appAdmin.votesBackfillQueued": ("{count}",),
             "appAdmin.votesBackfillPluginTooOld": ("{installed}", "{required}"),
