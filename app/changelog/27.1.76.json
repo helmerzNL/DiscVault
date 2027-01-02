@@ -1,0 +1,11 @@
+{
+  "version": "27.1.76",
+  "date": "2027-01-02",
+  "entries": [
+    {
+      "type": "fix",
+      "en": "The Operations overview under Administration is intended for administrators of the whole library and now follows that.",
+      "nl": "Het overzicht Operations onder Beheer is bedoeld voor beheerders van de hele bibliotheek en volgt dat nu."
+    }
+  ]
+}
